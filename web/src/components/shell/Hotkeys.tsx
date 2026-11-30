@@ -113,7 +113,7 @@ function toggleDockByKey(tab: 'changes' | 'terminal') {
   requestAnimationFrame(seek)
 }
 
-const modeKeys: [string, Mode][] = [['1', 'agents'], ['2', 'terminal'], ['3', 'diagnostics']]
+const modeKeys: [string, Mode][] = [['1', 'agents'], ['2', 'terminal'], ['3', 'diagnostics'], ['4', 'server']]
 
 type SetOverlay = (update: (o: Overlay) => Overlay) => void
 

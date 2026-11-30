@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import { expect, test, type Page } from '@playwright/test'
@@ -75,8 +76,18 @@ test('the delete question leaves its own row in view', async ({ page }, info) =>
 // while the question is open and move its row without any scroll: the
 // question moves with the row instead of staying where the row was.
 test('the delete question keeps beside its row when the list changes under it', async ({ page }, info) => {
-  const name = `row moved ${info.project.name}`
+  const headersForSeed = { Authorization: `Bearer ${token}` }
+  for (let i = 0; i < 20; i++) {
+    const cwd = fs.realpathSync(fs.mkdtempSync(`${os.tmpdir()}/gc-menufit-seed-`))
+    expect((await page.request.post('/api/sessions', { headers: headersForSeed, data: { agent: 'claude', cwd } })).ok()).toBeTruthy()
+  }
+  const scope = randomUUID()
+  const name = `row moved ${info.project.name} ${scope}`
   await namedSession(page, name)
+  await showPane(page, 'Sessions')
+  await page.getByRole('searchbox', { name: 'Search sessions' }).fill(scope)
+  await expect(page.locator('button.session')).toHaveCount(1)
+  await page.getByRole('searchbox', { name: 'Search sessions' }).blur()
   await askDelete(page, name)
   await expect.poll(async () => (await placing(page, name)).beside).toBe(true)
   const before = (await placing(page, name)).rowY
@@ -84,7 +95,8 @@ test('the delete question keeps beside its row when the list changes under it', 
   const cwd = fs.realpathSync(fs.mkdtempSync(`${os.tmpdir()}/gc-menufit-other-`))
   const created = await page.request.post('/api/sessions', { headers, data: { agent: 'claude', cwd } })
   const { id } = (await created.json()) as { id: string }
-  expect((await page.request.post(`/api/sessions/${id}/messages`, { headers, data: { text: 'hello' } })).ok()).toBeTruthy()
+  expect((await page.request.post(`/api/sessions/${id}/messages`, { headers, data: { text: `hello ${scope}` } })).ok()).toBeTruthy()
+  await expect(page.locator('button.session')).toHaveCount(2)
   await expect.poll(async () => (await placing(page, name)).rowY).not.toBe(before)
   await expect(page.getByRole('group', { name: `Delete ${name}?` })).toBeVisible()
   await expect.poll(async () => (await placing(page, name)).beside).toBe(true)

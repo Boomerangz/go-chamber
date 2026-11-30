@@ -42,3 +42,10 @@ it('routes the standalone overview without overriding other modes', () => {
   expect(routePath('terminal', 'a', null, 'overview')).toBe('/terminal')
   expect(routePath('diagnostics', 'a', null, 'overview')).toBe('/diagnostics')
 })
+
+it('routes the standalone server monitor', () => {
+  expect(parseRoute('/server')).toEqual({ kind: 'server' })
+  expect(parseRoute('/server/')).toEqual({ kind: 'server' })
+  expect(parseRoute('/server/x')).toEqual({ kind: 'none' })
+  expect(routePath('server', 'a', 'b', 'overview')).toBe('/server')
+})
