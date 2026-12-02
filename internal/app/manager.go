@@ -111,6 +111,9 @@ type EventHistory interface {
 	Requests(session domain.SessionID) []domain.Event
 }
 
+// ErrManagerClosed refuses to start an agent once the manager is closed.
+var ErrManagerClosed = errors.New("server is shutting down")
+
 // Manager is the session use-case boundary: it owns the in-memory registry
 // of sessions, lazily attaches agent runtimes and turns runtime events into
 // the normalized, sequenced event log.
@@ -149,6 +152,8 @@ type Manager struct {
 	// deleted marks sessions being (or already) deleted, so a late caller
 	// does not load the record back before it is erased.
 	deleted map[domain.SessionID]bool
+	// closed is set by Close: no agent starts after it.
+	closed bool
 }
 
 func NewManager(cfg ManagerConfig) *Manager {
@@ -698,6 +703,7 @@ func (m *Manager) StartLogin(ctx context.Context, agent domain.AgentKind) (Login
 // Close detaches and terminates every attached runtime.
 func (m *Manager) Close() {
 	m.mu.Lock()
+	m.closed = true
 	runtimes := m.runtimes
 	m.runtimes = map[domain.SessionID]AgentRuntime{}
 	for _, t := range m.idle {
@@ -759,6 +765,10 @@ func (m *Manager) ensureRuntimeFor(ctx context.Context, s *domain.Session, nativ
 		m.mu.Unlock()
 		return rt, nil
 	}
+	if m.closed {
+		m.mu.Unlock()
+		return nil, ErrManagerClosed
+	}
 	req := StartRequest{
 		SessionID: s.ID(),
 		Agent:     s.Agent(),
@@ -788,6 +798,11 @@ func (m *Manager) ensureRuntimeFor(ctx context.Context, s *domain.Session, nativ
 	}
 
 	m.mu.Lock()
+	if m.closed {
+		m.mu.Unlock()
+		_ = rt.Close()
+		return nil, ErrManagerClosed
+	}
 	if existing := m.runtimes[s.ID()]; existing != nil {
 		m.mu.Unlock()
 		_ = rt.Close()
@@ -1005,6 +1020,9 @@ func (m *Manager) armIdle(s *domain.Session, rt AgentRuntime) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.closed {
+		return
+	}
 	if t := m.idle[s.ID()]; t != nil {
 		t.Stop()
 	}

@@ -57,7 +57,7 @@ func (m *Manager) armAutoContinue(id domain.SessionID, on bool, at time.Time) {
 		t.Stop()
 		delete(m.resume, id)
 	}
-	if on {
+	if on && !m.closed {
 		m.resume[id] = time.AfterFunc(at.Sub(m.cfg.Now()), func() { m.autoContinue(id) })
 	}
 }
