@@ -142,7 +142,7 @@ func TestDeleteStopsTheSessionTimers(t *testing.T) {
 	eventually(t, "idle timer", func() bool {
 		m.mu.Lock()
 		defer m.mu.Unlock()
-		return m.idle[snap.ID] != nil
+		return m.idle[snap.ID] != nil && m.sessions[snap.ID].Status() == domain.StatusIdle
 	})
 	m.armAutoContinue(snap.ID, true, time.Now().Add(time.Hour))
 	if err := m.DeleteSession(ctx, snap.ID); err != nil {
