@@ -1,3 +1,4 @@
+import ChamberCore
 import ChamberWire
 import Foundation
 import Testing
@@ -5,7 +6,7 @@ import Testing
 @testable import ChamberClient
 
 /// Answers every request with one canned response and remembers the request.
-private final class Canned: HTTPTransport, @unchecked Sendable {
+final class Canned: HTTPTransport, @unchecked Sendable {
     private let lock = NSLock()
     private var seen: [URLRequest] = []
     private let status: Int

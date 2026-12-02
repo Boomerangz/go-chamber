@@ -1,17 +1,6 @@
+import ChamberCore
 import ChamberWire
 import Foundation
-
-/// Where a go-chamber server is and the token that opens it. The server may
-/// be on this machine or anywhere the URL reaches.
-public struct ServerAddress: Sendable, Equatable {
-    public var baseURL: URL
-    public var token: String
-
-    public init(baseURL: URL, token: String) {
-        self.baseURL = baseURL
-        self.token = token
-    }
-}
 
 /// Why a call to the server did not return its answer.
 public enum APIError: Error, Equatable, Sendable {

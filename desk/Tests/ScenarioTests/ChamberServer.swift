@@ -1,4 +1,5 @@
 import ChamberClient
+import ChamberCore
 import Foundation
 
 /// A real go-chamber on a free port with a throwaway data folder. The agent
@@ -8,6 +9,8 @@ final class ChamberServer: Sendable {
     let address: ServerAddress
     /// A scratch folder that goes away with the server.
     let scratch: URL
+    /// The server's data folder; its token file is in it.
+    var data: URL { scratch.appending(path: "data") }
     private let process: Process
 
     enum Failure: Error, CustomStringConvertible {

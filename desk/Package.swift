@@ -11,6 +11,7 @@ let package = Package(
         .library(name: "ChamberCore", targets: ["ChamberCore"]),
         .library(name: "ChamberClient", targets: ["ChamberClient"]),
         .library(name: "ChamberVM", targets: ["ChamberVM"]),
+        .library(name: "ChamberPlatform", targets: ["ChamberPlatform"]),
     ],
     targets: [
         // The API's types, generated from the Go server (internal/wire).
@@ -23,12 +24,18 @@ let package = Package(
         // REST and sockets of one server, by URL and token; implements the
         // view models' protocols.
         .target(name: "ChamberClient", dependencies: ["ChamberCore", "ChamberVM", "ChamberWire"]),
+        // What only this Mac gives: the settings, the Keychain, files of a
+        // server on this machine.
+        .target(name: "ChamberPlatform", dependencies: ["ChamberVM"]),
 
         .testTarget(name: "ChamberWireTests", dependencies: ["ChamberWire"]),
         .testTarget(name: "ChamberCoreTests", dependencies: ["ChamberCore"]),
         .testTarget(name: "ChamberClientTests", dependencies: ["ChamberClient"]),
         .testTarget(name: "ChamberVMTests", dependencies: ["ChamberVM"]),
+        .testTarget(name: "ChamberPlatformTests", dependencies: ["ChamberPlatform"]),
         // A real go-chamber with fake agent CLIs against the real client.
-        .testTarget(name: "ScenarioTests", dependencies: ["ChamberClient", "ChamberCore", "ChamberVM", "ChamberWire"]),
+        .testTarget(
+            name: "ScenarioTests",
+            dependencies: ["ChamberClient", "ChamberCore", "ChamberPlatform", "ChamberVM", "ChamberWire"]),
     ]
 )
