@@ -26,28 +26,37 @@ type rpcTurnError struct {
 }
 
 type rpcItem struct {
-	Type              string          `json:"type"`
-	ID                string          `json:"id"`
-	Text              string          `json:"text"`
-	Command           string          `json:"command"`
-	AggregatedOutput  *string         `json:"aggregatedOutput"`
-	ExitCode          *int            `json:"exitCode"`
-	Status            string          `json:"status"`
-	Changes           []rpcFileChange `json:"changes"`
-	Content           []rpcTextPart   `json:"content"`
-	Summary           []rpcTextPart   `json:"summary"`
-	Output            json.RawMessage `json:"output"`
-	Name              string          `json:"name"`
-	Query             string          `json:"query"`
-	Server            string          `json:"server"`
-	Tool              string          `json:"tool"`
-	Arguments         json.RawMessage `json:"arguments"`
-	Result            json.RawMessage `json:"result"`
-	Prompt            *string         `json:"prompt"`
-	ReceiverThreadIDs []string        `json:"receiverThreadIds"`
-	AgentPath         string          `json:"agentPath"`
-	AgentThreadID     string          `json:"agentThreadId"`
-	Kind              string          `json:"kind"`
+	Type             string          `json:"type"`
+	ID               string          `json:"id"`
+	Text             string          `json:"text"`
+	Command          string          `json:"command"`
+	AggregatedOutput *string         `json:"aggregatedOutput"`
+	ExitCode         *int            `json:"exitCode"`
+	Status           string          `json:"status"`
+	Changes          []rpcFileChange `json:"changes"`
+	Content          []rpcTextPart   `json:"content"`
+	Summary          []rpcTextPart   `json:"summary"`
+	Output           json.RawMessage `json:"output"`
+	Name             string          `json:"name"`
+	Query            string          `json:"query"`
+	Server           string          `json:"server"`
+	Tool             string          `json:"tool"`
+	Arguments        json.RawMessage `json:"arguments"`
+	Result           json.RawMessage `json:"result"`
+	// Error is a failed MCP tool call's reason.
+	Error *struct {
+		Message string `json:"message"`
+	} `json:"error"`
+	// ContentItems is a dynamic tool call's output.
+	ContentItems []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	} `json:"contentItems"`
+	Prompt            *string  `json:"prompt"`
+	ReceiverThreadIDs []string `json:"receiverThreadIds"`
+	AgentPath         string   `json:"agentPath"`
+	AgentThreadID     string   `json:"agentThreadId"`
+	Kind              string   `json:"kind"`
 	// AgentsStates is a collab call's last known state of its child agents.
 	AgentsStates map[string]rpcAgentState `json:"agentsStates"`
 }

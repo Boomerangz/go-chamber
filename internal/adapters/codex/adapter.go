@@ -212,6 +212,7 @@ func (f *Factory) startServer(ctx context.Context) (*Server, error) {
 	}
 
 	s := &Server{
+		log:     f.stderr(),
 		cmd:     cmd,
 		stdin:   stdin,
 		threads: map[string]*Runtime{},
@@ -256,6 +257,7 @@ type pendingServerRequest struct {
 
 // Server owns one app-server process and dispatches per-thread messages.
 type Server struct {
+	log    io.Writer
 	cmd    *exec.Cmd
 	stdin  io.WriteCloser
 	client *Client
@@ -534,6 +536,7 @@ func (s *Server) respondErrorAsync(id json.RawMessage, message string) {
 }
 
 func (s *Server) newRuntime(threadID string, mapper *Mapper) *Runtime {
+	mapper.Log = s.log
 	rt := &Runtime{
 		server: s, threadID: threadID, mapper: mapper, refs: 1,
 		events: make(chan domain.Event), wake: make(chan struct{}, 1), stop: make(chan struct{}),

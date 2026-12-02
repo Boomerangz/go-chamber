@@ -541,3 +541,41 @@ func TestErrorAndHookIDsDifferAcrossMappers(t *testing.T) {
 		t.Fatalf("ids = %v", ids)
 	}
 }
+
+func TestMapFileChangeKeepsEveryFile(t *testing.T) {
+	m := NewMapper("s1")
+	events := feedCodex(t, m, "item/completed", `{"threadId":"th","turnId":"t1","item":{"type":"fileChange","id":"f1","status":"completed","changes":[`+
+		`{"path":"/tmp/a.go","diff":"@@ -1 +1 @@\n-a\n+A","kind":"update"},{"path":"/tmp/b.go","diff":"@@ -1 +1 @@\n-b\n+B","kind":"update"}]}}`)
+	item := lastItem(t, events, domain.ItemFileChange)
+	if item.Path != "/tmp/a.go" || !strings.Contains(item.Diff, "+A") || !strings.Contains(item.Diff, "+B") || !strings.Contains(item.Diff, "/tmp/b.go") {
+		t.Fatalf("item = %+v", item)
+	}
+}
+
+func TestMapToolCallResults(t *testing.T) {
+	cases := map[string]string{
+		`{"type":"mcpToolCall","id":"m1","server":"srv","tool":"do","status":"completed","result":{"content":[{"type":"text","text":"mcp says hi"}]}}`: "mcp says hi",
+		`{"type":"mcpToolCall","id":"m2","server":"srv","tool":"do","status":"failed","error":{"message":"mcp broke"}}`:                                "mcp broke",
+		`{"type":"dynamicToolCall","id":"d1","tool":"dyn","status":"completed","contentItems":[{"type":"inputText","text":"dyn says hi"}]}`:            "dyn says hi",
+	}
+	for it, want := range cases {
+		m := NewMapper("s1")
+		item := lastItem(t, feedCodex(t, m, "item/completed", `{"threadId":"th","turnId":"t1","item":`+it+`}`), domain.ItemToolCall)
+		if item.Text != want {
+			t.Fatalf("%s: text = %q", it, item.Text)
+		}
+	}
+}
+
+func TestMapLogsUnknownMessagesOnce(t *testing.T) {
+	var log strings.Builder
+	m := NewMapper("s1")
+	m.Log = &log
+	for i := 0; i < 2; i++ {
+		feedCodex(t, m, "thread/test-unknown/updated", `{"threadId":"th"}`)
+		feedCodex(t, m, "item/completed", `{"threadId":"th","turnId":"t1","item":{"type":"testUnknownItem","id":"x1"}}`)
+	}
+	if got := log.String(); strings.Count(got, "thread/test-unknown/updated") != 1 || strings.Count(got, "testUnknownItem") != 1 {
+		t.Fatalf("log = %q", got)
+	}
+}

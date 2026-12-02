@@ -5,8 +5,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/igorzygin/go-chamber/internal/domain"
@@ -29,6 +31,9 @@ type Mapper struct {
 	// prefix namespaces the ids the mapper invents (errors, hooks): a new
 	// mapper for the same session must not replace an older one's items.
 	prefix string
+	// Log receives a note the first time the process meets a notification
+	// or item type the mapper does not know; nil drops it.
+	Log io.Writer
 	// rateLimits is the last rate-limit notification; Codex repeats it
 	// unchanged many times per turn. Only read in the server's read loop.
 	rateLimits string
@@ -174,8 +179,24 @@ func (m *Mapper) mapNotification(method string, params json.RawMessage) []domain
 			SessionID: m.session, Type: domain.EventRequestResolved,
 			Request: &domain.Request{ID: id, SessionID: m.session, Kind: domain.RequestPermission, State: domain.RequestResolved},
 		}}
+	default:
+		m.unknown("notification " + method)
 	}
 	return nil
+}
+
+// reported holds the unknown kinds already logged by this process.
+var reported sync.Map
+
+// unknown logs an unmapped protocol kind once per process, so a new Codex
+// release that adds messages is noticed without flooding the log.
+func (m *Mapper) unknown(what string) {
+	if m.Log == nil {
+		return
+	}
+	if _, seen := reported.LoadOrStore(what, true); !seen {
+		_, _ = fmt.Fprintln(m.Log, "codex: ignoring unknown", what)
+	}
 }
 
 // MapGlobalNotification maps account-wide notifications that carry no
@@ -402,6 +423,9 @@ func (m *Mapper) ensure(nativeID string, kind domain.ItemKind) (*domain.Item, bo
 
 func (m *Mapper) apply(it rpcItem, final bool) (*domain.Item, bool, []domain.Event) {
 	kind, ok := itemKind(it.Type)
+	if !ok {
+		m.unknown("item type " + it.Type)
+	}
 	if !ok || it.ID == "" || (kind == domain.ItemUserMessage && !m.IncludeUserMessages) {
 		return nil, false, nil
 	}
@@ -487,15 +511,35 @@ func applyItemFields(item *domain.Item, it rpcItem) {
 			item.Path = it.Changes[0].Path
 			item.Diff = it.Changes[0].Diff
 		}
+		if len(it.Changes) > 1 {
+			// One item, several files: a multi-file unified diff, each file
+			// under its own header, as git prints it.
+			var b strings.Builder
+			for i, c := range it.Changes {
+				if i > 0 {
+					b.WriteByte('\n')
+				}
+				fmt.Fprintf(&b, "diff --git a/%s b/%s\n%s", c.Path, c.Path, strings.TrimSuffix(c.Diff, "\n"))
+			}
+			item.Diff = b.String()
+		}
 	case "functionCallOutput":
 		item.Name = it.Name
 		item.Text = outputText(it.Output)
 	case "mcpToolCall":
 		item.Name = strings.Trim(strings.Join([]string{it.Server, it.Tool}, "/"), "/")
 		item.Input = it.Arguments
+		item.Text = mcpResultText(it)
 	case "dynamicToolCall":
 		item.Name = it.Tool
 		item.Input = it.Arguments
+		var parts []string
+		for _, c := range it.ContentItems {
+			if c.Type == "inputText" {
+				parts = append(parts, c.Text)
+			}
+		}
+		item.Text = strings.Join(parts, "\n")
 	case "webSearch":
 		item.Name = "webSearch"
 		item.Text = it.Query
@@ -509,6 +553,34 @@ func applyItemFields(item *domain.Item, it rpcItem) {
 		}
 		item.Text = agentMessages(it.AgentsStates)
 	}
+}
+
+// mcpResultText is what an MCP tool returned: its text content, its
+// structured content when it has no text, or the error it failed with.
+func mcpResultText(it rpcItem) string {
+	if it.Error != nil && it.Error.Message != "" {
+		return it.Error.Message
+	}
+	var res struct {
+		Content []struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		} `json:"content"`
+		StructuredContent json.RawMessage `json:"structuredContent"`
+	}
+	if len(it.Result) == 0 || json.Unmarshal(it.Result, &res) != nil {
+		return ""
+	}
+	var parts []string
+	for _, c := range res.Content {
+		if c.Type == "text" {
+			parts = append(parts, c.Text)
+		}
+	}
+	if len(parts) == 0 && len(res.StructuredContent) > 0 && string(res.StructuredContent) != "null" {
+		return string(res.StructuredContent)
+	}
+	return strings.Join(parts, "\n")
 }
 
 // agentMessages joins what the child agents said when they returned, in a
