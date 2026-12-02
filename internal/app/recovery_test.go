@@ -246,7 +246,10 @@ func TestCrashFailsUnfinishedItems(t *testing.T) {
 	rt.events <- domain.Event{SessionID: snap.ID, Type: domain.EventItemUpdated,
 		Item: &domain.Item{ID: "done", SessionID: snap.ID, Kind: domain.ItemAssistantMessage, Status: domain.ItemCompleted}}
 	_ = rt.Close()
-	eventually(t, "interrupted", func() bool { return currentStatus(m, snap.ID) == domain.StatusInterrupted })
+	// The cut-off turn's end is published after its items are failed.
+	eventually(t, "interrupted", func() bool {
+		return currentStatus(m, snap.ID) == domain.StatusInterrupted && turnEnded(bus, snap.ID)
+	})
 
 	failed := map[domain.ItemID]bool{}
 	for _, ev := range bus.snapshot() {
@@ -271,7 +274,10 @@ func TestCrashKeepsStreamedTextOfUnfinishedItems(t *testing.T) {
 	// A delta for an item already finished must not resurrect it.
 	rt.events <- domain.Event{SessionID: snap.ID, Type: domain.EventTextDelta, Delta: &domain.Delta{ItemID: "gone", Text: "x"}}
 	_ = rt.Close()
-	eventually(t, "interrupted", func() bool { return currentStatus(m, snap.ID) == domain.StatusInterrupted })
+	// The cut-off turn's end is published after its items are failed.
+	eventually(t, "interrupted", func() bool {
+		return currentStatus(m, snap.ID) == domain.StatusInterrupted && turnEnded(bus, snap.ID)
+	})
 
 	var failed []domain.Item
 	for _, ev := range bus.snapshot() {
@@ -452,4 +458,13 @@ func TestRestoreEndsARunningTurnAsInterrupted(t *testing.T) {
 	if got := turnEnds(bus, "idle"); len(got) != 0 {
 		t.Fatalf("idle turn ends = %+v", got)
 	}
+}
+
+func turnEnded(bus *fakeBus, id domain.SessionID) bool {
+	for _, ev := range bus.snapshot() {
+		if ev.SessionID == id && ev.Type == domain.EventTurnEnded {
+			return true
+		}
+	}
+	return false
 }
