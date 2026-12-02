@@ -1,4 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { ServerPage, ServerSummary } from './components/server/ServerMonitor'
+import { useServerMetrics } from './components/server/useServerMetrics'
 import { monitorBrowser } from './lib/diagnostics'
 import DiffPanel from './components/changes/DiffPanel'
 import Chat from './components/chat/Chat'
@@ -39,6 +41,7 @@ const TerminalWorkspace = lazy(() => import('./components/terminal/TerminalWorks
 
 export default function App() {
   const [health, retryHealth] = useHealth()
+  const serverMetrics = useServerMetrics(health === 'online')
   const sessions = useSessionStore((s) => s.sessions)
   const activeId = useSessionStore((s) => s.activeId)
   const pane = useSessionStore((s) => s.pane)
@@ -85,6 +88,7 @@ export default function App() {
         </div>
         {health === 'online' && <ModeSwitch />}
         <div className="topbar-end">
+          {health === 'online' && <ServerSummary state={serverMetrics} />}
           <HealthStatus health={health} />
           {health === 'online' && mode === 'agents' && pane !== 'overview' && (
             <button
@@ -143,6 +147,7 @@ export default function App() {
           </p>
         </main>
       )}
+      {health === 'online' && mode === 'server' && <ServerPage state={serverMetrics} />}
       {health === 'online' && mode === 'diagnostics' && (
         <Suspense fallback={<LoadingLine>loading diagnostics…</LoadingLine>}><DiagnosticsPage /></Suspense>
       )}

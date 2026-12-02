@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/igorzygin/go-chamber/internal/adapters/hub"
+	"github.com/igorzygin/go-chamber/internal/app"
 )
 
 // CookieName holds the access token after a ?token= login.
@@ -24,6 +25,7 @@ const CookieName = "gc_token"
 type Config struct {
 	// Version identifies the served build, unchanged by a process restart.
 	Version string
+	Monitor app.ServerMonitor
 	// Lifecycle closes direct peer connections when the application shuts down.
 	Lifecycle  context.Context
 	ICEServers []ICEServer
@@ -92,6 +94,7 @@ func NewServer(cfg Config) http.Handler {
 	s := &server{cfg: cfg, mux: http.NewServeMux(), started: time.Now(), rtcSlots: make(chan struct{}, 64)}
 	s.routes()
 	s.diagnosticsRoutes()
+	s.mux.HandleFunc("GET /api/server", s.serverMetrics)
 	s.rtcRoutes()
 	s.terminalHistoryRoutes()
 	s.completeRoutes()

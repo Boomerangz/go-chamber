@@ -16,6 +16,7 @@ const modes: { id: Mode; label: string }[] = [
   { id: 'agents', label: 'Agents' },
   { id: 'terminal', label: 'Terminal' },
   { id: 'diagnostics', label: 'Diagnostics' },
+  { id: 'server', label: 'Server' },
 ]
 
 // step finds where an arrow, Home or End moves among n items from at, or

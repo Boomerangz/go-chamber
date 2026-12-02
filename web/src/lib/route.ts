@@ -6,10 +6,12 @@ export type Route =
   | { kind: 'terminal'; id: string }
   | { kind: 'terminals' }
   | { kind: 'diagnostics' }
+  | { kind: 'server' }
   | { kind: 'overview' }
   | { kind: 'none' }
 
 export function parseRoute(pathname: string): Route {
+  if (/^\/server\/?$/.test(pathname)) return { kind: 'server' }
   if (/^\/diagnostics\/?$/.test(pathname)) return { kind: 'diagnostics' }
   if (/^\/terminal\/?$/.test(pathname)) return { kind: 'terminals' }
   if (/^\/overview\/?$/.test(pathname)) return { kind: 'overview' }
@@ -23,7 +25,8 @@ export function parseRoute(pathname: string): Route {
   }
 }
 
-export function routePath(mode: 'agents' | 'terminal' | 'diagnostics', sessionId: string | null, terminalId: string | null, pane?: string): string {
+export function routePath(mode: 'agents' | 'terminal' | 'diagnostics' | 'server', sessionId: string | null, terminalId: string | null, pane?: string): string {
+  if (mode === 'server') return '/server'
   if (mode === 'diagnostics') return '/diagnostics'
   if (mode === 'terminal') return terminalId ? `/t/${encodeURIComponent(terminalId)}` : '/terminal'
   if (pane === 'overview') return '/overview'

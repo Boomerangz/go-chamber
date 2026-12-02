@@ -25,6 +25,7 @@ import (
 	"github.com/igorzygin/go-chamber/internal/adapters/command"
 	"github.com/igorzygin/go-chamber/internal/adapters/fsys"
 	"github.com/igorzygin/go-chamber/internal/adapters/git"
+	"github.com/igorzygin/go-chamber/internal/adapters/hostmonitor"
 	httpapi "github.com/igorzygin/go-chamber/internal/adapters/http"
 	"github.com/igorzygin/go-chamber/internal/adapters/hub"
 	mcpapi "github.com/igorzygin/go-chamber/internal/adapters/mcp"
@@ -271,6 +272,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		Handler: httpapi.Bounded(httpapi.NewServer(httpapi.Config{
 			Version:      version,
 			Lifecycle:    ctx,
+			Monitor:      hostmonitor.New(),
 			ICEServers:   iceServers,
 			RTCInterface: *rtcInterface,
 			Token:        token,

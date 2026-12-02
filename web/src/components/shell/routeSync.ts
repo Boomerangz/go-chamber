@@ -41,6 +41,8 @@ export function useRouteSync(online: boolean): void {
       if (route.kind === 'overview') {
         useLayoutStore.getState().setMode('agents')
         useSessionStore.getState().setPane('overview')
+      } else if (route.kind === 'server') {
+        useLayoutStore.getState().setMode('server')
       } else if (route.kind === 'diagnostics') {
         useLayoutStore.getState().setMode('diagnostics')
       } else if (route.kind === 'terminals') {
@@ -66,7 +68,7 @@ export function useRouteSync(online: boolean): void {
       const path = current()
       const now = pane()
       const entry: Entry = { pane: now }
-      if ((path !== '/' || ['diagnostics', 'terminals', 'overview'].includes(parseRoute(location.pathname).kind)) && path !== location.pathname) {
+      if ((path !== '/' || ['diagnostics', 'server', 'terminals', 'overview'].includes(parseRoute(location.pathname).kind)) && path !== location.pathname) {
         // A shell attached in terminal mode takes the place of its empty step.
         const attaching = parseRoute(location.pathname).kind === 'terminals' && parseRoute(path).kind === 'terminal'
         if (replacing || attaching) history.replaceState(entry, '', path + location.search)

@@ -303,6 +303,8 @@ export async function requestRaw(path: string, init?: RequestInit, timeoutMs = T
   return res
 }
 
+export { request as requestJSON }
+
 async function request<T>(path: string, init?: RequestInit, timeoutMs = TIMEOUT_MS): Promise<T> {
   const [status, statusText, text] = await withDeadline(init?.signal, timeoutMs, async (signal) => {
     const res = await fetch(path, { credentials: 'same-origin', ...init, signal })
