@@ -77,10 +77,14 @@ func (m *Manager) DeleteSession(ctx context.Context, id domain.SessionID) error 
 	if err != nil {
 		return err
 	}
+	// A save in flight finishes before the sessions are forgotten, so none
+	// lands after the erase.
+	m.saveMu.Lock()
 	m.mu.Lock()
 	for _, s := range doomed {
 		if err := s.Deletable(); err != nil {
 			m.mu.Unlock()
+			m.saveMu.Unlock()
 			return fmt.Errorf("%s: %w", s.ID(), err)
 		}
 	}
@@ -88,6 +92,7 @@ func (m *Manager) DeleteSession(ctx context.Context, id domain.SessionID) error 
 		m.forget(s)
 	}
 	m.mu.Unlock()
+	m.saveMu.Unlock()
 	// Shells are let go of before the announcement, so a client refreshing
 	// its terminals on it finds them unbound.
 	if m.cfg.Terminals != nil {

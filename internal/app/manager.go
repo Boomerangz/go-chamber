@@ -117,7 +117,9 @@ type EventHistory interface {
 type Manager struct {
 	cfg ManagerConfig
 
-	mu      sync.Mutex
+	mu sync.Mutex
+	// saveMu orders session saves (see save); it is never taken under mu.
+	saveMu  sync.Mutex
 	quotaMu sync.Mutex
 	// quotaEventsMu keeps runtime quota publication in cache update order.
 	quotaEventsMu sync.Mutex

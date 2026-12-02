@@ -19,6 +19,8 @@ type memRepo struct {
 	// saveErr and eraseErr make Save and EraseSession fail.
 	saveErr, eraseErr error
 	erased            []domain.SessionID
+	// onSave, when set, runs before a save is stored.
+	onSave func(domain.SessionSnapshot)
 }
 
 func newMemRepo() *memRepo {
@@ -26,6 +28,12 @@ func newMemRepo() *memRepo {
 }
 
 func (r *memRepo) Save(_ context.Context, s domain.SessionSnapshot) error {
+	r.mu.Lock()
+	hook := r.onSave
+	r.mu.Unlock()
+	if hook != nil {
+		hook(s)
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.saveErr != nil {
