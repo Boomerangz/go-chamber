@@ -129,6 +129,9 @@ type Manager struct {
 	// restart marks sessions whose runtime must be replaced before the next
 	// turn (a model change it couldn't apply live).
 	restart map[domain.SessionID]bool
+	// quotaCut marks sessions a limit interrupted while the agent's turn
+	// still winds down; a turn started before it ends needs a fresh agent.
+	quotaCut map[domain.SessionID]bool
 	// idle holds the timers that retire idle Claude processes.
 	idle map[domain.SessionID]*idleTimer
 	// resume holds the timers that continue quota-interrupted sessions.
@@ -161,6 +164,7 @@ func NewManager(cfg ManagerConfig) *Manager {
 		runtimes:  map[domain.SessionID]AgentRuntime{},
 		pending:   map[domain.SessionID]map[domain.RequestID]*domain.Request{},
 		restart:   map[domain.SessionID]bool{},
+		quotaCut:  map[domain.SessionID]bool{},
 		idle:      map[domain.SessionID]*idleTimer{},
 		resume:    map[domain.SessionID]*time.Timer{},
 		stopping:  map[domain.SessionID]bool{},
@@ -348,7 +352,7 @@ func (m *Manager) SendInput(ctx context.Context, id domain.SessionID, text strin
 	m.mu.Lock()
 	// A running turn keeps its runtime; the restart waits for the next turn.
 	var stale []*domain.Request
-	if m.restart[id] && s.Status() != domain.StatusRunning {
+	if (m.restart[id] || m.quotaCut[id]) && s.Status() != domain.StatusRunning {
 		stale = m.retire(s)
 	}
 	m.mu.Unlock()
@@ -606,6 +610,7 @@ func (m *Manager) SetModel(ctx context.Context, id domain.SessionID, model, effo
 // go of m.mu. Its unfinished items are stopped as it closes (see detach).
 func (m *Manager) retire(s *domain.Session) []*domain.Request {
 	delete(m.restart, s.ID())
+	delete(m.quotaCut, s.ID())
 	rt := m.runtimes[s.ID()]
 	if rt == nil {
 		return nil
@@ -886,7 +891,11 @@ func (m *Manager) consume(s *domain.Session, rt AgentRuntime) {
 		case domain.EventQuota:
 			ev.Quota = m.cacheQuota(context.Background(), *ev.Quota)
 			quotaStop = ev.Quota.Reached && s.QuotaExhausted(ev.Quota.ResetsAt()) == nil
+			if quotaStop {
+				m.quotaCut[s.ID()] = true
+			}
 		case domain.EventTurnEnded:
+			delete(m.quotaCut, s.ID())
 			ev.Result = m.markStopped(s.ID(), ev.Result)
 			if cutShort(ev.Result) {
 				left = domain.LeftByTurn(open)
@@ -1041,6 +1050,7 @@ func (m *Manager) detach(s *domain.Session, rt AgentRuntime, open map[domain.Ite
 	}
 	delete(m.runtimes, s.ID())
 	delete(m.openItems, s.ID())
+	delete(m.quotaCut, s.ID())
 	stale := m.takeStale(s.ID())
 	reason := domain.ExitCrashed
 	cutOff := s.Status() == domain.StatusRunning

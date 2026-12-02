@@ -81,6 +81,13 @@ func TestAutoContinueAfterTheQuotaResets(t *testing.T) {
 	rt := newFakeRuntime("n1")
 	startWith(t, m, factory, snap.ID, rt)
 	quotaStop(t, m, rt, snap.ID, time.Now().Add(30*time.Millisecond))
+	// The agent reports the end of the cut-short turn, so it can go on.
+	rt.events <- domain.Event{SessionID: snap.ID, Type: domain.EventTurnEnded}
+	eventually(t, "cut turn ended", func() bool {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return !m.quotaCut[snap.ID]
+	})
 	got, err := m.SetAutoContinue(context.Background(), snap.ID, true)
 	if err != nil {
 		t.Fatal(err)
