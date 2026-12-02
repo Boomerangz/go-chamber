@@ -1,0 +1,67 @@
+{
+  "blocks" : 5000,
+  "copy4BlocksMs" : 1.0417080047773197,
+  "copy4BlocksSample" : "Раздел 2: heading\nA link to the docs and strikethrough text, with an inline let x = 42 and a long word: Donaudampfschifffahrtsgesellschaftskapitän.\n•\tпервый пун",
+  "copyAllChars" : 636072,
+  "copyAllMs" : 36.610708004445769,
+  "documentHeightPx" : {
+    "afterScroll" : 241766,
+    "beforeScroll" : 240089
+  },
+  "fellBackToTextKit1" : false,
+  "footprintAfterStreamMiB" : 35.110404968261719,
+  "footprintEndMiB" : 54.985496520996094,
+  "footprintLoadedMiB" : 34.454132080078125,
+  "footprintStartMiB" : 8.6415176391601562,
+  "idleCpuPercent" : 2.9680546493260915,
+  "loadAndFirstFrameMs" : 46.438375000434462,
+  "parseRenderMs" : 238.15583300165599,
+  "renderedBlocks" : 5000,
+  "rssEndMiB" : 107.015625,
+  "rssLoadedMiB" : 121.734375,
+  "scrollFrame" : {
+    "max" : 4.4719579964294098,
+    "mean" : 1.3624541733346025,
+    "n" : 600,
+    "p50" : 1.2862500007031485,
+    "p95" : 2.812040998833254,
+    "p99" : 3.767417001654394
+  },
+  "scrollFramesOver16ms" : 0,
+  "scrollJump" : {
+    "max" : 11.676082998747006,
+    "mean" : 5.80766142502398,
+    "n" : 40,
+    "p50" : 5.2842500008409843,
+    "p95" : 10.971707997669,
+    "p99" : 11.676082998747006
+  },
+  "scrollMainStall" : {
+    "max" : 11.56062499852851,
+    "mean" : 1.0649348742369544,
+    "n" : 270,
+    "p50" : 0.032958001829683573,
+    "p95" : 5.5662079996545799,
+    "p99" : 9.9125409999396652
+  },
+  "scrollToBottomMs" : 7.9467499963357113,
+  "streamCpuPercent" : 16.157115059833536,
+  "streamMainStall" : {
+    "max" : 23.016875000612341,
+    "mean" : 0.36118406755998372,
+    "n" : 1997,
+    "p50" : 0.004208997997920752,
+    "p95" : 1.913624999579042,
+    "p99" : 3.8186249969294295
+  },
+  "streamStillAtBottom" : true,
+  "streamUpdate" : {
+    "max" : 4.2685419975896366,
+    "mean" : 1.3438257519737817,
+    "n" : 1000,
+    "p50" : 1.3515840037143789,
+    "p95" : 1.9816659987554885,
+    "p99" : 3.5481249942677096
+  },
+  "variant" : "B"
+}

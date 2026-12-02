@@ -1,0 +1,67 @@
+{
+  "blocks" : 5000,
+  "copy4BlocksMs" : 0.48758300545159727,
+  "copy4BlocksSample" : "Раздел 2: heading\nA link to the docs and strikethrough text, with an inline let x = 42 and a long word: Donaudampfschifffahrtsgesellschaftskapitän.\n•\tпервый пун",
+  "copyAllChars" : 636072,
+  "copyAllMs" : 22.961249997024424,
+  "documentHeightPx" : {
+    "afterScroll" : 483195,
+    "beforeScroll" : 486155
+  },
+  "footprintAfterStreamMiB" : 33.860404968261719,
+  "footprintEndMiB" : 39.454246520996094,
+  "footprintLoadedMiB" : 31.876029968261719,
+  "footprintStartMiB" : 8.7821426391601562,
+  "idleCpuPercent" : 0.27218122130554606,
+  "loadAndFirstFrameMs" : 34.614958000020124,
+  "parseRenderMs" : 238.57391699857544,
+  "renderedBlocks" : 5000,
+  "rowHeightComputations" : 5222,
+  "rssEndMiB" : 98.453125,
+  "rssLoadedMiB" : 129.109375,
+  "scrollFrame" : {
+    "max" : 37.433249999594409,
+    "mean" : 1.1908801282940356,
+    "n" : 600,
+    "p50" : 1.028374994348269,
+    "p95" : 2.0594169982359745,
+    "p99" : 3.1644999980926514
+  },
+  "scrollFramesOver16ms" : 1,
+  "scrollJump" : {
+    "max" : 24.883584002964199,
+    "mean" : 10.848574949886824,
+    "n" : 40,
+    "p50" : 8.896375002223067,
+    "p95" : 22.142291993077379,
+    "p99" : 24.883584002964199
+  },
+  "scrollMainStall" : {
+    "max" : 34.942041000467725,
+    "mean" : 1.845181348950456,
+    "n" : 255,
+    "p50" : 0,
+    "p95" : 12.65849999821512,
+    "p99" : 20.630749999545511
+  },
+  "scrollToBottomMs" : 8.2479999982751906,
+  "streamCpuPercent" : 18.691505335451911,
+  "streamMainStall" : {
+    "max" : 5.9539580054115504,
+    "mean" : 0.36703575799721877,
+    "n" : 2000,
+    "p50" : 0.028083997895009608,
+    "p95" : 1.0643750012968665,
+    "p99" : 3.9643330039689317
+  },
+  "streamStillAtBottom" : true,
+  "streamUpdate" : {
+    "max" : 7.8532499974244274,
+    "mean" : 2.4890633258619346,
+    "n" : 1000,
+    "p50" : 2.4259160054498352,
+    "p95" : 3.5170830014976673,
+    "p99" : 4.9318340024910867
+  },
+  "variant" : "A"
+}

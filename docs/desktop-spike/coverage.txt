@@ -1,0 +1,20 @@
+file                                                           lines  covered      %
+Sources/SpikeMarkdown/Corpus.swift                                18       18  100.0
+Sources/SpikeMarkdown/Highlighter.swift                           27        0    0.0
+Sources/SpikeMarkdown/Renderer.swift                             186      154   82.8
+Sources/SpikeMarkdown/Streaming.swift                             43       40   93.0
+Sources/SpikeNet/ChamberServer.swift                             113      105   92.9
+Sources/SpikeNet/Frames.swift                                     14       12   85.7
+Sources/SpikeNet/HeaderProbe.swift                                76       71   93.4
+Sources/SpikeNet/NWSocket.swift                                   97       78   80.4
+Sources/SpikeNet/URLSessionSocket.swift                           82       80   97.6
+Sources/SpikeSnapshot/Snapshot.swift                              74       70   94.6
+Sources/SpikeTranscript/DocumentTranscript.swift                 188      115   61.2
+Sources/SpikeTranscript/RowTranscript.swift                      198       68   34.3
+Sources/SpikeTranscript/TableGridView.swift                       67       65   97.0
+Sources/SpikeTranscript/Transcript.swift                           5        0    0.0
+
+SpikeMarkdown           212/274      77.4%
+SpikeNet                346/382      90.6%
+SpikeSnapshot            70/74       94.6%
+SpikeTranscript         248/458      54.1%
