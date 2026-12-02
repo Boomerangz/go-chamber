@@ -519,3 +519,25 @@ func TestMapThreadNameUpdatedBecomesTitle(t *testing.T) {
 		t.Fatalf("a cleared name must not map: %+v", got)
 	}
 }
+
+func TestErrorAndHookIDsDifferAcrossMappers(t *testing.T) {
+	ids := map[domain.ItemID]bool{}
+	for i := 0; i < 2; i++ {
+		m := NewMapper("s")
+		m.SetTurn("t")
+		for _, ev := range append(
+			feedCodex(t, m, "error", `{"threadId":"th","turnId":"t","willRetry":false,"error":{"message":"boom"}}`),
+			feedCodex(t, m, "hook/started", hookRun("run-1", "stop", "running", ""))...) {
+			if ev.Item == nil {
+				continue
+			}
+			if ids[ev.Item.ID] {
+				t.Fatalf("item id %s reused by a new mapper", ev.Item.ID)
+			}
+			ids[ev.Item.ID] = true
+		}
+	}
+	if len(ids) != 4 {
+		t.Fatalf("ids = %v", ids)
+	}
+}

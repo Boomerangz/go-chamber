@@ -1,6 +1,8 @@
 package codex
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -24,6 +26,9 @@ type Mapper struct {
 	hooks   map[string]domain.ItemID
 	hookSeq int
 	errSeq  int
+	// prefix namespaces the ids the mapper invents (errors, hooks): a new
+	// mapper for the same session must not replace an older one's items.
+	prefix string
 	// rateLimits is the last rate-limit notification; Codex repeats it
 	// unchanged many times per turn. Only read in the server's read loop.
 	rateLimits string
@@ -32,8 +37,14 @@ type Mapper struct {
 func NewMapper(session domain.SessionID) *Mapper {
 	return &Mapper{
 		session: session, items: map[domain.ItemID]*domain.Item{}, spawned: map[string]bool{},
-		hooks: map[string]domain.ItemID{},
+		hooks: map[string]domain.ItemID{}, prefix: newPrefix(),
 	}
+}
+
+func newPrefix() string {
+	var b [6]byte
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
 }
 
 func (m *Mapper) SetTurn(turn domain.TurnID) { m.turn = turn }
@@ -599,7 +610,7 @@ func mustJSON(v any) json.RawMessage {
 // errorItem shows a turn error app-server gave up retrying.
 func (m *Mapper) errorItem(message string) []domain.Event {
 	m.errSeq++
-	item, err := domain.NewItem(domain.ItemID(fmt.Sprintf("error-%d", m.errSeq)), m.session, m.turn, "", domain.ItemError)
+	item, err := domain.NewItem(domain.ItemID(fmt.Sprintf("error-%s-%d", m.prefix, m.errSeq)), m.session, m.turn, "", domain.ItemError)
 	if err != nil {
 		return nil
 	}
@@ -629,7 +640,7 @@ func (m *Mapper) mapHook(run rpcHookRun, done bool) []domain.Event {
 	item := m.items[m.hooks[run.ID]]
 	if item == nil {
 		m.hookSeq++
-		item, _ = domain.NewItem(domain.ItemID(fmt.Sprintf("hook-%d", m.hookSeq)), m.session, m.turn, "", domain.ItemHook)
+		item, _ = domain.NewItem(domain.ItemID(fmt.Sprintf("hook-%s-%d", m.prefix, m.hookSeq)), m.session, m.turn, "", domain.ItemHook)
 		item.Name = strings.ToUpper(run.EventName[:1]) + run.EventName[1:]
 		m.items[item.ID] = item
 		m.hooks[run.ID] = item.ID
