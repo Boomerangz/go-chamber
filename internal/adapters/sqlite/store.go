@@ -21,7 +21,15 @@ import (
 //go:embed migrations/*.sql
 var migrations embed.FS
 
-type Store struct{ db *sql.DB }
+// Store keeps one connection for writes, which SQLite serializes anyway,
+// and a read-only pool beside it: in WAL mode a long read (a full history,
+// a search) then never holds up the append every published event makes.
+type Store struct {
+	db   *sql.DB
+	read *sql.DB
+}
+
+const readers = 4
 
 // Open opens (creating if needed) the database at path and applies pending
 // migrations. Schema version is tracked in PRAGMA user_version.
@@ -36,10 +44,16 @@ func Open(path string) (*Store, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("migrate %s: %w", path, err)
 	}
-	return &Store{db: db}, nil
+	read, err := sql.Open("sqlite", "file:"+path+"?mode=ro&_pragma=busy_timeout(5000)&_pragma=query_only(1)")
+	if err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	read.SetMaxOpenConns(readers)
+	return &Store{db: db, read: read}, nil
 }
 
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error { return errors.Join(s.read.Close(), s.db.Close()) }
 
 func (s *Store) Sessions() app.SessionRepo { return sessionRepo{s.db} }
 
@@ -266,3 +280,6 @@ func decodeQuota(blob string) (domain.QuotaSnapshot, error) {
 	}
 	return q, nil
 }
+
+// reader is the pool reads go through.
+func (s *Store) reader() *sql.DB { return s.read }

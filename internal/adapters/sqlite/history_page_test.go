@@ -9,7 +9,7 @@ import (
 
 func TestHistoryPageStartsAtTailAndReconstructsSplitMessage(t *testing.T) {
 	s := openTest(t)
-	log := eventLog{s.db}
+	log := eventLog{db: s.db}
 	ctx := context.Background()
 	events := []domain.Event{
 		{Seq: 1, Type: domain.EventItemUpdated, Item: &domain.Item{ID: "parent", Kind: domain.ItemSubagent}},
@@ -63,7 +63,7 @@ func TestHistoryPageStartsAtTailAndReconstructsSplitMessage(t *testing.T) {
 
 func TestHistoryPageRestoresStateAndOpenRequestsBeforeTheTail(t *testing.T) {
 	s := openTest(t)
-	log := eventLog{s.db}
+	log := eventLog{db: s.db}
 	ctx := context.Background()
 	request := &domain.Request{ID: "r", SessionID: "s"}
 	for _, ev := range []domain.Event{
@@ -100,7 +100,7 @@ func TestHistoryPageRestoresStateAndOpenRequestsBeforeTheTail(t *testing.T) {
 
 func TestHistoryPageDoesNotLetQuotaPollingHideTheLatestMessage(t *testing.T) {
 	s := openTest(t)
-	log := eventLog{s.db}
+	log := eventLog{db: s.db}
 	ctx := context.Background()
 	if err := log.Append(ctx, domain.Event{SessionID: "s", Seq: 1, Type: domain.EventItemUpdated, Item: &domain.Item{ID: "latest", Text: "answer"}}); err != nil {
 		t.Fatal(err)

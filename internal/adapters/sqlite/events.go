@@ -4,13 +4,24 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/igorzygin/go-chamber/internal/app"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
-type eventLog struct{ db *sql.DB }
+// eventLog writes through db and reads through read, the writer itself
+// when read is nil.
+type eventLog struct{ db, read *sql.DB }
+
+func (l eventLog) reader() *sql.DB {
+	if l.read != nil {
+		return l.read
+	}
+	return l.db
+}
 
 const messageDeleteSQL = `DELETE FROM messages_fts WHERE rowid =
 	(SELECT id FROM message_keys WHERE session_id = ? AND item_id = ?)`
@@ -27,12 +38,15 @@ const historySQL = `SELECT body FROM events e WHERE session_id = ? AND seq > ?
 		WHERE u.session_id = e.session_id AND u.item_id = e.item_id AND u.type = 'item.updated'), 0))
 	ORDER BY seq`
 
+// ErrSeqTaken is an append whose seq the session already has.
+var ErrSeqTaken = errors.New("event seq already stored")
+
 // Events returns the persistent event log with full-text message search.
 func (s *Store) Events() interface {
 	app.EventLog
 	app.MessageSearch
 } {
-	return eventLog{s.db}
+	return eventLog{db: s.db, read: s.read}
 }
 
 func (l eventLog) Append(ctx context.Context, ev domain.Event) error {
@@ -53,10 +67,18 @@ func (l eventLog) Append(ctx context.Context, ev domain.Event) error {
 		return err
 	}
 	defer tx.Rollback() //nolint:errcheck // no-op after Commit
-	if _, err := tx.ExecContext(ctx,
+	res, err := tx.ExecContext(ctx,
 		`INSERT OR IGNORE INTO events (session_id, seq, type, item_id, text, body) VALUES (?,?,?,?,?,?)`,
-		ev.SessionID, ev.Seq, ev.Type, itemID, text, string(body)); err != nil {
+		ev.SessionID, ev.Seq, ev.Type, itemID, text, string(body))
+	if err != nil {
 		return err
+	}
+	// A taken seq means someone else numbers this session too (another
+	// process on the same data): say so instead of dropping the event.
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n == 0 {
+		return fmt.Errorf("%w: session %s seq %d", ErrSeqTaken, ev.SessionID, ev.Seq)
 	}
 	if searchable(ev) {
 		if err := index(ctx, tx, ev.SessionID, ev.Item); err != nil {
@@ -122,7 +144,7 @@ func (l eventLog) Requests(ctx context.Context, session domain.SessionID) ([]dom
 }
 
 func (l eventLog) query(ctx context.Context, q string, args ...any) ([]domain.Event, error) {
-	rows, err := l.db.QueryContext(ctx, q, args...)
+	rows, err := l.reader().QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -144,7 +166,7 @@ func (l eventLog) query(ctx context.Context, q string, args ...any) ([]domain.Ev
 
 func (l eventLog) LastSeq(ctx context.Context, session domain.SessionID) (domain.Seq, error) {
 	var seq domain.Seq
-	err := l.db.QueryRowContext(ctx,
+	err := l.reader().QueryRowContext(ctx,
 		`SELECT COALESCE(MAX(seq), 0) FROM events WHERE session_id = ?`, session).Scan(&seq)
 	return seq, err
 }
@@ -159,7 +181,7 @@ func (l eventLog) Search(ctx context.Context, query string, limit int) ([]app.Se
 	if match == "" {
 		return []app.SearchHit{}, nil
 	}
-	rows, err := l.db.QueryContext(ctx, `
+	rows, err := l.reader().QueryContext(ctx, `
 		SELECT session_id, item_id, text
 		FROM messages_fts WHERE messages_fts MATCH ? ORDER BY bm25(messages_fts) LIMIT 1000`, match)
 	if err != nil {

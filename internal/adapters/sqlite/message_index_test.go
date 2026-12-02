@@ -75,7 +75,7 @@ func TestMessageLookupMigrationBackfillsLegacyArchive(t *testing.T) {
 	if rowid != 99 {
 		t.Fatalf("backfilled rowid = %d, want 99", rowid)
 	}
-	log := eventLog{db}
+	log := eventLog{db: db}
 	ctx := context.Background()
 	hits, err := log.Search(ctx, "legacytext", 10)
 	if err != nil || len(hits) != 1 {
