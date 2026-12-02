@@ -5,6 +5,7 @@ package hub
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"slices"
 	"sync"
 	"time"
@@ -224,7 +225,7 @@ func (h *Hub) LastSeq(session domain.SessionID) domain.Seq {
 
 // Subscribe returns a subscriber that receives newly published events.
 func (h *Hub) Subscribe() *Subscriber {
-	s := &Subscriber{hub: h, ch: make(chan domain.Event, 256), done: make(chan struct{})}
+	s := &Subscriber{hub: h, ch: make(chan domain.Event, 256), done: make(chan struct{}), lagged: make(chan struct{})}
 	h.mu.Lock()
 	h.subs[s] = struct{}{}
 	h.mu.Unlock()
@@ -250,9 +251,17 @@ type Subscriber struct {
 	ch        chan domain.Event
 	done      chan struct{}
 	closeOnce sync.Once
+	// lagged is closed on the first event dropped for this subscriber.
+	lagged  chan struct{}
+	lagOnce sync.Once
 }
 
 func (s *Subscriber) Events() <-chan domain.Event { return s.ch }
+
+// Lagged is closed once an event could not be delivered because the
+// subscriber fell behind. What it saw since is incomplete: a stream to a
+// client should end so the client resyncs, a watcher should look again.
+func (s *Subscriber) Lagged() <-chan struct{} { return s.lagged }
 
 // Done is closed when the subscriber is closed.
 func (s *Subscriber) Done() <-chan struct{} { return s.done }
@@ -270,8 +279,12 @@ func (s *Subscriber) deliver(ev domain.Event) {
 	case s.ch <- ev:
 	case <-s.done:
 	default:
-		// Slow consumer: drop the event. The client detects the sequence gap
-		// and refetches the backlog.
+		// Slow consumer: drop the event rather than hold up every session,
+		// and mark the subscriber so it does not take its stream as whole.
+		s.lagOnce.Do(func() {
+			close(s.lagged)
+			s.hub.fail(fmt.Errorf("event subscriber lagged: dropped %s seq %d of session %s", ev.Type, ev.Seq, ev.SessionID))
+		})
 	}
 }
 
