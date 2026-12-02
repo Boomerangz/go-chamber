@@ -4,7 +4,7 @@ FAKE_CLAUDE := bin/fakes/claude
 FAKE_CODEX := bin/fakes/codex
 FAKE_OPENCODE := bin/fakes/opencode
 
-.PHONY: all dev build web test test-web test-protocol-tools cover-gate mutate mutate-go mutate-web lint e2e check clean restart
+.PHONY: all dev build web test test-web test-protocol-tools cover-gate cover-gate-go mutate mutate-go mutate-web lint lint-go lint-web e2e check check-go check-web check-all web-stamp-verify web-stamp-write clean restart
 
 all: check
 
@@ -43,10 +43,12 @@ test-protocol-tools:
 	PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests
 	cd third_party/vt && go test ./...
 
-cover-gate:
-	$(GO_TEST) -coverprofile=coverage.out ./... >/dev/null
+# -p caps parallel test binaries: agents run suites side by side on one machine.
+cover-gate-go:
+	$(GO_TEST) -p 4 -coverprofile=coverage.out ./... >/dev/null
 	scripts/coverage-gate coverage.out
-	$(MAKE) test-web
+
+cover-gate: cover-gate-go test-web
 
 mutate: mutate-go mutate-web
 
@@ -56,9 +58,13 @@ mutate-go:
 mutate-web: web/node_modules
 	cd web && npm run mutate
 
-lint: web/node_modules
-	golangci-lint run ./...
+lint-go:
+	golangci-lint run --concurrency 4 ./...
+
+lint-web: web/node_modules
 	cd web && npm run lint && npm run typecheck
+
+lint: lint-go lint-web
 
 e2e: build $(FAKE_CLAUDE) $(FAKE_CODEX) $(FAKE_OPENCODE) e2e/.installed
 	cd e2e && npx playwright test
@@ -66,9 +72,24 @@ e2e: build $(FAKE_CLAUDE) $(FAKE_CODEX) $(FAKE_OPENCODE) e2e/.installed
 e2e/.installed: e2e/package.json
 	cd e2e && npm install && touch .installed
 
+# The web UI is frozen: its lint, unit and browser suites run on demand
+# (check-web), and check only verifies the stamp check-web leaves behind.
 # Mutation testing is out of check for now: run alongside parallel agents'
 # suites it exhausted the machine's memory. `make mutate` still runs it.
-check: lint cover-gate test-protocol-tools e2e
+check: check-go web-stamp-verify
+
+check-go: lint-go cover-gate-go test-protocol-tools
+
+check-web: lint-web test-web e2e
+	scripts/web-stamp write
+
+check-all: check-go check-web
+
+web-stamp-verify:
+	scripts/web-stamp verify
+
+web-stamp-write:
+	scripts/web-stamp write
 
 # The live instance is the launchd agent ~/Library/LaunchAgents/dev.go-chamber.web.plist running $(BIN).
 restart: build

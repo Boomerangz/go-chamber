@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""Records which state of the web UI and of the API it consumes was last checked.
+
+The web UI is frozen and its lint, unit and browser suites run on demand, so
+`make check` only compares a digest: of the wire goldens the web decodes and of
+the web and e2e sources. A mismatch means `make check-web` has to run again.
+
+Usage: scripts/web-stamp verify|write [--root DIR]
+"""
+import argparse
+import hashlib
+import pathlib
+import subprocess
+import sys
+
+STAMP = "web/.contract-stamp"
+
+# What a change to must send the web suites round again.
+INPUTS = [
+    "internal/wire/testdata",
+    "web/src",
+    "web/public",
+    "web/index.html",
+    "web/package.json",
+    "web/package-lock.json",
+    "web/vite.config.ts",
+    "e2e/tests",
+    "e2e/fixtures",
+    "e2e/package.json",
+    "e2e/playwright.config.ts",
+]
+
+
+def files(root):
+    """Tracked and not-yet-tracked files under INPUTS, ignoring what git ignores."""
+    out = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others",
+         "--exclude-standard", "--", *INPUTS],
+        check=True, capture_output=True).stdout
+    names = {name for name in out.decode().split("\0") if name and name != STAMP}
+    # A deleted file stays in the index until staged; it is gone for the suites.
+    return sorted(name for name in names if (root / name).is_file())
+
+
+def digest(root):
+    total = hashlib.sha256()
+    for name in files(root):
+        content = hashlib.sha256((root / name).read_bytes()).hexdigest()
+        total.update(f"{name}\0{content}\n".encode())
+    return total.hexdigest()
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("command", choices=["verify", "write"])
+    parser.add_argument("--root", default=pathlib.Path(__file__).resolve().parents[1])
+    args = parser.parse_args(argv)
+    root = pathlib.Path(args.root)
+    stamp = root / STAMP
+    current = digest(root)
+    if args.command == "write":
+        stamp.parent.mkdir(parents=True, exist_ok=True)
+        stamp.write_text(current + "\n")
+        return 0
+    recorded = stamp.read_text().strip() if stamp.is_file() else ""
+    if recorded == current:
+        return 0
+    print("web-stamp: the web UI or the API goldens it reads changed since the web "
+          "suites last passed; run `make check-web`", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
