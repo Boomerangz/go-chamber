@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"time"
 
 	wp "github.com/SherClockHolmes/webpush-go"
 
@@ -48,6 +49,9 @@ type Service struct {
 	subs []Subscription
 }
 
+// sendTimeout bounds one request to a push service, which may hang.
+var sendTimeout = 30 * time.Second
+
 const (
 	keysFile = "vapid.json"
 	subsFile = "push-subscriptions.json"
@@ -56,7 +60,7 @@ const (
 // Open loads the VAPID keys (creating them on first use) and subscriptions
 // from dir. subject is the contact push services may use (mailto: or https:).
 func Open(dir, subject string) (*Service, error) {
-	s := &Service{dir: dir, subject: subject, client: &http.Client{}}
+	s := &Service{dir: dir, subject: subject, client: &http.Client{Timeout: sendTimeout}}
 	if err := readJSON(filepath.Join(dir, keysFile), &s.keys); errors.Is(err, os.ErrNotExist) {
 		priv, pub, err := wp.GenerateVAPIDKeys()
 		if err != nil {

@@ -124,9 +124,30 @@ func (n *Notifications) answered(id domain.RequestID) bool {
 	return was
 }
 
+// pushQueue is how many notifications may wait for a slow push service;
+// beyond it new ones are dropped.
+const pushQueue = 64
+
 // Watch pushes notifications for events until the channel closes or ctx ends.
-// Delivery errors are dropped: a missed notification is not worth a retry.
+// Pushes go out in order from a queue, so a push service that hangs never
+// stops the watcher from taking events. Delivery errors are dropped: a
+// missed notification is not worth a retry.
 func (n *Notifications) Watch(ctx context.Context, events <-chan domain.Event, p Pusher) {
+	queue := make(chan Notification, pushQueue)
+	sent := make(chan struct{})
+	go func() {
+		defer close(sent)
+		for note := range queue {
+			if ctx.Err() != nil {
+				return
+			}
+			_ = p.Push(ctx, note)
+		}
+	}()
+	defer func() {
+		close(queue)
+		<-sent
+	}()
 	for {
 		select {
 		case ev, ok := <-events:
@@ -134,7 +155,10 @@ func (n *Notifications) Watch(ctx context.Context, events <-chan domain.Event, p
 				return
 			}
 			if note := n.For(ctx, ev); note != nil {
-				_ = p.Push(ctx, *note)
+				select {
+				case queue <- *note:
+				default: // the push service is stuck; this one is lost
+				}
 			}
 		case <-ctx.Done():
 			return
