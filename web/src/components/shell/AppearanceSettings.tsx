@@ -3,6 +3,7 @@ import { type TextSize, type Theme, useAppearanceStore } from '../../stores/appe
 import type { Hooks } from '../../lib/tree'
 import { useLayoutStore } from '../../stores/layout'
 import { icon } from '../icon'
+import { radioKey } from '../../lib/radio'
 
 const themes: [Theme, string][] = [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]
 const sizes: [TextSize, string][] = [['small', 'Small'], ['default', 'Default'], ['large', 'Large']]
@@ -13,9 +14,9 @@ function Choice<T extends string>(props: { label: string; options: [T, string][]
   return (
     <div className="appearance-row">
       <span className="appearance-label">{props.label}</span>
-      <div className="segmented" role="radiogroup" aria-label={props.label}>
+      <div className="segmented" role="radiogroup" aria-label={props.label} onKeyDown={radioKey}>
         {props.options.map(([v, word]) => (
-          <button key={v} type="button" role="radio" aria-checked={props.value === v} onClick={() => props.onChange(v)}>
+          <button key={v} type="button" role="radio" aria-checked={props.value === v} tabIndex={props.value === v ? 0 : -1} onClick={() => props.onChange(v)}>
             {word}
           </button>
         ))}

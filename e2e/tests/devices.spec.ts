@@ -1,4 +1,8 @@
-import { devices, expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import { devices, expect, test as base, type APIRequestContext, type Page } from '@playwright/test'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { createServer } from 'node:net'
+import path from 'node:path'
 import fs from 'node:fs'
 import os from 'node:os'
 import { token } from '../playwright.config'
@@ -9,6 +13,33 @@ import { showPane } from './pane'
 
 const headers = { Authorization: `Bearer ${token}` }
 const ownDir = () => fs.realpathSync(fs.mkdtempSync(`${os.tmpdir()}/gc-devices-`))
+
+// Presence belongs to the whole server: other specs must not take this test's focus.
+const test = base.extend<{ chime: { url: string; request: APIRequestContext } }>({
+  chime: async ({ playwright }, use) => {
+    const dir = ownDir()
+    fs.writeFileSync(path.join(dir, 'token'), token)
+    const probe = createServer()
+    await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve))
+    const { port } = probe.address() as { port: number }
+    await new Promise<void>((resolve) => probe.close(() => resolve()))
+    const url = `http://127.0.0.1:${port}`
+    const server = spawn(path.resolve('../bin/go-chamber'), ['-addr', `127.0.0.1:${port}`, '-data', dir, '-tmux=false', '-rtc-ice', '[]'], {
+      env: { ...process.env, PATH: `${path.resolve('../bin/fakes')}:${process.env.PATH}`, CLAUDE_CONFIG_DIR: path.join(dir, 'claude') }, stdio: 'ignore',
+    })
+    try {
+      await expect.poll(async () => { try { return (await fetch(`${url}/api/health`)).status } catch { return 0 } }).toBe(401)
+      const request = await playwright.request.newContext({ baseURL: url })
+      try { await use({ url, request }) } finally { await request.dispose() }
+    } finally {
+      if (server.exitCode === null) {
+        const exited = once(server, 'exit')
+        server.kill('SIGTERM')
+        await exited
+      }
+    }
+  },
+})
 
 interface Snap {
   id: string
@@ -77,19 +108,16 @@ test('what the owner read on one device is not new on the other', async ({ page,
   await phoneContext.close()
 })
 
-// Sounds on everywhere, the chime plays once: on the page the owner was at
-// last, whichever device it is on. Presence is server-wide, so a page of a
-// spec running alongside may take "last" for a moment: the page that should
-// sound is focused again before each try, and the other must stay silent.
-test('a finished turn chimes only where the owner was last', async ({ page, browser, isMobile }) => {
+// Sounds on everywhere, the chime plays once on the last-used device.
+// Its backend is isolated because presence is server-wide.
+test('a finished turn chimes only where the owner was last', async ({ page, browser, isMobile, chime }) => {
   // It brings its own phone; two runs at once would take "last" from each other.
   test.skip(isMobile, 'the desktop run has a phone of its own')
   let id = ''
   const presence = new Map<Page, {client: string; active: string}>()
   const listen = async (p: Page) => {
     const seen = {client: '', active: ''}; presence.set(p, seen)
-    // This shared server also publishes other specs' completed turns and
-    // permission requests. Count only this scenario's notification events.
+    // Count only this session's notification events in both views.
     await p.routeWebSocket('**/api/ws', (ws) => {
       const server = ws.connectToServer()
       ws.onMessage((message) => {
@@ -114,7 +142,7 @@ test('a finished turn chimes only where the owner was last', async ({ page, brow
         return create.call(this)
       }
     })
-    await p.goto(`/?token=${token}`)
+    await p.goto(`${chime.url}/?token=${token}`)
   }
   const tones = (p: Page) => p.evaluate(() => (window as unknown as { tones: number }).tones)
   // A focus event says "the owner is here", as switching to the page does.
@@ -132,13 +160,13 @@ test('a finished turn chimes only where the owner was last', async ({ page, brow
   const phone = await phoneContext.newPage()
   await listen(page)
   await listen(phone)
-  id = await newSession(page.request)
+  id = await newSession(chime.request)
   let turns = 0
   const finish = async () => {
-    const was = (await snapshot(page.request, id)).endedAt ?? ''
-    const sent = await page.request.post(`/api/sessions/${id}/messages`, { headers, data: { text: `chime check ${++turns}` } })
+    const was = (await snapshot(chime.request, id)).endedAt ?? ''
+    const sent = await chime.request.post(`/api/sessions/${id}/messages`, { headers, data: { text: `chime check ${++turns}` } })
     expect(sent.ok()).toBe(true)
-    await expect.poll(async () => (await snapshot(page.request, id)).endedAt ?? '').not.toBe(was)
+    await expect.poll(async () => (await snapshot(chime.request, id)).endedAt ?? '').not.toBe(was)
   }
   const chimesOn = async (here: Page, silent: Page) => {
     const quiet = await tones(silent)

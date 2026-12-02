@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { token } from '../playwright.config'
-import { openNewSession } from './pane'
+import { openNewSession, showAppControls } from './pane'
 
 test('chimes when the agent asks for a decision once sounds are on', async ({ page }, info) => {
   // count synthesized tones instead of listening for them
@@ -45,5 +45,6 @@ test('chimes when the agent asks for a decision once sounds are on', async ({ pa
   await expect.poll(() => page.evaluate(() => (window as unknown as { tones: number }).tones)).toBeGreaterThanOrEqual(3)
 
   await page.reload()
+  await showAppControls(page)
   await expect(page.getByRole('button', { name: 'Sounds' })).toHaveAttribute('aria-pressed', 'true')
 })

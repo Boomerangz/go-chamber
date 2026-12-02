@@ -64,16 +64,20 @@ test("a question's Skip is quieter than its Submit", async ({ page }) => {
   expect(border).toBe('rgba(0, 0, 0, 0)')
 })
 
-test("a phone's top bar steps aside while the owner types in the chat", async ({ page, isMobile }) => {
+test("a phone keeps one chat header and hides its pane bar while typing", async ({ page, isMobile }) => {
   test.skip(!isMobile, 'the on-screen keyboard is a phone matter')
   await newSession(page)
   const modes = page.getByRole('radiogroup', { name: 'Mode' })
-  await expect(modes).toBeVisible()
+  await expect(modes).toBeHidden()
+  const views = page.getByRole('navigation', { name: 'Views' })
+  await expect(views).toBeVisible()
   await message(page).focus()
   await expect(page.locator('html')).toHaveAttribute('data-typing', 'chat')
   await expect(modes).toBeHidden()
+  await expect(views).toBeHidden()
   await message(page).blur()
-  await expect(modes).toBeVisible()
+  await expect(modes).toBeHidden()
+  await expect(views).toBeVisible()
 })
 
 test('a phone hides Attach while a turn runs: images wait for the next message', async ({ page, isMobile }) => {

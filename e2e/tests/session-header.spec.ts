@@ -40,11 +40,11 @@ test('a worktree header keeps its branch and its title readable beside a dock', 
   await expect(page.locator('.layout[data-dock="terminal"]')).toBeVisible()
   const branch = page.locator('.chat-header .session-branch')
   await expect(branch).toHaveText(`feature-x-${info.project.name}`)
-  expect(await branch.evaluate(fits)).toBe(true)
+  await expect.poll(() => branch.evaluate(fits)).toBe(true)
   await expect(page.locator('.chat-header .chat-repo')).toHaveText('very-long-repository-name')
   // The title keeps its whole width (it is short) before anything folds.
-  expect(await page.locator('.chat-heading h2').evaluate(fits)).toBe(true)
-  expect(await page.locator('.chat-header').evaluate(fits)).toBe(true)
+  await expect.poll(() => page.locator('.chat-heading h2').evaluate(fits)).toBe(true)
+  await expect.poll(() => page.locator('.chat-header').evaluate(fits)).toBe(true)
 })
 
 test('an archived session says so in its header and comes back from there', async ({ page }, info) => {

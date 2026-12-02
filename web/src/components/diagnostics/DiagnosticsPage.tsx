@@ -112,7 +112,7 @@ export default function DiagnosticsPage() {
             {(server.clis ?? []).map((c) => (
               <div key={c.agent}>
                 <dt>{`${c.name ?? (c.agent === 'opencode' ? 'OpenCode' : c.agent === 'claude' ? 'Claude Code' : 'Codex')} CLI`}</dt>
-                <dd>{c.found ? c.path || 'found' : `not found on PATH${c.hint ? ` · ${c.hint}` : ''}`}</dd>
+                <dd className="diagnostic-path">{c.found ? c.path || 'found' : `not found on PATH${c.hint ? ` · ${c.hint}` : ''}`}</dd>
               </div>
             ))}
           </dl>

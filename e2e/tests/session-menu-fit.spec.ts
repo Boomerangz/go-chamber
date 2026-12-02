@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import { expect, test, type Page } from '@playwright/test'
 import { token } from '../playwright.config'
-import { openNewSession, showPane } from './pane'
+import { showSessionDetails, openNewSession, showPane } from './pane'
 
 const EDGE = 14
 
@@ -13,6 +13,7 @@ async function namedSession(page: Page, name: string) {
   // A folder of its own: the shared /tmp group folds older rows away.
   await page.getByLabel('Working directory').fill(fs.realpathSync(fs.mkdtempSync(`${os.tmpdir()}/gc-menufit-`)))
   await page.getByRole('button', { name: 'New session', exact: true }).click()
+  await showSessionDetails(page)
   await page.getByRole('button', { name: 'Rename session' }).click()
   await page.getByRole('textbox', { name: 'Session name' }).fill(name)
   await page.keyboard.press('Enter')

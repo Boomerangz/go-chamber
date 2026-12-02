@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -12,6 +14,24 @@ import (
 	"testing"
 	"time"
 )
+
+func TestExecutableVersionIsStableContentHash(t *testing.T) {
+	path, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := fmt.Sprintf("%x", sha256.Sum256(data))
+	for range 2 {
+		got, err := executableVersion()
+		if err != nil || got != want {
+			t.Fatalf("version = %q, want %q, err %v", got, want, err)
+		}
+	}
+}
 
 type syncBuf struct {
 	mu sync.Mutex
@@ -105,5 +125,40 @@ func TestClaudeProjectsFollowsTheCLIConfigDir(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", "/cfg")
 	if got := claudeProjects("/home/u"); got != "/cfg/projects" {
 		t.Fatalf("override = %s", got)
+	}
+}
+
+func TestRunRefusesADataDirInUse(t *testing.T) {
+	dir := t.TempDir()
+	held, err := lockDataDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	err = run(context.Background(), []string{"-addr", "127.0.0.1:0", "-data", dir}, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "another go-chamber is running") {
+		t.Fatalf("run err = %v, want another go-chamber is running", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "go-chamber.db")); !os.IsNotExist(err) {
+		t.Fatalf("database touched before the lock: %v", err)
+	}
+}
+
+func TestRunPrintsTheTokenOnlyWhenItMadeIt(t *testing.T) {
+	dir := t.TempDir()
+	for i, wantToken := range []bool{true, false} {
+		ctx, cancel := context.WithCancel(context.Background())
+		out := &syncBuf{}
+		done := make(chan error, 1)
+		go func() { done <- run(ctx, []string{"-addr", "127.0.0.1:0", "-data", dir}, out) }()
+		for deadline := time.Now().Add(5 * time.Second); !strings.Contains(out.String(), "listening") && time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		}
+		cancel()
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(out.String(), "?token="); got != wantToken {
+			t.Fatalf("run %d: %q", i, out.String())
+		}
 	}
 }

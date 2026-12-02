@@ -385,7 +385,7 @@ func TestSlowSubscriberIsResyncedFromScrollback(t *testing.T) {
 	// pending. An in-flight prefix is optional; the resync itself is required.
 	got := recvFrame(t, slow.Output)
 	if !got.Resync {
-		if len(got.Data) < 5 || len(got.Data) > 8 || !strings.HasPrefix("12345678", string(got.Data)) {
+		if len(got.Data) < 5 || len(got.Data) > 8 || !strings.HasPrefix("12345678", string(got.Data)) { //nolint:gocritic // got.Data is a short prefix of the expected stream.
 			t.Fatalf("frame in flight = %+v", got)
 		}
 		got = recvFrame(t, slow.Output)

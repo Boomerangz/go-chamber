@@ -7,7 +7,7 @@ colors:
   paper-3: "#e7e4dd"
   ink: "#2c2b27"
   ink-2: "#57554e"
-  ink-3: "#75726a"
+  ink-3: "#68655e"
   rule: "#e4e0d9"
   rule-strong: "#8c8780"
   act: "#3550b8"
@@ -24,7 +24,7 @@ colors:
   paper-3-dark: "#23211e"
   ink-dark: "#d4cfc4"
   ink-2-dark: "#a7a297"
-  ink-3-dark: "#858076"
+  ink-3-dark: "#8d887e"
   rule-dark: "#2a2825"
   rule-strong-dark: "#6b665e"
   act-dark: "#9aa8e6"
@@ -176,7 +176,7 @@ components:
   composer:
     backgroundColor: "{colors.paper-2}"
     rounded: "{rounded.composer}"
-    padding: "8px 8px 8px 14px"
+    padding: "4px 4px 4px 12px"
 ---
 
 # Design System: go-chamber
@@ -217,7 +217,7 @@ A near-neutral paper and ink pair with three narrow signal colours, each ratione
 - **Pressed Paper** (`paper-2`): Only for hover and active rows (session, terminal, folder, model option) and for plaintext output blocks (tool output, request input). It is never a panel background.
 - **Deep Paper** (`paper-3`): The checked segment of the agent switch and the quota meter track.
 - **Ink** (`ink`): Body text, headings, the running mark, the user-turn rule, the selected-tab underline, neutral counts, filled effort segment.
-- **Ink 2 / Ink 3** (`ink-2`, `ink-3`): Secondary prose and metadata, then labels, placeholders, turn numbers and idle chrome.
+- **Ink 2 / Ink 3** (`ink-2`, `ink-3`): Secondary prose and metadata, then labels, placeholders, turn numbers and idle chrome. Both text tones keep at least 4.5:1 contrast on all three paper surfaces in either theme.
 - **Rule / Strong Rule** (`rule`, `rule-strong`): Hairlines that divide regions and the borders of buttons and the composer, then the edges of fields and output blocks. The strong rule holds 3:1 against the sheet in both schemes, so a field's edge is visible on its own; buttons and the filled composer don't need it and stay on the quiet rule.
 
 ### Named Rules
@@ -264,7 +264,9 @@ The transcript column is capped at the 72ch measure plus a 56px left margin in w
 
 The sessions list is an outline (deliberately unnumbered: it reorders with activity, so a number would name nothing): folder groups (name followed by `/` and a count in parentheses) with a 1px left rule indenting their sessions, and subagent children drawn with an L-shaped hairline connector. Each session row is one line where it fits: the agent letter (a quiet `ink-3` letter, no box), the title, then on its right the state mark, request count, unseen label, branch and age; a row with more to say than fits (waiting, a branch) takes those to a second line. The state is the mark alone, its word kept for screen readers and the tooltip, except waiting for you, which keeps its word; every row carries it, idle and detached included. Its "⋯" menu sits over the row's right edge on hover (always on phones, where the row keeps that edge clear). The list never scrolls sideways: long folder names and titles end in an ellipsis. The search, the folders, Archived and History read as one column that scrolls under the pinned search, so opening a section never squeezes the list. Archiving puts a session away, not its requests: an archived session that waits for you keeps its amber mark and count (the Archived fold carries the count too), stays in the Requests inbox, and its menu still stops a running turn; the archive itself says so in a notice with Undo.
 
-Spacing works on small steps (4, 6, 8, 10, 12, 14px) with a 20px gutter. At 1100px the sidebar narrows to 260px and the dock grows to 40%. At 720px the layout becomes a single pane switched by a fixed 56px bottom pane bar (Overview, Sessions, Chat, Requests, Changes: everything the desktop shows has a pane, none hidden), the top bar is one 44px row with the mode switch in the masthead's place, the sessions pane scrolls as a whole (the account and quotas at the end), the gutter drops to 14px, turn numbers move inline, buttons grow to 36px (the composer's row and a request's answers to a thumb's 44px, with Stop moved to the composer row's far end from Steer), inputs go to 16px to avoid zoom, and the folder picker becomes an 88dvh bottom sheet. Safe-area insets are honoured.
+Spacing works on small steps (4, 6, 8, 10, 12, 14px) with a 20px gutter. At 1100px the sidebar narrows to 260px and the dock grows to 40%. At 720px the layout becomes a single pane. An open chat keeps one 45px title row: a 16px title, its state mark, an amber shield-off icon when approvals are bypassed, and the details button. State words remain available to screen readers. Details reveal the folder, usage, rename and model controls, along with the app-wide mode switch and alert toggles. Other panes keep the 44px app bar. The fixed bottom pane bar keeps 44px icon targets in the chat and 56px labelled targets elsewhere (Overview, Sessions, Chat, Requests, Changes). The sessions pane scrolls as a whole (the account and quotas at the end), the gutter drops to 14px, turn numbers move inline, inputs go to 16px to avoid zoom, and the folder picker becomes an 88dvh bottom sheet. Safe-area insets are honoured.
+
+The empty composer is 42px high with a mouse, 46px on a phone, with its text line vertically centred. Phone action targets stay 44px. A placeholder never grows the field; a multiline draft grows it up to 40dvh and clearing it restores the compact row. The input and button row keep the same height as a turn starts and ends.
 
 ## Elevation & Depth
 
@@ -316,7 +318,7 @@ Plain typed commands on paper.
 - **Mode switch:** sans 13px/500 text tabs the full height of the top bar; `ink-3` at rest, ink with a 2px ink underline when checked. On a wide bar a tab's count sits on its corner, in the padding after the word, so a count that comes or goes moves no tab.
 - **Sessions TOC:** rows with a transparent 1px border; hover to `paper-2`; active to `paper-3` with an ink title, no frame.
 - **Dock rail:** 32px icon buttons with lucide icons at 1.5 stroke; pressed state is a 1px ink border. Counts sit on the corner: ink for neutral, amber for pending requests.
-- **Mobile:** a five-button pane bar (Overview, Sessions, Chat, Requests, Changes) with a 2px ink top rule on the selected pane and an amber count on Requests.
+- **Mobile:** a five-button pane bar (Overview, Sessions, Chat, Requests, Changes) with a 2px ink top rule on the selected pane and an amber count on Requests; in the chat the labels are kept for screen readers and the icons use 44px targets. Global modes and notification controls open with the session details.
 
 ### The REQUIRES Block (signature)
 The only amber object on screen. A 2px-cornered paper block with a 1px amber border and a 3px amber rule across its top. The title line pairs the keyword `Requires approval` (sans, `req`) with the request name in 18px/600 (the keyword at 13px), then the prompt, `tool: Name`, the input in an output block, and Allow (the ink answer), Allow for session (default), Deny (danger). A question is the same block in ink-blue with `Requires answer` and bordered option rows that take `act-wash` when checked. It enters from the left margin, draws its top rule across once it has settled, and scrolls itself into view.

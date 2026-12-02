@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { token } from '../playwright.config'
-import { openNewSession } from './pane'
+import { showAppControls, openNewSession } from './pane'
 
 test('a reload keeps the open session and terminal, Back returns', async ({ page }, info) => {
   const text = `route ${info.project.name}`
@@ -18,6 +18,7 @@ test('a reload keeps the open session and terminal, Back returns', async ({ page
   await expect(page.getByText(`echo: ${text}`)).toBeVisible()
   await expect(page).toHaveURL(sessionURL)
 
+  await showAppControls(page)
   await page.getByRole('radio', { name: /^Terminal/ }).click()
   const panel = page.getByRole('region', { name: 'Terminals' })
   await panel.getByLabel('Terminal folder').fill('/tmp')
@@ -38,6 +39,7 @@ test('terminal mode is a step of its own: its link opens it and Back returns to 
   await page.goto(`/terminal?token=${token}`)
   const terminal = page.getByRole('radio', { name: /^Terminal/ })
   await expect(terminal).toHaveAttribute('aria-checked', 'true')
+  await showAppControls(page)
   await page.getByRole('radio', { name: 'Diagnostics' }).click()
   await expect(page).toHaveURL(/\/diagnostics/)
   await page.goBack()

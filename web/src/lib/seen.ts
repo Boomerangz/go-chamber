@@ -34,6 +34,15 @@ export function saveSeen(sessionId: string, itemId: string): void {
   }
 }
 
+// forgetSeen drops the mark of a session that is gone.
+export function forgetSeen(sessionId: string): void {
+  try {
+    localStorage.removeItem(KEY + sessionId)
+  } catch {
+    // Storage may be blocked; nothing was kept then.
+  }
+}
+
 export interface UnseenInput {
   sessionId: string | undefined
   // session carries where the owner stopped on any device.

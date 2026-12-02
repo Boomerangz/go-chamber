@@ -7,7 +7,6 @@ import (
 	"net/http"
 
 	"github.com/coder/websocket"
-	"github.com/coder/websocket/wsjson"
 
 	"github.com/igorzygin/go-chamber/internal/app"
 	"github.com/igorzygin/go-chamber/internal/domain"
@@ -48,6 +47,9 @@ func (s *server) websocket(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	sub := s.cfg.Events.Subscribe()
 	defer sub.Close()
+	if err := writeEvent(ctx, c, map[string]string{"type": "server.version", "version": s.cfg.Version}); err != nil {
+		return
+	}
 
 	presence := s.cfg.Presence
 	var active <-chan string
@@ -57,10 +59,11 @@ func (s *server) websocket(w http.ResponseWriter, r *http.Request) {
 		defer stop()
 		active = updates
 		now := presence.Active()
-		if err := wsjson.Write(ctx, c, presenceFrame{Type: "presence", Active: &now}); err != nil {
+		if err := writeEvent(ctx, c, presenceFrame{Type: "presence", Active: &now}); err != nil {
 			return
 		}
 	}
+	go keepAlive(ctx, c, cancel)
 	// Reading notices close frames and a vanished peer, which cancels ctx,
 	// and takes the page's presence reports.
 	go func() {
@@ -89,9 +92,19 @@ func (s *server) websocket(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 	for {
+		// A stream with a hole must end before it says more: the page
+		// reconnects and reloads.
 		select {
+		case <-sub.Lagged():
+			_ = c.Close(StatusLagged, "missed events; reconnect")
+			return
+		default:
+		}
+		select {
+		case <-sub.Lagged():
+			continue
 		case ev := <-sub.Events():
-			if err := wsjson.Write(ctx, c, ev); err != nil {
+			if err := writeEvent(ctx, c, ev); err != nil {
 				return
 			}
 		case l := <-looks:
@@ -108,7 +121,7 @@ func (s *server) websocket(w http.ResponseWriter, r *http.Request) {
 				active = nil
 				continue
 			}
-			if err := wsjson.Write(ctx, c, presenceFrame{Type: "presence", Active: &now}); err != nil {
+			if err := writeEvent(ctx, c, presenceFrame{Type: "presence", Active: &now}); err != nil {
 				return
 			}
 		case <-sub.Done():

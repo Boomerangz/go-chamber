@@ -28,6 +28,10 @@ func TestWebSocketStreamsEvents(t *testing.T) {
 		t.Fatalf("dial: %v", err)
 	}
 	defer func() { _ = c.CloseNow() }()
+	var hello map[string]string
+	if err := wsjson.Read(ctx, c, &hello); err != nil || hello["type"] != "server.version" {
+		t.Fatalf("hello = %v, err %v", hello, err)
+	}
 
 	// Publish until the subscriber is registered; the transport, like the
 	// real client, fetches history separately for anything published earlier.
@@ -52,6 +56,22 @@ func TestWebSocketStreamsEvents(t *testing.T) {
 	}
 	if got.SessionID != "a" || got.Type != domain.EventTurnStarted {
 		t.Fatalf("event = %+v", got)
+	}
+}
+
+func TestWebSocketVersionSurvivesRestartButChangesWithBuild(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for _, version := range []string{"build-a", "build-a", "build-b"} {
+		ts := httptest.NewServer(NewServer(Config{Token: testToken, Events: hub.New(), Version: version}))
+		c := dialEvents(ctx, t, ts.URL)
+		var got map[string]string
+		err := wsjson.Read(ctx, c, &got)
+		_ = c.CloseNow()
+		ts.Close()
+		if err != nil || got["type"] != "server.version" || got["version"] != version {
+			t.Fatalf("hello = %v, want version %q, err %v", got, version, err)
+		}
 	}
 }
 

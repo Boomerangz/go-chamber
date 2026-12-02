@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { token } from '../playwright.config'
-import { openNewSession, showPane } from './pane'
+import { showAppControls, openNewSession, showPane } from './pane'
 
 test('Claude weekly usage expires and a fresh report replaces it', async ({ page }) => {
   // This scenario owns its quota reports. Other tests' turns on the shared
@@ -49,6 +49,7 @@ test('shows codex quota bars and session usage', async ({ page }) => {
   await page.getByLabel('Message').fill('hello')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
 
+  await showAppControls(page)
   await expect(page.getByLabel('Session usage')).toBeVisible()
   await showPane(page, 'Sessions')
   const quotas = page.getByLabel('Quotas', { exact: true })

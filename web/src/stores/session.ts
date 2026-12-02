@@ -12,6 +12,10 @@ import { parseRoute } from '../lib/route'
 import { branchError, folderError } from '../lib/branch'
 import { useCLIs } from '../lib/clis'
 import { RecentCache } from '../lib/chat-cache'
+import { forgetSeen } from '../lib/seen'
+import { clearDraft, useDrafts } from './drafts'
+import { forgetOutbox } from './outbox'
+import { forgetAnswer, forgetSessionAnswers } from './answers'
 
 const START_FAILED = "Couldn't start the session"
 
@@ -37,6 +41,7 @@ export interface SessionStore {
   pendingRequests: api.SessionRequest[]
   quotas: api.QuotaSnapshot[]
   connection: Connection
+  updateAvailable: boolean
   pane: Pane
   // groupModes is how each project folder is expanded in the sidebar.
   groupModes: Record<string, GroupMode>
@@ -179,6 +184,7 @@ function rememberMode(agent: api.AgentKind, mode: string): void {
 }
 
 let socket: WebSocket | null = null
+let loadedVersion: string | null = null
 let searchGeneration = 0
 let buffered: api.SessionEvent[] | null = null
 let generation = 0
@@ -190,6 +196,13 @@ let healthTimer: ReturnType<typeof setTimeout> | null = null
 // server is back: a cheap request, so a restart is noticed within a second or
 // two instead of after a backoff that may have grown to half a minute.
 const HEALTH_PROBE_MS = 1500
+// lastHeard is when the live socket last heard from the server. A socket
+// can stay half-open after sleep or a network change and look "online"
+// forever; the server sends no frames the page can see while nothing
+// happens, so a page waking up after STALE_SOCKET_MS of silence reconnects
+// (cheap: it reloads the lists and fetches what the open chat missed).
+let lastHeard = 0
+const STALE_SOCKET_MS = 60_000
 // queued holds live events for the active chat not yet folded in: text
 // deltas are applied at most every DELTA_FLUSH_MS so fast streams don't
 // re-render the whole chat per token.
@@ -269,6 +282,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
   pendingRequests: [],
   quotas: [],
   connection: 'connecting',
+  updateAvailable: false,
   pane: 'sessions',
   groupModes: loadGroupModes(),
   query: '',
@@ -691,6 +705,9 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
       // may have missed some, so reload them.
       void get().loadRequests()
       void get().loadQuotas()
+      // The open chat refetches its own gap below; any other session may
+      // have missed its state change, which only the list brings back.
+      if (ev.sessionId !== get().activeId) void get().loadSessions()
     }
     if (ev.type === 'session.removed') {
       removeSession(get, set, ev.sessionId)
@@ -716,6 +733,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     if (ev.type === 'request.resolved' && ev.request) {
       const key = requestKey(ev.request)
       requestLists.update(key, null)
+      forgetAnswer(key)
       set({ pendingRequests: get().pendingRequests.filter((r) => requestKey(r) !== key) })
     }
     const id = get().activeId
@@ -747,6 +765,8 @@ function keepChat(get: () => SessionStore): void {
 // closeChat empties the workspace, superseding the open chat's history
 // fetch and live queue.
 function closeChat(set: (partial: Partial<SessionStore>) => void): void {
+  if (resyncTimer) clearTimeout(resyncTimer)
+  resyncTimer = null
   generation++
   download?.abort.abort()
   olderDownload?.abort()
@@ -776,6 +796,13 @@ function removeSession(get: () => SessionStore, set: (partial: Partial<SessionSt
     sessionRevisions.delete(sid)
     chats.delete(sid)
     delete lastSeqs[sid]
+    // What this browser kept for the session goes with it.
+    clearDraft(sid)
+    forgetSeen(sid)
+    forgetOutbox(sid)
+    forgetSessionAnswers(sid)
+    useDrafts.getState().clearImages(sid)
+    useDrafts.getState().clearErrors(sid)
   }
   dropSessionNotices(gone)
   const dropped = pendingRequests.filter((r) => gone.has(r.sessionId))
@@ -807,6 +834,7 @@ function connect(
   const host = typeof location !== 'undefined' ? location.host : 'localhost'
   const ws = new WebSocket(`${scheme}://${host}/api/ws`)
   socket = ws
+  lastHeard = Date.now()
   set({ connection: 'connecting' })
   ws.onopen = () => {
     // Say where this page is: the server pushes nothing about a session a
@@ -820,6 +848,7 @@ function connect(
       }
     })
     reconnectDelay = 1000
+    lastHeard = Date.now()
     set({ connection: 'online', nextRetryAt: null })
     // Anything missed while offline: reload the lists the socket feeds.
     lastSeqs = {}
@@ -843,18 +872,28 @@ function connect(
     reconnectDelay = Math.min(reconnectDelay * 2, 30_000)
     probeHealth(get, set)
   }
-  ws.onerror = () => set({ connection: 'offline' })
+  ws.onerror = () => { if (socket === ws) set({ connection: 'offline' }) }
   ws.onmessage = (msg) => {
+    if (socket !== ws) return
+    lastHeard = Date.now()
+    let frame: api.SessionEvent | { type: 'presence'; active?: string } | { type: 'server.version'; version?: unknown }
     try {
-      const frame = JSON.parse(msg.data as string) as api.SessionEvent | { type: 'presence'; active?: string }
-      if (frame.type === 'presence') {
-        setActiveClient((frame as { active?: string }).active ?? '')
-        return
-      }
-      get().applyIncoming(frame as api.SessionEvent)
+      frame = JSON.parse(msg.data as string) as typeof frame
     } catch {
-      // ignore malformed frames
+      return // ignore malformed frames
     }
+    if (frame.type === 'server.version') {
+      if (typeof frame.version === 'string' && frame.version) {
+        loadedVersion ??= frame.version
+        set({ updateAvailable: loadedVersion !== frame.version })
+      }
+      return
+    }
+    if (frame.type === 'presence') {
+      setActiveClient((frame as { active?: string }).active ?? '')
+      return
+    }
+    get().applyIncoming(frame as api.SessionEvent)
   }
 }
 
@@ -898,9 +937,20 @@ function stopHealthProbe(): void {
 }
 
 // retryNow skips the rest of the backoff: the owner asked, or the page
-// just came back (wake from sleep, network back, tab shown).
-function retryNow(get: () => SessionStore, set: (partial: Partial<SessionStore>) => void): void {
-  if (socket) return
+// just came back (wake from sleep, network back, tab shown). On a wake a
+// socket that has been silent for long may be half-open: it is replaced.
+function retryNow(get: () => SessionStore, set: (partial: Partial<SessionStore>) => void, wake = false): void {
+  if (socket) {
+    if (!wake || Date.now() - lastHeard < STALE_SOCKET_MS) return
+    const stale = socket
+    socket = null
+    bindPresence(null)
+    try {
+      stale.close()
+    } catch {
+      // closing a dead socket may throw; it is dropped either way
+    }
+  }
   reconnectDelay = 1000
   connect(get, set)
 }
@@ -912,7 +962,7 @@ function listenForWake(get: () => SessionStore, set: (partial: Partial<SessionSt
   wakeListening = true
   const wake = () => {
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
-    retryNow(get, set)
+    retryNow(get, set, true)
   }
   window.addEventListener('online', wake)
   document.addEventListener('visibilitychange', wake)
@@ -1003,10 +1053,19 @@ function flush(get: () => SessionStore, set: (partial: Partial<SessionStore>) =>
     flushTimer = null
   }
   if (queued.length === 0) return
-  recordAgentBatch(performance.now() - (queuedAt ?? performance.now()), queued.length)
-  const chat = applyEvents(get().chat, queued)
+  const batch = queued
+  recordAgentBatch(performance.now() - (queuedAt ?? performance.now()), batch.length)
+  // The batch leaves the queue before folding: an event that can't be
+  // folded must not block every later one.
   queued = []
   queuedAt = null
+  let chat: ChatState
+  try {
+    chat = applyEvents(get().chat, batch)
+  } catch (err) {
+    console.error('go-chamber: could not apply live events', batch, err)
+    return
+  }
   if (get().activeId) markAgentUpdate(get().activeId!)
   set({ chat })
 }
@@ -1020,6 +1079,7 @@ function dropQueued(): void {
 
 // resetStore restores the initial state; used by tests.
 export function resetStore(): void {
+  loadedVersion = null
   useAttention.getState().reset()
   preferenceRequest++
   modelPreferenceRequests.clear()
@@ -1057,6 +1117,7 @@ export function resetStore(): void {
     pendingRequests: [],
     quotas: [],
     connection: 'connecting',
+    updateAvailable: false,
     pane: 'sessions',
     groupModes: loadGroupModes(),
     query: '',

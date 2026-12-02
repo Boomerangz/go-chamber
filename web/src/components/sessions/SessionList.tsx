@@ -381,8 +381,9 @@ function SessionRow(props: {
     // A row slides only when its place in its list changes (a waiting one
     // moving up); when the page above shifts it (the phone's form unfolding),
     // it moves at once with its group's header instead of sliding after it.
+    // The open row is pinned by scroll anchoring, so it must not slide too.
     <motion.li
-      layout="position"
+      layout={active ? false : 'position'}
       layoutDependency={props.place}
       transition={settle(reduced)}
       className={props.depth > 0 ? 'session-child' : undefined}

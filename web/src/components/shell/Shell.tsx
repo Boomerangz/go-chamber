@@ -4,6 +4,7 @@ import type { Health } from '../../lib/api'
 import { useRequestsFailure, useWaitingCount } from '../../lib/waiting'
 import { Activity, ChevronsRight, LogOut, FileDiff, Inbox, List, MessageSquareText, SquareTerminal } from 'lucide-react'
 import { icon } from '../icon'
+import { radioKey } from '../../lib/radio'
 import { DOCK_MAX, DOCK_MIN, SIDEBAR_MAX, SIDEBAR_MIN, useLayoutStore, visibleDock, type DockTab, type Mode } from '../../stores/layout'
 import { useSidebarShown } from './sidebarShown'
 import { formatCombo } from '../../lib/hotkeys'
@@ -39,7 +40,6 @@ export function ModeSwitch() {
   const waiting = mode !== 'agents' ? pending : 0
   const failure = useRequestsFailure()
   const unknown = mode !== 'agents' && failure !== null
-  const group = useRef<HTMLDivElement>(null)
   // Agents is the workspace: choosing it leaves the Overview too.
   const chooseMode = (id: Mode) => {
     setMode(id)
@@ -47,17 +47,10 @@ export function ModeSwitch() {
   }
   return (
     <div
-      ref={group}
       className="segmented mode-switch"
       role="radiogroup"
       aria-label="Mode"
-      onKeyDown={(e) => {
-        const at = step(e.key, modes.findIndex((m) => m.id === mode), modes.length)
-        if (at === null) return
-        e.preventDefault()
-        chooseMode(modes[at]!.id)
-        group.current?.querySelectorAll<HTMLElement>('[role="radio"]')[at]?.focus()
-      }}
+      onKeyDown={radioKey}
     >
       {modes.map((m, i) => (
         <button
@@ -385,7 +378,7 @@ export function PaneBar() {
             onClick={() => setPane(p.id)}
           >
             {p.icon}
-            {p.label}
+            <span className="panebar-label">{p.label}</span>
             {failed ? (
               <span className="badge failed" aria-hidden="true">
                 !

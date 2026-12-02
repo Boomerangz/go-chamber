@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import fs from 'node:fs'
 import os from 'node:os'
 import { token } from '../playwright.config'
-import { openNewSession, showShells } from './pane'
+import { showAppControls, openNewSession, showShells } from './pane'
 
 // Transport upgrades have their own scenarios in terminal-rtc.spec.ts.
 test.beforeEach(async ({ page }) => {
@@ -13,6 +13,7 @@ test('WebSocket terminal renders large output and replays it after reload', asyn
   const dir = fs.realpathSync(fs.mkdtempSync(`${os.tmpdir()}/gc-term-compression-`))
   fs.writeFileSync(`${dir}/output.txt`, '\x1b[32mrepeated terminal output\x1b[0m\r\n'.repeat(2000) + 'COMPRESSED-HISTORY-END\r\n')
   await page.goto(`/?token=${token}`)
+  await showAppControls(page)
   await page.getByRole('radio', { name: /^Terminal/ }).click()
   const panel = page.getByRole('region', { name: 'Terminals' })
   await panel.getByLabel('Terminal folder').fill(dir)
@@ -39,6 +40,7 @@ test('WebSocket terminal renders large output and replays it after reload', asyn
 test('independent terminal: run a command, survive reload, exit, close', async ({ page }) => {
   const dir = fs.realpathSync(fs.mkdtempSync(`${os.tmpdir()}/gc-term-`))
   await page.goto(`/?token=${token}`)
+  await showAppControls(page)
   await page.getByRole('radio', { name: /^Terminal/ }).click()
   const panel = page.getByRole('region', { name: 'Terminals' })
   await expect(page.getByRole('heading', { name: 'Start a session' })).toBeHidden()
@@ -89,6 +91,7 @@ test('independent terminal: run a command, survive reload, exit, close', async (
 
   await panel.getByRole('button', { name: `Close terminal ${dir.split('/').pop()}` }).click()
   await expect(panel.getByRole('tab', { name: new RegExp(dir.split('/').pop()!) })).toHaveCount(0)
+  await showAppControls(page)
   await page.getByRole('radio', { name: 'Agents' }).click()
   await expect(page.getByLabel('Search sessions')).toBeVisible()
 })
@@ -102,6 +105,7 @@ test('terminal in the session directory', async ({ page }) => {
   await expect(page.getByLabel('Message')).toBeVisible()
 
   const panel = page.getByRole('region', { name: 'Terminals' })
+  await showAppControls(page)
   await page.getByRole('radio', { name: /^Terminal/ }).click()
   await panel.getByRole('button', { name: `Open terminal in ${dir.split('/').pop()}` }).click()
   const screen = panel.getByTestId('terminal-view')

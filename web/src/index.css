@@ -26,7 +26,7 @@
   --paper-3: #e7e4dd;
   --ink: #2c2b27;
   --ink-2: #57554e;
-  --ink-3: #75726a;
+  --ink-3: #68655e;
   --rule: #e4e0d9;
   --rule-strong: #8c8780;
 
@@ -42,7 +42,7 @@
   --bad-wash: rgba(179, 38, 30, 0.08);
 
   /* the select chevron, drawn in ink-3 (a data URL can't take a variable) */
-  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%2375726a' stroke-width='1.5'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E");
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%2368655e' stroke-width='1.5'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E");
   --r: 6px;
   --measure: 72ch;
   --column: calc(var(--measure) + 56px);
@@ -82,7 +82,7 @@
     --paper-3: #23211e;
     --ink: #d4cfc4;
     --ink-2: #a7a297;
-    --ink-3: #858076;
+    --ink-3: #8d887e;
     --rule: #2a2825;
     --rule-strong: #6b665e;
     --act: #9aa8e6;
@@ -94,7 +94,7 @@
     --req-wash: rgba(227, 163, 58, 0.1);
     --bad: #f07a6a;
     --bad-wash: rgba(240, 122, 106, 0.1);
-    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23858076' stroke-width='1.5'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E");
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%238d887e' stroke-width='1.5'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E");
   }
 }
 :root[data-theme='dark'] {
@@ -104,7 +104,7 @@
   --paper-3: #23211e;
   --ink: #d4cfc4;
   --ink-2: #a7a297;
-  --ink-3: #858076;
+  --ink-3: #8d887e;
   --rule: #2a2825;
   --rule-strong: #6b665e;
   --act: #9aa8e6;
@@ -116,7 +116,7 @@
   --req-wash: rgba(227, 163, 58, 0.1);
   --bad: #f07a6a;
   --bad-wash: rgba(240, 122, 106, 0.1);
-  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23858076' stroke-width='1.5'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E");
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%238d887e' stroke-width='1.5'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E");
 }
 
 /* Appearance: the transcript's type a step down or up the scale, and a
@@ -737,20 +737,6 @@ button.health { border: 0; background: none; padding: 0; }
 .window small { color: var(--ink-3); font-family: var(--font-ui); font-size: var(--t-label); }
 
 /* ---------- chat: the document ---------- */
-.chat { display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; }
-.chat-header {
-  display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap;
-  padding: 12px var(--gutter); border-bottom: 1px solid var(--rule);
-}
-.chat-header > .avatar { align-self: flex-start; margin-top: 2px; }
-.chat-heading { display: grid; min-width: 0; flex: 1 1 240px; gap: 1px; }
-.chat-heading h2 { font-size: var(--t-title); font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chat-path { font-family: var(--font-mono); font-size: var(--t-meta); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chat-meta { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-left: auto; }
-.chat-meta .health { font-size: var(--t-meta); }
-.reviewer { display: flex; gap: 8px; align-items: center; font-family: var(--font-ui); font-size: var(--t-meta); color: var(--ink-3); }
-.usage { font-family: var(--font-ui); font-size: var(--t-meta); color: var(--ink-3); }
-
 .scroll { flex: 1; min-height: 0; overflow: auto; padding: 18px var(--gutter) 16px; border-bottom: 1px solid var(--rule); scroll-padding-bottom: 16px; container: transcript / inline-size; }
 /* the text column, with a margin to its left for turn numbers */
 .items, .scroll > .request, .scroll > .request-slot, .chat-hint {
@@ -898,25 +884,8 @@ button.health { border: 0; background: none; padding: 0; }
 .banner span { color: var(--ink-2); }
 .banner .banner-actions { margin-left: auto; display: flex; gap: 10px; align-items: center; color: var(--ink); }
 .banner-toggle { display: inline-flex; gap: 6px; align-items: center; font-size: var(--t-meta); cursor: pointer; }
-
-.composer {
-  display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px;
-  width: calc(100% - 2 * var(--gutter)); max-width: var(--column); margin: 12px auto 14px;
-  padding: 8px 8px 8px 14px;
-  border: 1px solid var(--rule); border-radius: 12px; background: var(--paper-2);
-  transition: border-color var(--dur-fast);
-}
-@media (hover: hover) { .composer:hover { border-color: var(--rule-strong); } }
-/* the composer holds focus most of the session: a quiet stronger edge, not
-   a standing blue one, so blue keeps meaning "press this" (the caret is
-   still blue) */
-.composer:focus-within { border-color: var(--rule-strong); }
-.composer textarea {
-  flex: 1; min-width: 0; min-height: 30px; max-height: 40vh; padding: 5px 0;
-  border: 0; outline: none; background: transparent; resize: none;
-  field-sizing: content; line-height: 1.45;
-}
-.composer-actions { display: flex; gap: 6px; margin-left: auto; }
+.app:has(> .update-banner) { grid-template-rows: auto auto minmax(0, 1fr); }
+.update-banner { width: auto; max-width: none; margin: 0; border-width: 0 0 1px; }
 
 /* empty document */
 .chat.empty { display: grid; place-items: center; }
@@ -976,7 +945,7 @@ button.health { border: 0; background: none; padding: 0; }
 
 /* ---------- requests: the REQUIRES block ---------- */
 .request {
-  position: relative; display: grid; gap: 8px;
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px;
   margin-top: 18px; margin-bottom: 4px; padding: 12px 14px 14px;
   border: 1px solid var(--req-mark); border-radius: var(--r);
   background: var(--paper);
@@ -1336,6 +1305,7 @@ button.health { border: 0; background: none; padding: 0; }
   .working-tail.waiting { display: none; }
   /* the keyboard is up for the chat: the modes wait above, the transcript has their room */
   html[data-typing='chat'] .topbar { display: none; }
+  html[data-typing='chat'] .app:has(> .update-banner) { grid-template-rows: auto minmax(0, 1fr); }
   /* the agents side by side, however many there are */
   .new-session .segmented { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
   /* the search field is the whole row's height, a finger's target */
@@ -1349,7 +1319,7 @@ button.health { border: 0; background: none; padding: 0; }
   .segmented.mode-switch button { flex: none; padding: 0 10px; }
   .mode-switch { max-width: 100%; }
   .layout { grid-template-columns: minmax(0, 1fr); padding-bottom: calc(56px + env(safe-area-inset-bottom)); }
-  .layout > *, .layout > .chat.empty, .layout > .dock { display: none; }
+  .layout > *, .layout > .chat, .layout > .chat.empty, .layout > .dock { display: none; }
   .layout[data-pane='sessions'] > .sidebar,
   .layout[data-pane='chat'] > .chat,
   .layout[data-pane='requests'] > .requests-pane { display: flex; }

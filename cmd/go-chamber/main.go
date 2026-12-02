@@ -4,7 +4,6 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -17,7 +16,6 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
-	"strings"
 	"syscall"
 	"time"
 
@@ -40,6 +38,25 @@ import (
 	"github.com/igorzygin/go-chamber/internal/domain"
 	"github.com/igorzygin/go-chamber/web"
 )
+
+// Hash once at startup: rebuilding the file under a running server must not
+// advertise a version it isn't serving yet.
+func executableVersion() (string, error) {
+	path, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = f.Close() }()
+	hash := sha256.New()
+	if _, err := io.Copy(hash, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(hash.Sum(nil)), nil
+}
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -72,6 +89,10 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	if err := fl.Parse(args); err != nil {
 		return err
 	}
+	version, err := executableVersion()
+	if err != nil {
+		return fmt.Errorf("identify build: %w", err)
+	}
 	iceServers, err := httpapi.ParseICEServers(*iceJSON)
 	if err != nil {
 		return err
@@ -86,7 +107,13 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	if err := os.MkdirAll(*dataDir, 0o700); err != nil {
 		return err
 	}
-	token, err := loadOrCreateToken(filepath.Join(*dataDir, "token"))
+	lock, err := lockDataDir(*dataDir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = lock.Close() }()
+	tokenPath := filepath.Join(*dataDir, "token")
+	token, freshToken, err := tokenFile(tokenPath)
 	if err != nil {
 		return err
 	}
@@ -142,7 +169,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		IdleTimeout:   *idle,
 		Logf:          func(format string, args ...any) { _, _ = fmt.Fprintf(os.Stderr, format+"\n", args...) },
 		Titlers:       map[domain.AgentKind]app.Titler{domain.AgentClaude: titler, domain.AgentCodex: titler},
-		Eraser:        store,
+		Eraser:        app.Erasers{fsys.SessionFiles{Root: *dataDir}, store},
 		Folders:       fsys.Reader{},
 		CLIs:          fsys.PathCLIs{},
 		Terminals:     terminals,
@@ -186,7 +213,8 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	srv := &http.Server{
-		Handler: httpapi.NewServer(httpapi.Config{
+		Handler: httpapi.Bounded(httpapi.NewServer(httpapi.Config{
+			Version:      version,
 			Lifecycle:    ctx,
 			ICEServers:   iceServers,
 			RTCInterface: *rtcInterface,
@@ -218,12 +246,14 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 			}),
 			MCP:   mcp.Handler(),
 			OAuth: auth,
-		}),
+		})),
 		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       2 * time.Minute,
 	}
-	if _, err := fmt.Fprintf(out, "go-chamber listening on http://%s/?token=%s\n", ln.Addr(), token); err != nil {
-		return err
+	if exposedWithoutTLS(*addr) {
+		_, _ = fmt.Fprintf(os.Stderr, "go-chamber: warning: %s is reachable beyond this machine over plain HTTP; the token and cookie cross the network in clear (put a TLS proxy in front, or listen on 127.0.0.1)\n", *addr)
 	}
+	announce(out, ln.Addr().String(), token, tokenPath, freshToken, isTerminal(out))
 
 	// MCP clients hold streams and calls open, which Shutdown would wait on;
 	// closed once the listener is, so no new ones arrive.
@@ -250,19 +280,8 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 // loadOrCreateToken keeps the access token stable across restarts so that
 // bookmarked URLs and installed PWAs keep working.
 func loadOrCreateToken(path string) (string, error) {
-	if b, err := os.ReadFile(path); err == nil {
-		if t := strings.TrimSpace(string(b)); t != "" {
-			return t, nil
-		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return "", err
-	}
-	buf := make([]byte, 32)
-	if _, err := rand.Read(buf); err != nil {
-		return "", err
-	}
-	t := hex.EncodeToString(buf)
-	return t, os.WriteFile(path, []byte(t+"\n"), 0o600)
+	t, _, err := tokenFile(path)
+	return t, err
 }
 
 // claudeProjects is where the Claude CLI keeps transcripts; CLAUDE_CONFIG_DIR

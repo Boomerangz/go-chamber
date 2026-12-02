@@ -21,6 +21,24 @@ vi.mock('../../lib/api', async (orig) => ({
 
 const session: Session = { id: 's1', title: 'One', agent: 'claude', cwd: '/src/app', status: 'idle' }
 
+it('selects agents with the keyboard, skipping unavailable CLIs', async () => {
+  vi.mocked(api.listAgents).mockResolvedValueOnce([
+    { agent: 'claude', found: true },
+    { agent: 'codex', found: false },
+    { agent: 'opencode', found: true },
+  ])
+  render(<Sidebar sessions={[]} onCreate={vi.fn()} />)
+  await userEvent.click(screen.getByRole('button', { name: /Start a session/ }))
+  const claude = await screen.findByRole('radio', { name: 'Claude' })
+  await waitFor(() => expect(screen.getByRole('radio', { name: 'Codex' })).toBeDisabled())
+  claude.focus()
+  await userEvent.keyboard('{ArrowRight}')
+  expect(screen.getByRole('radio', { name: 'OpenCode' })).toHaveFocus()
+  expect(screen.getByRole('radio', { name: 'OpenCode' })).toBeChecked()
+  const group = screen.getByRole('radiogroup', { name: 'Agent' })
+  expect([...group.querySelectorAll('button')].filter((r) => r.tabIndex === 0 && !r.disabled)).toHaveLength(1)
+})
+
 beforeEach(() => {
   localStorage.clear()
   resetStore()

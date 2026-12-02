@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { token } from '../playwright.config'
-import { openNewSession, showPane } from './pane'
+import { showAppControls, openNewSession, showPane } from './pane'
 
 // Shells and branches outlive a worktree folder no longer than they should:
 // removing the folder closes the terminals in it, deleting a session lets
@@ -68,6 +68,7 @@ test('removing a worktree closes its terminals on every open page; deleting a se
   const device = await browser.newContext({ baseURL })
   const other = await device.newPage()
   await other.goto(`/?token=${token}`)
+  await showAppControls(other)
   await other.getByRole('radio', { name: /^Terminal/ }).click()
   const list = other.getByRole('region', { name: 'Terminals' }).getByRole('tablist')
   await expect(list.getByRole('tab', { name: new RegExp(`^${inWorktree.title} [/~]`) })).toBeVisible()

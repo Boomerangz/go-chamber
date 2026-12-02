@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { token } from '../playwright.config'
-import { openNewSession, showShells } from './pane'
+import { showSessionDetails, showAppControls, openNewSession, showShells } from './pane'
 
 test('names a session and a terminal', async ({ page }, info) => {
   const name = `Release notes ${info.project.name}`
@@ -8,6 +8,7 @@ test('names a session and a terminal', async ({ page }, info) => {
   await openNewSession(page)
   await page.getByLabel('Working directory').fill('/tmp')
   await page.getByRole('button', { name: 'New session', exact: true }).click()
+  await showSessionDetails(page)
   await page.getByRole('button', { name: 'Rename session' }).click()
   await page.getByRole('textbox', { name: 'Session name' }).fill(name)
   await page.keyboard.press('Enter')
@@ -20,6 +21,7 @@ test('names a session and a terminal', async ({ page }, info) => {
   await page.reload()
   await expect(page.getByRole('heading', { name })).toBeVisible()
 
+  await showAppControls(page)
   await page.getByRole('radio', { name: /^Terminal/ }).click()
   const panel = page.getByRole('region', { name: 'Terminals' })
   await panel.getByLabel('Terminal folder').fill('/tmp')

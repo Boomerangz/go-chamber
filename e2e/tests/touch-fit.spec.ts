@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { token } from '../playwright.config'
-import { openNewSession, showSessionDetails } from './pane'
+import { showAppControls, openNewSession, showSessionDetails } from './pane'
 
 // Phones held sideways and touch tablets: the wide layout with a finger's
 // targets, a short window and the notch at a side.
@@ -71,6 +71,7 @@ test.describe('a phone held sideways', () => {
     await page.goto(`/s/${id}`)
     await expect(page.getByLabel('Message')).toBeVisible()
     await expect.poll(() => edges(page, inset)).toEqual([])
+    await showAppControls(page)
     await page.getByRole('radiogroup', { name: /mode/i }).getByRole('radio', { name: /^Terminal/ }).tap()
     await expect(page.locator('.term-sidebar')).toBeVisible()
     await expect.poll(() => edges(page, inset)).toEqual([])

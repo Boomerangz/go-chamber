@@ -1,3 +1,17 @@
+.chat { display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; }
+.chat-header {
+  display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap;
+  padding: 12px var(--gutter); border-bottom: 1px solid var(--rule);
+}
+.chat-header > .avatar { align-self: flex-start; margin-top: 2px; }
+.chat-heading { display: grid; min-width: 0; flex: 1 1 240px; gap: 1px; }
+.chat-heading h2 { font-size: var(--t-title); font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-path { font-family: var(--font-mono); font-size: var(--t-meta); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-meta { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-left: auto; }
+.chat-meta .health { font-size: var(--t-meta); }
+.reviewer { display: flex; gap: 8px; align-items: center; font-family: var(--font-ui); font-size: var(--t-meta); color: var(--ink-3); }
+.usage { font-family: var(--font-ui); font-size: var(--t-meta); color: var(--ink-3); }
+
 /* the folder line under the title: whole path on hover, a copy button revealed with it */
 .older-history { display: flex; justify-content: center; padding: 16px var(--gutter); color: var(--ink-2); }
 .chat-path-line { display: flex; align-items: center; gap: 4px; min-width: 0; }
@@ -73,6 +87,7 @@
 .no-approvals { font-family: var(--font-ui); font-size: var(--t-meta); color: var(--req); white-space: nowrap; }
 .no-approvals::before { content: '['; }
 .no-approvals::after { content: ']'; }
+.no-approvals .no-approvals-icon { display: none; }
 
 /* a message on its way: the user rule dashed, the words muted, until the
    agent records it */
@@ -156,13 +171,24 @@
   .chat-heading-skeleton { height: 24px; gap: 0; }
   .chat-heading-skeleton .skeleton-line + .skeleton-line { display: none; }
   .live-strip { margin-top: 8px; }
+  .chat-header:not([data-details='open']) { flex-wrap: nowrap; gap: 8px; padding-block: 4px; min-height: 44px; }
+  .chat-header:not([data-details='open']) h2 { font-size: var(--t-input); }
+  .chat-header:not([data-details='open']) .chat-meta { display: contents; }
+  .chat-header:not([data-details='open']) .chat-more { order: 3; align-self: center; }
+  .chat-header:not([data-details='open']) .status { order: 1; gap: 0; }
+  .chat-header:not([data-details='open']) .no-approvals { order: 2; display: inline-flex; }
+  .chat-header:not([data-details='open']) .no-approvals-icon { display: block; }
+  .chat-header:not([data-details='open']) .no-approvals::before,
+  .chat-header:not([data-details='open']) .no-approvals::after { content: none; }
+  .chat-header:not([data-details='open']) :is(.usage, .rename-btn, .archived-tag) { display: none; }
+  .chat-header:not([data-details='open']) :is(.status-word, .no-approvals-text) {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
 }
 
-/* the on-screen keyboard is up for a chat field (useTypingMark): the header
-   keeps only its title row, so the transcript keeps some room */
+/* The on-screen keyboard leaves the compact title row in place. */
 @media (max-width: 720px) {
   :root[data-typing='chat'] .chat-header { padding-top: 4px; padding-bottom: 4px; }
-  :root[data-typing='chat'] .chat-header:not([data-details='open']) .chat-meta { display: none; }
 }
 
 /* a touch screen keeps no hover: a tapped "⋯" doesn't keep a border */

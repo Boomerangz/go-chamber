@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { token } from '../playwright.config'
-import { openNewSession, showPane } from './pane'
+import { showAppControls, openNewSession, showPane } from './pane'
 
 const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' }
 
@@ -108,6 +108,7 @@ test.describe('terminal', () => {
     test.skip(info.project.name === 'mobile', 'keyboard shortcuts')
     const dir = fs.realpathSync(fs.mkdtempSync(`${os.tmpdir()}/gc-find-`))
     await page.goto(`/?token=${token}`)
+    await showAppControls(page)
     await page.getByRole('radio', { name: /^Terminal/ }).click()
     const panel = page.getByRole('region', { name: 'Terminals' })
     await panel.getByLabel('Terminal folder').fill(dir)
@@ -156,6 +157,7 @@ test.describe('terminal', () => {
     test.skip(info.project.name !== 'mobile', 'phone layout')
     const dir = fs.realpathSync(fs.mkdtempSync(`${os.tmpdir()}/gc-fold-`))
     await page.goto(`/?token=${token}`)
+    await showAppControls(page)
     await page.getByRole('radio', { name: /^Terminal/ }).click()
     const panel = page.getByRole('region', { name: 'Terminals' })
     await panel.getByLabel('Terminal folder').fill(dir)
@@ -181,6 +183,7 @@ test('diagnostics grade each metric and copy the report', async ({ page, context
   test.skip(info.project.name === 'mobile', 'clipboard permission is desktop Chromium')
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.goto(`/?token=${token}`)
+  await showAppControls(page)
   await page.getByRole('radio', { name: /^Diagnostics/ }).click()
   await expect(page.locator('.diagnostic-metric[data-level]').first()).toBeVisible()
   await page.getByRole('button', { name: 'Copy report' }).click()

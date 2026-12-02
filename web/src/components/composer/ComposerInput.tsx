@@ -121,6 +121,10 @@ export default function ComposerInput({ sessionId, agent, value, onChange, onSub
   useLayoutEffect(() => {
     const el = ref.current
     if (!el || sizesItself()) return
+    if (!value) {
+      el.style.height = ''
+      return
+    }
     el.style.height = 'auto'
     el.style.height = `${el.scrollHeight}px`
   }, [value])

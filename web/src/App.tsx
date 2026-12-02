@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import DiagnosticsPage from './components/diagnostics/DiagnosticsPage'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { monitorBrowser } from './lib/diagnostics'
 import DiffPanel from './components/changes/DiffPanel'
 import Chat from './components/chat/Chat'
@@ -11,6 +10,7 @@ import Sidebar from './components/sessions/Sidebar'
 import { DockRail, DockSplitter, HealthStatus, ModeSwitch, PaneBar, ShowSessions, SidebarSplitter, SignOut } from './components/shell/Shell'
 import { useSidebarShown } from './components/shell/sidebarShown'
 import Notices from './components/shell/Notices'
+import UpdateBanner from './components/shell/UpdateBanner'
 import Hotkeys from './components/shell/Hotkeys'
 import AttentionWindow, { AttentionPanel } from './components/shell/AttentionWindow'
 import { openShortcuts } from './components/shell/overlay'
@@ -20,8 +20,6 @@ import { Focus } from 'lucide-react'
 import OverviewToggle from './components/shell/OverviewToggle'
 import { icon } from './components/icon'
 import { LoadingLine } from './components/ui/Loading'
-import TerminalPanel from './components/terminal/TerminalPanel'
-import TerminalWorkspace from './components/terminal/TerminalWorkspace'
 import { fetchHealth, UNAUTHORIZED_EVENT, type Health } from './lib/api'
 import { setAttentionIcon } from './lib/favicon'
 import { usePending } from './lib/pending'
@@ -34,6 +32,10 @@ import { useWaitingCount } from './lib/waiting'
 import { settleRestoredDock, useLayoutStore, useLayoutVars, visibleDock } from './stores/layout'
 import { useSessionStore } from './stores/session'
 import { followSessions, useTerminalStore } from './stores/terminals'
+
+const DiagnosticsPage = lazy(() => import('./components/diagnostics/DiagnosticsPage'))
+const TerminalPanel = lazy(() => import('./components/terminal/TerminalPanel'))
+const TerminalWorkspace = lazy(() => import('./components/terminal/TerminalWorkspace'))
 
 export default function App() {
   const [health, retryHealth] = useHealth()
@@ -75,7 +77,7 @@ export default function App() {
   useRouteSync(health === 'online')
 
   return (
-    <div className="app">
+    <div className="app" data-chat={health === 'online' && mode === 'agents' && pane === 'chat' && activeId ? true : undefined}>
       <header className="topbar">
         <div className="brand">
           <h1>go-chamber</h1>
@@ -116,6 +118,7 @@ export default function App() {
           {health === 'online' && <SignOut className="signout" />}
         </div>
       </header>
+      {health === 'online' && <UpdateBanner />}
       {health === 'unauthorized' && (
         <main className="notice panel">
           <h2>Signed out</h2>
@@ -140,10 +143,12 @@ export default function App() {
           </p>
         </main>
       )}
-      {health === 'online' && mode === 'diagnostics' && <DiagnosticsPage />}
+      {health === 'online' && mode === 'diagnostics' && (
+        <Suspense fallback={<LoadingLine>loading diagnostics…</LoadingLine>}><DiagnosticsPage /></Suspense>
+      )}
       {health === 'online' && mode === 'terminal' && (
         <main className="layout term-layout" aria-label="Terminal">
-          <TerminalWorkspace sessions={sessions} />
+          <Suspense fallback={<LoadingLine>loading terminals…</LoadingLine>}><TerminalWorkspace sessions={sessions} /></Suspense>
         </main>
       )}
       {health === 'online' && mode === 'agents' && (
@@ -161,7 +166,7 @@ export default function App() {
                   ) : dock === 'changes' ? (
                     <DiffPanel key={activeId} sessionId={activeId} />
                   ) : (
-                    <TerminalPanel sessionId={activeId} />
+                    <Suspense fallback={<LoadingLine>loading terminals…</LoadingLine>}><TerminalPanel sessionId={activeId} /></Suspense>
                   )}
                 </div>
               )}

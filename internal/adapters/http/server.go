@@ -22,6 +22,8 @@ import (
 const CookieName = "gc_token"
 
 type Config struct {
+	// Version identifies the served build, unchanged by a process restart.
+	Version string
 	// Lifecycle closes direct peer connections when the application shuts down.
 	Lifecycle  context.Context
 	ICEServers []ICEServer

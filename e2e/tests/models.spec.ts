@@ -10,7 +10,10 @@ async function newSession(page: Page, agent: 'Claude' | 'Codex') {
   await openNewSession(page)
   await page.getByRole('radio', { name: agent }).click()
   await page.getByLabel('Working directory').fill(dir)
+  const created = page.waitForResponse((response) => response.url().endsWith('/api/sessions') && response.request().method() === 'POST')
   await page.getByRole('button', { name: 'New session', exact: true }).click()
+  const { id } = await (await created).json() as { id: string }
+  await page.waitForURL(new RegExp(`/s/${id}(?:\\?|$)`))
   await expect(page.getByLabel('Message')).toBeVisible()
 }
 

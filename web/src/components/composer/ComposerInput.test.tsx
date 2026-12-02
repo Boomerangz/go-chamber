@@ -281,6 +281,8 @@ describe('ComposerInput', () => {
     Object.defineProperty(box(), 'scrollHeight', { configurable: true, get: () => 90 })
     await userEvent.type(box(), 'a')
     expect(box().style.height).toBe('90px')
+    await userEvent.clear(box())
+    expect(box().style.height).toBe('')
     vi.unstubAllGlobals()
   })
 })

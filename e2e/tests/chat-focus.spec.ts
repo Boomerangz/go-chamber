@@ -34,7 +34,8 @@ test('typing on a phone makes room for the transcript', async ({ page, isMobile 
   test.skip(!isMobile, 'the on-screen keyboard is a phone matter')
   await newSession(page)
   const header = page.locator('.chat-header')
-  const tall = (await header.boundingBox())!.height
+  const compact = (await header.boundingBox())!.height
+  expect(compact).toBeLessThanOrEqual(48)
   await page.getByLabel('Message').fill('ask me something')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   const card = page.locator('.request.question')
@@ -44,12 +45,12 @@ test('typing on a phone makes room for the transcript', async ({ page, isMobile 
   const other = card.getByPlaceholder('Other…').first()
   await other.focus()
   await expect(page.locator('html')).toHaveAttribute('data-typing', 'chat')
-  await expect(header.locator('.chat-meta')).toBeHidden()
-  expect((await header.boundingBox())!.height).toBeLessThan(tall)
+  await expect(header.locator('.status')).toBeVisible()
+  expect((await header.boundingBox())!.height).toBe(compact)
   await expect(other).toBeInViewport()
   await other.blur()
   await expect(page.locator('html')).not.toHaveAttribute('data-typing', 'chat')
-  await expect(header.locator('.chat-meta')).toBeVisible()
+  expect((await header.boundingBox())!.height).toBe(compact)
 })
 
 // The composer with the keyboard up hides the pane bar; it is back on blur.

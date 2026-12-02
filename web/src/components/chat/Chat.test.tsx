@@ -6,6 +6,7 @@ import { useCLIs } from '../../lib/clis'
 import { noteBrowse } from '../../lib/browse'
 import { initialChat, type ChatState } from '../../lib/events'
 import { resetDrafts } from '../../stores/drafts'
+import { resetOutbox } from '../../stores/outbox'
 import { notify, useNotices } from '../../stores/notices'
 import { resetStore, useSessionStore } from '../../stores/session'
 import Chat from './Chat'
@@ -18,6 +19,14 @@ vi.mock('../../lib/api', async (orig) => ({
 }))
 
 const session: api.Session = { id: 's1', agent: 'claude', cwd: '/home/me/project', status: 'idle', nativeId: 'n1' }
+
+it('restores the text draft when the route arrives before the session list on reload', async () => {
+  localStorage.setItem('gc.draft:s1', 'unfinished thought')
+  useSessionStore.setState({ activeId: 's1', sessions: [], sessionsStatus: 'loading' })
+  render(<Chat />)
+  act(() => useSessionStore.setState({ sessions: [session], sessionsStatus: 'ready' }))
+  expect(await screen.findByLabelText('Message')).toHaveValue('unfinished thought')
+})
 
 it('offers older messages above the loaded tail and shows retryable pagination errors', async () => {
   const loadOlder = vi.fn(async () => {})
@@ -83,7 +92,9 @@ beforeEach(() => {
   vi.stubGlobal('WebSocket', undefined)
   resetStore()
   resetDrafts()
+  resetOutbox()
   localStorage.clear()
+  sessionStorage.clear()
   useNotices.setState({ notices: [] })
   Element.prototype.scrollIntoView = vi.fn()
 })
@@ -309,6 +320,14 @@ describe('working tail', () => {
     const started = new Date(Date.now() - 42_000).toISOString()
     setup({ sessions: [{ ...session, status: 'running', activeAt: started }], chat: initialChat() })
     expect(screen.getByText('working · 0:42')).toBeInTheDocument()
+  })
+
+  it('names what the agent is doing now', () => {
+    vi.useFakeTimers()
+    setup({ chat: running([item('u1', 'user_message'), item('c1', 'command', { status: 'streaming', input: { command: 'make test' } })]) })
+    expect(screen.getByText('working · Running make test · 0:00')).toBeInTheDocument()
+    act(() => useSessionStore.setState({ chat: running([item('u1', 'user_message'), item('c1', 'command', { input: { command: 'make test' } })]) }))
+    expect(screen.getByText('working · 0:00')).toBeInTheDocument()
   })
 
   it('steps aside while text streams', () => {
@@ -788,6 +807,55 @@ describe('answering requests', () => {
 describe('pending message', () => {
   const pendingRow = () => document.querySelector('.row-pending')
 
+  it('keeps a message waiting for go-chamber across a session switch, and sends it once', async () => {
+    const first = setup({ connection: 'offline', nextRetryAt: Date.now() + 4000 })
+    await userEvent.type(box(), 'while away{Enter}')
+    first.unmount()
+    const again = render(<Chat />)
+    expect(pendingRow()).toHaveTextContent('while away')
+    await act(async () => useSessionStore.setState({ connection: 'online', nextRetryAt: null }))
+    await waitFor(() => expect(fns.send).toHaveBeenCalledTimes(1))
+    expect(fns.send).toHaveBeenCalledWith('while away', [])
+    again.unmount()
+  })
+
+  it('puts a message that failed after a session switch back into the box', async () => {
+    let accept: (ok: boolean) => void = () => {}
+    const first = setup()
+    fns.send.mockImplementationOnce(() => new Promise<boolean>((r) => (accept = r)))
+    await userEvent.type(box(), 'in flight{Enter}')
+    first.unmount()
+    render(<Chat />)
+    await act(async () => accept(false))
+    expect(box()).toHaveValue('in flight')
+    expect(pendingRow()).toBeNull()
+  })
+
+  it('gives a message caught on its way by a reload back to the draft', async () => {
+    const first = setup()
+    fns.send.mockImplementationOnce(() => new Promise<boolean>(() => {}))
+    await userEvent.type(box(), 'reload me{Enter}')
+    first.unmount()
+    // A reload: the page's memory is gone, the tab's storage is not.
+    const stored = sessionStorage.getItem('gc.outbox:s1')
+    resetOutbox()
+    sessionStorage.setItem('gc.outbox:s1', stored!)
+    render(<Chat />)
+    expect(box()).toHaveValue('reload me')
+  })
+
+  it("is not taken for recorded by someone else's message", async () => {
+    let accept: (ok: boolean) => void = () => {}
+    setup()
+    fns.send.mockImplementationOnce(() => new Promise<boolean>((r) => (accept = r)))
+    await userEvent.type(box(), 'mine{Enter}')
+    await act(async () => accept(true))
+    act(() => useSessionStore.setState({ chat: chatOf([item('m1', 'user_message', { text: 'from mcp', origin: 'mcp' })]) }))
+    expect(pendingRow()).toHaveTextContent('mine')
+    act(() => useSessionStore.setState({ chat: chatOf([item('m1', 'user_message', { text: 'from mcp', origin: 'mcp' }), item('u1', 'user_message', { text: 'mine' })]) }))
+    expect(pendingRow()).toBeNull()
+  })
+
   it('does not mistake backfilled user messages for the echo of an outgoing message', async () => {
     setup()
     await userEvent.type(box(), 'a new message')
@@ -934,6 +1002,9 @@ describe('session not loaded yet', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Back to sessions' }))
     expect(useSessionStore.getState().activeId).toBeNull()
     expect(useSessionStore.getState().pane).toBe('sessions')
+    // Closed like any other chat: its failed transcript fetch is over too.
+    expect(useSessionStore.getState().history).toBe('ready')
+    expect(useSessionStore.getState().historyError).toBeNull()
   })
 })
 
@@ -978,9 +1049,9 @@ describe('working tail while text streams', () => {
   })
 
   it('says working while a tool or subagent runs, which shows no words', () => {
-    for (const kind of ['command', 'subagent'] as const) {
+    for (const [kind, label] of [['command', 'Running t1'], ['subagent', 'Subagent: t1']] as const) {
       const view = setup({ chat: running([item('t1', kind, { status: 'streaming' })]) })
-      expect(document.querySelector('.working-tail')).toHaveTextContent('working · 0:00')
+      expect(document.querySelector('.working-tail')).toHaveTextContent(`working · ${label} · 0:00`)
       view.unmount()
     }
   })

@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test'
 import fs from 'node:fs'
 import os from 'node:os'
 import { token } from '../playwright.config'
-import { openNewSession, showPane } from './pane'
+import { showAppControls, openNewSession, showPane } from './pane'
 
 // Long names in the shell around the chat: they shorten on one line inside
 // their own box and never push past it.
@@ -30,6 +30,7 @@ test('a project chip shows its icon beside a shortened name, inside the list', a
   const cwd = `${dir}/${longName}`
   fs.mkdirSync(cwd)
   await startSession(page, cwd)
+  await showAppControls(page)
   await page.getByRole('radio', { name: /^Terminal/ }).click()
   const sidebar = page.locator('.term-sidebar')
   // this test's own chip: its run on the other viewport names one the same
@@ -148,7 +149,7 @@ test("the open session's row stays put when a session below it gets busy and mov
   await expect.poll(async () => (await box(busyRow)).y < (await box(row)).y).toBe(true)
   // ...and the open row is still where it was on screen, not pushed down
   // (a scroll lands on whole pixels, rows don't)
-  expect(Math.abs((await box(row)).y - before)).toBeLessThan(2)
+  await expect.poll(async () => Math.abs((await box(row)).y - before)).toBeLessThan(2)
 })
 
 test('unreachable accounts and quotas are said once, in place, with one Retry', async ({ page }) => {
@@ -250,6 +251,7 @@ test('a path shortened at its start lines up with the title above it', async ({ 
   }
   try {
     await page.reload()
+    await showAppControls(page)
     await page.getByRole('radio', { name: /^Terminal/ }).click()
     for (const name of ['billing-service', 'docs']) {
       const row = page.locator('.term-sidebar [role="tab"]').filter({ hasText: `projects/${name}` })

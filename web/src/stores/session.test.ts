@@ -57,6 +57,39 @@ beforeEach(() => {
 })
 
 describe('session store', () => {
+  it('offers a reload only when the server build changes, not on a reconnect or restart of the same build', () => {
+    const sockets: FakeWS[] = []
+    class FakeWS {
+      onmessage: ((m: { data: string }) => void) | null = null
+      onclose: (() => void) | null = null
+      constructor() { sockets.push(this) }
+      close() {}
+    }
+    vi.stubGlobal('WebSocket', FakeWS)
+    store().connect()
+    const version = (value: unknown) => sockets.at(-1)!.onmessage?.({ data: JSON.stringify({ type: 'server.version', version: value }) })
+    expect(store().updateAvailable).toBe(false)
+    version('build-a')
+    expect(store().updateAvailable).toBe(false)
+    sockets.at(-1)!.onclose?.()
+    store().retryNow()
+    version('build-a')
+    expect(store().updateAvailable).toBe(false)
+    version(null)
+    version('')
+    expect(store().updateAvailable).toBe(false)
+    version('build-b')
+    expect(store().updateAvailable).toBe(true)
+    version('build-b')
+    expect(store().updateAvailable).toBe(true)
+    expect(store().chat.lastSeq).toBe(0)
+    resetStore()
+    store().connect()
+    version('build-b')
+    expect(store().updateAvailable).toBe(false)
+    resetStore()
+  })
+
   it('closes the open session, ignoring its history that arrives later', async () => {
     let answer: (items: SessionEvent[]) => void = () => {}
     ;(api.fetchEvents as Mock).mockReturnValueOnce(new Promise((r) => (answer = r)))

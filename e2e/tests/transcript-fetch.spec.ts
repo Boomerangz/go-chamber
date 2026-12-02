@@ -27,7 +27,7 @@ test('a chat downloads its transcript once and a revisit renders from memory', a
   })
   await page.goto(`/s/${a}?token=${token}`)
   await expect(page.getByText('echo: hello fetch A')).toBeVisible()
-  await expect(page.getByRole('status', { name: 'online' })).toBeVisible()
+  await expect(page.getByRole('status', { name: 'online', includeHidden: true })).toBeAttached()
   await expect.poll(() => since[a]!.length).toBeGreaterThan(0)
   // Give the socket's catch-up time to (wrongly) download it again.
   await page.waitForTimeout(500)

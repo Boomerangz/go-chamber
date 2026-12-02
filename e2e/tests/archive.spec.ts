@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import { expect, test, type Page } from '@playwright/test'
 import { token } from '../playwright.config'
-import { openNewSession, showPane } from './pane'
+import { showSessionDetails, openNewSession, showPane } from './pane'
 
 // menuFor opens a session row's "⋯" menu in the sidebar.
 async function menuFor(page: Page, name: string) {
@@ -21,6 +21,7 @@ test('archives, unarchives and deletes a session, live in another tab', async ({
   await openNewSession(page)
   await page.getByLabel('Working directory').fill(ownDir())
   await page.getByRole('button', { name: 'New session', exact: true }).click()
+  await showSessionDetails(page)
   await page.getByRole('button', { name: 'Rename session' }).click()
   await page.getByRole('textbox', { name: 'Session name' }).fill(name)
   await page.keyboard.press('Enter')
@@ -100,6 +101,7 @@ test('archiving a session that waits for you keeps the request in sight, with an
   await openNewSession(page)
   await page.getByLabel('Working directory').fill(ownDir())
   await page.getByRole('button', { name: 'New session', exact: true }).click()
+  await showSessionDetails(page)
   await page.getByRole('button', { name: 'Rename session' }).click()
   await page.getByRole('textbox', { name: 'Session name' }).fill(name)
   await page.keyboard.press('Enter')

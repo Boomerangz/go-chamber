@@ -4,7 +4,7 @@ import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { token } from '../playwright.config'
-import { showPane } from './pane'
+import { showAppControls, showPane } from './pane'
 
 const headers = { Authorization: `Bearer ${token}` }
 const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' }
@@ -27,6 +27,7 @@ test('what waits for the owner shows on the Agents tab in another mode', async (
   await expect(page.locator('legend', { hasText: 'Which option should we use?' })).toBeVisible()
   const agents = page.getByRole('radio', { name: 'Agents', exact: true })
   await expect(agents.locator('.badge')).toHaveCount(0)
+  await showAppControls(page)
   await page.getByRole('radio', { name: /^Terminal/ }).click()
   await expect(agents.locator('.badge')).toBeVisible()
   await expect(agents).toHaveAttribute('title', /waiting for you/)

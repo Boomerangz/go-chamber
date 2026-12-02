@@ -1,3 +1,4 @@
+import { showAppControls } from './pane'
 import { expect, test, type Page } from '@playwright/test'
 import { token } from '../playwright.config'
 
@@ -44,6 +45,7 @@ test('terminal mode keeps every mode whole on a narrow phone, counts and all', a
   const { id: termId } = (await term.json()) as { id: string }
   await page.setViewportSize({ width: 390, height: 800 })
   await page.goto(`/?token=${token}`)
+  await showAppControls(page)
   await page.getByRole('radio', { name: /^Terminal/ }).click()
   const modes = page.getByRole('radiogroup', { name: 'Mode' })
   await expect(modes.locator('.badge')).toBeVisible()
@@ -79,6 +81,7 @@ test('while live updates are down, the Diagnostics tab stays in reach on a phone
     await page.setViewportSize({ width, height: 800 })
     await expect.poll(() => clashes(page), { message: `${width}` }).toEqual([])
   }
+  await showAppControls(page)
   await page.getByRole('radio', { name: /^Diagnostics/ }).click()
   await expect(page.getByRole('radio', { name: /^Diagnostics/ })).toHaveAttribute('aria-checked', 'true')
 })

@@ -273,7 +273,7 @@ test('type keeps to the scale, the session title and the REQUIRES title lead', a
   await expect(page.locator('.request.permission')).toBeVisible()
   const size = (sel: string) => page.locator(sel).first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
   const transcript = await size('.item.user, .row-user_message .item')
-  expect(await size('.chat-heading h2')).toBe(18)
+  expect(await size('.chat-heading h2')).toBe(isMobile ? 16 : 18)
   expect(await size('.chat-heading h2')).toBeGreaterThan(transcript)
   expect(await size('.request-title')).toBeGreaterThanOrEqual(18)
   expect(await size('.request-kw')).toBeGreaterThanOrEqual(13)

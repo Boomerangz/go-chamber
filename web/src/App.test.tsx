@@ -46,7 +46,7 @@ const shell = (id: string, cwd: string, over: Partial<terminal.Terminal> = {}): 
 beforeEach(() => {
   resetNotices()
   history.replaceState(null, '', '/')
-  useSessionStore.setState({ activeId: null, sessions: [], chat: initialChat() })
+  useSessionStore.setState({ activeId: null, sessions: [], chat: initialChat(), updateAvailable: false })
   localStorage.clear()
   sessionStorage.clear()
   resetLayout()
@@ -65,6 +65,16 @@ function mockApi() {
 }
 
 describe('App', () => {
+  it('offers to reload an updated build without navigating automatically', async () => {
+    mockApi()
+    render(<App />)
+    await screen.findByRole('status', { name: 'online' })
+    expect(screen.queryByRole('button', { name: 'Reload page' })).toBeNull()
+    act(() => useSessionStore.setState({ updateAvailable: true }))
+    expect(screen.getByRole('status', { name: 'Update available' })).toHaveTextContent('A new version of go-chamber is available.')
+    expect(screen.getByRole('button', { name: 'Reload page' })).toBeVisible()
+  })
+
   it('dismisses the error toast', async () => {
     mockApi()
     render(<App />)
@@ -367,6 +377,7 @@ describe('App', () => {
         a1: { id: 'a1', sessionId: 's1', kind: 'assistant_message', status: 'streaming', text: 'start' },
       } },
     }))
+    await screen.findByTitle('Output · 2,000 lines')
     let scans = 0
     const split = String.prototype.split
     const spy = vi.spyOn(String.prototype, 'split').mockImplementation(function (this: string, ...args: Parameters<typeof split>) {

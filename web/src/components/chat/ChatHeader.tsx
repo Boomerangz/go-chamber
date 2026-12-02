@@ -1,6 +1,6 @@
 import { useCapabilities } from '../../lib/clis'
 import { useId, useRef, useState } from 'react'
-import { Copy, MoreHorizontal } from 'lucide-react'
+import { Copy, MoreHorizontal, ShieldOff } from 'lucide-react'
 import AgentAvatar from '../AgentAvatar'
 import ForkDialog from './ForkDialog'
 import ModelPicker from '../models/ModelPicker'
@@ -146,7 +146,7 @@ interface Props {
 }
 
 // ChatHeader names the open session and holds its settings. On a phone it
-// folds to the title and one meta line; the folder, model, mode and fork
+// folds to one title row; the folder, model, mode and fork
 // open behind "⋯" so the transcript keeps the screen.
 export default function ChatHeader({ session, status, unsettled, loading, notFound, forking, onFork }: Props) {
   const caps = useCapabilities(session?.agent ?? 'claude')
@@ -195,14 +195,15 @@ export default function ChatHeader({ session, status, unsettled, loading, notFou
           <span
             className={`status status-${status}${unsettled ? ' unsettled' : ''}`}
             role="status"
-            title={unsettled ? 'May be out of date until the connection is back' : undefined}
+            title={unsettled ? 'May be out of date until the connection is back' : statusWord(status)}
           >
-            {statusWord(status)}
+            <span className="status-word">{statusWord(status)}</span>
           </span>
         )}
         {unguarded && (
-          <span className="no-approvals" title="The agent won't ask before running commands or editing files">
-            no approvals
+          <span className="no-approvals" aria-label="No approvals" title="The agent won't ask before running commands or editing files">
+            <ShieldOff {...icon(16)} className="icon no-approvals-icon" />
+            <span className="no-approvals-text">no approvals</span>
           </span>
         )}
         {session?.archivedAt && <span className="archived-tag">archived</span>}

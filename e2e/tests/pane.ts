@@ -31,10 +31,19 @@ export function narrow(page: Page): boolean {
 // showSessionDetails unfolds the session header on narrow screens, where the
 // folder, model, mode and fork sit behind "⋯"; elsewhere it is a no-op.
 export async function showSessionDetails(page: Page) {
-  // The chat is open once its composer is; only then is the header complete.
+  // The composer can mount before the session data and its header arrive.
   await page.getByLabel('Message').waitFor()
-  const more = page.getByRole('button', { name: 'Session details' })
+  const more = page.getByRole('button', { name: 'Session details', includeHidden: true })
+  await more.waitFor({ state: 'attached' })
   if ((await more.isVisible()) && (await more.getAttribute('aria-expanded')) !== 'true') await more.click()
+}
+
+// A phone's open chat keeps app-wide controls behind its details button.
+export async function showAppControls(page: Page) {
+  if (!narrow(page) || await page.locator('.topbar').isVisible()) return
+  const more = page.getByRole('button', { name: 'Session details' })
+  await more.waitFor({ state: 'visible' })
+  if (await more.getAttribute('aria-expanded') !== 'true') await more.click()
 }
 
 // openNewSession unfolds the new-session form on a phone, where it folds to

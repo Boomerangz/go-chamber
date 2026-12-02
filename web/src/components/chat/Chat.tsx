@@ -27,7 +27,7 @@ import { useStickToBottom } from './useStickToBottom'
 import { useOlderHistory } from './useOlderHistory'
 import { useReadingPlace } from './useReadingPlace'
 import { useTypingMark } from './useTypingMark'
-import { SENT_HOLD_MS, untilBack, useLiveDropped } from './useLiveDropped'
+import { SENT_HOLD_MS, useLiveDropped } from './useLiveDropped'
 import { beginAgentView, endAgentView, recordAgentCommit } from '../../lib/diagnostics'
 import { SessionFiles, SessionFolder } from '../../lib/files'
 import type { AgentKind, RequestAnswerInput, Session, SessionRequest, SessionStatus, TurnResult } from '../../lib/api'
@@ -46,7 +46,9 @@ import { groupTools, lastItemId } from '../../lib/group'
 import { turnNumbers, turnOutline } from '../../lib/turns'
 import TurnOutline from './TurnOutline'
 import { loadDraft, saveDraft } from '../../stores/drafts'
+import { enqueue, inFlight as sending, recoverUnsent, registerDispatch, unrecorded, useOutbox, type Outgoing } from '../../stores/outbox'
 import { useSessionStore } from '../../stores/session'
+import { actionLabel } from '../../stores/attention'
 import { useLayoutStore } from '../../stores/layout'
 import { useNotices } from '../../stores/notices'
 import { failedTo } from '../../lib/failed'
@@ -55,28 +57,11 @@ import './Chat.css'
 // An accepted message makes the chat behave as running until the turn shows
 // up; if it never does, give up after this long.
 const STARTING_MS = 8000
-// A sent message waits for the agent to record it; past this, stop showing
-// it as on its way (the turn's own events tell what happened).
-const ECHO_MS = 30_000
 // Past this many lines the composer says how long the message is.
 const LONG_DRAFT_LINES = 20
 
-// PendingSend is a message accepted (or on its way) that the transcript
-// doesn't show yet.
-interface PendingSend {
-  key: number
-  text: string
-  state: 'queued' | 'sending' | 'sent'
-}
-
-// Outgoing is a submitted message waiting for its turn to go out.
-interface Outgoing {
-  key: number
-  value: string
-  raw: string
-  images: string[]
-}
-let nextSendKey = 0
+const NO_PENDING: Outgoing[] = []
+const ACTION_KINDS = new Set(['command', 'tool_call', 'file_change', 'subagent'])
 
 // A turn mark tells one turn state apart from the next: the status, and the
 // result object a finished turn replaces.
@@ -114,7 +99,20 @@ export default function Chat() {
   const setAutoContinue = useSessionStore((s) => s.setAutoContinue)
   const forkSession = useSessionStore((s) => s.forkSession)
   const sessionId = session?.id
-  const [text, setTextState] = useState(() => (sessionId ? loadDraft(sessionId) : ''))
+  const [text, setTextState] = useState(() => {
+    const id = useSessionStore.getState().activeId ?? ''
+    // A message a reload caught on its way is back in the draft.
+    if (id) recoverUnsent(id)
+    return loadDraft(id)
+  })
+  // A message that didn't go is put back into the draft by the outbox,
+  // possibly after this chat was opened again: read the draft once more.
+  const givenBack = useOutbox((s) => (sessionId ? s.restored[sessionId] ?? 0 : 0))
+  const [readGivenBack, setReadGivenBack] = useState(givenBack)
+  if (readGivenBack !== givenBack) {
+    setReadGivenBack(givenBack)
+    if (sessionId) setTextState(loadDraft(sessionId))
+  }
   const setText = useCallback(
     (next: string) => {
       setTextState(next)
@@ -169,6 +167,14 @@ export default function Chat() {
   // Words on their way speak for themselves; a running tool or subagent
   // shows none, so the tail still says the turn is working.
   const wording = streaming && lastItem?.kind === 'assistant_message'
+  // What the agent is doing now: its latest tool, command or subagent at work.
+  const action = useMemo(() => {
+    for (let i = chat.order.length - 1; i >= 0; i--) {
+      const item = chat.items[chat.order[i]!]
+      if (item && ACTION_KINDS.has(item.kind) && (item.status === 'pending' || item.status === 'streaming')) return actionLabel(item)
+    }
+    return undefined
+  }, [chat.order, chat.items])
   // The owner's messages, oldest first: ArrowUp walks back through them.
   const sent = useMemo(() => {
     const texts: string[] = []
@@ -179,16 +185,10 @@ export default function Chat() {
     return texts
   }, [chat.order, chat.items])
 
-  // A message shows as on its way from submit until the agent records it.
-  const [pendingSends, setPendingSends] = useState<PendingSend[]>([])
-  const backfilledInputs = Array.from(chat.historicalItems ?? []).filter((id) => chat.items[id]?.kind === 'user_message' && !chat.items[id]?.parentItemId).length
-  const sentCount = sent.length - backfilledInputs
-  const [recorded, setRecorded] = useState(sentCount)
-  if (recorded !== sentCount) {
-    setRecorded(sentCount)
-    if (sentCount > recorded && pendingSends.length) setPendingSends(pendingSends.slice(sentCount - recorded))
-  }
-  const dropSend = useCallback((key: number) => setPendingSends((list) => list.filter((p) => p.key !== key)), [])
+  // A message shows as on its way from submit until the agent records that
+  // very message (the session's outbox keeps it across a session switch).
+  const outbox = useOutbox((s) => (sessionId ? s.pending[sessionId] : undefined) ?? NO_PENDING)
+  const pendingSends = useMemo(() => unrecorded(outbox, chat), [outbox, chat])
 
   // Between an accepted message and the turn showing up the chat already
   // behaves as running, so a quick second message steers.
@@ -291,41 +291,22 @@ export default function Chat() {
     input.current?.focus()
   }, [setText])
 
-  // restoreDraft puts a message that didn't go back, ahead of anything typed
-  // since; if the owner moved to another session it waits in its draft.
-  const restoreDraft = (message: string) => {
-    if (!sessionId) return
-    if (useSessionStore.getState().activeId !== sessionId) {
-      const draft = loadDraft(sessionId)
-      saveDraft(sessionId, draft.trim() ? `${message}\n\n${draft}` : message)
-      return
-    }
-    const now = textRef.current
-    setText(now.trim() ? `${message}\n\n${now}` : message)
-  }
-
   // Messages go out one at a time, in the order they were sent; one sent
   // while another is on its way waits its turn (never merged, never lost).
-  const queue = useRef<Outgoing[]>([])
-  const pumping = useRef(false)
+  // The session's outbox keeps them and sends each through dispatch.
   // Whether the next message steers: the turn runs, or one just sent starts it.
   const live = useRef(busy)
   useLayoutEffect(() => {
     live.current = busy
   })
-  const [inFlight, setInFlight] = useState<'send' | 'steer' | null>(null)
+  const inFlight = sending(outbox)
 
   const dispatch = async (out: Outgoing): Promise<boolean> => {
-    // The owner moved on: what waits stays in this session's draft.
-    if (useSessionStore.getState().activeId !== sessionId) return false
     const steerIt = live.current
-    setInFlight(steerIt ? 'steer' : 'send')
-    setPendingSends((list) => list.map((p) => (p.key === out.key ? { ...p, state: 'sending' } : p)))
+    if (sessionId) useOutbox.getState().mark(sessionId, out.key, steerIt)
     const before = currentMark()
     const accepted = steerIt ? await steer(out.value) : await send(out.value, out.images)
     if (!accepted) return false
-    setPendingSends((list) => list.map((p) => (p.key === out.key ? { ...p, state: 'sent' } : p)))
-    setTimeout(() => dropSend(out.key), ECHO_MS)
     if (!steerIt) {
       out.images.forEach(attachments.remove)
       live.current = true
@@ -341,49 +322,28 @@ export default function Chat() {
     return true
   }
 
-  const pump = async () => {
-    if (pumping.current) return
-    pumping.current = true
-    try {
-      while (queue.current.length) {
-        const out = queue.current[0]!
-        // With go-chamber out of reach the message would only fail: it waits,
-        // shown as on its way, and goes once the connection is back.
-        await untilBack()
-        const ok = await dispatch(out)
-        queue.current.shift()
-        if (ok) continue
-        // What didn't go, and what waited behind it, goes back to the box.
-        const back = [out, ...queue.current.splice(0)]
-        const keys = new Set(back.map((o) => o.key))
-        setPendingSends((list) => list.filter((p) => !keys.has(p.key)))
-        const texts = back.map((o) => o.raw).filter((t) => t.trim())
-        if (texts.length) restoreDraft(texts.join('\n\n'))
-      }
-    } finally {
-      pumping.current = false
-      setInFlight(null)
-    }
-  }
+  const dispatchRef = useRef(dispatch)
+  useLayoutEffect(() => {
+    dispatchRef.current = dispatch
+  })
+  useEffect(() => (sessionId ? registerDispatch(sessionId, (out) => dispatchRef.current(out)) : undefined), [sessionId])
 
   const submit = () => {
+    if (!sessionId) return
     const value = text.trim()
     // Behind a message on its way, this one may well steer: text only.
-    const textOnly = busy || queue.current.length > 0
+    const textOnly = busy || outbox.some((o) => o.state !== 'sent')
     const images = textOnly ? [] : attachments.ids
     // A message sent mid-upload would go without the images still on their way.
     if (!textOnly && attachments.uploading) return
     if (!value && images.length === 0) return
-    const key = ++nextSendKey
     const shown = value || (images.length === 1 ? '[1 image]' : `[${images.length} images]`)
-    setPendingSends((list) => [...list, { key, text: shown, state: 'queued' }])
     // The message shows once: on its way in the transcript, not also here.
     if (value) setText('')
     sentHere.current = true
-    queue.current.push({ key, value, raw: text, images })
+    enqueue(sessionId, { value, raw: text, images, shown, after: lastUser?.id })
     // The owner's own message is in view at once, even one that waits.
     stick.stick()
-    void pump()
   }
   const submitting = inFlight !== null
 
@@ -535,7 +495,7 @@ export default function Chat() {
                 {pendingSends.map((p) => (
                   <li key={p.key} className="row row-user_message row-pending">
                     <div className="item user pending">
-                      <div className="user-text">{p.text}</div>
+                      <div className="user-text">{p.shown}</div>
                       <span className="pending-label">
                         {p.state === 'sending' ? 'sending…' : p.state === 'queued' && dropped ? 'queued · waits for go-chamber' : p.state}
                       </span>
@@ -575,6 +535,7 @@ export default function Chat() {
             since={turnStart}
             waiting={Object.keys(chat.requests).length > 0}
             streaming={wording}
+            action={action}
             live={!dropped}
           />
         )}
@@ -679,14 +640,14 @@ function HintWhere({ session }: { session: Session | undefined }) {
 // long the turn has taken, or that it waits for the owner. While text streams
 // the words speak for themselves and only the clock stays. Without the live
 // socket the page can't know the turn still runs, so the clock stops.
-function WorkingTail({ since, waiting, streaming, live }: { since: number | null; waiting: boolean; streaming: boolean; live: boolean }) {
+function WorkingTail({ since, waiting, streaming, action, live }: { since: number | null; waiting: boolean; streaming: boolean; action?: string; live: boolean }) {
   const [mounted] = useState(() => Date.now())
   const now = useNow(live && !waiting ? 1000 : null)
   const start = since ?? mounted
   const clock = elapsed(Math.max(0, now - start))
   // Live updates paused (the strip above the composer says so): the clock
   // stops rather than run on for a turn the page can't see.
-  const text = waiting ? 'waiting for you' : !live ? 'working · paused' : streaming ? clock : `working · ${clock}`
+  const text = waiting ? 'waiting for you' : !live ? 'working · paused' : streaming ? clock : action ? `working · ${action} · ${clock}` : `working · ${clock}`
   const cls = ['working-tail', waiting && 'waiting', !live && !waiting && 'stale', streaming && !waiting && live && 'streaming']
   return (
     <div className={cls.filter(Boolean).join(' ')} aria-hidden={waiting ? undefined : true}>
@@ -755,7 +716,8 @@ function focusAfterAnswer(root: HTMLElement | null, answered: string, then: HTML
 // backToSessions leaves a session that doesn't exist for the sessions list.
 function backToSessions() {
   window.history.pushState(null, '', '/' + window.location.search)
-  useSessionStore.setState({ activeId: null, pane: 'sessions' })
+  useSessionStore.getState().closeSession()
+  useSessionStore.setState({ pane: 'sessions' })
 }
 
 // A pending request is the one thing the user must act on: bring all of it

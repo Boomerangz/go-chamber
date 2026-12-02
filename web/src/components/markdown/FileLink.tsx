@@ -1,4 +1,4 @@
-import { lazy, Suspense, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Download, WrapText, X } from 'lucide-react'
 import CodeView from './CodeView'
 import CopyButton from './CopyButton'
@@ -7,8 +7,7 @@ import { LoadingLine } from '../ui/Loading'
 import PathText from '../ui/PathText'
 import { fetchFile, fileKind, fileLine, filePath, fileUrl, langOf, PREVIEW_LIMIT, SessionFiles, type FetchedFile } from '../../lib/files'
 import { useLayoutStore } from '../../stores/layout'
-
-const Markdown = lazy(() => import('./Markdown'))
+import Markdown from './Markdown'
 
 export function MdLink({ href, children }: { href?: string; children?: ReactNode }) {
   const sessionId = useContext(SessionFiles)
@@ -178,9 +177,7 @@ export function FileViewer({
               </p>
             )}
             {kind === 'markdown' ? (
-              <Suspense fallback={<pre>{loaded.text}</pre>}>
-                <Markdown text={loaded.text} />
-              </Suspense>
+              <Markdown text={loaded.text} />
             ) : (
               <CodeView text={loaded.text} lang={langOf(path)} mark={line} />
             )}

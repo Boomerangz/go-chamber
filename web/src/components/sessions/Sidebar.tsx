@@ -15,6 +15,7 @@ import { branchError, branchPreview, continuable, folderError } from '../../lib/
 import { cliMissingText, missingCLIs, useCLIs } from '../../lib/clis'
 import { recentFolders } from '../../lib/folders'
 import { usePending } from '../../lib/pending'
+import { radioKey } from '../../lib/radio'
 import { useIsRepo } from '../../lib/useIsRepo'
 import { goneFolders, recentProjects, startFolder } from '../../lib/sessions'
 import { stableOrder } from '../../lib/stable-order'
@@ -217,7 +218,7 @@ export default function Sidebar(props: SidebarProps) {
           Start a session
           <kbd aria-hidden="true">n</kbd>
         </button>
-        <div className="segmented" role="radiogroup" aria-label="Agent">
+        <div className="segmented" role="radiogroup" aria-label="Agent" onKeyDown={radioKey}>
           {(clis.length ? clis.map((c) => c.agent) : AGENTS).map((a) => {
             const absent = clis.find((c) => c.agent === a && !c.found)
             return (
@@ -226,6 +227,7 @@ export default function Sidebar(props: SidebarProps) {
                 type="button"
                 role="radio"
                 aria-checked={agent === a}
+                tabIndex={agent === a ? 0 : -1}
                 disabled={!!absent}
                 title={absent ? cliMissingText(absent) : undefined}
                 onClick={() => {

@@ -1,3 +1,25 @@
+.composer {
+  --composer-line: 32px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  width: calc(100% - 2 * var(--gutter)); max-width: var(--column); margin: 12px auto 14px;
+  padding: 4px 4px 4px 12px;
+  border: 1px solid var(--rule); border-radius: 12px; background: var(--paper-2);
+  transition: border-color var(--dur-fast);
+}
+@media (hover: hover) { .composer:hover { border-color: var(--rule-strong); } }
+/* the composer holds focus most of the session: a quiet stronger edge, not
+   a standing blue one, so blue keeps meaning "press this" (the caret is
+   still blue) */
+.composer:focus-within { border-color: var(--rule-strong); }
+.composer textarea {
+  flex: 1; min-width: 0; min-height: var(--composer-line); max-height: 40vh; max-height: 40dvh;
+  padding: calc((var(--composer-line) - 1lh) / 2) 0;
+  border: 0; outline: none; background: transparent; resize: none;
+  field-sizing: content; line-height: 1.5;
+}
+.composer textarea:placeholder-shown { field-sizing: fixed; height: var(--composer-line); white-space: nowrap; overflow: hidden; }
+.composer-actions { display: flex; gap: 6px; margin-left: auto; }
+
 /* narrow columns put the actions under the text rather than squeezing it */
 .composer-input { position: relative; flex: 1 1 220px; min-width: 0; display: flex; }
 .composer-input textarea { width: 100%; }
@@ -61,8 +83,9 @@
    at the row's start, the whole field away from Steer. A longer draft takes
    the whole width with the actions beneath it, as anywhere. */
 @media (max-width: 720px) {
-  .composer:not(.multiline) { flex-wrap: nowrap; gap: 6px; padding: 4px 4px 4px 12px; }
-  .composer:not(.multiline):has(.stop) { padding-left: 4px; }
+  .composer { --composer-line: 44px; margin-top: 6px; margin-bottom: 6px; padding: 0 0 0 12px; }
+  .composer:not(.multiline) { flex-wrap: nowrap; gap: 6px; }
+  .composer:not(.multiline):has(.stop) { padding-left: 0; }
   .composer:not(.multiline) .composer-input { flex: 1 1 0; }
   .composer:not(.multiline) .composer-actions { display: contents; }
   .composer-actions .btn:has(.btn-glyph) { width: 44px; }
