@@ -54,7 +54,7 @@ func TestTurnEndStopsWhatItLeftRunning(t *testing.T) {
 		"stopped":     {Stopped: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			m, bus, rt, id := runTurn(t, domain.AgentCodex)
+			_, bus, rt, id := runTurn(t, domain.AgentCodex)
 			rt.events <- itemEvent(id, "sub", domain.ItemSubagent, domain.ItemStreaming)
 			rt.events <- itemEvent(id, "tool", domain.ItemCommand, domain.ItemStreaming)
 			rt.events <- itemEvent(id, "done", domain.ItemCommand, domain.ItemStreaming)
@@ -63,7 +63,9 @@ func TestTurnEndStopsWhatItLeftRunning(t *testing.T) {
 			bg.Item.OutlivesTurn = true
 			rt.events <- bg
 			rt.events <- domain.Event{SessionID: id, Type: domain.EventTurnEnded, Result: result}
-			eventually(t, "turn ended", func() bool { return currentStatus(m, id) != domain.StatusRunning })
+			// The stopped items go out before the turn's end, after the
+			// status changes: wait for the end itself.
+			eventually(t, "turn end published", func() bool { return turnEnded(bus, id) })
 			ids, before := stoppedItems(bus)
 			if len(ids) != 2 || ids[0] != "sub" || ids[1] != "tool" || !before {
 				t.Fatalf("stopped %v (before end: %v)", ids, before)
@@ -74,10 +76,10 @@ func TestTurnEndStopsWhatItLeftRunning(t *testing.T) {
 
 // A turn that completed normally is left as the agent reported it.
 func TestCompletedTurnLeavesItems(t *testing.T) {
-	m, bus, rt, id := runTurn(t, domain.AgentCodex)
+	_, bus, rt, id := runTurn(t, domain.AgentCodex)
 	rt.events <- itemEvent(id, "tool", domain.ItemCommand, domain.ItemStreaming)
 	rt.events <- domain.Event{SessionID: id, Type: domain.EventTurnEnded, Result: &domain.TurnResult{Text: "ok"}}
-	eventually(t, "turn ended", func() bool { return currentStatus(m, id) != domain.StatusRunning })
+	eventually(t, "turn end published", func() bool { return turnEnded(bus, id) })
 	if ids, _ := stoppedItems(bus); len(ids) != 0 {
 		t.Fatalf("stopped %v", ids)
 	}
@@ -93,7 +95,7 @@ func TestOwnerStopMarksTheTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	rt.events <- domain.Event{SessionID: id, Type: domain.EventTurnEnded, Result: &domain.TurnResult{Text: ""}}
-	eventually(t, "turn ended", func() bool { return currentStatus(m, id) != domain.StatusRunning })
+	eventually(t, "turn end published", func() bool { return turnEnded(bus, id) })
 	var result *domain.TurnResult
 	for _, ev := range bus.snapshot() {
 		if ev.Type == domain.EventTurnEnded {

@@ -626,12 +626,13 @@ func TestMalformedEventIsIgnored(t *testing.T) {
 	if err := m.SendMessage(context.Background(), snap.ID, "hi"); err != nil {
 		t.Fatal(err)
 	}
-	before := len(bus.snapshot())
 	rt.events <- domain.Event{} // invalid: no session/type
 	rt.events <- domain.Event{SessionID: snap.ID, Type: domain.EventTurnEnded}
-	eventually(t, "turn end", func() bool { return currentStatus(m, snap.ID) == domain.StatusIdle })
-	if got := len(bus.snapshot()); got != before+2 {
-		t.Fatalf("malformed event reached the bus: %d -> %d", before, got)
+	eventually(t, "turn end published", func() bool { return turnEnded(bus, snap.ID) })
+	for _, ev := range bus.snapshot() {
+		if ev.Type == "" {
+			t.Fatalf("malformed event reached the bus: %+v", ev)
+		}
 	}
 }
 
