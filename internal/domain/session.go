@@ -418,6 +418,16 @@ func (s *Session) Snapshot() SessionSnapshot {
 	}
 }
 
+// Equal compares snapshots by value, the worktree's included.
+func (s SessionSnapshot) Equal(o SessionSnapshot) bool {
+	sw, ow := s.Worktree, o.Worktree
+	if (sw == nil) != (ow == nil) || (sw != nil && *sw != *ow) {
+		return false
+	}
+	s.Worktree, o.Worktree = nil, nil
+	return s == o
+}
+
 // Model returns the chosen model and reasoning effort.
 func (s *Session) Model() (model, effort string) { return s.model, s.effort }
 

@@ -259,7 +259,7 @@ func (m *Manager) Restore(ctx context.Context) ([]domain.SessionSnapshot, error)
 		if cur.AutoContinue {
 			m.armAutoContinue(cur.ID, true, cur.Interruption.ResumeAfter)
 		}
-		if cur != snap {
+		if !cur.Equal(snap) {
 			if err := m.cfg.Repo.Save(ctx, cur); err != nil {
 				return out, err
 			}

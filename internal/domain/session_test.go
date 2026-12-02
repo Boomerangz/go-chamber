@@ -350,3 +350,28 @@ func TestSessionModelChoice(t *testing.T) {
 		t.Fatalf("reset to defaults: %v", err)
 	}
 }
+
+func TestSnapshotsWithEqualWorktreesAreEqual(t *testing.T) {
+	a := SessionSnapshot{ID: "s", Worktree: &Worktree{Path: "/p", Branch: "b"}}
+	b := a
+	b.Worktree = &Worktree{Path: "/p", Branch: "b"}
+	if !a.Equal(b) {
+		t.Fatal("same worktree in another copy differs")
+	}
+	b.Worktree.Removed = true
+	if a.Equal(b) {
+		t.Fatal("removed worktree equals the live one")
+	}
+	b.Worktree = nil
+	if a.Equal(b) || b.Equal(a) {
+		t.Fatal("no worktree equals one")
+	}
+	a.Worktree = nil
+	if !a.Equal(b) {
+		t.Fatal("no worktrees differ")
+	}
+	b.Title = "x"
+	if a.Equal(b) {
+		t.Fatal("titles ignored")
+	}
+}
