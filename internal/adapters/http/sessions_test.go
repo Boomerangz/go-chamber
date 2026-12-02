@@ -428,6 +428,17 @@ func TestSteerEndpoint(t *testing.T) {
 	}
 }
 
+// Nothing to stop is not a failure to the client.
+func TestStopEndpointsWithNoAgentRunning(t *testing.T) {
+	f := &fakeSessions{err: app.ErrNoRuntime}
+	h := newSessionsServer(f, nil)
+	for _, path := range []string{"/api/sessions/a/interrupt", "/api/sessions/a/tasks/task-1/stop"} {
+		if rec := do(h, authed("POST", path, "")); rec.Code != http.StatusAccepted {
+			t.Fatalf("%s: code=%d %s", path, rec.Code, rec.Body.String())
+		}
+	}
+}
+
 func TestStopTaskEndpoint(t *testing.T) {
 	f := &fakeSessions{}
 	h := newSessionsServer(f, nil)

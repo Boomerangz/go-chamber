@@ -529,13 +529,16 @@ func TestSendMessageRunsWhileAttached(t *testing.T) {
 	}
 }
 
-func TestInterruptDelegatesAndMissingIsNoop(t *testing.T) {
+func TestInterruptDelegatesAndSaysWhenNothingRuns(t *testing.T) {
 	m, _, _, factory, _ := newTestManager(t)
 	snap := createClaude(t, m)
 	rt := newFakeRuntime("native-1")
 	factory.runtimes = []*fakeRuntime{rt}
-	if err := m.Interrupt(context.Background(), snap.ID); err != nil {
+	if err := m.Interrupt(context.Background(), snap.ID); !errors.Is(err, ErrNoRuntime) {
 		t.Fatalf("interrupt without runtime: %v", err)
+	}
+	if err := m.StopTask(context.Background(), snap.ID, "task-1"); !errors.Is(err, ErrNoRuntime) {
+		t.Fatalf("stop task without runtime: %v", err)
 	}
 	if err := m.SendMessage(context.Background(), snap.ID, "hi"); err != nil {
 		t.Fatal(err)

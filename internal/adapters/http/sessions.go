@@ -236,7 +236,8 @@ func (s *server) setApprovalReviewer(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) stopTask(w http.ResponseWriter, r *http.Request) {
-	if err := s.cfg.Sessions.StopTask(r.Context(), sessionID(r), r.PathValue("taskId")); err != nil {
+	// With no agent running there is nothing left to stop.
+	if err := s.cfg.Sessions.StopTask(r.Context(), sessionID(r), r.PathValue("taskId")); err != nil && !errors.Is(err, app.ErrNoRuntime) {
 		s.fail(w, err)
 		return
 	}
@@ -244,7 +245,7 @@ func (s *server) stopTask(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) interrupt(w http.ResponseWriter, r *http.Request) {
-	if err := s.cfg.Sessions.Interrupt(r.Context(), sessionID(r)); err != nil {
+	if err := s.cfg.Sessions.Interrupt(r.Context(), sessionID(r)); err != nil && !errors.Is(err, app.ErrNoRuntime) {
 		s.fail(w, err)
 		return
 	}

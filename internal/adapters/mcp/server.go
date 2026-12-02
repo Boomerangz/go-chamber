@@ -389,7 +389,8 @@ type sessionIn struct {
 }
 
 func (s *Server) interrupt(ctx context.Context, _ *sdk.CallToolRequest, in sessionIn) (*sdk.CallToolResult, okOut, error) {
-	if err := s.cfg.Sessions.Interrupt(mcpOrigin(ctx), domain.SessionID(in.SessionID)); err != nil {
+	// With no agent running there is nothing left to stop.
+	if err := s.cfg.Sessions.Interrupt(mcpOrigin(ctx), domain.SessionID(in.SessionID)); err != nil && !errors.Is(err, app.ErrNoRuntime) {
 		return nil, okOut{}, err
 	}
 	return nil, okOut{OK: true}, nil

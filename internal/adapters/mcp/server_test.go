@@ -128,10 +128,14 @@ func (f *fakeSessions) Steer(ctx context.Context, id domain.SessionID, text stri
 }
 
 func (f *fakeSessions) Interrupt(ctx context.Context, id domain.SessionID) error {
-	if _, err := f.GetSession(ctx, id); err != nil {
+	snap, err := f.GetSession(ctx, id)
+	if err != nil {
 		return err
 	}
 	f.record(ctx, "interrupt "+string(id))
+	if snap.Status == domain.StatusDetached {
+		return app.ErrNoRuntime
+	}
 	return nil
 }
 
@@ -614,6 +618,17 @@ func TestInterrupt(t *testing.T) {
 	f.mustCall(t, "interrupt", map[string]any{"session_id": "a"})
 	if got := f.sessions.recorded(); !slices.Equal(got, []string{"interrupt a origin=mcp"}) {
 		t.Fatalf("calls = %q", got)
+	}
+}
+
+// Interrupting a session no agent runs for has nothing to do: not an error.
+func TestInterruptWithNoAgentRunning(t *testing.T) {
+	f := newFixture(t, mcpapi.Config{}, nil)
+	s := idle("a")
+	s.Status = domain.StatusDetached
+	f.sessions.add(s)
+	if res, out := f.call(t, "interrupt", map[string]any{"session_id": "a"}); res.IsError || out["ok"] != true {
+		t.Fatalf("interrupt = %v %s", out, text(res))
 	}
 }
 

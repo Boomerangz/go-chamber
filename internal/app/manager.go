@@ -111,6 +111,10 @@ type EventHistory interface {
 	Requests(session domain.SessionID) []domain.Event
 }
 
+// ErrNoRuntime says no agent runs for the session, so there is nothing to
+// stop: callers that only want it stopped may take it as done.
+var ErrNoRuntime = errors.New("no agent is running for the session")
+
 // ErrManagerClosed refuses to start an agent once the manager is closed.
 var ErrManagerClosed = errors.New("server is shutting down")
 
@@ -501,7 +505,8 @@ func (m *Manager) RefreshQuota(ctx context.Context, agent domain.AgentKind) (dom
 	return *m.cacheQuota(ctx, q), nil
 }
 
-// StopTask stops a background subagent task on the session's runtime.
+// StopTask stops a background subagent task on the session's runtime;
+// ErrNoRuntime says no agent runs.
 func (m *Manager) StopTask(ctx context.Context, id domain.SessionID, taskID string) error {
 	if _, err := m.session(ctx, id); err != nil {
 		return err
@@ -510,7 +515,7 @@ func (m *Manager) StopTask(ctx context.Context, id domain.SessionID, taskID stri
 	rt := m.runtimes[id]
 	m.mu.Unlock()
 	if rt == nil {
-		return nil
+		return ErrNoRuntime
 	}
 	return rt.StopTask(ctx, taskID)
 }
@@ -661,7 +666,7 @@ func (m *Manager) ModelsInFolder(ctx context.Context, agent domain.AgentKind, cw
 	return m.Models(ctx, agent)
 }
 
-// Interrupt stops the current turn if a runtime is attached.
+// Interrupt stops the current turn; ErrNoRuntime says no agent runs.
 func (m *Manager) Interrupt(ctx context.Context, id domain.SessionID) error {
 	if _, err := m.session(ctx, id); err != nil {
 		return err
@@ -673,7 +678,7 @@ func (m *Manager) Interrupt(ctx context.Context, id domain.SessionID) error {
 	}
 	m.mu.Unlock()
 	if rt == nil {
-		return nil
+		return ErrNoRuntime
 	}
 	return rt.Interrupt(ctx)
 }
