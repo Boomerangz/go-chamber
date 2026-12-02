@@ -683,3 +683,28 @@ func TestCodexFactoryCloseEndsTheProcessGroup(t *testing.T) {
 		}
 	}
 }
+
+func TestCodexOrphansOfAThreadNobodyAttachesExpire(t *testing.T) {
+	old := orphanTTL
+	orphanTTL = 50 * time.Millisecond
+	t.Cleanup(func() { orphanTTL = old })
+	rt := startCodex(t, app.StartRequest{})
+	srv := rt.server
+	srv.handleNotification("item/started", json.RawMessage(`{"threadId":"gone","turnId":"t","item":{"type":"agentMessage","id":"i1","text":""}}`))
+	srv.handleServerRequest(json.RawMessage(`"req-gone"`), "item/commandExecution/requestApproval", json.RawMessage(`{"threadId":"gone","turnId":"t","itemId":"i1"}`))
+	time.Sleep(100 * time.Millisecond)
+	srv.handleNotification("item/started", json.RawMessage(`{"threadId":"other","turnId":"t","item":{"type":"agentMessage","id":"i2","text":""}}`))
+	srv.mu.Lock()
+	_, kept := srv.orphans["gone"]
+	srv.mu.Unlock()
+	if kept {
+		t.Fatal("messages of a thread nobody attached are kept forever")
+	}
+	child, err := srv.attachThread("other", "child-session")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if events := drainCodex(t, child, func(ev domain.Event) bool { return ev.Item != nil }); len(events) == 0 || events[len(events)-1].Item == nil {
+		t.Fatalf("a fresh orphan was dropped: %+v", events)
+	}
+}

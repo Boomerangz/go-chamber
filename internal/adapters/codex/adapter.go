@@ -291,6 +291,7 @@ type orphan struct {
 	method    string
 	params    json.RawMessage
 	isRequest bool
+	at        time.Time
 }
 
 func (s *Server) alive() bool {
@@ -516,6 +517,33 @@ func (s *Server) allRuntimes() []*Runtime {
 
 const maxOrphansPerThread = 512
 
+// orphanTTL bounds how long messages wait for their thread to be attached.
+// A collab agent's thread is attached within moments of its spawn; a thread
+// nobody attaches (one closed here but still running) would keep its
+// buffer, and its requests unanswered, forever.
+var orphanTTL = time.Minute
+
+// expireOrphansLocked drops buffered messages older than orphanTTL,
+// answering dropped requests with an error so app-server does not wait on
+// them.
+func (s *Server) expireOrphansLocked(now time.Time) {
+	for threadID, queue := range s.orphans {
+		keep := queue[:0]
+		for _, o := range queue {
+			if now.Sub(o.at) < orphanTTL {
+				keep = append(keep, o)
+			} else if o.isRequest {
+				s.respondErrorAsync(o.id, "request dropped: its thread was never attached")
+			}
+		}
+		if len(keep) == 0 {
+			delete(s.orphans, threadID)
+		} else {
+			s.orphans[threadID] = keep
+		}
+	}
+}
+
 // route hands a message to its thread's runtime, or buffers it until the
 // thread is attached. Holding s.mu keeps a thread's messages in order while
 // register replays its buffer.
@@ -529,6 +557,8 @@ func (s *Server) route(threadID string, o orphan) {
 	if s.orphans == nil {
 		s.orphans = map[string][]orphan{}
 	}
+	o.at = time.Now()
+	s.expireOrphansLocked(o.at)
 	queue := s.orphans[threadID]
 	queue = append(queue, o)
 	if drop := len(queue) - maxOrphansPerThread; drop > 0 {
