@@ -263,6 +263,9 @@ type Server struct {
 	mu      sync.Mutex
 	threads map[string]*Runtime
 	orphans map[string][]orphan
+	// turns is the running turn of every thread the server reports on,
+	// attached or not; stopping a collab agent interrupts its thread's turn.
+	turns map[string]string
 
 	pmu     sync.Mutex
 	pending map[domain.RequestID]pendingServerRequest
@@ -409,6 +412,7 @@ func (s *Server) takeAll() ([]*Runtime, map[string][]domain.RequestID) {
 	}
 	s.threads = map[string]*Runtime{}
 	s.orphans = map[string][]orphan{}
+	s.turns = map[string]string{}
 	s.mu.Unlock()
 	s.pmu.Lock()
 	stale := map[string][]domain.RequestID{}
@@ -685,7 +689,35 @@ func (s *Server) handleNotification(method string, params json.RawMessage) {
 	if meta.ThreadID == "" {
 		return
 	}
+	s.noteTurn(meta.ThreadID, method, params)
 	s.route(meta.ThreadID, orphan{method: method, params: params})
+}
+
+// noteTurn tracks the running turn of a thread.
+func (s *Server) noteTurn(threadID, method string, params json.RawMessage) {
+	if method != "turn/started" && method != "turn/completed" {
+		return
+	}
+	var n turnNotification
+	if json.Unmarshal(params, &n) != nil || n.Turn.ID == "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.turns == nil {
+		s.turns = map[string]string{}
+	}
+	if method == "turn/started" {
+		s.turns[threadID] = n.Turn.ID
+	} else if s.turns[threadID] == n.Turn.ID {
+		delete(s.turns, threadID)
+	}
+}
+
+func (s *Server) runningTurn(threadID string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.turns[threadID]
 }
 
 func (s *Server) handleServerRequest(id json.RawMessage, method string, params json.RawMessage) {
@@ -753,6 +785,8 @@ type Runtime struct {
 	closeOnce sync.Once
 	// refs counts the holders Start handed this runtime to.
 	refs int
+	// children are the collab agent threads this thread spawned.
+	children map[string]bool
 
 	// mode is the permission preset applied to each turn; empty restores config.
 	cwd                string
@@ -771,6 +805,16 @@ func (r *Runtime) mapNotification(method string, params json.RawMessage) []domai
 	r.mapMu.Lock()
 	events := r.mapper.MapNotification(method, params)
 	r.mapMu.Unlock()
+	for _, ev := range events {
+		if ev.Type == domain.EventSubagentSpawned && ev.Subagent != nil {
+			r.mu.Lock()
+			if r.children == nil {
+				r.children = map[string]bool{}
+			}
+			r.children[ev.Subagent.ThreadID] = true
+			r.mu.Unlock()
+		}
+	}
 	if method == "turn/started" || method == "turn/completed" {
 		var n turnNotification
 		if json.Unmarshal(params, &n) == nil && n.Turn.ID != "" {
@@ -956,9 +1000,24 @@ func addReviewer(params map[string]any, rev domain.ApprovalReviewer) {
 	}
 }
 
-// StopTask interrupts the active turn for a Codex collab agent.
-func (r *Runtime) StopTask(ctx context.Context, _ string) error {
-	return r.Interrupt(ctx)
+// StopTask stops one collab agent: the running turn of the child thread is
+// interrupted, the parent's turn keeps going.
+func (r *Runtime) StopTask(ctx context.Context, taskID string) error {
+	r.mu.Lock()
+	child := r.children[taskID]
+	r.mu.Unlock()
+	if !child {
+		return fmt.Errorf("codex: task %s is not a collab agent of this thread", taskID)
+	}
+	srv := r.current()
+	turnID := srv.runningTurn(taskID)
+	if turnID == "" {
+		return fmt.Errorf("codex: collab agent %s has no running turn", taskID)
+	}
+	if _, err := srv.client.Call(ctx, "turn/interrupt", map[string]any{"threadId": taskID, "turnId": turnID}); err != nil {
+		return fmt.Errorf("codex: turn/interrupt: %w", err)
+	}
+	return nil
 }
 
 // Steer appends input to the active turn.

@@ -366,14 +366,35 @@ func TestCodexSteer(t *testing.T) {
 	}
 }
 
-func TestCodexStopTaskInterrupts(t *testing.T) {
+func TestCodexStopTaskStopsOnlyTheChild(t *testing.T) {
 	rt := startCodex(t, app.StartRequest{})
-	if err := rt.Send(context.Background(), "t1", "hi"); err != nil {
+	if err := rt.Send(context.Background(), "t1", "busy child"); err != nil {
 		t.Fatal(err)
 	}
-	drainCodex(t, rt, func(ev domain.Event) bool { return ev.Type == domain.EventTurnEnded })
-	if err := rt.StopTask(context.Background(), "any"); err != nil {
+	spawn := drainCodex(t, rt, func(ev domain.Event) bool { return ev.Type == domain.EventSubagentSpawned })
+	child := spawn[len(spawn)-1].Subagent.ThreadID
+	childRT, err := rt.server.attachThread(child, "child-session")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(5 * time.Second); rt.server.runningTurn(child) == ""; {
+		if time.Now().After(deadline) {
+			t.Fatal("the child's turn never started")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err := rt.StopTask(context.Background(), "thread-unrelated"); err == nil {
+		t.Fatal("stopped a thread that is not a child")
+	}
+	if err := rt.StopTask(context.Background(), child); err != nil {
 		t.Fatalf("stop task: %v", err)
+	}
+	ended := drainCodex(t, childRT, func(ev domain.Event) bool { return ev.Type == domain.EventTurnEnded })
+	if r := ended[len(ended)-1].Result; r == nil {
+		t.Fatalf("child turn did not end: %+v", ended)
+	}
+	if rt.activeTurn() == "" {
+		t.Fatal("stopping the child interrupted the parent's turn")
 	}
 }
 

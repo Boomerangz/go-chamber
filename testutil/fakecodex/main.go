@@ -332,6 +332,8 @@ func startTurn(mode, threadID, turnID, text string, pending map[string]func(json
 			permissionTurn(threadID, turnID, text, pending)
 		case strings.Contains(low, "ask"):
 			questionTurn(threadID, turnID, pending)
+		case strings.Contains(low, "busy child"):
+			busyChildTurn(threadID, turnID)
 		case strings.Contains(low, "collab"):
 			collabTurn(threadID, turnID, text)
 		case strings.Contains(low, "hook"):
@@ -488,6 +490,18 @@ func collabTurn(threadID, turnID, text string) {
 	notify("item/completed", map[string]any{"threadId": childThread, "turnId": childTurn,
 		"item": map[string]any{"type": "agentMessage", "id": "child-msg", "text": "child working"}})
 	turnCompleted(threadID, turnID, "completed", nextID("final"), "collab started")
+}
+
+// busyChildTurn spawns a child thread whose turn keeps running, and keeps
+// the parent's turn running too, so either can be interrupted on its own.
+func busyChildTurn(threadID, turnID string) {
+	turnStarted(threadID, turnID)
+	itemID := nextID("collab")
+	childThread := "child-" + itemID
+	notify("item/started", map[string]any{"threadId": threadID, "turnId": turnID,
+		"item": map[string]any{"type": "collabAgentToolCall", "id": itemID, "prompt": "child task",
+			"receiverThreadIds": []string{childThread}, "senderThreadId": threadID, "status": "inProgress"}})
+	turnStarted(childThread, nextID("turn"))
 }
 
 // openTurns holds each running turn's server requests.
