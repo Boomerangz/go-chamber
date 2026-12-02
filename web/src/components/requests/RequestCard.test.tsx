@@ -5,6 +5,7 @@ import { fail, resetNotices } from '../../stores/notices'
 import RequestCard from './RequestCard'
 import type { RequestAnswerInput, SessionRequest } from '../../lib/api'
 
+
 const permission: SessionRequest = {
   id: 'r1',
   sessionId: 's1',
@@ -539,4 +540,41 @@ describe('RequestCard details', () => {
 it('honors a native question that disables custom answers', () => {
   setup({ ...question, payload: { input: { questions: [{ question: 'Native?', custom: false, options: [{ label: 'Yes' }] }] } } })
   expect(screen.queryByRole('textbox', { name: 'Other Native?' })).toBeNull()
+})
+
+describe('RequestCard half-filled answers', () => {
+  it('keeps a half-filled question across a session switch (unmount and remount)', async () => {
+    const first = render(<RequestCard request={question} onRespond={vi.fn()} />)
+    await userEvent.type(screen.getByLabelText('Other Pick?'), 'Gam')
+    first.unmount()
+    render(<RequestCard request={question} onRespond={vi.fn()} />)
+    expect(screen.getByLabelText('Other Pick?')).toHaveValue('Gam')
+  })
+
+  it('keeps a chosen option and an open deny reason', async () => {
+    const first = render(<RequestCard request={question} onRespond={vi.fn()} />)
+    await userEvent.click(screen.getByRole('radio', { name: /Beta/ }))
+    first.unmount()
+    const again = render(<RequestCard request={question} onRespond={vi.fn()} />)
+    expect(screen.getByRole('radio', { name: /Beta/ })).toBeChecked()
+    again.unmount()
+    const deny = render(<RequestCard request={permission} onRespond={vi.fn()} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Deny' }))
+    await userEvent.type(screen.getByLabelText('Deny reason'), 'not yet')
+    deny.unmount()
+    render(<RequestCard request={permission} onRespond={vi.fn()} />)
+    expect(screen.getByLabelText('Deny reason')).toHaveValue('not yet')
+  })
+
+  it('keeps half-filled elicitation fields, per request', async () => {
+    const form: SessionRequest = { id: 'e9', sessionId: 's1', kind: 'elicitation', state: 'pending', payload: { requestedSchema: { properties: { name: { type: 'string', title: 'Name' } } } } as never }
+    const first = render(<RequestCard request={form} onRespond={vi.fn()} />)
+    await userEvent.type(screen.getByLabelText('Name'), 'Ann')
+    first.unmount()
+    const again = render(<RequestCard request={form} onRespond={vi.fn()} />)
+    expect(screen.getByLabelText('Name')).toHaveValue('Ann')
+    again.unmount()
+    render(<RequestCard request={{ ...form, id: 'e10' }} onRespond={vi.fn()} />)
+    expect(screen.getByLabelText('Name')).toHaveValue('')
+  })
 })

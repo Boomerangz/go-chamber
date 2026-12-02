@@ -3,12 +3,15 @@ import { cleanup } from '@testing-library/react'
 import { afterEach } from 'vitest'
 import { resetStableOrders } from '../lib/stable-order'
 import { resetChangesViews } from '../stores/changesView'
+import { resetAnswers } from '../stores/answers'
 
 afterEach(cleanup)
 // Each test is a fresh page: lists start in their natural order, and the
 // Changes panel with nothing open.
 afterEach(resetStableOrders)
 afterEach(resetChangesViews)
+// Nor half-filled answers to requests.
+afterEach(resetAnswers)
 
 // Node 22+ ships its own global localStorage, which is undefined without
 // --localstorage-file and shadows jsdom's. Tests get an in-memory one.

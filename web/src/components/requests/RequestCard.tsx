@@ -7,6 +7,7 @@ import { matches } from '../chat/useMedia'
 import Markdown from '../markdown/Markdown'
 import { notSent, shortcut } from './answer'
 import { describeSuggestions } from './suggestions'
+import { answerKey, useAnswerDraft } from '../../stores/answers'
 import './RequestCard.css'
 
 export interface RequestCardProps {
@@ -167,8 +168,9 @@ function repeatsCommand(prompt: string, input: unknown): boolean {
 }
 
 function PermissionCard({ request, agent, position, acting, error, answer }: CardProps) {
-  const [denying, setDenying] = useState(false)
-  const [reason, setReason] = useState('')
+  // A half-filled answer survives the card leaving the screen.
+  const [denying, setDenying] = useAnswerDraft(answerKey(request), 'denying', false)
+  const [reason, setReason] = useAnswerDraft(answerKey(request), 'reason', '')
   const denyButton = useRef<HTMLButtonElement>(null)
   const card = useRef<HTMLDivElement>(null)
   const armed = useFocusOnArrival(card)
@@ -284,8 +286,8 @@ function PermissionCard({ request, agent, position, acting, error, answer }: Car
 
 function QuestionCard({ request, position, acting, error, answer }: CardProps) {
   const questions = request.payload?.input?.questions ?? []
-  const [selected, setSelected] = useState<Record<string, string[]>>({})
-  const [other, setOther] = useState<Record<string, string>>({})
+  const [selected, setSelected] = useAnswerDraft<Record<string, string[]>>(answerKey(request), 'selected', {})
+  const [other, setOther] = useAnswerDraft<Record<string, string>>(answerKey(request), 'other', {})
 
   const toggle = (question: string, label: string, multi: boolean) => {
     setSelected((prev) => {
@@ -440,7 +442,7 @@ function ElicitationCard({ request, acting, error, answer }: CardProps) {
   const payload = (request.payload ?? {}) as ElicitationPayload
   const fields = Object.entries(payload.requestedSchema?.properties ?? {})
   const required = new Set(payload.requestedSchema?.required ?? [])
-  const [values, setValues] = useState<Record<string, string | boolean>>({})
+  const [values, setValues] = useAnswerDraft<Record<string, string | boolean>>(answerKey(request), 'values', {})
   const set = (name: string, v: string | boolean) => setValues((prev) => ({ ...prev, [name]: v }))
 
   const submit = () => {
