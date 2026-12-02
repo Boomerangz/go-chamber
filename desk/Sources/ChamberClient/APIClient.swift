@@ -16,6 +16,18 @@ public enum APIError: Error, Equatable, Sendable {
     case malformed(String)
 }
 
+extension APIError: CustomStringConvertible {
+    /// The failure in words the window can show.
+    public var description: String {
+        switch self {
+        case .unauthorized: "the server refuses this token"
+        case .refused(let status, let message, _): message.isEmpty ? "the server answers HTTP \(status)" : message
+        case .unreachable(let why): "the server does not answer: \(why)"
+        case .malformed(let why): "the answer is not the API's: \(why)"
+        }
+    }
+}
+
 /// Sends one HTTP request. URLSession in the app; a stub in tests.
 public protocol HTTPTransport: Sendable {
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse)
@@ -52,6 +64,19 @@ public struct APIClient: Sendable {
         try await call("GET", "api/requests")
     }
 
+    /// A page of a session's transcript: the latest, or the one that ends
+    /// before the cursor an earlier page gave.
+    public func history(of session: SessionID, before: Int? = nil, limit: Int = 200) async throws -> HistoryPage {
+        var query = [URLQueryItem(name: "limit", value: "\(limit)")]
+        if let before { query.append(URLQueryItem(name: "before", value: "\(before)")) }
+        return try await call("GET", "api/sessions/\(session)/events", query)
+    }
+
+    /// A session's events after a sequence number.
+    public func events(of session: SessionID, since: Int) async throws -> [Event] {
+        try await call("GET", "api/sessions/\(session)/events", [URLQueryItem(name: "since", value: "\(since)")])
+    }
+
     public func createSession(
         agent: AgentKind, cwd: String, model: String = "", effort: String = "", permissionMode: String = ""
     ) async throws -> SessionSnapshot {
@@ -67,8 +92,12 @@ public struct APIClient: Sendable {
 
     // MARK: - Plumbing
 
-    private func call<Answer: Decodable>(_ method: String, _ path: String) async throws -> Answer {
-        try await decode(send(request(method, path)))
+    private func call<Answer: Decodable>(
+        _ method: String, _ path: String, _ query: [URLQueryItem] = []
+    ) async throws -> Answer {
+        var request = request(method, path)
+        if !query.isEmpty { request.url?.append(queryItems: query) }
+        return try await decode(send(request))
     }
 
     private func post<Body: Encodable>(_ path: String, _ body: Body) async throws -> Data {

@@ -62,6 +62,25 @@ public struct ChatState: Equatable, Sendable {
         }
     }
 
+    /// Takes the server's word that nothing is missing up to seq: a history
+    /// page leaves out the deltas an item update replaced.
+    public mutating func caughtUp(to seq: Int) {
+        lastSeq = max(lastSeq, seq)
+    }
+
+    /// Puts an older stretch of the transcript before this one and returns
+    /// the items it brought. What both have keeps its newer state here and
+    /// its older place; the session's own state stays this one's.
+    @discardableResult
+    public mutating func prepend(_ older: ChatState) -> Set<ItemID> {
+        let brought = Set(older.order.filter { items[$0] == nil })
+        let known = Set(older.order)
+        items.merge(older.items) { mine, _ in mine }
+        order = older.order + order.filter { !known.contains($0) }
+        turnResults.merge(older.turnResults) { mine, _ in mine }
+        return brought
+    }
+
     private mutating func upsert(_ item: Item) {
         if items.updateValue(item, forKey: item.id) == nil { order.append(item.id) }
     }

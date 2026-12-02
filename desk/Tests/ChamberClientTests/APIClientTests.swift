@@ -1,4 +1,5 @@
 import ChamberCore
+import ChamberVM
 import ChamberWire
 import Foundation
 import Testing
@@ -75,6 +76,74 @@ private func client(_ transport: Canned, base: String = "http://chamber.test:777
     let requests = try await client(transport).requests()
     #expect(requests.map(\.id) == ["r1"])
     #expect(transport.requests.first?.url?.absoluteString == "http://chamber.test:7777/api/requests")
+}
+
+@Test func theLatestPageOfATranscriptIsAskedByLimitAlone() async throws {
+    let transport = Canned(
+        body: #"{"events":[{"seq":7,"sessionId":"s1","type":"turn.started"}],"before":7,"hasMore":true,"lastSeq":9}"#)
+    let page = try await client(transport).history(of: "s 1")
+    #expect(page.events?.map(\.seq) == [7])
+    #expect(page.before == 7)
+    #expect(page.hasMore)
+    #expect(page.lastSeq == 9)
+    #expect(
+        transport.requests.first?.url?.absoluteString == "http://chamber.test:7777/api/sessions/s%201/events?limit=200")
+}
+
+@Test func anOlderPageIsAskedByItsCursor() async throws {
+    let transport = Canned(body: #"{"events":[],"before":0,"hasMore":false,"lastSeq":9}"#)
+    _ = try await client(transport, base: "https://host.test/chamber/").history(of: "s1", before: 41, limit: 50)
+    #expect(
+        transport.requests.first?.url?.absoluteString
+            == "https://host.test/chamber/api/sessions/s1/events?limit=50&before=41")
+}
+
+@Test func theEventsAfterASequenceNumberComeAsAList() async throws {
+    let transport = Canned(body: #"[{"seq":8,"sessionId":"s1","type":"turn.started"}]"#)
+    let events = try await client(transport).events(of: "s1", since: 7)
+    #expect(events.map(\.seq) == [8])
+    #expect(transport.requests.first?.url?.absoluteString == "http://chamber.test:7777/api/sessions/s1/events?since=7")
+}
+
+@Test func aSessionTheServerDoesNotKnowIsSaidSoToTheTranscript() async {
+    let transport = Canned(status: 404, body: #"{"error":"session not found"}"#)
+    let source: any HistorySource = client(transport)
+    await #expect(throws: HistoryUnavailable(reason: "session not found", notFound: true)) {
+        _ = try await source.events(of: "gone", after: 3)
+    }
+    await #expect(throws: HistoryUnavailable(reason: "session not found", notFound: true)) {
+        _ = try await source.latest(of: "gone")
+    }
+}
+
+@Test func aFailedHistoryFetchSaysWhyInWords() async {
+    let transport = Canned(failure: URLError(.cannotConnectToHost))
+    let source: any HistorySource = client(transport)
+    do {
+        _ = try await source.older(of: "s1", before: 5)
+        Issue.record("expected a failure")
+    } catch let failure as HistoryUnavailable {
+        #expect(!failure.notFound)
+        #expect(failure.reason.hasPrefix("the server does not answer"))
+    } catch {
+        Issue.record("unexpected \(error)")
+    }
+}
+
+@Test func aCancelledHistoryFetchStaysACancellation() async {
+    let transport = Canned(failure: URLError(.cancelled))
+    let source: any HistorySource = client(transport)
+    await #expect(throws: CancellationError.self) {
+        _ = try await source.events(of: "s1", after: 0)
+    }
+}
+
+@Test func everyAPIErrorReadsAsASentence() {
+    #expect(APIError.unauthorized.description == "the server refuses this token")
+    #expect(APIError.refused(status: 409, message: "turn in progress", code: nil).description == "turn in progress")
+    #expect(APIError.refused(status: 502, message: "", code: nil).description == "the server answers HTTP 502")
+    #expect(APIError.unreachable("timed out").description == "the server does not answer: timed out")
+    #expect(APIError.malformed("x").description == "the answer is not the API's: x")
 }
 
 @Test func aRefusalWithABodyKeepsTheMessageAndCode() async {

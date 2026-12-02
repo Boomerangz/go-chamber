@@ -36,7 +36,7 @@ let package = Package(
 
         .testTarget(name: "ChamberWireTests", dependencies: ["ChamberWire"]),
         .testTarget(name: "ChamberCoreTests", dependencies: ["ChamberCore"]),
-        .testTarget(name: "ChamberClientTests", dependencies: ["ChamberClient"]),
+        .testTarget(name: "ChamberClientTests", dependencies: ["ChamberClient", "ChamberVM"]),
         .testTarget(name: "ChamberVMTests", dependencies: ["ChamberVM"]),
         .testTarget(name: "ChamberPlatformTests", dependencies: ["ChamberPlatform"]),
         // Pictures of the views against references kept beside the tests.

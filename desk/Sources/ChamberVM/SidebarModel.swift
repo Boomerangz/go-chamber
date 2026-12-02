@@ -53,6 +53,10 @@ public final class SidebarModel {
         didSet { refresh() }
     }
 
+    /// Hears every frame after the sidebar took it: the connection is the
+    /// sidebar's, and the open session reads the same stream.
+    @ObservationIgnored public var listener: (@MainActor (SocketFrame) -> Void)?
+
     private let sessions: any SessionsSource
     private let events: any EventsSource
     private let sleep: @MainActor (Duration) async -> Void
@@ -169,6 +173,7 @@ public final class SidebarModel {
             if live.apply(event) { startReload() }
             refresh()
         }
+        listener?(frame)
     }
 
     private func startReload() {
