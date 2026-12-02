@@ -69,3 +69,33 @@ func TestDeletedSessionIsNotReloadedBeforeErase(t *testing.T) {
 		t.Fatal("forgotten session marked seen")
 	}
 }
+
+// Deleting a session leaves nothing of it in the manager's maps.
+func TestDeleteForgetsEverythingAboutTheSession(t *testing.T) {
+	m, _, _, factory := newArchiveManager(t)
+	ctx := context.Background()
+	snap := createClaude(t, m)
+	rt := newFakeRuntime("n1")
+	factory.runtimes = []*fakeRuntime{rt}
+	if err := m.SendMessage(ctx, snap.ID, "hi"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Interrupt(ctx, snap.ID); err != nil {
+		t.Fatal(err)
+	}
+	rt.events <- domain.Event{SessionID: snap.ID, Type: domain.EventTurnEnded}
+	eventually(t, "idle", func() bool { return currentStatus(m, snap.ID) == domain.StatusIdle })
+	m.mu.Lock()
+	m.stopping[snap.ID] = true // a stop that raced the end
+	m.restart[snap.ID] = true
+	m.mu.Unlock()
+	if err := m.DeleteSession(ctx, snap.ID); err != nil {
+		t.Fatal(err)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.answering[snap.ID] != nil || m.stopping[snap.ID] || m.restart[snap.ID] {
+		t.Fatalf("left behind: answering=%v stopping=%v restart=%v",
+			m.answering[snap.ID] != nil, m.stopping[snap.ID], m.restart[snap.ID])
+	}
+}

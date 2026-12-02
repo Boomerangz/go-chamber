@@ -161,6 +161,9 @@ func (m *Manager) forget(s *domain.Session) {
 	m.retire(s) // its requests go with the session
 	delete(m.pending, id)
 	delete(m.titleSeed, id)
+	delete(m.stopping, id)
+	delete(m.answering, id)
+	delete(m.openItems, id)
 	delete(m.sessions, id)
 	m.deleted[id] = true
 }
