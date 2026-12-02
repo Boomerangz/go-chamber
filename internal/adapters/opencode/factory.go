@@ -177,15 +177,20 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 	}
 	s.mu.Lock()
 	if prev := s.runtimes[info.ID]; prev != nil {
+		// A concurrent attach of the same session shares the facade; each
+		// caller's Close releases one reference, so the loser's Close leaves
+		// the winner working.
+		prev.refs++
 		s.mu.Unlock()
 		return prev, nil
 	}
+	rt.refs = 1
 	s.runtimes[info.ID] = rt
 	buffered := s.orphans[info.ID]
 	delete(s.orphans, info.ID)
 	s.mu.Unlock()
 	if err = rt.reconcile(ctx, req.Passive || req.Fork, history); err != nil {
-		_ = rt.Close()
+		rt.shutdown()
 		return nil, err
 	}
 	for _, ev := range buffered {
@@ -253,7 +258,7 @@ func (s *server) closeRuntimes() {
 	}
 	s.mu.Unlock()
 	for _, rt := range all {
-		_ = rt.Close()
+		rt.shutdown()
 	}
 }
 

@@ -25,6 +25,9 @@ type Runtime struct {
 	// applied is the model selection the native session last took.
 	applied string
 	auto    map[string]bool
+	// refs counts the callers Start handed this facade to; guarded by
+	// server.mu.
+	refs int
 }
 
 func (r *Runtime) NativeID() string            { return r.native }
@@ -254,7 +257,7 @@ func (r *Runtime) approveRemembered(p request) {
 		if errors.As(err, &status) && status.Status == http.StatusNotFound {
 			return
 		}
-		_ = r.Close()
+		r.shutdown()
 	}
 }
 func (r *Runtime) replyNative(ctx context.Context, pending request, answer app.RequestAnswer) error {
@@ -274,7 +277,22 @@ func (r *Runtime) replyNative(ctx context.Context, pending request, answer app.R
 	}
 	return r.server.call(ctx, http.MethodPost, r.path("/permission/"+url.PathEscape(pending.ID)+"/reply"), body, nil)
 }
+// Close releases the caller's reference; the facade shuts down with the last.
 func (r *Runtime) Close() error {
+	r.server.mu.Lock()
+	if r.refs > 1 {
+		r.refs--
+		r.server.mu.Unlock()
+		return nil
+	}
+	r.refs = 0
+	r.server.mu.Unlock()
+	r.shutdown()
+	return nil
+}
+
+// shutdown detaches the facade for every holder.
+func (r *Runtime) shutdown() {
 	r.closeOnce.Do(func() {
 		close(r.done)
 		r.mu.Lock()
@@ -286,7 +304,6 @@ func (r *Runtime) Close() error {
 		}
 		r.server.mu.Unlock()
 	})
-	return nil
 }
 
 // running reports whether the native session is executing; idle sessions are

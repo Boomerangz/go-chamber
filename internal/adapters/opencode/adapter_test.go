@@ -211,6 +211,22 @@ func TestResumeForkAndMultipleDirectories(t *testing.T) {
 	send(t, branch, "branched")
 	collect(t, branch, domain.EventTurnEnded)
 }
+func TestConcurrentAttachLoserCloseKeepsTheWinner(t *testing.T) {
+	f := factory(t, "")
+	first := start(t, f, "a", t.TempDir())
+	req := app.StartRequest{SessionID: "a", Agent: domain.AgentOpenCode, Cwd: first.cwd, NativeID: first.NativeID()}
+	winner, err := f.Start(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	send(t, winner, "still here")
+	if r := result(t, winner); r.Text != "echo: still here" {
+		t.Fatal(r)
+	}
+}
 func TestSteerAbortToolsImagesAndChildren(t *testing.T) {
 	f := factory(t, "slow")
 	rt := start(t, f, "s", t.TempDir())

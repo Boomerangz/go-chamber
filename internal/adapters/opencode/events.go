@@ -84,7 +84,7 @@ func (s *server) readEvents(body io.ReadCloser) {
 		s.mu.Unlock()
 		for _, rt := range all {
 			if err := rt.reconcile(s.ctx, false); err != nil {
-				_ = rt.Close()
+				rt.shutdown()
 			}
 		}
 	}
