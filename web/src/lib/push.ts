@@ -1,3 +1,4 @@
+import { requestRaw } from './api'
 import { describeError } from '../stores/notices'
 
 // Web Push: the service worker shows notifications the server sends when an
@@ -79,10 +80,11 @@ export async function pushEnabled(): Promise<boolean> {
   return pushSupported() && Notification.permission === 'granted' && (await subscription()) !== null
 }
 
+// call goes through the API client: its deadline, and "Signed out" when the
+// login was rejected.
 async function call(method: string, path: string, body?: unknown): Promise<Response> {
-  const res = await fetch(path, {
+  const res = await requestRaw(path, {
     method,
-    credentials: 'same-origin',
     headers: body ? { 'Content-Type': 'application/json' } : undefined,
     body: body ? JSON.stringify(body) : undefined,
   })

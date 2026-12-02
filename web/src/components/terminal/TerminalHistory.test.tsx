@@ -20,3 +20,13 @@ it('reads and searches history separately, preserves line IDs and marks eviction
   await screen.findByText('needle')
   await waitFor(() => expect(screen.queryByText('newest')).toBeNull())
 })
+
+it('signs out like every other API call when the login was rejected', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('', {status: 401})))
+  const signedOut = vi.fn()
+  window.addEventListener('gc:unauthorized', signedOut)
+  render(<TerminalHistory id="t" onClose={() => {}} />)
+  expect(await screen.findByRole('alert')).toHaveTextContent('Signed out')
+  window.removeEventListener('gc:unauthorized', signedOut)
+  expect(signedOut).toHaveBeenCalled()
+})

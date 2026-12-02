@@ -1,4 +1,4 @@
-import { errorMessage } from './api'
+import { errorMessage, requestRaw } from './api'
 
 export type TerminalStatus = 'running' | 'exited'
 
@@ -20,8 +20,10 @@ export interface OpenTerminalOptions {
   rows?: number
 }
 
+// Terminal calls go through the API client: its deadline, and "Signed out"
+// when the login was rejected.
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, { credentials: 'same-origin', ...init })
+  const res = await requestRaw(path, init)
   const text = await res.text().catch(() => '')
   if (!res.ok) {
     throw new Error(errorMessage(text, `${res.status} ${res.statusText}`))
@@ -34,7 +36,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export type TerminalList = Terminal[] & { run?: string; protocol?: 1 | 2 }
 
 export async function listTerminals(): Promise<TerminalList> {
-  const res = await fetch('/api/terminals', { credentials: 'same-origin' })
+  const res = await requestRaw('/api/terminals')
   const text = await res.text().catch(() => '')
   if (!res.ok) {
     throw new Error(errorMessage(text, `${res.status} ${res.statusText}`))

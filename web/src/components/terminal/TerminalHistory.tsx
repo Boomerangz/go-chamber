@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { requestRaw } from '../../lib/api'
 
 interface Line { id: number; text: string }
 interface Page { lines: Line[]; nextBefore: number; evictedThrough: number }
@@ -23,7 +24,7 @@ export default function TerminalHistory({ id, onClose }: { id: string; onClose: 
     try {
       const params = new URLSearchParams({ q: query, limit: '200' })
       if (cursor) params.set('before', String(cursor))
-      const response = await fetch(`/api/terminals/${encodeURIComponent(id)}/history?${params}`, { credentials: 'same-origin', signal: controller.signal })
+      const response = await requestRaw(`/api/terminals/${encodeURIComponent(id)}/history?${params}`, { signal: controller.signal })
       if (!response.ok) throw new Error('Could not load terminal history')
       const page = await response.json() as Page
       if (mine !== generation.current) return

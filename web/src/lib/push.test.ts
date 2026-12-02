@@ -116,5 +116,15 @@ describe('push', () => {
       vi.useRealTimers()
     }
   })
+
+  it('signs out like every other API call when the login was rejected', async () => {
+    install({ existing: { endpoint: 'https://push.example/1' } })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 401 })))
+    const signedOut = vi.fn()
+    window.addEventListener('gc:unauthorized', signedOut)
+    await expect(disablePush()).rejects.toThrow('Signed out')
+    window.removeEventListener('gc:unauthorized', signedOut)
+    expect(signedOut).toHaveBeenCalled()
+  })
 })
 

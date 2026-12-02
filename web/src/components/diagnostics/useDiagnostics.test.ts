@@ -35,12 +35,22 @@ it('records successful probes and closes all resources on pause', async () => {
   expect(diagnostics().metrics.ws.count).toBe(1)
   rerender({ enabled: false })
   expect(EchoSocket.instances[0].close).toHaveBeenCalledOnce()
-  const signal = fetcher.mock.calls[0][1].signal as AbortSignal
-  expect(signal.aborted).toBe(true)
   await act(async () => { await vi.advanceTimersByTimeAsync(6000) })
   expect(fetcher).toHaveBeenCalledOnce()
   unmount()
   expect(vi.getTimerCount()).toBe(0)
+})
+
+it('aborts a probe still on its way when paused', async () => {
+  const fetcher = vi.fn((_url: string, { signal }: { signal: AbortSignal }) => new Promise((_resolve, reject) => {
+    signal.addEventListener('abort', () => reject(new Error('aborted')))
+  }))
+  vi.stubGlobal('fetch', fetcher)
+  const { rerender, unmount } = renderHook(({ enabled }) => useDiagnostics(enabled), { initialProps: { enabled: true } })
+  await act(async () => {})
+  rerender({ enabled: false })
+  expect((fetcher.mock.calls[0]![1].signal as AbortSignal).aborted).toBe(true)
+  unmount()
 })
 
 it('recovers from a timed-out HTTP probe with a fresh request signal', async () => {
@@ -62,11 +72,23 @@ it('recovers from a timed-out HTTP probe with a fresh request signal', async () 
 })
 
 it('reports HTTP failures without recording a successful sample', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 401, statusText: 'Unauthorized', text: async () => '' }))
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 503, statusText: 'Service Unavailable', text: async () => '' }))
   const { result, unmount } = renderHook(() => useDiagnostics(true))
   await act(async () => {})
-  expect(result.current.error).toBe('401 Unauthorized')
+  expect(result.current.error).toBe('503 Service Unavailable')
   expect(diagnostics().metrics.http.count).toBe(0)
+  unmount()
+})
+
+it('signs out like every other API call when the login was rejected', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 401, statusText: 'Unauthorized', text: async () => '' }))
+  const signedOut = vi.fn()
+  window.addEventListener('gc:unauthorized', signedOut)
+  const { result, unmount } = renderHook(() => useDiagnostics(true))
+  await act(async () => {})
+  window.removeEventListener('gc:unauthorized', signedOut)
+  expect(signedOut).toHaveBeenCalled()
+  expect(result.current.error).toBe('Signed out')
   unmount()
 })
 

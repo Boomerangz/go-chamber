@@ -23,7 +23,7 @@ describe('terminal REST', () => {
   it('lists terminals', async () => {
     const fn = stubFetch(async () => new Response(JSON.stringify([{ id: 't1' }])))
     expect(await listTerminals()).toEqual([{ id: 't1' }])
-    expect(fn).toHaveBeenCalledWith('/api/terminals', { credentials: 'same-origin' })
+    expect(fn).toHaveBeenCalledWith('/api/terminals', expect.objectContaining({ credentials: 'same-origin' }))
   })
 
   it('names the server run the list comes from', async () => {
@@ -45,7 +45,26 @@ describe('terminal REST', () => {
   it('closes a terminal', async () => {
     const fn = stubFetch(async () => new Response(null, { status: 204 }))
     await closeTerminal('a/b')
-    expect(fn).toHaveBeenCalledWith('/api/terminals/a%2Fb', { credentials: 'same-origin', method: 'DELETE' })
+    expect(fn).toHaveBeenCalledWith('/api/terminals/a%2Fb', expect.objectContaining({ credentials: 'same-origin', method: 'DELETE' }))
+  })
+
+  it('goes through the API client: a rejected login signs out', async () => {
+    stubFetch(async () => new Response('', { status: 401 }))
+    const signedOut = vi.fn()
+    window.addEventListener('gc:unauthorized', signedOut)
+    await expect(openTerminal({})).rejects.toThrow('Signed out')
+    await expect(listTerminals()).rejects.toThrow('Signed out')
+    window.removeEventListener('gc:unauthorized', signedOut)
+    expect(signedOut).toHaveBeenCalledTimes(2)
+  })
+
+  it('gives up on a server that does not answer', async () => {
+    vi.useFakeTimers()
+    stubFetch((_url, init) => new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal!.reason))))
+    const opening = openTerminal({})
+    const failed = expect(opening).rejects.toThrow(/did not answer in time/)
+    await vi.advanceTimersByTimeAsync(30_000)
+    await failed
   })
 
   it('surfaces server errors', async () => {

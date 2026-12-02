@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { errorMessage, type CLIStatus } from '../../lib/api'
+import { errorMessage, requestRaw, type CLIStatus } from '../../lib/api'
 import { diagnostics, recordSample } from '../../lib/diagnostics'
 import { describeError } from '../../stores/notices'
 
@@ -41,10 +41,9 @@ export function useDiagnostics(enabled: boolean) {
       const start = performance.now()
       const controller = new AbortController()
       currentRequest = controller
-      // Bound a stalled request so it cannot suppress all later samples.
-      const deadline = setTimeout(() => controller.abort(), 5000)
       try {
-        const response = await fetch('/api/diagnostics', { cache: 'no-store', credentials: 'same-origin', signal: controller.signal })
+        // Bounded, so a stalled request cannot suppress all later samples.
+        const response = await requestRaw('/api/diagnostics', { cache: 'no-store', signal: controller.signal }, 5000)
         if (!response.ok) {
           const body = await response.text().catch(() => '')
           throw new Error(errorMessage(body, `${response.status} ${response.statusText}`.trim()))
@@ -58,7 +57,6 @@ export function useDiagnostics(enabled: boolean) {
       } catch (err) {
         if (!disposed) setError(describeError(err))
       } finally {
-        clearTimeout(deadline)
         busy = false
       }
     }

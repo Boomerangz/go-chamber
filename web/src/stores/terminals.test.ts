@@ -260,6 +260,8 @@ describe('terminal store', () => {
     ;(api.openTerminal as Mock).mockRejectedValue(new Error('bad cwd'))
     expect(await store().open({ cwd: 'x' })).toBe(false)
     expect(store().openError).toBe('bad cwd')
+    // A failed (or timed-out) open frees its button.
+    expect(store().opening).toEqual({})
     expect(store().terminals).toEqual([])
     store().dismissOpenError()
     expect(store().openError).toBeNull()
