@@ -66,8 +66,7 @@ func TestEventSocketClosesWhenItsSubscriberLags(t *testing.T) {
 // A peer that stops answering pings (a laptop asleep, a dropped network)
 // is let go instead of looking online forever.
 func TestEventSocketDropsAPeerThatStopsAnsweringPings(t *testing.T) {
-	defer func(every, within time.Duration) { eventsPingInterval, eventsPingTimeout = every, within }(eventsPingInterval, eventsPingTimeout)
-	eventsPingInterval, eventsPingTimeout = 20*time.Millisecond, 50*time.Millisecond
+	setPingTiming(t, 20*time.Millisecond, 50*time.Millisecond)
 	events := hub.New()
 	ts := httptest.NewServer(newSessionsServer(&fakeSessions{}, events))
 	defer ts.Close()
@@ -79,8 +78,7 @@ func TestEventSocketDropsAPeerThatStopsAnsweringPings(t *testing.T) {
 
 // A peer that answers pings stays.
 func TestEventSocketKeepsAPeerThatAnswersPings(t *testing.T) {
-	defer func(every, within time.Duration) { eventsPingInterval, eventsPingTimeout = every, within }(eventsPingInterval, eventsPingTimeout)
-	eventsPingInterval, eventsPingTimeout = 20*time.Millisecond, time.Second
+	setPingTiming(t, 20*time.Millisecond, time.Second)
 	events := hub.New()
 	ts := httptest.NewServer(newSessionsServer(&fakeSessions{}, events))
 	defer ts.Close()
@@ -92,4 +90,17 @@ func TestEventSocketKeepsAPeerThatAnswersPings(t *testing.T) {
 	if events.Subscribers() != 1 {
 		t.Fatalf("subscribers = %d, want the socket kept", events.Subscribers())
 	}
+}
+
+func setPingTiming(t *testing.T, every, within time.Duration) {
+	t.Helper()
+	pingTiming.Lock()
+	was := [2]time.Duration{pingTiming.every, pingTiming.within}
+	pingTiming.every, pingTiming.within = every, within
+	pingTiming.Unlock()
+	t.Cleanup(func() {
+		pingTiming.Lock()
+		pingTiming.every, pingTiming.within = was[0], was[1]
+		pingTiming.Unlock()
+	})
 }
