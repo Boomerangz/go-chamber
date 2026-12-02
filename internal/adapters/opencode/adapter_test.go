@@ -726,7 +726,7 @@ func TestReconcileDropsATurnThatEndedWhileFetchingHistory(t *testing.T) {
 	}))
 	defer httpServer.Close()
 	s := &server{base: httpServer.URL, client: httpServer.Client()}
-	rt := &Runtime{server: s, native: "n", mapper: newMapper("s", false), events: make(chan domain.Event, 10), done: make(chan struct{})}
+	rt := newRuntime(s, "n", "", newMapper("s", false))
 	defer func() { _ = rt.Close() }()
 	if err := rt.reconcile(context.Background(), false); err != nil {
 		t.Fatal(err)
@@ -872,6 +872,38 @@ func TestFactoryCloseEndsTheServersProcessGroup(t *testing.T) {
 	for deadline := time.Now().Add(3 * time.Second); alive(pid); time.Sleep(20 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("the server's child outlived Factory.Close")
+		}
+	}
+}
+
+func TestASlowConsumerNeverStallsTheEventStream(t *testing.T) {
+	f := factory(t, "")
+	rt := start(t, f, "s", t.TempDir())
+	rt.mu.Lock()
+	rt.mapper.begin("t")
+	rt.mu.Unlock()
+	const n = 6000
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; i < n; i++ {
+			rt.handle(event{ID: fmt.Sprint("evt_slow_", i), Type: "session.text.delta", Data: json.RawMessage(`{"sessionID":"x","assistantMessageID":"msg","ordinal":0,"delta":"a"}`)})
+		}
+	}()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("handling events blocked on a consumer that does not read")
+	}
+	deltas := 0
+	for deltas < n {
+		select {
+		case e := <-rt.Events():
+			if e.Delta != nil {
+				deltas++
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatalf("got %d of %d deltas", deltas, n)
 		}
 	}
 }

@@ -21,6 +21,8 @@ type Runtime struct {
 	mu             sync.Mutex
 	mapper         *mapper
 	events         chan domain.Event
+	queue          []domain.Event
+	wake           chan struct{}
 	done           chan struct{}
 	closeOnce      sync.Once
 	model, variant string
@@ -32,14 +34,59 @@ type Runtime struct {
 	refs int
 }
 
+// newRuntime makes a session facade. Events queue in it until its
+// consumer, which starts only after Start returns, reads them.
+func newRuntime(s *server, native, cwd string, m *mapper) *Runtime {
+	rt := &Runtime{server: s, native: native, cwd: cwd, mapper: m, events: make(chan domain.Event, 64), wake: make(chan struct{}, 1), done: make(chan struct{})}
+	go rt.pump()
+	return rt
+}
+
 func (r *Runtime) NativeID() string            { return r.native }
 func (r *Runtime) Events() <-chan domain.Event { return r.events }
+
+// emit queues events for pump; it is called with r.mu held, on the shared
+// event stream, so it never waits for the consumer.
 func (r *Runtime) emit(events []domain.Event) {
-	for _, e := range domain.DetachItems(events) {
+	select {
+	case <-r.done:
+		return
+	default:
+	}
+	if len(events) == 0 {
+		return
+	}
+	r.queue = append(r.queue, domain.DetachItems(events)...)
+	select {
+	case r.wake <- struct{}{}:
+	default:
+	}
+}
+
+// pump hands queued events to the consumer in order, so a slow session
+// never stalls the server's event stream or the other sessions on it. It
+// closes Events once the runtime shuts down.
+func (r *Runtime) pump() {
+	defer close(r.events)
+	for {
+		r.mu.Lock()
+		batch := r.queue
+		r.queue = nil
+		r.mu.Unlock()
+		for _, e := range batch {
+			select {
+			case r.events <- e:
+			case <-r.done:
+				return
+			}
+		}
+		if len(batch) > 0 {
+			continue
+		}
 		select {
+		case <-r.wake:
 		case <-r.done:
 			return
-		case r.events <- e:
 		}
 	}
 }
@@ -303,7 +350,7 @@ func (r *Runtime) Close() error {
 		// Like a closed Claude process, a closed session stops its run;
 		// nobody observes or answers it any more.
 		go func() {
-			ctx, cancel := context.WithTimeout(r.server.ctx, 10*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			_ = r.Interrupt(ctx)
 		}()
@@ -315,9 +362,6 @@ func (r *Runtime) Close() error {
 func (r *Runtime) shutdown() {
 	r.closeOnce.Do(func() {
 		close(r.done)
-		r.mu.Lock()
-		close(r.events)
-		r.mu.Unlock()
 		r.server.mu.Lock()
 		if r.server.runtimes[r.native] == r {
 			delete(r.server.runtimes, r.native)

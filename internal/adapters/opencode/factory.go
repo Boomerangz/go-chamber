@@ -178,13 +178,8 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 	if err != nil {
 		return nil, err
 	}
-	// Attach cannot wait for a consumer that starts only after Start returns.
-	// Reserve room for the complete initial replay plus live events.
-	capacity := 4096 + 2*len(history)
-	for _, msg := range history {
-		capacity += 3 * len(msg.Content)
-	}
-	rt := &Runtime{server: s, native: info.ID, cwd: cwd, events: make(chan domain.Event, capacity), done: make(chan struct{}), mapper: newMapper(req.SessionID, req.Passive || req.Fork), model: req.Model, variant: req.Effort}
+	rt := newRuntime(s, info.ID, cwd, newMapper(req.SessionID, req.Passive || req.Fork))
+	rt.model, rt.variant = req.Model, req.Effort
 	if req.NativeID == "" {
 		// A new session already runs on the default model.
 		rt.applied = modelKey("", "")
