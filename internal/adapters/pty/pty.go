@@ -47,7 +47,7 @@ func startShell(cmd *exec.Cmd, cols, rows uint16, killAfter time.Duration, clean
 	if killAfter == 0 {
 		killAfter = 2 * time.Second
 	}
-	return &shell{f: f, cmd: cmd, killAfter: killAfter, members: sessionMembers, exited: make(chan struct{}), cleanup: cleanup}, nil
+	return &shell{f: f, cmd: cmd, killAfter: killAfter, members: sessionMembers, sameSession: inSession, signal: syscall.Kill, exited: make(chan struct{}), cleanup: cleanup}, nil
 }
 
 type shell struct {
@@ -57,6 +57,9 @@ type shell struct {
 	cmd         *exec.Cmd
 	killAfter   time.Duration
 	members     func(sid int) ([]int, error)
+	sameSession func(pid, sid int) bool
+	// signal sends a signal to a session member; tests replace it.
+	signal func(pid int, sig syscall.Signal) error
 
 	exited    chan struct{}
 	exitOnce  sync.Once
@@ -130,15 +133,38 @@ func (s *shell) hasExited() bool {
 // hangup sends SIGHUP to the shell and every process in its session. The
 // shell leads the session (pty starts it with setsid), so the session id is
 // its pid.
+//
+// The shell is signalled through os.Process, which refuses once Wait has
+// reaped it: its pid, and the session id with it, may then belong to
+// someone else, so nothing is signalled at all. On Linux Go signals through
+// a pidfd; elsewhere it marks the process done right after wait4 returns,
+// which leaves a window of a few instructions instead of the time Wait
+// spent removing hook files before it said the shell exited. While the session has members the kernel keeps its id
+// from being reused, and each member is checked again right before.
 func (s *shell) hangup() {
 	sid := s.cmd.Process.Pid
-	_ = syscall.Kill(sid, syscall.SIGHUP)
+	if sid <= 1 {
+		return
+	}
+	if err := s.cmd.Process.Signal(syscall.SIGHUP); err != nil {
+		return
+	}
 	pids, _ := s.members(sid)
 	for _, pid := range pids {
-		// Checked again right before signalling: a wrong member list must
-		// never hang up processes outside this terminal.
-		if got, err := unix.Getsid(pid); err == nil && got == sid {
-			_ = syscall.Kill(pid, syscall.SIGHUP)
+		// pid 0, 1 and negative pids mean a group, init or everyone.
+		if pid <= 1 || pid == sid {
+			continue
+		}
+		// A wrong member list must never hang up processes outside this
+		// terminal.
+		if s.sameSession(pid, sid) {
+			_ = s.signal(pid, syscall.SIGHUP)
 		}
 	}
+}
+
+// inSession reports whether pid is in session sid right now.
+func inSession(pid, sid int) bool {
+	got, err := unix.Getsid(pid)
+	return err == nil && got == sid
 }
