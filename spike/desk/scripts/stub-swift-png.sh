@@ -28,7 +28,9 @@ PKG
   GIT_AUTHOR_DATE="2026-01-01T00:00:00Z" GIT_COMMITTER_DATE="2026-01-01T00:00:00Z" \
     git -C "$stub" -c user.name=spike -c user.email=spike@localhost -c init.defaultBranch=main \
     commit -qm stub
-  git -C "$stub" tag 4.99.0
+  # 4.99.1: 4.99.0 was first published from a non-deterministic stub, and
+  # SwiftPM keeps that fingerprint per version.
+  git -C "$stub" tag 4.99.1
 fi
 cd "$here"
 swift package config set-mirror --original https://github.com/tayloraswift/swift-png --mirror "file://$stub"

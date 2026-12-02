@@ -4,7 +4,7 @@
 # Usage: scripts/bundle.sh [debug|release]   → out/DeskSpike.app
 set -eu
 # Pin the Command Line Tools: a half-installed Xcode.app would otherwise win.
-export DEVELOPER_DIR=${DEVELOPER_DIR:-/Library/Developer/CommandLineTools}
+# Uses the selected developer dir (Xcode or CLT); set DEVELOPER_DIR to override.
 here=$(cd "$(dirname "$0")/.." && pwd)
 config=${1:-release}
 cd "$here"

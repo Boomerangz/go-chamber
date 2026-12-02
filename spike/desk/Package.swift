@@ -8,7 +8,10 @@ let package = Package(
     name: "DeskSpike",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "DeskSpike", targets: ["DeskSpike"])
+        .executable(name: "DeskSpike", targets: ["DeskSpike"]),
+        // For SnapshotLib/, the swift-snapshot-testing variant of question 4.
+        .library(name: "SpikeMarkdown", targets: ["SpikeMarkdown"]),
+        .library(name: "SpikeTranscript", targets: ["SpikeTranscript"]),
     ],
     dependencies: [
         // spike/desk and desk/ would share the identity "desk": reach desk/ via a symlink.

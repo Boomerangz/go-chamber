@@ -1,5 +1,5 @@
 {
-  "originHash" : "9e4ee77e1bdad6cd1a76280c2e6e9ce95f6e1d83af788f6c452832fc01414a07",
+  "originHash" : "bc86913b77191079d1a37e8626bc5a0ebcbf49ed012b9ec7454f561ff7b342de",
   "pins" : [
     {
       "identity" : "swift-argument-parser",
@@ -34,7 +34,7 @@
       "location" : "https://github.com/tayloraswift/swift-png",
       "state" : {
         "revision" : "2422f2e6c6d5e94e34dadc9f014b090f038dfeb2",
-        "version" : "4.99.0"
+        "version" : "4.99.1"
       }
     },
     {

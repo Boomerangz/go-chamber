@@ -4,8 +4,11 @@
 семь рискованных мест: WebSocket, транскрипт, уведомления и Keychain, снимки видов,
 терминал, покрытие и ресурсы сборки. Код лежит в `spike/desk`, в `desk/` и в Go-код
 ничего не вносилось. Всё измерено 2–3 декабря 2026 на этой машине: macOS 27.2,
-Swift 6.4.2 (только Command Line Tools), 10 ядер, 16 ГБ, параллельно работали
-другие агенты, поэтому времена сборки — верхняя оценка.
+Swift 6.4.2, 10 ядер, 16 ГБ, load average ~10 от параллельных агентов, поэтому
+времена сборки — верхняя оценка. Сначала спайк делался на одних Command Line
+Tools (CLT); 3 декабря владелец поставил Xcode 27.2 и разрешил `desk/` зависеть
+от него. Компилятор тот же (Swift 6.4.2), отличаются SDK-плагины, XCTest и
+система сборки модулей SDK — см. «Что зависит от тулчейна».
 
 Скриншоты и сырые результаты — в `docs/desktop-spike/`.
 
@@ -16,10 +19,10 @@ Swift 6.4.2 (только Command Line Tools), 10 ядер, 16 ГБ, парал�
 | 1 | `URLSessionWebSocketTask` против go-chamber | **Годится.** Origin не шлёт, `Authorization: Bearer` сохраняет, на ping отвечает сам (70 с простоя без обрыва), код закрытия 4001 и причина видны. `NWProtocolWebSocket` код 4001 теряет. |
 | 2 | Транскрипт | **Вариант B — один документ TextKit 2 с вложениями.** 5 000 блоков: загрузка 46 мс, обновление последнего блока p99 3,5 мс при 50/с, прокрутка без кадров > 16 мс, выделение через все блоки родное. |
 | 3 | Уведомления и Keychain из ad-hoc `.app` | Запрос и баннер работают, разрешение переживает пересборку. Элемент Keychain переживает, но после каждой пересборки система спрашивает доступ заново; data-protection Keychain без entitlement недоступен (-34018). |
-| 4 | Снимки видов под `swift test` | **Стабильно**: 0 px разницы в 20 рендерах внутри процесса и в 20 отдельных запусках `swift test`; сдвиг на 1 pt ловится. |
+| 4 | Снимки видов под `swift test` | **Стабильно** и свой помощник (CLT, 2×), и `swift-snapshot-testing` 1.19.7 (Xcode, 1×): 20 из 20 отдельных запусков, сдвиг ловится. С Xcode — брать библиотеку со своей 2×-стратегией. |
 | 5 | SwiftTerm 1.99.5 | Собирается на CLT (build-плагин работает), vim и htop идут по сокету v1. ACK можно слать сразу после `feed`. Ширины: 7 из 18 образцов и 6 из 33 контрактов `terminalscreen` расходятся — нужен свой форк с таблицей ширин. |
 | 6 | Покрытие | `swift test --enable-code-coverage` + `llvm-cov export` дают построчное покрытие по файлам; гейт — `scripts/coverage.py`. |
-| 7 | Ресурсы | Холодная сборка ~1,7 мин (debug и release), пик RSS компилятора 1,8 ГБ в release; инкремент 1–3 с; `swift test` 83 с. Release-бинарник 9,6 МиБ. Приложение с 5 000 блоков — 34–55 МиБ footprint, простой < 0,3 % CPU. |
+| 7 | Ресурсы | **Xcode дешевле CLT**: холодная debug-сборка 38 с против 102 с, `swift test` 32 с против 78–95 с, пик RSS release 1,5 ГБ против 1,9 ГБ, `.build` 0,8 ГБ против 1,5 ГБ. На CLT каждая вторая сборка пересобирает всё. Release-бинарник 9,6 МиБ. Приложение с 5 000 блоков — 34–55 МиБ footprint, простой < 0,3 % CPU. |
 
 ## 1. WebSocket
 
@@ -160,6 +163,34 @@ self-signed сертификат подписи (стабильный designated
   терминала подряд: **20 из 20 прошли**, во всех трёх проверках те же числа
   (0 px, 0 px, 22 097 px). Один запуск — ~23 с, из них ~1 с на сами снимки.
 
+### Вариант с `swift-snapshot-testing` (Xcode)
+
+`SnapshotLib/` — отдельный пакет, потому что библиотека импортирует XCTest и
+на CLT не собирается. Те же три проверки через `assertSnapshot(of:as: .image)`
+и трейт `.snapshots(record: .missing)` в Swift Testing.
+
+| | Свой помощник (`SpikeSnapshot`) | `swift-snapshot-testing` 1.19.7 |
+|---|---|---|
+| Тулчейн | CLT и Xcode | только Xcode (XCTest) |
+| Код | ~110 строк своих | 0 своих; 3 зависимости в графе |
+| Масштаб | 2× (640×240 для карточки) | 1× (320×120) — Retina-детали шрифта не видны |
+| 20 рендеров в процессе / 20 отдельных запусков | 0 px / 20 из 20 | совпадение / 20 из 20 |
+| Сдвиг на 3 pt | ловится (22 097 px) | ловится (`Snapshot "card" does not match reference`) |
+| Допуски | на канал и доля пикселей | `precision` и `perceptualPrecision` (CoreImage) |
+| Эталоны | путь задаём сами | `__Snapshots__/<Suite>/<test>.<name>.png`, по эталону на тест |
+| Артефакты падения | `.failed.png` рядом с эталоном | снимок падения в `$SNAPSHOT_ARTIFACTS` или временной папке (по исходнику `AssertSnapshot.swift`) |
+| Разрешение зависимостей | — | тянет `swift-syntax`, `swift-custom-dump`, `swift-issue-reporting`: ~150 с при первом разрешении и +100 МБ клонов; `swift-syntax` клонируется, но не собирается |
+| Первая сборка тестов (с целями спайка) | — | 28 с, пиковый RSS 809 МиБ; прогон 5 с |
+
+Первый запуск с `.missing` записывает эталоны и отмечает каждый тест как
+упавший — это поведение библиотеки, второй запуск зелёный.
+
+**Решение для `desk/`:** раз Xcode разрешён — `swift-snapshot-testing`
+(только продукт `SnapshotTesting`): режимы записи, перцептивный допуск, diff и
+стратегии не только для картинок. Чтобы не потерять 2×, добавить свою
+стратегию `Snapshotting<NSView, NSImage>` поверх рендера из `SpikeSnapshot`
+(~30 строк). Свой помощник целиком больше не нужен.
+
 Оговорки: снимок не видит системный внешний вид окна (рамки, вибрация), а в
 тёмной теме `cacheDisplay` без явного `appearance` даёт белый текст на прозрачном
 фоне — внешний вид надо задавать явно. Тесты снимков должны идти
@@ -219,7 +250,7 @@ xcrun llvm-cov export -summary-only \
 python3 scripts/coverage.py <export.json> SpikeMarkdown=80 SpikeTranscript=60
 ```
 
-- Работает. Все 16 тестов с покрытием: 79 с, пиковый RSS 672 МиБ.
+- Работает (проверено на CLT). Все 16 тестов с покрытием: 79 с, пиковый RSS 672 МиБ.
 - SwiftPM 6.4 по умолчанию собирает через `swiftbuild`: продукты лежат в
   `.build/out/Products/Debug`, тестовый бинарник — `SpikeTests.xctest`, а не
   `<Package>PackageTests.xctest`. Путь брать из `--show-codecov-path`, не
@@ -242,29 +273,37 @@ python3 scripts/coverage.py <export.json> SpikeMarkdown=80 SpikeTranscript=60
 
 ## 7. Ресурсы
 
-Сборка и тесты (`/usr/bin/time -l`, `-j 4`, CLT, SwiftPM 6.4 с `swiftbuild`).
-«Холодная» — удалены продукты (`.build/out`), зависимости уже скачаны, системный
-кэш модулей тёплый. Машина параллельно нагружена другими агентами.
+Сборка и тесты (`/usr/bin/time -l`, `-j 4`, SwiftPM 6.4 с `swiftbuild`).
+«Холодная» — удалены продукты (`.build/out`), зависимости уже скачаны. Оба
+тулчейна прогнаны подряд одним скриптом при load average ~10; в скобках —
+первый прогон CLT несколькими часами раньше. Сырые логи — `.build/q7-*`
+(не в git).
 
-| Операция | Время | CPU (user) | Пиковый RSS | Peak footprint |
-|---|---|---|---|---|
-| `swift build` debug, холодная | 105 с | 260 с | 966 МиБ | 594 МиБ |
-| Первая пересборка после холодной (ничего не менялось) | 98 с | 251 с | 897 МиБ | 373 МиБ |
-| Первая debug-сборка после release | 18 с | — | — | — |
-| Пустая пересборка (дальше) | 1,0–1,3 с | | ~300 МиБ | ~185 МиБ |
-| Правка одного файла (`SpikeNet`, `SpikeTranscript`, `SpikeMarkdown`) | 1,3–3,0 с, иногда 14–32 с | | 670 МиБ | 392 МиБ |
-| `swift build -c release`, холодная | 98 с (в первый раз 161 с) | 227 с | **1 785 МиБ** | 590 МиБ |
-| release, правка одного файла | 2,5 с | 2 с | 296 МиБ | 184 МиБ |
-| `swift test` (сборка тестов + 16 тестов) | 83 с | 147 с | 684 МиБ | 371 МиБ |
-| `swift test` повторно (только прогон) | 52 с | 72 с | 148 МиБ | 82 МиБ |
-| `swift test --enable-code-coverage` | 79 с | 154 с | 672 МиБ | 364 МиБ |
-| `swift package resolve` (с заглушкой swift-png) | 34 с | | | |
+| Операция | CLT: время / пиковый RSS | Xcode 27.2: время / пиковый RSS |
+|---|---|---|
+| debug, холодная | 102 с (105 с) / 796 МиБ | **38 с** / 849 МиБ |
+| debug, следующая без изменений | **106 с** (98 с) / 864 МиБ — пересобирает всё | 1,4 с / 140 МиБ |
+| debug, `touch` одного файла | 38 с (32 с) / 686 МиБ | 2,3 с / 301 МиБ |
+| debug, пустая (дальше) | 1,4–1,6 с | 1,2–1,3 с |
+| debug, правка `SpikeTranscript` | 2,7 с | 1,8 с |
+| `swift test` (сборка тестов + 16 тестов) | 78 с (83 с) / 671 МиБ | **32 с** / 492 МиБ |
+| `swift test` повторно | 95 с (52 с) / 687 МиБ — снова сборка | 34 с / 274 МиБ |
+| release, холодная | 153 с (98 с) / 1 621 МиБ (1 785) | **95 с** / 1 465 МиБ |
+| release, `touch` одного файла | **85 с** / 1 885 МиБ | 3,1 с / 292 МиБ |
+| release, пустая | 1,1 с | 1,4 с |
+| `swift test --enable-code-coverage` | 79 с / 672 МиБ | не мерил |
+| `.build` после debug + release | 1,5 ГБ, из них 981 МБ `SDKExplicitPrecompiledModules` | 0,84 ГБ |
+| Флаг `-plugin-path` для Swift Testing | нужен | не нужен |
 
-Повторные долгие сборки — эффект build-плагина SwiftTerm и смены
-конфигурации: шаги SwiftTerm перезапускаются, хотя его исходники не менялись.
-Механизм до конца не выяснен (git-состояние чекаута не меняется). В форке
-SwiftTerm плагин стоит убрать и класть сгенерированные файлы в репозиторий.
-Повторный `swift test` (52 с) упирается в главный актор: наборы идут
+На CLT SwiftPM собирает явные модули SDK в `.build/out/SDKExplicitPrecompiledModules`
+и после холодной сборки (и после смены debug↔release) ещё один-два раза
+пересобирает весь граф, включая SwiftTerm. С Xcode этого нет: со второй сборки
+всё инкрементально. Причину на CLT я не выяснял — git-состояние чекаутов не
+меняется, вероятнее всего ключи кэша модулей SDK. **Вывод: для низкой цены
+сборки Xcode лучше CLT по всем замерам, кроме пикового RSS холодной debug-сборки
+(+7 %).**
+
+Повторный `swift test` (34 с на Xcode, 52 с в первом прогоне CLT) упирается в главный актор: наборы идут
 параллельно, `SnapshotTests` (`@MainActor`, последовательный) заканчивается
 через 34–49 с, хотя сами рендеры занимают ~1 с; предположительно он ждёт главный поток, занятый
 построением транскриптов в `MarkdownTests` (14 с). `WebSocketTests` с живым
@@ -275,8 +314,9 @@ SwiftTerm плагин стоит убрать и класть сгенерир�
 
 | | Размер |
 |---|---|
-| `.build` целиком (debug + release + покрытие, Go-бинарники 39 МБ) | 1,3–1,9 ГБ |
-| `.build/checkouts` + `.build/repositories` | 18 + 32 МБ |
+| `.build` целиком (debug + release, Go-бинарники 39 МБ) | CLT 1,5 ГБ, Xcode 0,84 ГБ |
+| `.build/checkouts` + `.build/repositories` | 18 + 32 МБ; разрешение 34 с |
+| То же для `SnapshotLib/` (с `swift-syntax` и др.) | +100 МБ клонов, ~150 с первое разрешение |
 | `DeskSpike` debug | 17,0 МиБ |
 | `DeskSpike` release | 9,6 МиБ, после `strip -x` 5,5 МиБ |
 | Ресурсы HighlightSwift (`highlight.min.js`) | 332 КБ |
@@ -325,12 +365,29 @@ CPU 0,1–0,2 % (`ps`, `top`).
 чек-листа ниже. Выделение и копирование через все блоки проверены тестом и
 бенчмарком.
 
+## Что зависит от тулчейна
+
+| Ответ | CLT | Xcode 27.2 |
+|---|---|---|
+| 1 WebSocket, 2 транскрипт, 3 уведомления/Keychain, 5 SwiftTerm | замерено на CLT | от тулчейна не зависят (тот же компилятор и SDK-фреймворки); тесты 1, 2, 5 перепрогнаны на Xcode — зелёные |
+| 4 снимки | только свой помощник (XCTest нет) | доступна `swift-snapshot-testing` — рекомендована |
+| 6 покрытие | проверено | не перепроверял; путь к JSON брать из `--show-codecov-path` |
+| 7 ресурсы | дороже (см. таблицу) | дешевле |
+| SwiftUI `@State`, `#Preview` | не компилируются | компилируются |
+| Флаг `-plugin-path` для `@Test` | нужен | не нужен |
+
+Бенчмарк транскрипта, демо-окно и проба `.app` собраны на CLT; на Xcode их не
+перезапускал — машинный код из того же компилятора, расхождений не жду, но это
+не проверено.
+
 ## Препятствия и обходы
 
 | Проблема | Обход в спайке | Что делать в `desk/` |
 |---|---|---|
-| Идёт установка Xcode: `/var/db/xcode_select_link` указывает на `/Applications/Xcode.app`, лицензия не принята, голые `swift`/`xcrun` падают (код 69) | `export DEVELOPER_DIR=/Library/Developer/CommandLineTools` во всех командах и в `bundle.sh` | Задать `DEVELOPER_DIR` в `Makefile` для целей `desk` |
-| SDK macOS 27.2: `@State` стал макросом, плагина нет в CLT; `#Preview` нет ни в одном SDK | `@Observable` + `@Bindable`, без `@State`; HighlightSwift вендорен без `CodeText`/`#Preview` (`Vendor/HighlightSwiftCore`) | То же правило в `desk/`; на SDK 26.5 `@State` компилируется |
+| Пока ставился Xcode, `xcode-select` уже указывал на него, а лицензия не была принята: голые `swift`/`xcrun` падали (код 69) | `DEVELOPER_DIR=/Library/Developer/CommandLineTools` | Решено: Xcode установлен, лицензия принята, обход не нужен |
+| CLT + SDK macOS 27.2: `@State` — макрос без плагина; `#Preview` нет | `@Observable` + `@Bindable`, без `@State`; HighlightSwift вендорен без `CodeText`/`#Preview` (`Vendor/HighlightSwiftCore`) | С Xcode 27.2 оба компилируются (проверено `swiftc -typecheck`); вендоринг не нужен, HighlightSwift можно брать как есть |
+| На CLT сборки повторно пересобирают весь граф | — | Собирать `desk/` Xcode-тулчейном |
+| SwiftPM запоминает отпечаток ревизии для версии: перегенерированная заглушка swift-png с тем же тегом не разрешается в новом пакете | Заглушка детерминирована и помечена 4.99.1 | В форке SwiftTerm убрать зависимость |
 | SwiftTerm тянет `swift-png` (> 100 МБ клон) | Пустая заглушка через mirror, детерминированный хэш | В форке SwiftTerm убрать зависимость |
 | `spike/desk` и `desk/` имеют одинаковую identity пакета `desk` | Симлинк `Deps/ChamberDesk → desk` | Не проблема для `desk/`; для внешних потребителей — переименовать пакет |
 | HighlightSwift импортирует HTML на главном потоке | Подсветка только завершённых блоков | Свой разбор токенов hljs вне главного потока |
@@ -373,12 +430,16 @@ CPU 0,1–0,2 % (`ps`, `top`).
 
 ```sh
 cd spike/desk
-export DEVELOPER_DIR=/Library/Developer/CommandLineTools
 scripts/stub-swift-png.sh            # один раз, до resolve
 swift build -j 4
-PLUG="$(dirname $(xcrun --find swift))/../lib/swift/host/plugins/testing"
-swift test -j 4 -Xswiftc -plugin-path -Xswiftc "$PLUG"
-SPIKE_LONG=1 swift test -j 4 -Xswiftc -plugin-path -Xswiftc "$PLUG" --filter survives
+swift test -j 4                       # Xcode
+SPIKE_LONG=1 swift test -j 4 --filter survives
+(cd SnapshotLib && swift package config set-mirror \
+  --original https://github.com/tayloraswift/swift-png --mirror "file://$PWD/../.build/stubs/swift-png" \
+  && swift test -j 4)                 # swift-snapshot-testing, Xcode
+# Только CLT: DEVELOPER_DIR=/Library/Developer/CommandLineTools и
+#   PLUG="$(dirname $(xcrun --find swift))/../lib/swift/host/plugins/testing"
+#   swift test -j 4 -Xswiftc -plugin-path -Xswiftc "$PLUG"
 swift build -c release -j 4 && .build/release/DeskSpike bench B 5000 20 --out /tmp/b.json
 scripts/bundle.sh release && open out/DeskSpike.app
 ```
