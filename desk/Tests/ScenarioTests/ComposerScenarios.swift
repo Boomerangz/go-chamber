@@ -1,0 +1,158 @@
+import ChamberClient
+import ChamberCore
+import ChamberVM
+import ChamberWire
+import Foundation
+import Testing
+
+// The composer against a real server: what the owner types becomes a turn,
+// a word to a running turn is steered, a turn is stopped and gone on with.
+
+@MainActor
+private func eventually(_ what: String, within seconds: Double = 10, _ condition: @MainActor () -> Bool) async throws {
+    let deadline = ContinuousClock.now + .seconds(seconds)
+    while ContinuousClock.now < deadline {
+        if condition() { return }
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    Issue.record("never happened: \(what)")
+    throw CancellationError()
+}
+
+/// A window on the server with a new session open in it.
+@MainActor
+private func desk(
+    on server: ChamberServer, _ body: @MainActor (WorkspaceModel, ComposerModel) async throws -> Void
+) async throws {
+    let client = APIClient(address: server.address)
+    let model = WorkspaceModel(
+        sidebar: SidebarModel(sessions: client, events: EventSocket(address: server.address)), history: client,
+        actions: client)
+    let running = Task { await model.run() }
+    defer { running.cancel() }
+    try await eventually("online") { model.sidebar.connection == .online && model.sidebar.isLoaded }
+    let session = try await client.createSession(agent: .claude, cwd: try server.folder("alpha"))
+    // A session says nothing until its first turn: the list is asked.
+    await model.sidebar.reload()
+    model.open(session.id)
+    try await eventually("the empty transcript") { model.transcript?.phase == .ready }
+    try await body(model, try #require(model.composer))
+}
+
+/// What the owner and the agent said, top to bottom.
+@MainActor
+private func said(_ model: WorkspaceModel) -> [String] {
+    guard let chat = model.transcript?.chat else { return [] }
+    return chat.order.compactMap { chat.items[$0] }
+        .filter { $0.kind == .userMessage || $0.kind == .assistantMessage }
+        .map { "\($0.kind.rawValue): \($0.text ?? "")" }
+}
+
+@MainActor @Test func whatTheOwnerTypesBecomesATurn() async throws {
+    try await withServer { server in
+        try await desk(on: server) { model, composer in
+            #expect(!composer.isBusy)
+            #expect(composer.sendLabel == "Send")
+            composer.text = "  hello there \n"
+            model.submit()
+            // The field is free at once, and the message shows before the
+            // server has said anything.
+            #expect(composer.text == "")
+            #expect(model.pending.map(\.shown) == ["hello there"])
+            try await eventually("the turn") {
+                said(model) == ["user_message: hello there", "assistant_message: echo: hello there"]
+                    && model.transcript?.chat.status == .idle
+            }
+            #expect(model.pending.isEmpty)
+            #expect(composer.failure == nil)
+            try await eventually("the composer is free again") { !composer.isBusy }
+
+            // The next one follows in the same session.
+            composer.text = "and again"
+            model.submit()
+            try await eventually("the second turn") {
+                said(model).suffix(2) == ["user_message: and again", "assistant_message: echo: and again"]
+                    && model.transcript?.chat.status == .idle
+            }
+            #expect(model.pending.isEmpty)
+        }
+    }
+}
+
+@MainActor @Test func aWordToARunningTurnIsSteered() async throws {
+    try await withServer { server in
+        try await desk(on: server) { model, composer in
+            // A turn that waits on a permission keeps running.
+            composer.text = "ask for permission"
+            model.submit()
+            try await eventually("the turn runs") {
+                composer.status == .running && model.transcript?.chat.requests.count == 1
+            }
+            #expect(composer.sendLabel == "Steer")
+
+            composer.text = "never mind that"
+            model.submit()
+            try await eventually("the word is taken") {
+                composer.outbox.entries.contains { $0.value == "never mind that" && $0.state == .sent && $0.steer }
+            }
+            #expect(composer.failure == nil)
+            try await eventually("the word is in the transcript") {
+                said(model).contains("user_message: never mind that") && model.pending.isEmpty
+            }
+        }
+    }
+}
+
+@MainActor @Test func aRunningTurnIsStopped() async throws {
+    try await withServer { server in
+        try await desk(on: server) { model, composer in
+            composer.text = "ask for permission"
+            model.submit()
+            try await eventually("the turn runs") {
+                composer.status == .running && model.transcript?.chat.requests.count == 1
+            }
+            composer.stop()
+            #expect(composer.isStopping)
+            try await eventually("the turn stops") { composer.status != .running && !composer.isStopping }
+            #expect(composer.failure == nil)
+            #expect(model.transcript?.chat.requests.isEmpty == true)
+        }
+    }
+}
+
+@MainActor @Test func aTurnCutShortIsGoneOnWith() async throws {
+    try await withServer { server in
+        try await desk(on: server) { model, composer in
+            composer.text = "crash now"
+            model.submit()
+            try await eventually("the turn is cut short") { composer.status == .interrupted }
+            #expect(composer.canContinue)
+
+            composer.resume()
+            #expect(composer.isContinuing)
+            try await eventually("the session goes on") { composer.status == .idle && !composer.isContinuing }
+            #expect(composer.failure == nil)
+            #expect(said(model).count > 2)
+        }
+    }
+}
+
+@MainActor @Test func aRefusedMessageComesBackToBeSentAgain() async throws {
+    try await withServer { server in
+        try await desk(on: server) { model, composer in
+            // The session is removed behind the window's back.
+            let gone = composer.sessionID
+            var request = URLRequest(url: server.address.baseURL.appending(path: "api/sessions/\(gone)"))
+            request.httpMethod = "DELETE"
+            request.setValue("Bearer \(server.address.token)", forHTTPHeaderField: "Authorization")
+            _ = try await URLSession.shared.data(for: request)
+
+            composer.text = "anyone there?"
+            model.submit()
+            try await eventually("the refusal") { composer.failure != nil }
+            #expect(composer.text == "anyone there?")
+            #expect(composer.outbox.entries.isEmpty)
+            #expect(model.pending.isEmpty)
+        }
+    }
+}

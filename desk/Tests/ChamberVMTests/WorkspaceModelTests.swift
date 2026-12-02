@@ -16,6 +16,8 @@ struct Room {
     let events = ScriptedEvents()
     let server = FakeServer()
     let history = ScriptedHistory()
+    let actions = ScriptedActions()
+    let drafts = Drafts()
     let sleep = ManualSleep()
     let memory = Memory()
     let model: WorkspaceModel
@@ -33,7 +35,8 @@ struct Room {
         server.listed = listed
         let sidebar = SidebarModel(sessions: server, events: events) { await sleep.sleep($0) }
         let model = WorkspaceModel(
-            sidebar: sidebar, history: history, lastOpen: lastOpen, remember: { memory.kept.append($0) },
+            sidebar: sidebar, history: history, actions: actions, drafts: drafts, lastOpen: lastOpen,
+            remember: { memory.kept.append($0) },
             sleep: { await sleep.sleep($0) })
         self.model = model
         running = Task { await model.run() }
@@ -246,5 +249,138 @@ private func listed(_ id: String) -> SessionSnapshot {
         let room = try await Room.online()
         defer { room.stop() }
         #expect(room.history.asked.isEmpty)
+    }
+}
+
+private func typed(_ seq: Int, _ id: String, _ text: String, session: String = "s1") -> Event {
+    Event(
+        seq: seq, sessionId: session, type: .itemUpdated,
+        item: Item(id: id, sessionId: session, kind: .userMessage, status: .completed, text: text))
+}
+
+private func turn(_ seq: Int, _ type: EventType, _ status: SessionStatus, session: String = "s1") -> Event {
+    Event(
+        seq: seq, sessionId: session, type: type,
+        session: SessionSnapshot(id: session, agent: .claude, cwd: "/p/alpha", status: status))
+}
+
+@MainActor @Suite struct ComposingInTheWorkspace {
+    @Test func nothingOpenHasNoComposer() async throws {
+        let room = try await Room.online(listed: [listed("s1")])
+        defer { room.stop() }
+        #expect(room.model.composer == nil)
+        #expect(room.model.pending.isEmpty)
+        room.model.submit()
+        #expect(room.actions.calls.isEmpty)
+        try await room.open("s1", with: [])
+        #expect(room.model.composer?.sessionID == "s1")
+        room.model.close()
+        #expect(room.model.composer == nil)
+    }
+
+    @Test func whatIsSentShowsUntilTheTranscriptHasIt() async throws {
+        let room = try await Room.online(listed: [listed("s1")])
+        defer { room.stop() }
+        try await room.open("s1", with: [typed(1, "u1", "hi")])
+        let composer = try #require(room.model.composer)
+        composer.text = "hi"
+        room.model.submit()
+        try await eventually("it goes out") { room.actions.calls == [.send("hi", [])] }
+        #expect(composer.outbox.entries.first?.after == "u1")
+        #expect(room.model.pending.map(\.value) == ["hi"])
+        room.actions.accept()
+        room.events.send(.event(turn(2, .turnStarted, .running)))
+        room.events.send(.event(typed(3, "u2", "hi")))
+        try await eventually("the transcript has it") { room.model.transcript?.chat.order == ["u1", "u2"] }
+        #expect(room.model.pending.isEmpty)
+    }
+
+    @Test func theComposerKnowsWhatTheSessionIsDoing() async throws {
+        let room = try await Room.online(listed: [listed("s1")])
+        defer { room.stop() }
+        try await room.open("s1", with: [])
+        let composer = try #require(room.model.composer)
+        #expect(composer.status == .idle)
+        #expect(composer.online)
+        room.events.send(.event(turn(1, .turnStarted, .running)))
+        try await eventually("the turn shows") { composer.isBusy }
+        composer.text = "wait"
+        room.model.submit()
+        try await eventually("it is steered") { room.actions.calls == [.steer("wait")] }
+        room.actions.accept()
+        composer.stop()
+        try await eventually("the stop is asked") { room.actions.calls.last == .interrupt }
+        room.actions.accept()
+        room.events.send(.event(turn(2, .turnEnded, .idle)))
+        try await eventually("the turn ended") { !composer.isBusy }
+        #expect(!composer.isStopping)
+    }
+
+    @Test func aQueueKeepsGoingWhileAnotherSessionIsOpen() async throws {
+        let room = try await Room.online(listed: [listed("s1"), listed("s2")])
+        defer { room.stop() }
+        try await room.open("s1", with: [])
+        let first = try #require(room.model.composer)
+        first.text = "one"
+        room.model.submit()
+        first.text = "two"
+        room.model.submit()
+        try await eventually("the first goes out") { room.actions.calls.count == 1 }
+        try await room.open("s2", with: [])
+        #expect(room.model.composer?.sessionID == "s2")
+        #expect(room.model.pending.isEmpty)
+        room.actions.accept()
+        try await eventually("the second follows") { room.actions.calls == [.send("one", []), .steer("two")] }
+        room.events.send(.event(turn(1, .turnStarted, .running)))
+        room.events.send(.event(turn(2, .turnEnded, .interrupted)))
+        try await eventually("the session left behind is followed") { first.status == .interrupted }
+        // Coming back finds the same composer.
+        room.model.open("s1")
+        #expect(room.model.composer === first)
+    }
+
+    @Test func messagesWaitWhileTheWindowIsOffline() async throws {
+        let room = try await Room.online(listed: [listed("s1")])
+        defer { room.stop() }
+        try await room.open("s1", with: [])
+        let composer = try #require(room.model.composer)
+        room.events.end(.failed("gone"))
+        try await eventually("the window is offline") { !composer.online }
+        composer.text = "later"
+        room.model.submit()
+        await Task.yield()
+        #expect(room.actions.calls.isEmpty)
+        room.sleep.wake()
+        try await eventually("it connects again") { room.events.connections == 2 }
+        room.events.hello()
+        try await eventually("it goes out") { room.actions.calls == [.send("later", [])] }
+    }
+
+    @Test func aStatusMissedWhileOfflineComesWithTheList() async throws {
+        let room = try await Room.online(listed: [listed("s1")])
+        defer { room.stop() }
+        try await room.open("s1", with: [])
+        let composer = try #require(room.model.composer)
+        room.server.listed = [SessionSnapshot(id: "s1", agent: .claude, cwd: "/p/alpha", status: .running)]
+        room.events.end(.failed("gone"))
+        try await eventually("the window waits to retry") { !room.sleep.asked.isEmpty }
+        room.sleep.wake()
+        try await eventually("it connects again") { room.events.connections == 2 }
+        room.events.hello()
+        try await eventually("the list says it runs") { composer.status == .running }
+    }
+
+    @Test func aRemovedSessionsDraftIsForgotten() async throws {
+        let room = try await Room.online(listed: [listed("s1"), listed("s2")])
+        defer { room.stop() }
+        try await room.open("s2", with: [])
+        let left = try #require(room.model.composer)
+        left.text = "never sent"
+        try await room.open("s1", with: [])
+        #expect(room.drafts.kept == ["s2": "never sent"])
+        room.events.send(.event(Event(seq: 1, sessionId: "s2", type: .sessionRemoved)))
+        try await eventually("the draft is forgotten") { room.drafts.kept.isEmpty }
+        room.model.open("s2")
+        #expect(room.model.composer !== left)
     }
 }

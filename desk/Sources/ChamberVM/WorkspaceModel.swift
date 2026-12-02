@@ -5,7 +5,7 @@ import Observation
 
 /// One server's window: the sidebar and the session open beside it. The
 /// sidebar holds the connection; what it hears goes on to the open
-/// transcript.
+/// transcript and to the composers of the sessions visited.
 @MainActor @Observable
 public final class WorkspaceModel {
     /// How many transcripts left behind are kept for a revisit.
@@ -14,8 +14,15 @@ public final class WorkspaceModel {
     public let sidebar: SidebarModel
     /// The open session's transcript.
     public private(set) var transcript: TranscriptModel?
+    /// The open session's composer.
+    public private(set) var composer: ComposerModel?
 
     @ObservationIgnored private let history: any HistorySource
+    @ObservationIgnored private let actions: any SessionActions
+    @ObservationIgnored private let drafts: any DraftKeeper
+    /// The composers of the sessions visited: a queue keeps going after
+    /// the owner looks elsewhere.
+    @ObservationIgnored private var composers: [SessionID: ComposerModel] = [:]
     @ObservationIgnored private let sleep: @MainActor (Duration) async -> Void
     @ObservationIgnored private let remember: @MainActor (SessionID?) -> Void
     /// The session to come back to, until the list has been asked about it.
@@ -27,17 +34,24 @@ public final class WorkspaceModel {
     /// opens again once the list has it. remember is told what to come
     /// back to next time.
     public init(
-        sidebar: SidebarModel, history: any HistorySource, lastOpen: SessionID? = nil,
+        sidebar: SidebarModel, history: any HistorySource, actions: any SessionActions,
+        drafts: any DraftKeeper = MemoryDrafts(), lastOpen: SessionID? = nil,
         remember: @escaping @MainActor (SessionID?) -> Void = { _ in },
         sleep: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
     ) {
         self.sidebar = sidebar
         self.history = history
+        self.actions = actions
+        self.drafts = drafts
         self.lastOpen = lastOpen
         self.remember = remember
         self.sleep = sleep
         sidebar.listener = { [weak self] in self?.take($0) }
-        sidebar.loaded = { [weak self] in self?.comeBack() }
+        sidebar.loaded = { [weak self] in
+            self?.followSessions()
+            self?.comeBack()
+        }
+        sidebar.connectionChanged = { [weak self] in self?.followConnection() }
     }
 
     /// Keeps the window connected until cancelled or refused.
@@ -55,14 +69,29 @@ public final class WorkspaceModel {
         leave()
         let opened = TranscriptModel(session: id, history: history, kept: kept[id], sleep: sleep)
         transcript = opened
+        composer = composer(of: id)
         sidebar.activeID = id
         catchUp(opened)
+    }
+
+    /// The messages of the open session that are on their way: sent, and
+    /// not in its transcript yet.
+    public var pending: [Outgoing] {
+        guard let transcript, let composer else { return [] }
+        return composer.outbox.unrecorded(in: transcript.chat, historical: transcript.historical)
+    }
+
+    /// Sends what is typed in the open session.
+    public func submit() {
+        guard let transcript, let composer else { return }
+        composer.submit(after: Outbox.lastOwnMessage(in: transcript.chat))
     }
 
     /// Leaves nothing open.
     public func close() {
         leave()
         transcript = nil
+        composer = nil
         sidebar.activeID = nil
         lastOpen = nil
         remember(nil)
@@ -96,6 +125,7 @@ public final class WorkspaceModel {
             if let transcript { catchUp(transcript) }
         case .event(let event):
             transcript?.receive(event)
+            follow(event)
         case .presence:
             break
         }
@@ -103,6 +133,42 @@ public final class WorkspaceModel {
 
     private func catchUp(_ transcript: TranscriptModel) {
         catchingUp = Task { await transcript.resync() }
+    }
+
+    /// The composer of a session: the one from an earlier visit, or a new
+    /// one that knows what the session is doing.
+    private func composer(of id: SessionID) -> ComposerModel {
+        if let known = composers[id] { return known }
+        let made = ComposerModel(session: id, actions: actions, drafts: drafts, sleep: sleep)
+        made.status = sidebar.session(id)?.status ?? .detached
+        made.online = sidebar.connection == .online
+        composers[id] = made
+        return made
+    }
+
+    /// Tells a session's composer what the event changed for it.
+    private func follow(_ event: Event) {
+        if event.type == .sessionRemoved {
+            // Nobody will finish what was typed there.
+            drafts.keep("", of: event.sessionId)
+            if composer?.sessionID != event.sessionId { composers[event.sessionId] = nil }
+            return
+        }
+        guard let composer = composers[event.sessionId] else { return }
+        if let status = sidebar.session(event.sessionId)?.status { composer.status = status }
+        if event.type == .turnStarted || event.type == .turnEnded { composer.turnMoved() }
+    }
+
+    /// The list came anew: it knows what the socket did not say.
+    private func followSessions() {
+        for (id, composer) in composers {
+            if let status = sidebar.session(id)?.status { composer.status = status }
+        }
+    }
+
+    private func followConnection() {
+        let online = sidebar.connection == .online
+        for composer in composers.values { composer.online = online }
     }
 }
 

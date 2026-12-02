@@ -23,6 +23,10 @@ enum Theme {
     /// What needs the owner: the tone small paper figures are printed on.
     static let req = Color(light: 0x8f5200, dark: 0xe3a33a)
     static let reqMark = Color(light: 0xb86a00, dark: 0xe3a33a)
+    /// Behind what needs the owner.
+    static let reqWash = reqMark.opacity(0.1)
+    /// Under a chosen option.
+    static let actWash = act.opacity(0.1)
     /// Failure and destruction only.
     static let bad = Color(light: 0xb3261e, dark: 0xf07a6a)
 

@@ -71,6 +71,56 @@ private func client(_ transport: Canned, base: String = "http://chamber.test:777
     #expect(sent == SendMessage(text: "привет"))
 }
 
+@Test func whatTheComposerSendsStartsATurn() async throws {
+    let transport = Canned(status: 202, body: "")
+    let actions: any SessionActions = client(transport)
+    try await actions.send("hi", images: [], to: "s1")
+    try await actions.send("", images: ["i1"], to: "s1")
+    let sent = try transport.requests.map {
+        try WireCoding.decoder.decode(SendMessage.self, from: try #require($0.httpBody))
+    }
+    #expect(sent == [SendMessage(text: "hi"), SendMessage(text: "", images: ["i1"])])
+    #expect(
+        transport.requests.map { $0.url?.absoluteString ?? "" }
+            == Array(repeating: "http://chamber.test:7777/api/sessions/s1/messages", count: 2))
+}
+
+@Test func aWordToARunningTurnIsSteered() async throws {
+    let transport = Canned(status: 202, body: "")
+    try await client(transport).steer("сначала тесты", in: "s1")
+    let request = try #require(transport.requests.first)
+    #expect(request.httpMethod == "POST")
+    #expect(request.url?.absoluteString == "http://chamber.test:7777/api/sessions/s1/steer")
+    let sent = try WireCoding.decoder.decode(Steer.self, from: try #require(request.httpBody))
+    #expect(sent == Steer(text: "сначала тесты"))
+}
+
+@Test func stoppingAndGoingOnAreBareCalls() async throws {
+    let transport = Canned(status: 202, body: "")
+    try await client(transport).interrupt("s1")
+    try await client(transport).resume("s1")
+    try await client(transport).stopTask("task 7", in: "s1")
+    #expect(
+        transport.requests.map { $0.url?.absoluteString ?? "" } == [
+            "http://chamber.test:7777/api/sessions/s1/interrupt",
+            "http://chamber.test:7777/api/sessions/s1/continue",
+            "http://chamber.test:7777/api/sessions/s1/tasks/task%207/stop",
+        ])
+    #expect(transport.requests.allSatisfy { $0.httpMethod == "POST" && $0.httpBody == nil })
+}
+
+@Test func anAnswerToARequestGoesToThatRequest() async throws {
+    let transport = Canned(status: 202, body: "")
+    let answer = RespondRequest(
+        behavior: Wire.behaviorAllow, message: "", allowForSession: true, answers: ["Which?": ["a", "b"]])
+    try await client(transport).respond(answer, to: "r 1", in: "s1")
+    let request = try #require(transport.requests.first)
+    #expect(request.httpMethod == "POST")
+    #expect(request.url?.absoluteString == "http://chamber.test:7777/api/sessions/s1/requests/r%201")
+    let sent = try WireCoding.decoder.decode(RespondRequest.self, from: try #require(request.httpBody))
+    #expect(sent == answer)
+}
+
 @Test func theOpenRequestsOfEverySessionComeInOneList() async throws {
     let transport = Canned(body: #"[{"id":"r1","sessionId":"s1","kind":"permission","state":"open"}]"#)
     let requests = try await client(transport).requests()

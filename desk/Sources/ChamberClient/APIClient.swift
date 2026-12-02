@@ -90,6 +90,32 @@ public struct APIClient: Sendable {
         _ = try await post("api/sessions/\(session)/messages", SendMessage(text: text, images: images))
     }
 
+    /// Says something to the turn that is running, without starting another.
+    public func steer(_ text: String, in session: SessionID) async throws {
+        _ = try await post("api/sessions/\(session)/steer", Steer(text: text))
+    }
+
+    /// Stops the running turn. A session with no agent has nothing to stop,
+    /// and the server takes that as done.
+    public func interrupt(_ session: SessionID) async throws {
+        _ = try await send(request("POST", "api/sessions/\(session)/interrupt"))
+    }
+
+    /// Goes on with a turn that was cut short.
+    public func resume(_ session: SessionID) async throws {
+        _ = try await send(request("POST", "api/sessions/\(session)/continue"))
+    }
+
+    /// Stops one background task of a session.
+    public func stopTask(_ task: String, in session: SessionID) async throws {
+        _ = try await send(request("POST", "api/sessions/\(session)/tasks/\(task)/stop"))
+    }
+
+    /// Answers a request an agent is waiting on.
+    public func respond(_ answer: RespondRequest, to request: RequestID, in session: SessionID) async throws {
+        _ = try await post("api/sessions/\(session)/requests/\(request)", answer)
+    }
+
     // MARK: - Plumbing
 
     private func call<Answer: Decodable>(

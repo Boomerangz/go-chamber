@@ -59,6 +59,9 @@ public struct TranscriptRow: Equatable, Identifiable, Sendable {
         /// The owner's words. folded is nil for a short message, else
         /// whether the long one is cut.
         case user(text: String, images: [String], viaMCP: Bool, folded: Bool?)
+        /// The owner's words on their way to the server, and how far they
+        /// got.
+        case outgoing(text: String, note: String)
         case assistant(text: String, streaming: Bool)
         case plan(text: String)
         /// Reasoning behind its fold: where the thought started or, while it
@@ -163,6 +166,16 @@ public enum TranscriptRows {
             }
         }
         return builder.rows
+    }
+
+    /// The messages the transcript does not have yet, as the rows that
+    /// follow it.
+    public static func outgoing(_ pending: [Outgoing], offline: Bool) -> [TranscriptRow] {
+        pending.map {
+            TranscriptRow(
+                id: "out:\($0.key)",
+                content: .outgoing(text: $0.shown, note: Composer.note(for: $0, offline: offline)))
+        }
     }
 
     /// Why a turn ended before it was done, after its keyword.

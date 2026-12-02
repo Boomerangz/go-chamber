@@ -190,11 +190,13 @@ let asking = [Request(id: "r1", sessionId: "ask", kind: .permission, state: .pen
     /// The window on a busy day, with a session open once its transcript
     /// has come.
     private func room(
-        open id: SessionID? = nil, history: CannedHistory = CannedHistory(), sessions: [SessionSnapshot] = busyDay
+        open id: SessionID? = nil, history: CannedHistory = CannedHistory(), sessions: [SessionSnapshot] = busyDay,
+        actions: NoActions = NoActions()
     ) async throws -> (model: WorkspaceModel, staged: Staged) {
         let staged = try await Staged(sessions, waiting: asking)
         let model = WorkspaceModel(
-            sidebar: staged.model, history: history, sleep: { _ in try? await Task.sleep(for: .seconds(3600)) })
+            sidebar: staged.model, history: history, actions: actions,
+            sleep: { _ in try? await Task.sleep(for: .seconds(3600)) })
         guard let id else { return (model, staged) }
         model.open(id)
         for _ in 0..<5000 where model.transcript?.phase == .loading { try await Task.sleep(for: .milliseconds(1)) }
@@ -224,6 +226,33 @@ let asking = [Request(id: "r1", sessionId: "ask", kind: .permission, state: .pen
         let down = CannedHistory(failure: HistoryUnavailable(reason: "the server does not answer", notFound: false))
         let room = try await room(open: "ask", history: down)
         let verdict = try Snapshot.verify(workspace(room.model), named: "workspace-open-failed", size: size)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    @Test(arguments: [false, true]) func messagesOnTheirWayToARunningTurn(dark: Bool) async throws {
+        let room = try await room(
+            open: "run", history: CannedHistory(events: shortTalk), actions: NoActions(manner: .silent))
+        let composer = try #require(room.model.composer)
+        composer.text = "Сначала прогони тесты, потом уже правь."
+        room.model.submit()
+        composer.text = "And keep the diff small:\nno drive-by renames."
+        room.model.submit()
+        composer.text = "One more thing while you are at it:\nthe footer wraps on a narrow window,\nlook at that too"
+        for _ in 0..<2000 where composer.outbox.inFlight == nil { try await Task.sleep(for: .milliseconds(1)) }
+        let verdict = try Snapshot.verify(
+            workspace(room.model), named: dark ? "workspace-sending-dark" : "workspace-sending", size: size,
+            dark: dark)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    @Test func aTurnCutShortThatWouldNotGoOn() async throws {
+        let room = try await room(
+            open: "tree", history: CannedHistory(events: shortTalk),
+            actions: NoActions(manner: .refusing("the agent's CLI is not installed")))
+        let composer = try #require(room.model.composer)
+        composer.resume()
+        for _ in 0..<2000 where composer.failure == nil { try await Task.sleep(for: .milliseconds(1)) }
+        let verdict = try Snapshot.verify(workspace(room.model), named: "workspace-interrupted", size: size)
         #expect(verdict.matched, "\(verdict)")
     }
 

@@ -145,6 +145,34 @@ struct CannedHistory: HistorySource {
     func events(of session: SessionID, after seq: Int) async throws -> [Event] { [] }
 }
 
+/// A server that takes every word and does nothing with it; one that
+/// never answers; one that refuses.
+struct NoActions: SessionActions {
+    enum Manner {
+        case taken, silent
+        case refusing(String)
+    }
+
+    struct Refusal: Error, CustomStringConvertible {
+        var description: String
+    }
+
+    var manner = Manner.taken
+
+    func send(_ text: String, images: [String], to session: SessionID) async throws { try await answer() }
+    func steer(_ text: String, in session: SessionID) async throws { try await answer() }
+    func interrupt(_ session: SessionID) async throws { try await answer() }
+    func resume(_ session: SessionID) async throws { try await answer() }
+
+    private func answer() async throws {
+        switch manner {
+        case .taken: return
+        case .silent: try? await Task.sleep(for: .seconds(3600))
+        case .refusing(let why): throw Refusal(description: why)
+        }
+    }
+}
+
 // MARK: - Pictures
 
 @MainActor @Suite(.serialized, .enabled(if: Snapshot.canRender)) struct TranscriptSnapshots {

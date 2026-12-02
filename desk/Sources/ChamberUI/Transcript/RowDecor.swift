@@ -76,7 +76,15 @@ final class DecoratedFragment: NSTextLayoutFragment {
         let frame = layoutFragmentFrame
         return CGRect(
             x: -frame.minX, y: -topMargin, width: max(columnWidth, frame.maxX),
-            height: frame.height + topMargin + bottomMargin)
+            height: frame.height - blankEnd + topMargin + bottomMargin)
+    }
+
+    /// The empty line the layout adds after the document's last line
+    /// break: it belongs to the last paragraph's frame, not to its row.
+    private var blankEnd: CGFloat {
+        guard textLineFragments.count > 1, let last = textLineFragments.last, last.characterRange.length == 0
+        else { return 0 }
+        return last.typographicBounds.height
     }
 
     override var renderingSurfaceBounds: CGRect {

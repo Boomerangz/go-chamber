@@ -1,0 +1,205 @@
+import AppKit
+import SwiftUI
+
+/// The composer's text: a field that grows with what is typed, up to
+/// tallest, and scrolls from there. Return sends, Shift+Return starts a
+/// line; while an input method is composing, Return belongs to it.
+struct ComposerField: NSViewRepresentable {
+    @Binding var text: String
+    var placeholder: String
+    var submit: () -> Void
+    var escape: () -> Void = {}
+    /// Told when the field takes or loses the keyboard.
+    var focus: (Bool) -> Void = { _ in }
+    /// Takes the keyboard when it comes on screen.
+    var focusOnAppear = false
+    /// Called with a key the field does not use itself while the list of
+    /// completions is up; true when the list took it.
+    var steer: (ComposerTextView.Steering) -> Bool = { _ in false }
+
+    static let font = Theme.Paint.sans(Theme.Size.body)
+    /// One line of text with the space above and below it.
+    nonisolated static let lineHeight: CGFloat = 20
+    nonisolated static let inset = NSSize(width: 0, height: 6)
+    nonisolated static var oneLine: CGFloat { lineHeight + inset.height * 2 }
+    /// The tallest the text grows before it scrolls.
+    static let tallest: CGFloat = 280
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let view = ComposerTextView(usingTextLayoutManager: true)
+        view.delegate = context.coordinator
+        view.isRichText = false
+        view.allowsUndo = true
+        view.drawsBackground = false
+        view.isAutomaticQuoteSubstitutionEnabled = false
+        view.isAutomaticDashSubstitutionEnabled = false
+        view.isAutomaticTextReplacementEnabled = false
+        view.isAutomaticSpellingCorrectionEnabled = false
+        view.font = Self.font
+        view.textColor = Theme.Paint.ink
+        view.insertionPointColor = Theme.Paint.act
+        view.textContainerInset = Self.inset
+        view.textContainer?.lineFragmentPadding = 0
+        view.textContainer?.widthTracksTextView = true
+        view.isVerticallyResizable = true
+        view.isHorizontallyResizable = false
+        view.autoresizingMask = [.width]
+        view.minSize = .zero
+        view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        let style = NSMutableParagraphStyle()
+        style.minimumLineHeight = Self.lineHeight
+        style.maximumLineHeight = Self.lineHeight
+        view.defaultParagraphStyle = style
+        view.typingAttributes = [.font: Self.font, .foregroundColor: Theme.Paint.ink, .paragraphStyle: style]
+
+        let scroll = NSScrollView()
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.documentView = view
+        apply(to: view, in: scroll)
+        return scroll
+    }
+
+    /// As tall as the text is at the width on offer.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView scroll: NSScrollView, context: Context) -> CGSize? {
+        guard let view = scroll.documentView as? ComposerTextView, let width = proposal.width, width.isFinite,
+            width > 0
+        else { return nil }
+        return CGSize(width: width, height: min(view.height(at: width), Self.tallest))
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        guard let view = scroll.documentView as? ComposerTextView else { return }
+        context.coordinator.field = self
+        apply(to: view, in: scroll)
+    }
+
+    private func apply(to view: ComposerTextView, in scroll: NSScrollView) {
+        view.onSubmit = submit
+        view.onEscape = escape
+        view.onSteer = steer
+        view.onFocus = focus
+        view.wantsFocus = focusOnAppear
+        if view.placeholder != placeholder {
+            view.placeholder = placeholder
+            view.needsDisplay = true
+        }
+        // What the owner types comes back through the binding: only a
+        // change from outside (a sent message, a draft) replaces the text.
+        if view.string != text {
+            view.string = text
+            view.needsDisplay = true
+            scroll.invalidateIntrinsicContentSize()
+        }
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        var field: ComposerField
+
+        init(_ field: ComposerField) { self.field = field }
+
+        func textDidChange(_ notification: Notification) {
+            guard let view = notification.object as? ComposerTextView else { return }
+            if field.text != view.string { field.text = view.string }
+            view.needsDisplay = true
+            view.enclosingScrollView?.invalidateIntrinsicContentSize()
+        }
+    }
+}
+
+/// The text view under the composer.
+final class ComposerTextView: NSTextView {
+    /// The keys the completion list takes while it is up.
+    enum Steering {
+        case up, down, accept, dismiss
+    }
+
+    var onSubmit: () -> Void = {}
+    var onEscape: () -> Void = {}
+    var onSteer: (Steering) -> Bool = { _ in false }
+    var onFocus: (Bool) -> Void = { _ in }
+    var wantsFocus = false
+    var placeholder = ""
+
+    /// The height of the text with its insets when the field is this
+    /// wide, at least one line.
+    func height(at width: CGFloat) -> CGFloat {
+        guard !string.isEmpty, let layout = textLayoutManager, let container = layout.textContainer else {
+            return ComposerField.oneLine
+        }
+        if abs(frame.width - width) > 0.5 { setFrameSize(NSSize(width: width, height: frame.height)) }
+        if abs(container.size.width - width) > 0.5 {
+            container.size = NSSize(width: width, height: .greatestFiniteMagnitude)
+        }
+        layout.ensureLayout(for: layout.documentRange)
+        let used = layout.usageBoundsForTextContainer.height
+        return max(ComposerField.lineHeight, used.rounded(.up)) + textContainerInset.height * 2
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard wantsFocus, let window else { return }
+        // Once the window has laid the view out.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.window === window else { return }
+            window.makeFirstResponder(self)
+        }
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        let took = super.becomeFirstResponder()
+        if took { onFocus(true) }
+        return took
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let gave = super.resignFirstResponder()
+        if gave { onFocus(false) }
+        return gave
+    }
+
+    override func keyDown(with event: NSEvent) {
+        // An input method in the middle of a word owns every key.
+        guard !hasMarkedText() else { return super.keyDown(with: event) }
+        let flags = event.modifierFlags.intersection([.shift, .option, .control, .command])
+        switch event.keyCode {
+        case 36, 76:  // Return, Enter
+            if flags.isEmpty {
+                if !onSteer(.accept) { onSubmit() }
+            } else if flags == .command {
+                onSubmit()
+            } else {
+                insertNewline(nil)
+            }
+        case 48 where flags.isEmpty:  // Tab
+            if !onSteer(.accept) { super.keyDown(with: event) }
+        case 53:  // Escape
+            if !onSteer(.dismiss) { onEscape() }
+        case 126 where flags.isEmpty:  // Up
+            if !onSteer(.up) { super.keyDown(with: event) }
+        case 125 where flags.isEmpty:  // Down
+            if !onSteer(.down) { super.keyDown(with: event) }
+        default:
+            super.keyDown(with: event)
+        }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard string.isEmpty, !hasMarkedText(), !placeholder.isEmpty else { return }
+        let style = NSMutableParagraphStyle()
+        style.minimumLineHeight = ComposerField.lineHeight
+        style.maximumLineHeight = ComposerField.lineHeight
+        style.lineBreakMode = .byTruncatingTail
+        let origin = textContainerOrigin
+        NSAttributedString(
+            string: placeholder,
+            attributes: [.font: ComposerField.font, .foregroundColor: Theme.Paint.ink3, .paragraphStyle: style]
+        ).draw(
+            in: NSRect(x: origin.x, y: origin.y, width: bounds.width - origin.x * 2, height: ComposerField.lineHeight))
+    }
+}

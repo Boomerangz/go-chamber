@@ -36,6 +36,8 @@ struct TranscriptRenderer {
         switch row.content {
         case .user(let text, let images, let viaMCP, let folded):
             user(text, images: images, viaMCP: viaMCP, folded: folded, turn: row.turn, first: first, on: sheet)
+        case .outgoing(let text, let note):
+            outgoing(text, note: note, first: first, on: sheet)
         case .assistant(let text, let streaming):
             prose(on: sheet).set(MarkdownText.blocks(of: text), caret: streaming)
         case .plan(let text):
@@ -109,6 +111,28 @@ struct TranscriptRenderer {
             }
         }
         if folded != nil { sheet.toggleLast() }
+    }
+
+    /// The owner's words the server has not echoed yet: set like a turn
+    /// of theirs, paler, beside a dashed rule, with how far they got.
+    private func outgoing(_ text: String, note: String, first: Bool, on sheet: Sheet) {
+        let lineHeight = (readSize * 1.55).rounded()
+        var paragraphs = text.split(separator: "\n", omittingEmptySubsequences: false).map {
+            run(String($0), Paint.sans(readSize), Paint.ink2)
+        }
+        paragraphs.append(run(note, Paint.sans(Theme.Size.label), Paint.ink3))
+        for (index, words) in paragraphs.enumerated() {
+            let last = index == paragraphs.count - 1
+            sheet.paragraph(
+                words, lineHeight: last ? 17 : lineHeight, before: index == 0 && !first ? 17 : 0
+            ) { decor in
+                decor.edges.append(RowDecor.Edge(x: sheet.base - 13, color: Paint.ink3, dashed: true))
+                guard index == 0, !first else { return }
+                decor.clearAbove = 17
+                decor.ruleTop = 7
+                decor.ruleX = Self.margin
+            }
+        }
     }
 
     private func thought(_ label: String, preview: String?, streaming: Bool, open: Bool, on sheet: Sheet) {

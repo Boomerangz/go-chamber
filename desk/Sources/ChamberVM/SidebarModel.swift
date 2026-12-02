@@ -36,7 +36,9 @@ public final class SidebarModel {
         public var client: Int
     }
 
-    public private(set) var connection: Connection = .connecting
+    public private(set) var connection: Connection = .connecting {
+        didSet { if connection != oldValue { connectionChanged?() } }
+    }
     public private(set) var serverVersion: String?
     public private(set) var versionMismatch: VersionMismatch?
     public private(set) var sidebar = Sidebar(groups: [])
@@ -56,6 +58,8 @@ public final class SidebarModel {
     /// Hears every frame after the sidebar took it: the connection is the
     /// sidebar's, and the open session reads the same stream.
     @ObservationIgnored public var listener: (@MainActor (SocketFrame) -> Void)?
+    /// Called when the connection comes or goes.
+    @ObservationIgnored public var connectionChanged: (@MainActor () -> Void)?
     /// Called each time the lists have come from the server.
     @ObservationIgnored public var loaded: (@MainActor () -> Void)?
 

@@ -9,7 +9,7 @@ struct TranscriptPane: View {
 
     var body: some View {
         if let transcript = workspace.transcript {
-            OpenTranscript(model: transcript, sidebar: workspace.sidebar)
+            OpenTranscript(workspace: workspace, model: transcript, sidebar: workspace.sidebar)
                 // What the owner unfolded belongs to one session.
                 .id(transcript.sessionID)
         } else {
@@ -32,10 +32,12 @@ private struct NothingOpen: View {
 }
 
 private struct OpenTranscript: View {
+    let workspace: WorkspaceModel
     let model: TranscriptModel
     let sidebar: SidebarModel
     /// The rows the owner folded or unfolded.
     @State private var toggled: Set<String> = []
+    @Environment(\.marksHoldStill) private var still
 
     var body: some View {
         let session = sidebar.open
@@ -45,12 +47,22 @@ private struct OpenTranscript: View {
                 Hairline()
             }
             content(folder: session?.cwd)
+            if let composer = workspace.composer {
+                ComposerDock(workspace: workspace, composer: composer, takesFocus: !still)
+            }
         }
         .background(Theme.paper)
     }
 
+    /// What was said, then what the owner sent that the transcript does
+    /// not have yet.
+    private func rows(folder: String?) -> [TranscriptRow] {
+        TranscriptRows.rows(of: model.chat, options: .init(folder: folder, toggled: toggled))
+            + TranscriptRows.outgoing(workspace.pending, offline: sidebar.connection != .online)
+    }
+
     @ViewBuilder private func content(folder: String?) -> some View {
-        let rows = TranscriptRows.rows(of: model.chat, options: .init(folder: folder, toggled: toggled))
+        let rows = rows(folder: folder)
         if !rows.isEmpty {
             VStack(spacing: 0) {
                 if let failure = model.olderFailure {

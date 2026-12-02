@@ -33,6 +33,12 @@ extension APIClient: HistorySource {
     }
 }
 
+extension APIClient: SessionActions {
+    public func send(_ text: String, images: [String], to session: SessionID) async throws {
+        try await sendMessage(text, images: images.isEmpty ? nil : images, to: session)
+    }
+}
+
 extension EventSocket: EventsSource {
     public func open() -> AsyncThrowingStream<SocketFrame, any Error> {
         connect().frames
