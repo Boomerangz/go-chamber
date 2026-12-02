@@ -231,6 +231,63 @@ func TestCatalogNamesEachGoldenType(t *testing.T) {
 	}
 }
 
+func TestScanConstantsReadsUntypedLiterals(t *testing.T) {
+	dir := t.TempDir()
+	src := `package p
+
+// Version grows with the API.
+const Version = 3
+
+const (
+	// CodeGone says the folder is gone.
+	CodeGone = "folder_gone"
+	HeaderRun = "X-Run"
+)
+
+type Kind string
+
+const KindA Kind = "a"
+
+const hidden = "no"
+
+const Computed = Version + 1
+`
+	if err := os.WriteFile(filepath.Join(dir, "p.go"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "p_test.go"), []byte("package p\n\nconst InTest = 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ScanConstants(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Constant{
+		{Name: "Version", Value: "3", Doc: "Version grows with the API."},
+		{Name: "CodeGone", Value: `"folder_gone"`, Doc: "CodeGone says the folder is gone."},
+		{Name: "HeaderRun", Value: `"X-Run"`},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %#v\nwant %#v", got, want)
+	}
+}
+
+func TestConstantsRendersANamespace(t *testing.T) {
+	got := Constants([]Constant{
+		{Name: "ProtocolVersion", Value: "1", Doc: "ProtocolVersion grows.\nSecond line."},
+		{Name: "CodeCLIMissing", Value: `"cli_missing"`},
+	})
+	for _, want := range []string{
+		"public enum Wire {\n",
+		"    /// ProtocolVersion grows.\n    /// Second line.\n    public static let protocolVersion = 1\n",
+		"    public static let codeCLIMissing = \"cli_missing\"\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+}
+
 const regenerate = "regenerate: go test ./internal/tools/swiftwire -run TestCommittedSwiftIsCurrent -update"
 
 // The committed Swift types are what the client compiles against; a change
@@ -258,8 +315,16 @@ func TestCommittedSwiftIsCurrent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	consts, err := ScanConstants(filepath.Join(root, "internal", "wire"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(consts) == 0 {
+		t.Fatal("internal/wire declares no constants")
+	}
 	for path, got := range map[string]string{
 		filepath.Join(root, "desk", "Sources", "ChamberWire", "Types.generated.swift"):        types,
+		filepath.Join(root, "desk", "Sources", "ChamberWire", "Constants.generated.swift"):    Constants(consts),
 		filepath.Join(root, "desk", "Tests", "ChamberWireTests", "Published.generated.swift"): catalog,
 	} {
 		if *update {

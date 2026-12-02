@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""Enforces line-coverage thresholds on the native client (desk/).
+
+Run after `swift test --enable-code-coverage` (make test-desk does that).
+SwiftPM's own JSON report covers a single test bundle, so this exports the
+merged profile against every bundle.
+
+Usage: scripts/desk-coverage-gate
+"""
+import json
+import pathlib
+import subprocess
+import sys
+
+# Lines covered, per module under desk/Sources. Pure logic is held highest;
+# views and system glue are checked by scenarios, snapshots and the smoke run.
+THRESHOLDS = {"ChamberCore": 95, "ChamberVM": 90, "ChamberClient": 80}
+DEFAULT = 85
+UNMEASURED = {"ChamberUI", "ChamberPlatform", "ChamberDesk"}
+
+
+def gate(export):
+    """Returns ([(module, percent, need, ok)], all_ok) for an llvm-cov export."""
+    count, covered = {}, {}
+    for data in export["data"]:
+        for entry in data["files"]:
+            parts = pathlib.PurePosixPath(entry["filename"]).parts
+            if "Sources" not in parts or ".build" in parts or parts[-1].endswith(".generated.swift"):
+                continue
+            # .../desk/Sources/<module>/<file>
+            at = len(parts) - 1 - parts[::-1].index("Sources")
+            if at == 0 or parts[at - 1] != "desk" or at + 2 >= len(parts):
+                continue
+            name = parts[at + 1]
+            if name in UNMEASURED:
+                continue
+            lines = entry["summary"]["lines"]
+            count[name] = count.get(name, 0) + lines["count"]
+            covered[name] = covered.get(name, 0) + lines["covered"]
+    rows = []
+    for name in sorted(count):
+        percent = 100.0 * covered[name] / count[name] if count[name] else 100.0
+        need = THRESHOLDS.get(name, DEFAULT)
+        rows.append((name, round(percent, 1), need, percent + 1e-9 >= need))
+    return rows, bool(rows) and all(ok for *_, ok in rows)
+
+
+def report(rows):
+    return "\n".join(
+        f"{'ok  ' if ok else 'FAIL'} {name:<24} {percent:5.1f}% (need {need}%)" for name, percent, need, ok in rows
+    )
+
+
+def measure(desk):
+    """Exports the coverage of the last `swift test --enable-code-coverage`."""
+    path = subprocess.run(
+        ["swift", "test", "--show-codecov-path"], cwd=desk, check=True, capture_output=True, text=True
+    ).stdout.strip().splitlines()[-1]
+    codecov = pathlib.Path(path).parent
+    profile = codecov / "default.profdata"
+    bundles = sorted(codecov.parent.glob("*.xctest"))
+    if not profile.exists() or not bundles:
+        sys.exit(f"no coverage in {codecov}: run `make test-desk` first")
+    command = ["xcrun", "llvm-cov", "export", "-summary-only", "-instr-profile", str(profile)]
+    for bundle in bundles:
+        command += ["-object", str(bundle / "Contents" / "MacOS" / bundle.stem)]
+    return json.loads(subprocess.run(command, check=True, capture_output=True, text=True).stdout)
+
+
+def main():
+    desk = pathlib.Path(__file__).resolve().parents[1] / "desk"
+    rows, ok = gate(measure(desk))
+    print(report(rows) if rows else "FAIL no measured code under desk/Sources")
+    sys.exit(0 if ok else 1)
+
+
+if __name__ == "__main__":
+    main()

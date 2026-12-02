@@ -10,7 +10,7 @@ DESK_SWIFT = $(shell find desk/Sources desk/Tests desk/Package.swift -name '*.sw
 # plugin off the compiler's path, so @Test does not expand; pass it.
 SWIFT_TESTING_PLUGINS = $(shell dirname "$$(xcrun --find swift)")/../lib/swift/host/plugins/testing
 
-.PHONY: all dev build web test test-web test-protocol-tools cover-gate cover-gate-go mutate mutate-go mutate-web lint lint-go lint-web lint-desk test-desk e2e check check-go check-desk check-web check-all web-stamp-verify web-stamp-write clean restart
+.PHONY: all dev build web test test-web test-protocol-tools cover-gate cover-gate-go mutate mutate-go mutate-web lint lint-go lint-web lint-desk test-desk cover-gate-desk e2e check check-go check-desk check-web check-all web-stamp-verify web-stamp-write clean restart
 
 all: check
 
@@ -86,13 +86,20 @@ check: check-go check-desk web-stamp-verify
 
 check-go: lint-go cover-gate-go test-protocol-tools
 
+# Shipped code keeps Swift 6's data-race checks whole: no opting out of them.
 lint-desk:
 	swift format lint --strict $(DESK_SWIFT)
+	@if grep -rnE '@unchecked Sendable|nonisolated\(unsafe\)' desk/Sources; then \
+		echo "desk/Sources must not opt out of concurrency checking"; exit 1; fi
 
+# The scenario tests build go-chamber and the fake CLIs themselves (go build).
 test-desk:
-	cd desk && swift test -j 4 -Xswiftc -plugin-path -Xswiftc $(SWIFT_TESTING_PLUGINS)
+	cd desk && swift test -j 4 --enable-code-coverage -Xswiftc -plugin-path -Xswiftc $(SWIFT_TESTING_PLUGINS)
 
-check-desk: lint-desk test-desk
+cover-gate-desk: test-desk
+	scripts/desk-coverage-gate
+
+check-desk: lint-desk cover-gate-desk
 
 check-web: lint-web test-web e2e
 	scripts/web-stamp write

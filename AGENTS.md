@@ -47,10 +47,14 @@ Codex (отдельный credential file) и API key OpenRouter. Контекс
 - Все реализации порта проходят общий контрактный тест (LSP).
 
 ## Пороги покрытия (гейт падает ниже)
-Go-пороги задаёт и проверяет `scripts/coverage-gate`.
+Go-пороги задаёт и проверяет `scripts/coverage-gate`, пороги клиента — `scripts/desk-coverage-gate`.
 
 | Область | Порог |
 |---|---|
+| `desk/Sources/ChamberCore` (чистая логика) | ≥ 95% строк |
+| `desk/Sources/ChamberVM` (view-модели) | ≥ 90% строк |
+| `desk/Sources/ChamberClient` (сеть) | ≥ 80% строк |
+| прочие модули `desk/Sources` | ≥ 85% строк; сгенерированный код, `ChamberUI`, `ChamberPlatform`, `ChamberDesk` не считаются |
 | Web `src/stores`, `src/lib`, карточки запросов (Vitest) | ≥ 80% строк и ветвей |
 
 ## Мутационное тестирование
@@ -72,7 +76,8 @@ Go-пороги задаёт и проверяет `scripts/coverage-gate`.
 ## Контракт API для клиентов
 - `internal/wire/testdata/*.json` — эталон каждого опубликованного типа, заполненного целиком.
   Изменил форму JSON — `go test ./internal/wire -update`, просмотри diff эталонов.
-- Swift-типы клиента генерируются из Go: `desk/Sources/ChamberWire/Types.generated.swift`.
+- Swift-типы и константы протокола клиента генерируются из Go:
+  `desk/Sources/ChamberWire/*.generated.swift` (константы — пространство имён `Wire`).
   Перегенерация: `go test ./internal/tools/swiftwire -run TestCommittedSwiftIsCurrent -update`;
   `go test ./...` падает, если файл устарел. Swift-тесты декодируют каждый эталон.
 - Ломающее изменение API — поднять `wire.ProtocolVersion`.
