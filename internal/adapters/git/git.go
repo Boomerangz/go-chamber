@@ -163,8 +163,14 @@ func (r Repo) Changes(ctx context.Context, dir, base string) ([]app.FileChange, 
 	if err != nil {
 		return nil, err
 	}
+	budget := countBudget
 	for _, p := range untracked {
-		f := countFile(filepath.Join(dir, p))
+		var f app.FileChange
+		if budget > 0 {
+			var read int64
+			f, read = countFile(filepath.Join(dir, p), budget)
+			budget -= read
+		}
 		f.Status, f.Path = "?", p
 		files = append(files, f)
 	}
@@ -229,26 +235,32 @@ func parseNumstat(out string) map[string]app.FileChange {
 // lines; a bigger one is listed without counts.
 const countLimit = 4 << 20
 
+// countBudget bounds how much untracked content one listing reads; files
+// past it are listed without counts.
+var countBudget int64 = 32 << 20
+
 // countFile counts an untracked file's lines as added, the way git's
 // numstat would: a NUL byte makes it binary, a last line without a newline
 // still counts.
-func countFile(path string) app.FileChange {
+// It reads nothing past budget bytes and returns how much it read.
+func countFile(path string, budget int64) (app.FileChange, int64) {
 	info, err := os.Stat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > countLimit {
-		return app.FileChange{}
+	if err != nil || !info.Mode().IsRegular() || info.Size() > countLimit || info.Size() > budget {
+		return app.FileChange{}, 0
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return app.FileChange{}
+		return app.FileChange{}, 0
 	}
+	read := int64(len(data))
 	if bytes.IndexByte(data[:min(len(data), 8000)], 0) >= 0 {
-		return app.FileChange{Binary: true}
+		return app.FileChange{Binary: true}, read
 	}
 	lines := bytes.Count(data, []byte("\n"))
 	if len(data) > 0 && data[len(data)-1] != '\n' {
 		lines++
 	}
-	return app.FileChange{Added: lines}
+	return app.FileChange{Added: lines}, read
 }
 
 func (r Repo) FileDiff(ctx context.Context, dir, base, path string) (string, error) {
@@ -268,10 +280,10 @@ func (r Repo) FileDiff(ctx context.Context, dir, base, path string) (string, err
 	}
 	for _, t := range tracked {
 		if t.Path == path && t.From != "" {
-			return run(ctx, dir, "diff", "--find-renames", base, "--", t.From, path)
+			return diff(ctx, dir, "diff", "--find-renames", base, "--", t.From, path)
 		}
 	}
-	out, err := run(ctx, dir, "diff", "--no-renames", base, "--", path)
+	out, err := diff(ctx, dir, "diff", "--no-renames", base, "--", path)
 	if err != nil || out != "" {
 		return out, err
 	}
@@ -280,7 +292,7 @@ func (r Repo) FileDiff(ctx context.Context, dir, base, path string) (string, err
 	if files, err := untracked(ctx, dir, path); err != nil || len(files) != 1 || files[0] != path {
 		return "", err
 	}
-	out, err = run(ctx, dir, "diff", "--no-index", "--", os.DevNull, path)
+	out, err = diff(ctx, dir, "diff", "--no-index", "--", os.DevNull, path)
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && exit.ExitCode() == 1 {
 		// --no-index exits 1 when the files differ.
@@ -352,17 +364,74 @@ func untracked(ctx context.Context, dir, path string) ([]string, error) {
 	return strings.Split(strings.TrimSuffix(out, "\x00"), "\x00"), nil
 }
 
+// outputLimit bounds what one git command may print; a listing beyond it
+// is refused rather than held in memory.
+var outputLimit = 64 << 20
+
+// diffLimit bounds one file's diff; a longer one is cut with a note.
+var diffLimit = 2 << 20
+
+var errOutputLimit = errors.New("output over the limit")
+
+// capped keeps the first limit bytes written to it and fails the write
+// that goes past them, which stops git.
+type capped struct {
+	buf   bytes.Buffer
+	limit int
+	over  bool
+}
+
+func (c *capped) Write(p []byte) (int, error) {
+	if room := c.limit - c.buf.Len(); len(p) > room {
+		c.buf.Write(p[:max(room, 0)])
+		c.over = true
+		return 0, errOutputLimit
+	}
+	return c.buf.Write(p)
+}
+
 func run(ctx context.Context, dir string, args ...string) (string, error) {
+	out, over, err := runCapped(ctx, dir, outputLimit, args...)
+	if over {
+		return "", fmt.Errorf("git %s: %w (%d bytes)", args[0], errOutputLimit, outputLimit)
+	}
+	return out, err
+}
+
+// diff runs a git diff, cutting what it prints at diffLimit on a line
+// boundary and saying so in a "\ " line, which diff views show as a note.
+func diff(ctx context.Context, dir string, args ...string) (string, error) {
+	out, over, err := runCapped(ctx, dir, diffLimit, args...)
+	if !over {
+		return out, err
+	}
+	if i := strings.LastIndexByte(out, '\n'); i >= 0 {
+		out = out[:i+1]
+	} else {
+		out = ""
+	}
+	return out + fmt.Sprintf("\\ diff truncated: over %d bytes\n", diffLimit), nil
+}
+
+// runCapped runs git, keeping at most limit bytes of its output; over
+// reports that it printed more.
+func runCapped(ctx context.Context, dir string, limit int, args ...string) (out string, over bool, err error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "core.quotepath=off"}, args...)...)
 	cmd.Dir = dir
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	stdout := &capped{limit: limit}
+	stderr := &capped{limit: 64 << 10}
+	cmd.Stdout, cmd.Stderr = stdout, stderr
 	if err := cmd.Run(); err != nil {
-		msg := strings.TrimSpace(stderr.String())
-		if strings.Contains(msg, "not a git repository") {
-			return "", fmt.Errorf("%w: %s", app.ErrNotRepository, dir)
+		if stdout.over {
+			return stdout.buf.String(), true, nil
 		}
-		return stdout.String(), fmt.Errorf("git %s: %s: %w", args[0], msg, err)
+		msg := strings.TrimSpace(stderr.buf.String())
+		if strings.Contains(msg, "not a git repository") {
+			return "", false, fmt.Errorf("%w: %s", app.ErrNotRepository, dir)
+		}
+		return stdout.buf.String(), false, fmt.Errorf("git %s: %s: %w", args[0], msg, err)
 	}
-	return stdout.String(), nil
+	return stdout.buf.String(), stdout.over, nil
 }
