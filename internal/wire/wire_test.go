@@ -14,64 +14,14 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
 var update = flag.Bool("update", false, "rewrite testdata/*.json from the current types")
 
-// Every published type, filled in completely so that each optional field
+// Each published type is filled in completely so that every optional field
 // shows up in its golden: clients decode these files to prove they read the
 // whole shape the server sends.
-func catalog() map[string]any {
-	return map[string]any{
-		// Responses.
-		"session":              domain.SessionSnapshot{},
-		"event":                domain.Event{},
-		"request":              domain.Request{},
-		"quota":                domain.QuotaSnapshot{},
-		"terminal":             domain.Terminal{},
-		"health":               Health{},
-		"error":                Error{},
-		"image_upload":         ImageUpload{},
-		"push_key":             PushKey{},
-		"history_page":         HistoryPage{},
-		"search_hit":           SearchHit{},
-		"model_info":           ModelInfo{},
-		"account_info":         AccountInfo{},
-		"login_challenge":      LoginChallenge{},
-		"folder_listing":       FolderListing{},
-		"command":              Command{},
-		"file_match":           FileMatch{},
-		"external_session":     ExternalSession{},
-		"cli_status":           CLIStatus{},
-		"changes":              Changes{},
-		"diff":                 Diff{},
-		"unmerged_response":    UnmergedResponse{},
-		"terminal_history":     TerminalHistoryPage{},
-		"server_version_frame": ServerVersionFrame{},
-		"presence_frame":       PresenceFrame{},
-		"terminal_control":     TerminalControl{},
-		"terminal_exit":        TerminalExit{},
-		// Requests.
-		"create_session":      CreateSession{},
-		"send_message":        SendMessage{},
-		"steer":               Steer{},
-		"set_model":           SetModel{},
-		"set_permission_mode": SetPermissionMode{},
-		"set_reviewer":        SetApprovalReviewer{},
-		"set_auto_continue":   SetAutoContinue{},
-		"fork":                Fork{},
-		"respond_request":     RespondRequest{},
-		"import_history":      ImportHistory{},
-		"create_worktree":     CreateWorktree{},
-		"open_terminal":       OpenTerminal{},
-		"title":               Title{},
-		"pin":                 Pin{},
-		"seen":                Seen{},
-		"push_unsubscribe":    PushUnsubscribe{},
-	}
-}
+func catalog() map[string]any { return Published() }
 
 func TestGoldensMatchTypes(t *testing.T) {
 	for name, zero := range catalog() {

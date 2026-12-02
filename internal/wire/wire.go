@@ -58,8 +58,8 @@ type Health struct {
 	Protocol int    `json:"protocol"`
 }
 
-// Error is the body of every refusal.
-type Error struct {
+// ErrorBody is the body of every refusal.
+type ErrorBody struct {
 	Error string `json:"error"`
 	// Code is one of the Code constants when the status alone is ambiguous.
 	Code string `json:"code,omitempty"`
@@ -218,20 +218,20 @@ type OpenTerminal struct {
 	Rows      uint16           `json:"rows"`
 }
 
-// Title is the body of POST /api/sessions/{id}/title and
+// SetTitle is the body of POST /api/sessions/{id}/title and
 // /api/terminals/{id}/title.
-type Title struct {
+type SetTitle struct {
 	Title string `json:"title"`
 }
 
-// Pin is the body of POST /api/sessions/{id}/pin; Pinned is required.
-type Pin struct {
+// SetPinned is the body of POST /api/sessions/{id}/pin; Pinned is required.
+type SetPinned struct {
 	Pinned *bool `json:"pinned"`
 }
 
-// Seen is the body of POST /api/sessions/{id}/seen: the last item the owner
+// MarkSeen is the body of POST /api/sessions/{id}/seen: the last item the owner
 // looked at.
-type Seen struct {
+type MarkSeen struct {
 	Item domain.ItemID `json:"item"`
 }
 

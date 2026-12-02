@@ -8,6 +8,14 @@ Native работает напрямую через OpenAI-compatible прото
 Codex (отдельный credential file) и API key OpenRouter. Контекст хранится в SQLite;
 настройка, каталоги моделей и границы возможностей описаны в `docs/native-runtime.md`.
 
+## Клиенты
+- **Веб-UI (`web/`) заморожен**: остаётся для телефона и удалённого браузера, новых фич не
+  получает. Его линт, Vitest и Playwright не входят в `make check` и запускаются по требованию
+  (`make check-web`).
+- **Нативный клиент для macOS — `desk/`**: Swift/AppKit, SwiftPM-пакет, собирается одними
+  Command Line Tools (Xcode не ставим). Ходит в API по URL + токену, как веб. Новые фичи — здесь.
+  Готовая библиотека берётся только там, где дотягивает до планки качества; иначе пишем своё.
+
 ## TDD
 - Red → green → refactor. Продакшен-код пишется только под падающий тест.
 - Баг-фикс начинается с теста, воспроизводящего баг.
@@ -24,6 +32,9 @@ Codex (отдельный credential file) и API key OpenRouter. Контекс
 - `internal/adapters/*` — реализации портов: `claude`, `codex`, `sqlite`, `pty`, `git`,
   `webpush`, `http`. Протокольные типы CLI не покидают свой адаптер: anti-corruption layer
   переводит их в доменные.
+- `internal/wire` — опубликованный язык HTTP API: тела запросов, ответы и кадры сокетов сверх
+  доменных сущностей, коды ошибок, `ProtocolVersion`. Хендлеры `adapters/http` говорят на нём,
+  анонимных структур в хендлерах не заводим. `wire.Published()` — список всего, что видят клиенты.
 - `cmd/go-chamber` — composition root: единственное место, где адаптеры связываются с app.
 - Единый язык: Session / Turn / Item / Request / Quota — одинаково в коде, API и UI.
 
@@ -48,11 +59,23 @@ Go-пороги задаёт и проверяет `scripts/coverage-gate`.
 под мутации не отдавать: мутант разослал SIGHUP чужим процессам пользователя.
 
 ## E2E
-- Playwright против собранного бинарника с фейковыми CLI (`testutil/fakeclaude`,
-  `testutil/fakecodex`) — детерминированно, без трат подписки.
-- Каждая пользовательская фича — минимум один e2e-сценарий: чат со стримингом, permission,
-  вопрос, субагент, квоты, обрыв + resume, терминал, worktree + diff, мобильный вьюпорт.
-- Перед релизом — ручной smoke на реальных `claude`/`codex` (`docs/smoke.md`).
+- Нативный клиент: каждая фича — минимум один сценарий в `desk/Tests`, написанный первым:
+  настоящий сервер (`go build` без `embedweb`) с фейковыми CLI (`testutil/fakeclaude`,
+  `testutil/fakecodex`) против настоящих клиента и view-моделей, без окна. Меняется
+  отрисовка — ещё снимок вида.
+- Веб (заморожен): Playwright против собранного бинарника с теми же фейками, включая мобильный
+  вьюпорт; гоняется через `make check-web`.
+- Перед релизом — `make check-all` и ручной smoke на реальных `claude`/`codex` (`docs/smoke.md`).
+
+## Контракт API для клиентов
+- `internal/wire/testdata/*.json` — эталон каждого опубликованного типа, заполненного целиком.
+  Изменил форму JSON — `go test ./internal/wire -update`, просмотри diff эталонов.
+- Swift-типы клиента генерируются из Go: `desk/Sources/ChamberWire/Types.generated.swift`.
+  Перегенерация: `go test ./internal/tools/swiftwire -run TestCommittedSwiftIsCurrent -update`;
+  `go test ./...` падает, если файл устарел. Swift-тесты декодируют каждый эталон.
+- Ломающее изменение API — поднять `wire.ProtocolVersion`.
+- Эталоны входят в штамп веба (`web/.contract-stamp`): после их изменения `make check` просит
+  прогнать `make check-web`.
 
 ## Контрактные тесты протоколов
 - Golden-транскрипты реальных CLI лежат в `internal/adapters/*/testdata`.
@@ -61,9 +84,15 @@ Go-пороги задаёт и проверяет `scripts/coverage-gate`.
   а не документация.
 
 ## Definition of Done
-`make check` зелёный: тесты, пороги покрытия, `golangci-lint`, `oxlint`, `tsc -b`,
-e2e-сценарий для новой фичи есть.
+`make check` зелёный: Go (`golangci-lint`, тесты с `-race`, пороги покрытия), клиент `desk/`
+(`swift format lint`, `swift test`) и сверка штампа веба; сценарий для новой фичи есть.
+Тронут `web/`, `e2e/` или эталоны `internal/wire` — ещё `make check-web` (он обновляет штамп).
 
 ## Подводные камни
 - Go-пакет `web` без тега `embedweb` отдаёт заглушку: `go test ./...` работает без
   `npm run build`, а `make build` встраивает настоящий `web/dist`.
+- Swift на одних Command Line Tools: XCTest нет (только Swift Testing), макросов `#Preview` и
+  `@Entry` нет. SwiftPM не передаёт компилятору плагин макросов Swift Testing — без
+  `-Xswiftc -plugin-path …/host/plugins/testing` `@Test` не компилируется; `make test-desk`
+  передаёт его сам.
+- Тесты и линт ограничены 4 воркерами (`-p 4`, `-j 4`): на машине параллельно работают агенты.

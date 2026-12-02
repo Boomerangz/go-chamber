@@ -13,7 +13,7 @@ type SessionWatcher interface {
 	MarkSeen(ctx context.Context, id domain.SessionID, item domain.ItemID) (domain.SessionSnapshot, error)
 }
 
-type seenBody = wire.Seen
+type seenBody = wire.MarkSeen
 
 func (s *server) seenRoutes() {
 	w, ok := s.cfg.Sessions.(SessionWatcher)

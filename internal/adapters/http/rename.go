@@ -18,7 +18,7 @@ type TerminalRenamer interface {
 	Rename(id domain.TerminalID, title string) (domain.Terminal, error)
 }
 
-type titleBody = wire.Title
+type titleBody = wire.SetTitle
 
 func (s *server) renameRoutes() {
 	if r, ok := s.cfg.Sessions.(SessionRenamer); ok {

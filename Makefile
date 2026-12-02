@@ -3,8 +3,14 @@ GO_TEST := go test -race
 FAKE_CLAUDE := bin/fakes/claude
 FAKE_CODEX := bin/fakes/codex
 FAKE_OPENCODE := bin/fakes/opencode
+# The native client's hand-written Swift; generated files are checked by
+# internal/tools/swiftwire against the Go types instead.
+DESK_SWIFT = $(shell find desk/Sources desk/Tests desk/Package.swift -name '*.swift' ! -name '*.generated.swift')
+# With the Command Line Tools alone SwiftPM leaves Swift Testing's macro
+# plugin off the compiler's path, so @Test does not expand; pass it.
+SWIFT_TESTING_PLUGINS = $(shell dirname "$$(xcrun --find swift)")/../lib/swift/host/plugins/testing
 
-.PHONY: all dev build web test test-web test-protocol-tools cover-gate cover-gate-go mutate mutate-go mutate-web lint lint-go lint-web e2e check check-go check-web check-all web-stamp-verify web-stamp-write clean restart
+.PHONY: all dev build web test test-web test-protocol-tools cover-gate cover-gate-go mutate mutate-go mutate-web lint lint-go lint-web lint-desk test-desk e2e check check-go check-desk check-web check-all web-stamp-verify web-stamp-write clean restart
 
 all: check
 
@@ -76,14 +82,22 @@ e2e/.installed: e2e/package.json
 # (check-web), and check only verifies the stamp check-web leaves behind.
 # Mutation testing is out of check for now: run alongside parallel agents'
 # suites it exhausted the machine's memory. `make mutate` still runs it.
-check: check-go web-stamp-verify
+check: check-go check-desk web-stamp-verify
 
 check-go: lint-go cover-gate-go test-protocol-tools
+
+lint-desk:
+	swift format lint --strict $(DESK_SWIFT)
+
+test-desk:
+	cd desk && swift test -j 4 -Xswiftc -plugin-path -Xswiftc $(SWIFT_TESTING_PLUGINS)
+
+check-desk: lint-desk test-desk
 
 check-web: lint-web test-web e2e
 	scripts/web-stamp write
 
-check-all: check-go check-web
+check-all: check-go check-desk check-web
 
 web-stamp-verify:
 	scripts/web-stamp verify

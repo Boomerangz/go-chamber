@@ -463,4 +463,4 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	return true
 }
 
-type errorBody = wire.Error
+type errorBody = wire.ErrorBody
