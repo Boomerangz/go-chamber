@@ -206,3 +206,32 @@ func TestTerminalClientRejectsInvalidAndOversizedInput(t *testing.T) {
 		t.Fatal("client attached without screen support")
 	}
 }
+
+// Clients that come and go don't pile up: a detached observer's prefix is
+// let go of, while the owner's survives its reconnects.
+func TestDetachedObserverPrefixIsDropped(t *testing.T) {
+	f := newTermFixture(t, func(c *TerminalsConfig) { c.Screens = recordingScreenFactory{} })
+	term, _ := f.terms.Open(context.Background(), OpenTerminal{})
+	owner, err := f.terms.AttachClient(term.ID, "owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer owner.Detach()
+	for _, c := range []string{"tab-1", "tab-2", "tab-3"} {
+		a, err := f.terms.AttachClient(term.ID, c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.Detach()
+	}
+	owner.Detach()
+	rt, err := f.terms.find(term.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt.inputMu.Lock()
+	defer rt.inputMu.Unlock()
+	if len(rt.inputState.prefixes) != 1 || rt.inputState.prefixes["owner"] == nil {
+		t.Fatalf("prefixes kept: %v", rt.inputState.prefixes)
+	}
+}

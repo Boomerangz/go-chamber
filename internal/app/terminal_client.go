@@ -38,6 +38,21 @@ type terminalClients struct {
 	views    map[*TerminalClientAttachment]struct{}
 }
 
+// forget drops the input prefix of a client gone for good: no view of it
+// is left and it is not the owner, whose prefix must survive a reconnect.
+// A client that comes back starts from the state it is attached with.
+func (c *terminalClients) forget(client string) {
+	if client == c.owner {
+		return
+	}
+	for view := range c.views {
+		if view.client == client {
+			return
+		}
+	}
+	delete(c.prefixes, client)
+}
+
 type TerminalClientAttachment struct {
 	*TerminalAttachment
 	State   TerminalClientState
@@ -85,6 +100,7 @@ func (t *Terminals) AttachClient(id domain.TerminalID, client string) (*Terminal
 		rt.inputMu.Lock()
 		delete(rt.inputState.views, a)
 		close(updates)
+		rt.inputState.forget(client)
 		rt.inputMu.Unlock()
 	}
 	return a, nil
