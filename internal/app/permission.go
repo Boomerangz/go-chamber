@@ -35,13 +35,14 @@ func (m *Manager) SetPermissionMode(ctx context.Context, id domain.SessionID, mo
 		if setter, ok := rt.(PermissionModeSetter); ok {
 			err = setter.SetPermissionMode(ctx, mode)
 		}
+		var stale []*domain.Request
 		m.mu.Lock()
 		switch {
 		case errors.Is(err, ErrRestartRequired):
 			if s.Status() == domain.StatusRunning {
 				m.restart[id] = true
 			} else {
-				m.retire(s)
+				stale = m.retire(s)
 			}
 		case err != nil:
 			_ = s.SetPermissionMode(old)
@@ -49,6 +50,7 @@ func (m *Manager) SetPermissionMode(ctx context.Context, id domain.SessionID, mo
 			return domain.SessionSnapshot{}, err
 		}
 		m.mu.Unlock()
+		m.publishStale(id, stale)
 	}
 	return m.announce(ctx, s)
 }

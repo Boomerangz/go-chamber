@@ -420,12 +420,14 @@ func (m *Manager) RemoveWorktree(ctx context.Context, id domain.SessionID, remov
 	}
 	var snap domain.SessionSnapshot
 	for i, o := range append([]*domain.Session{s}, sharing...) {
+		var stale []*domain.Request
 		m.mu.Lock()
 		err = o.RemoveWorktree()
 		if err == nil {
-			m.retire(o)
+			stale = m.retire(o)
 		}
 		m.mu.Unlock()
+		m.publishStale(o.ID(), stale)
 		if err != nil {
 			if i == 0 {
 				return domain.SessionSnapshot{}, err

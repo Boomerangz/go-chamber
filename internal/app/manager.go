@@ -140,6 +140,9 @@ type Manager struct {
 	// answering holds a session's runtime events while an answer goes out and
 	// its decision is recorded, so what the agent says back comes after it.
 	answering map[domain.SessionID]*sync.Mutex
+	// openItems counts the unfinished items of each session's runtime,
+	// background work included.
+	openItems map[domain.SessionID]int
 	// deleted marks sessions being (or already) deleted, so a late caller
 	// does not load the record back before it is erased.
 	deleted map[domain.SessionID]bool
@@ -164,6 +167,7 @@ func NewManager(cfg ManagerConfig) *Manager {
 		titleSeed: map[domain.SessionID]string{},
 		answering: map[domain.SessionID]*sync.Mutex{},
 		deleted:   map[domain.SessionID]bool{},
+		openItems: map[domain.SessionID]int{},
 	}
 }
 
@@ -343,10 +347,12 @@ func (m *Manager) SendInput(ctx context.Context, id domain.SessionID, text strin
 	message := domain.ItemID(m.cfg.NewID())
 	m.mu.Lock()
 	// A running turn keeps its runtime; the restart waits for the next turn.
+	var stale []*domain.Request
 	if m.restart[id] && s.Status() != domain.StatusRunning {
-		m.retire(s)
+		stale = m.retire(s)
 	}
 	m.mu.Unlock()
+	m.publishStale(id, stale)
 	rt, err := m.ensureRuntime(ctx, s)
 	if err != nil {
 		return err
@@ -545,13 +551,15 @@ func (m *Manager) SetModel(ctx context.Context, id domain.SessionID, model, effo
 		}
 		switch {
 		case errors.Is(err, ErrRestartRequired):
+			var stale []*domain.Request
 			m.mu.Lock()
 			if s.Status() == domain.StatusRunning {
 				m.restart[id] = true
 			} else {
-				m.retire(s)
+				stale = m.retire(s)
 			}
 			m.mu.Unlock()
+			m.publishStale(id, stale)
 		case err != nil:
 			m.mu.Lock()
 			_ = s.SetModel(oldModel, oldEffort)
@@ -576,16 +584,32 @@ func (m *Manager) SetModel(ctx context.Context, id domain.SessionID, model, effo
 }
 
 // retire detaches and closes the session's runtime so the next turn starts
-// a fresh one. Callers hold m.mu; the session must not be running.
-func (m *Manager) retire(s *domain.Session) {
+// a fresh one. Callers hold m.mu; the session must not be running. The
+// requests the runtime left open can't be answered any more: they are
+// returned stale for the caller to publish (see publishStale) once it lets
+// go of m.mu. Its unfinished items are stopped as it closes (see detach).
+func (m *Manager) retire(s *domain.Session) []*domain.Request {
 	delete(m.restart, s.ID())
 	rt := m.runtimes[s.ID()]
 	if rt == nil {
-		return
+		return nil
 	}
 	delete(m.runtimes, s.ID())
+	delete(m.openItems, s.ID())
 	s.RuntimeExited(domain.ExitIdleTimeout)
+	stale := m.takeStale(s.ID())
+	for _, req := range stale {
+		req.MarkStale()
+	}
 	go func() { _ = rt.Close() }()
+	return stale
+}
+
+// publishStale tells clients the requests can't be answered any more.
+func (m *Manager) publishStale(id domain.SessionID, stale []*domain.Request) {
+	for _, req := range stale {
+		m.cfg.Bus.Publish(domain.Event{SessionID: id, Type: domain.EventRequestResolved, Request: req})
+	}
 }
 
 // Models lists the models an agent offers.
@@ -863,6 +887,7 @@ func (m *Manager) consume(s *domain.Session, rt AgentRuntime) {
 		case domain.EventRequestResolved:
 			delete(m.pending[s.ID()], ev.Request.ID)
 		}
+		m.openItems[s.ID()] = len(open)
 		m.mu.Unlock()
 
 		for _, item := range left {
@@ -951,6 +976,13 @@ func (m *Manager) retireIdle(s *domain.Session, rt AgentRuntime, timer *idleTime
 		m.mu.Unlock()
 		return
 	}
+	if m.openItems[s.ID()] > 0 {
+		// Background work (a subagent outliving its turn) still runs in
+		// the process: look again later.
+		timer.Reset(m.cfg.IdleTimeout)
+		m.mu.Unlock()
+		return
+	}
 	delete(m.idle, s.ID())
 	m.retire(s)
 	m.mu.Unlock()
@@ -974,10 +1006,17 @@ func (m *Manager) cacheQuota(ctx context.Context, q domain.QuotaSnapshot) *domai
 func (m *Manager) detach(s *domain.Session, rt AgentRuntime, open map[domain.ItemID]domain.Item) {
 	m.mu.Lock()
 	if m.runtimes[s.ID()] != rt {
+		// Retired: what it left unfinished stops with it, unless the
+		// session itself is gone.
+		live := m.sessions[s.ID()] == s
 		m.mu.Unlock()
+		if live {
+			m.stopItems(s.ID(), open)
+		}
 		return
 	}
 	delete(m.runtimes, s.ID())
+	delete(m.openItems, s.ID())
 	stale := m.takeStale(s.ID())
 	reason := domain.ExitCrashed
 	cutOff := s.Status() == domain.StatusRunning
@@ -1007,6 +1046,22 @@ func (m *Manager) detach(s *domain.Session, rt AgentRuntime, open map[domain.Ite
 		m.publishInterrupted(s.ID(), reason)
 	}
 	m.settle(s)
+}
+
+// stopItems publishes the unfinished items of a closed runtime as stopped,
+// background work included.
+func (m *Manager) stopItems(id domain.SessionID, open map[domain.ItemID]domain.Item) {
+	items := make([]domain.Item, 0, len(open))
+	for _, item := range open {
+		item.OutlivesTurn = false
+		items = append(items, item)
+	}
+	sort.Slice(items, func(i, j int) bool { return items[i].ID < items[j].ID })
+	for _, item := range items {
+		if item.SetStatus(domain.ItemStopped) == nil {
+			m.cfg.Bus.Publish(domain.Event{SessionID: id, Type: domain.EventItemUpdated, Item: &item})
+		}
+	}
 }
 
 // publishInterrupted ends a turn that was cut off, so the transcript keeps

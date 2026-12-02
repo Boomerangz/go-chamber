@@ -158,7 +158,7 @@ func (m *Manager) forget(s *domain.Session) {
 		t.Stop()
 		delete(m.resume, id)
 	}
-	m.retire(s)
+	m.retire(s) // its requests go with the session
 	delete(m.pending, id)
 	delete(m.titleSeed, id)
 	delete(m.sessions, id)
