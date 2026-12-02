@@ -46,7 +46,7 @@ func (m *Manager) changeArchive(ctx context.Context, id domain.SessionID, change
 	if err != nil {
 		return domain.SessionSnapshot{}, err
 	}
-	if err := m.cfg.Repo.Save(ctx, snap); err != nil {
+	if snap, err = m.save(ctx, s); err != nil {
 		m.mu.Lock()
 		restoreArchive(s, was)
 		m.mu.Unlock()
@@ -157,18 +157,17 @@ func (m *Manager) forget(s *domain.Session) {
 	delete(m.pending, id)
 	delete(m.titleSeed, id)
 	delete(m.sessions, id)
+	m.deleted[id] = true
 }
 
 // keep puts back sessions whose record could not be erased and tells
 // clients they are still there.
 func (m *Manager) keep(sessions []*domain.Session) {
-	ctx := context.Background()
 	for _, s := range sessions {
 		m.mu.Lock()
 		m.sessions[s.ID()] = s
-		snap := s.Snapshot()
+		delete(m.deleted, s.ID())
 		m.mu.Unlock()
-		_ = m.cfg.Repo.Save(ctx, snap)
-		m.cfg.Bus.Publish(domain.Event{SessionID: snap.ID, Type: domain.EventSessionState, Session: &snap})
+		m.settle(s)
 	}
 }

@@ -138,6 +138,9 @@ type Manager struct {
 	// answering holds a session's runtime events while an answer goes out and
 	// its decision is recorded, so what the agent says back comes after it.
 	answering map[domain.SessionID]*sync.Mutex
+	// deleted marks sessions being (or already) deleted, so a late caller
+	// does not load the record back before it is erased.
+	deleted map[domain.SessionID]bool
 }
 
 func NewManager(cfg ManagerConfig) *Manager {
@@ -158,6 +161,7 @@ func NewManager(cfg ManagerConfig) *Manager {
 		stopping:  map[domain.SessionID]bool{},
 		titleSeed: map[domain.SessionID]string{},
 		answering: map[domain.SessionID]*sync.Mutex{},
+		deleted:   map[domain.SessionID]bool{},
 	}
 }
 
@@ -375,16 +379,14 @@ func (m *Manager) SendInput(ctx context.Context, id domain.SessionID, text strin
 		}
 		m.mu.Lock()
 		_ = s.TurnCompleted()
-		failed := s.Snapshot()
 		m.mu.Unlock()
-		_ = m.cfg.Repo.Save(context.Background(), failed)
-		m.cfg.Bus.Publish(domain.Event{SessionID: id, Type: domain.EventSessionState, Session: &failed})
+		m.settle(s)
 	}()
 	m.cfg.Bus.Publish(domain.Event{SessionID: id, Type: domain.EventTurnStarted, Session: &snap})
 	if err := m.recordUserItem(s, message, turn, OriginOf(ctx), text, images...); err != nil {
 		return err
 	}
-	if err := m.cfg.Repo.Save(ctx, snap); err != nil {
+	if _, err := m.save(ctx, s); err != nil {
 		return err
 	}
 	send := func() error { return rt.Send(ctx, turn, text) }
@@ -503,7 +505,7 @@ func (m *Manager) SetApprovalReviewer(ctx context.Context, id domain.SessionID, 
 	if err != nil {
 		return domain.SessionSnapshot{}, err
 	}
-	if err := m.cfg.Repo.Save(ctx, snap); err != nil {
+	if _, err := m.save(ctx, s); err != nil {
 		return domain.SessionSnapshot{}, err
 	}
 	if setter, ok := rt.(ApprovalReviewerSetter); ok {
@@ -557,10 +559,8 @@ func (m *Manager) SetModel(ctx context.Context, id domain.SessionID, model, effo
 	}
 	// Runtime RPCs can complete after the turn ends or the runtime exits.
 	// Persist the current session, rather than the state before the RPC.
-	m.mu.Lock()
-	snap := s.Snapshot()
-	m.mu.Unlock()
-	if err := m.cfg.Repo.Save(ctx, snap); err != nil {
+	snap, err := m.save(ctx, s)
+	if err != nil {
 		m.mu.Lock()
 		_ = s.SetModel(oldModel, oldEffort)
 		m.mu.Unlock()
@@ -666,10 +666,13 @@ func (m *Manager) Close() {
 
 func (m *Manager) session(ctx context.Context, id domain.SessionID) (*domain.Session, error) {
 	m.mu.Lock()
-	s := m.sessions[id]
+	s, deleted := m.sessions[id], m.deleted[id]
 	m.mu.Unlock()
 	if s != nil {
 		return s, nil
+	}
+	if deleted {
+		return nil, fmt.Errorf("%w: %s", ErrSessionNotFound, id)
 	}
 	snap, err := m.cfg.Repo.Get(ctx, id)
 	if err != nil {
@@ -684,6 +687,9 @@ func (m *Manager) session(ctx context.Context, id domain.SessionID) (*domain.Ses
 	// A concurrent caller may have loaded it meanwhile; keep one instance.
 	if existing := m.sessions[id]; existing != nil {
 		return existing, nil
+	}
+	if m.deleted[id] {
+		return nil, fmt.Errorf("%w: %s", ErrSessionNotFound, id)
 	}
 	m.sessions[id] = s
 	return s, nil
@@ -772,11 +778,7 @@ func (m *Manager) spawnSubagent(parent *domain.Session, sp *domain.SubagentSpawn
 	if _, err := m.ensureRuntimeFor(ctx, child, sp.ThreadID, true, false); err != nil {
 		return
 	}
-	m.mu.Lock()
-	snap = child.Snapshot()
-	m.mu.Unlock()
-	_ = m.cfg.Repo.Save(ctx, snap)
-	m.cfg.Bus.Publish(domain.Event{SessionID: id, Type: domain.EventSessionState, Session: &snap})
+	m.settle(child)
 }
 
 // consume pumps runtime events into the bus and applies state changes until
@@ -812,10 +814,9 @@ func (m *Manager) consume(s *domain.Session, rt AgentRuntime) {
 		switch ev.Type {
 		case domain.EventTitle:
 			changed := s.Name(clipTitle(ev.Title), domain.TitleAgent)
-			snap := s.Snapshot()
 			m.mu.Unlock()
 			if changed {
-				m.publishTitle(snap)
+				m.settle(s)
 			}
 			hold.Unlock()
 			continue
@@ -860,7 +861,6 @@ func (m *Manager) consume(s *domain.Session, rt AgentRuntime) {
 		case domain.EventRequestResolved:
 			delete(m.pending[s.ID()], ev.Request.ID)
 		}
-		snap := s.Snapshot()
 		m.mu.Unlock()
 
 		for _, item := range left {
@@ -871,13 +871,11 @@ func (m *Manager) consume(s *domain.Session, rt AgentRuntime) {
 			m.quotaEventsMu.Unlock()
 		}
 		if quotaStop {
-			_ = m.cfg.Repo.Save(context.Background(), snap)
-			m.cfg.Bus.Publish(domain.Event{SessionID: s.ID(), Type: domain.EventSessionState, Session: &snap})
+			m.settle(s)
 		}
 		switch ev.Type {
 		case domain.EventTurnEnded:
-			_ = m.cfg.Repo.Save(context.Background(), snap)
-			m.cfg.Bus.Publish(domain.Event{SessionID: s.ID(), Type: domain.EventSessionState, Session: &snap})
+			m.settle(s)
 			m.armIdle(s, rt)
 			m.nameFromTurn(s, ev.Result)
 		case domain.EventSubagentSpawned:
@@ -953,10 +951,8 @@ func (m *Manager) retireIdle(s *domain.Session, rt AgentRuntime, timer *idleTime
 	}
 	delete(m.idle, s.ID())
 	m.retire(s)
-	snap := s.Snapshot()
 	m.mu.Unlock()
-	_ = m.cfg.Repo.Save(context.Background(), snap)
-	m.cfg.Bus.Publish(domain.Event{SessionID: s.ID(), Type: domain.EventSessionState, Session: &snap})
+	m.settle(s)
 }
 
 // cacheQuota serializes read-merge-save across runtime reports and refreshes,
@@ -994,7 +990,6 @@ func (m *Manager) detach(s *domain.Session, rt AgentRuntime, open map[domain.Ite
 		s.InterruptedWithRequest(stale[0])
 	}
 	delete(m.stopping, s.ID())
-	snap := s.Snapshot()
 	m.mu.Unlock()
 
 	for _, req := range stale {
@@ -1009,8 +1004,7 @@ func (m *Manager) detach(s *domain.Session, rt AgentRuntime, open map[domain.Ite
 	if cutOff {
 		m.publishInterrupted(s.ID(), reason)
 	}
-	_ = m.cfg.Repo.Save(context.Background(), snap)
-	m.cfg.Bus.Publish(domain.Event{SessionID: s.ID(), Type: domain.EventSessionState, Session: &snap})
+	m.settle(s)
 }
 
 // publishInterrupted ends a turn that was cut off, so the transcript keeps
@@ -1156,12 +1150,6 @@ func (m *Manager) PendingRequests(context.Context) []domain.Request {
 	return out
 }
 
-// publishTitle saves and announces a changed title.
-func (m *Manager) publishTitle(snap domain.SessionSnapshot) {
-	_ = m.cfg.Repo.Save(context.Background(), snap)
-	m.cfg.Bus.Publish(domain.Event{SessionID: snap.ID, Type: domain.EventSessionState, Session: &snap})
-}
-
 // clipTitle makes an agent's name one line of at most maxTitle characters.
 func clipTitle(title string) string {
 	title = strings.Join(strings.Fields(title), " ")
@@ -1197,10 +1185,9 @@ func (m *Manager) nameFromTurn(s *domain.Session, res *domain.TurnResult) {
 		}
 		m.mu.Lock()
 		changed := s.Name(clipTitle(title), domain.TitleAgent)
-		snap := s.Snapshot()
 		m.mu.Unlock()
 		if changed {
-			m.publishTitle(snap)
+			m.settle(s)
 		}
 	}()
 }

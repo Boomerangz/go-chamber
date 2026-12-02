@@ -16,14 +16,9 @@ func (m *Manager) MarkSeen(ctx context.Context, id domain.SessionID, item domain
 	}
 	m.mu.Lock()
 	err = s.MarkSeen(item, m.cfg.Now())
-	snap := s.Snapshot()
 	m.mu.Unlock()
 	if err != nil {
 		return domain.SessionSnapshot{}, err
 	}
-	if err := m.cfg.Repo.Save(ctx, snap); err != nil {
-		return domain.SessionSnapshot{}, err
-	}
-	m.cfg.Bus.Publish(domain.Event{SessionID: id, Type: domain.EventSessionState, Session: &snap})
-	return snap, nil
+	return m.announce(ctx, s)
 }

@@ -377,16 +377,11 @@ func (m *Manager) SetWorktree(ctx context.Context, id domain.SessionID, wt *doma
 	}
 	m.mu.Lock()
 	err = s.SetWorktree(wt)
-	snap := s.Snapshot()
 	m.mu.Unlock()
 	if err != nil {
 		return domain.SessionSnapshot{}, err
 	}
-	if err := m.cfg.Repo.Save(ctx, snap); err != nil {
-		return domain.SessionSnapshot{}, err
-	}
-	m.cfg.Bus.Publish(domain.Event{SessionID: id, Type: domain.EventSessionState, Session: &snap})
-	return snap, nil
+	return m.announce(ctx, s)
 }
 
 // RemoveWorktree records that the session's worktree is gone once remove
@@ -430,21 +425,20 @@ func (m *Manager) RemoveWorktree(ctx context.Context, id domain.SessionID, remov
 		if err == nil {
 			m.retire(o)
 		}
-		got := o.Snapshot()
 		m.mu.Unlock()
-		if i == 0 {
-			snap = got
-		}
 		if err != nil {
 			if i == 0 {
 				return domain.SessionSnapshot{}, err
 			}
 			continue
 		}
-		if err := m.cfg.Repo.Save(ctx, got); err != nil {
+		got, err := m.announce(ctx, o)
+		if err != nil {
 			return domain.SessionSnapshot{}, err
 		}
-		m.cfg.Bus.Publish(domain.Event{SessionID: got.ID, Type: domain.EventSessionState, Session: &got})
+		if i == 0 {
+			snap = got
+		}
 	}
 	return snap, nil
 }

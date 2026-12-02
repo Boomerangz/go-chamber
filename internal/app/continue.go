@@ -42,7 +42,7 @@ func (m *Manager) SetAutoContinue(ctx context.Context, id domain.SessionID, on b
 	if err != nil {
 		return domain.SessionSnapshot{}, err
 	}
-	if err := m.cfg.Repo.Save(ctx, snap); err != nil {
+	if snap, err = m.save(ctx, s); err != nil {
 		return domain.SessionSnapshot{}, err
 	}
 	m.armAutoContinue(id, on, snap.Interruption.ResumeAfter)
@@ -127,10 +127,8 @@ func (m *Manager) ForkTo(ctx context.Context, id domain.SessionID, agent domain.
 		m.mu.Unlock()
 		return domain.SessionSnapshot{}, err
 	}
-	m.mu.Lock()
-	snap := fork.Snapshot()
-	m.mu.Unlock()
-	if err := m.cfg.Repo.Save(ctx, snap); err != nil {
+	snap, err := m.save(ctx, fork)
+	if err != nil {
 		return domain.SessionSnapshot{}, err
 	}
 	m.cfg.Bus.Publish(domain.Event{SessionID: snap.ID, Type: domain.EventSessionState, Session: &snap})
@@ -163,9 +161,8 @@ func (m *Manager) forkBootstrapFailed(fork *domain.Session, prompt string, cause
 	}
 	m.mu.Lock()
 	fork.NoteTurnEnd(m.cfg.Now())
-	snap := fork.Snapshot()
 	m.mu.Unlock()
-	_ = m.cfg.Repo.Save(context.Background(), snap)
+	snap, _ := m.save(context.Background(), fork)
 	m.cfg.Bus.Publish(domain.Event{SessionID: snap.ID, Type: domain.EventTurnEnded,
 		Result: &domain.TurnResult{IsError: true, Error: fmt.Sprintf("Fork created, but the first message could not be sent: %v. Retry to continue in this session.", cause)}})
 	m.cfg.Bus.Publish(domain.Event{SessionID: snap.ID, Type: domain.EventSessionState, Session: &snap})

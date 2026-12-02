@@ -50,12 +50,5 @@ func (m *Manager) SetPermissionMode(ctx context.Context, id domain.SessionID, mo
 		}
 		m.mu.Unlock()
 	}
-	m.mu.Lock()
-	snap := s.Snapshot()
-	m.mu.Unlock()
-	if err := m.cfg.Repo.Save(ctx, snap); err != nil {
-		return domain.SessionSnapshot{}, err
-	}
-	m.cfg.Bus.Publish(domain.Event{SessionID: id, Type: domain.EventSessionState, Session: &snap})
-	return snap, nil
+	return m.announce(ctx, s)
 }
