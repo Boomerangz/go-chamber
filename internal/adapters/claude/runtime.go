@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/igorzygin/go-chamber/internal/app"
@@ -50,6 +51,10 @@ type Runtime struct {
 	bypass bool
 
 	closeOnce sync.Once
+
+	// groupMu orders signals to the process group before the reap.
+	groupMu sync.Mutex
+	reaped  bool
 }
 
 // start launches the process. The CLI writes system/init only after the
@@ -67,6 +72,8 @@ func start(ctx context.Context, cfg *Factory, req app.StartRequest) (*Runtime, e
 	cmd := exec.Command(cfg.binary(), cfg.argsFor(req, native)...)
 	cmd.Dir = req.Cwd
 	cmd.Env = append(os.Environ(), cfg.Env...)
+	// Its own process group, so Close also ends what the CLI started.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -395,15 +402,40 @@ func (r *Runtime) wait() {
 	case <-r.stderrDone:
 	case <-time.After(time.Second):
 	}
+	// The CLI is gone or going: end the tools it left behind while its
+	// group id is still ours, then reap it.
+	r.groupMu.Lock()
+	r.killGroupLocked()
+	r.reaped = true
+	r.groupMu.Unlock()
 	_ = r.cmd.Wait()
 	close(r.events)
 	close(r.exit)
 }
 
+// kill ends the CLI and the tools it started (dev servers, MCP servers).
 func (r *Runtime) kill() {
-	if r.cmd.Process != nil {
-		_ = r.cmd.Process.Kill()
+	p := r.cmd.Process
+	if p == nil {
+		return
 	}
+	r.groupMu.Lock()
+	r.killGroupLocked()
+	r.groupMu.Unlock()
+	_ = p.Kill()
+}
+
+// killGroupLocked signals the CLI's process group. The CLI leads a group of
+// its own (Setpgid), so the group id is its pid, reserved until Wait reaps
+// it; after that the number may name someone else's group, so it is never
+// signalled again. A pid ≤ 1 is never used: its negative would reach every
+// process the user owns.
+func (r *Runtime) killGroupLocked() {
+	p := r.cmd.Process
+	if r.reaped || p == nil || p.Pid <= 1 {
+		return
+	}
+	_ = syscall.Kill(-p.Pid, syscall.SIGKILL)
 }
 
 // controlTimeout bounds the wait for a control_response.

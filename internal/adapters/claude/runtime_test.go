@@ -8,7 +8,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -542,5 +544,32 @@ func TestRuntimeSteerNeedsARunningTurn(t *testing.T) {
 	waitTurnEnd(t, rt)
 	if err := rt.Steer(context.Background(), "after"); !errors.Is(err, app.ErrNoActiveTurn) {
 		t.Fatalf("steer after the turn = %v, want ErrNoActiveTurn", err)
+	}
+}
+
+// alive probes a test's own grandchild with signal 0, which sends nothing.
+func alive(pid int) bool { return syscall.Kill(pid, 0) == nil }
+
+func TestRuntimeCloseEndsTheProcessGroup(t *testing.T) {
+	pidfile := filepath.Join(t.TempDir(), "child.pid")
+	rt := startFake(t, app.StartRequest{}, "FAKECLAUDE_CHILD_PIDFILE="+pidfile)
+	var pid int
+	for deadline := time.Now().Add(5 * time.Second); pid == 0; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the fake never started its child")
+		}
+		b, _ := os.ReadFile(pidfile)
+		pid, _ = strconv.Atoi(string(b))
+	}
+	if pid <= 1 || !alive(pid) {
+		t.Fatalf("child pid %d is not running", pid)
+	}
+	if err := rt.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(3 * time.Second); alive(pid); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the CLI's child outlived Close")
+		}
 	}
 }

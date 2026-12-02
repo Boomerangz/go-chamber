@@ -16,6 +16,9 @@
 //	longstderr write a 1 MiB stderr line, then answer like echo
 //	nocontrol  never answer control_requests
 //
+// FAKECLAUDE_CHILD_PIDFILE starts a long-lived child process and writes its
+// pid there.
+//
 // Without --input-format (a one-shot prompt on stdin) it prints "Generated chat name".
 //
 // set_model to "bad-model" is rejected with an error control_response.
@@ -36,6 +39,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -108,6 +112,13 @@ func main() {
 		}
 	}
 	mode := envOr("FAKECLAUDE_MODE", "auto")
+	if pidfile := os.Getenv("FAKECLAUDE_CHILD_PIDFILE"); pidfile != "" {
+		// A tool process (dev server, MCP server) the CLI started.
+		child := exec.Command("sleep", "20")
+		if child.Start() == nil {
+			_ = os.WriteFile(pidfile, []byte(strconv.Itoa(child.Process.Pid)), 0o600)
+		}
+	}
 
 	out := bufio.NewWriter(os.Stdout)
 	defer func() { _ = out.Flush() }()
