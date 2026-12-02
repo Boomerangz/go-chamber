@@ -19,7 +19,8 @@
 // FAKECLAUDE_CHILD_PIDFILE starts a long-lived child process and writes its
 // pid there.
 //
-// Without --input-format (a one-shot prompt on stdin) it prints "Generated chat name".
+// Without --input-format (a one-shot prompt on stdin) it prints "Generated chat name"
+// when the prompt contains "name me", and nothing otherwise.
 //
 // set_model to "bad-model" is rejected with an error control_response.
 //
@@ -81,9 +82,13 @@ func main() {
 	sessionID := envOr("FAKECLAUDE_SESSION_ID", "fake-session-1")
 	args := os.Args[1:]
 	if !slices.Contains(args, "--input-format") {
-		// A one-shot `claude -p` (the host naming a session): answer with a name.
-		_, _ = io.Copy(io.Discard, os.Stdin)
-		fmt.Print("Generated chat name")
+		// A one-shot `claude -p` (the host naming a session): answer with a
+		// name when the conversation asks for one ("name me"); otherwise say
+		// nothing, so the session keeps its first message as its name.
+		prompt, _ := io.ReadAll(os.Stdin)
+		if strings.Contains(string(prompt), "name me") {
+			fmt.Print("Generated chat name")
+		}
 		return
 	}
 	for i, a := range args {
