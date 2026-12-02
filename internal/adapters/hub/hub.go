@@ -129,6 +129,14 @@ func (h *Hub) Publish(ev domain.Event) domain.Event {
 	for sub := range h.subs {
 		sub.deliver(ev)
 	}
+	if ev.Type == domain.EventSessionRemoved {
+		// The session's log is erased next; a session kept after all
+		// numbers on from the log again.
+		delete(h.seq, ev.SessionID)
+		delete(h.buf, ev.SessionID)
+		delete(h.loaded, ev.SessionID)
+		delete(h.lost, ev.SessionID)
+	}
 	h.mu.Unlock()
 	return ev
 }

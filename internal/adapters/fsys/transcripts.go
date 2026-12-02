@@ -11,11 +11,17 @@ import (
 // TranscriptFiles keeps private, persistent snapshots in the app's data directory.
 type TranscriptFiles struct{ Root string }
 
-func (f TranscriptFiles) WriteTranscript(ctx context.Context, _ domain.SessionID, text string) (string, error) {
+// WriteTranscript keeps the handoff in the fork's own folder, so deleting
+// the fork takes it along (see SessionFiles).
+func (f TranscriptFiles) WriteTranscript(ctx context.Context, fork domain.SessionID, text string) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	root, err := filepath.Abs(filepath.Join(f.Root, "transcripts"))
+	dir, err := sessionDir(fork)
+	if err != nil {
+		return "", err
+	}
+	root, err := filepath.Abs(filepath.Join(f.Root, "transcripts", dir))
 	if err != nil {
 		return "", err
 	}

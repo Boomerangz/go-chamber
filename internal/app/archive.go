@@ -179,3 +179,17 @@ func (m *Manager) keep(sessions []*domain.Session) {
 		m.settle(s)
 	}
 }
+
+// Erasers erases a session with each eraser in turn and stops at the first
+// that fails. Put the session's record last: while it stands, a failed
+// delete leaves the session listed, so it can be deleted again.
+type Erasers []SessionEraser
+
+func (es Erasers) EraseSession(ctx context.Context, id domain.SessionID) error {
+	for _, e := range es {
+		if err := e.EraseSession(ctx, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
