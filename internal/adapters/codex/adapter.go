@@ -531,7 +531,7 @@ func (s *Server) respondErrorAsync(id json.RawMessage, message string) {
 
 func (s *Server) newRuntime(threadID string, mapper *Mapper) *Runtime {
 	rt := &Runtime{
-		server: s, threadID: threadID, mapper: mapper,
+		server: s, threadID: threadID, mapper: mapper, refs: 1,
 		events: make(chan domain.Event), wake: make(chan struct{}, 1), stop: make(chan struct{}),
 	}
 	go rt.pump()
@@ -559,7 +559,7 @@ func (s *Server) registerLocked(rt *Runtime) {
 func (s *Server) attachThread(nativeID string, session domain.SessionID) (*Runtime, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if rt := s.threads[nativeID]; rt != nil {
+	if rt := s.shareLocked(nativeID); rt != nil {
 		return rt, nil
 	}
 	mapper := NewMapper(session)
@@ -567,6 +567,37 @@ func (s *Server) attachThread(nativeID string, session domain.SessionID) (*Runti
 	rt := s.newRuntime(nativeID, mapper)
 	s.registerLocked(rt)
 	return rt, nil
+}
+
+// shareLocked hands out the live runtime already attached to a thread, if
+// any, taking one more reference: concurrent attaches of one thread share it
+// and each holder's Close releases only its own reference.
+func (s *Server) shareLocked(threadID string) *Runtime {
+	rt := s.threads[threadID]
+	if rt == nil {
+		return nil
+	}
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	if rt.refs == 0 || rt.closed {
+		return nil
+	}
+	rt.refs++
+	return rt
+}
+
+// adopt registers rt unless the thread already has a live runtime, which is
+// shared instead and rt discarded.
+func (s *Server) adopt(rt *Runtime) *Runtime {
+	s.mu.Lock()
+	if existing := s.shareLocked(rt.threadID); existing != nil {
+		s.mu.Unlock()
+		rt.discard()
+		return existing
+	}
+	s.registerLocked(rt)
+	s.mu.Unlock()
+	return rt
 }
 
 func (s *Server) startThread(ctx context.Context, req app.StartRequest) (*Runtime, error) {
@@ -622,7 +653,7 @@ func (s *Server) startThread(ctx context.Context, req app.StartRequest) (*Runtim
 		rt.emit(ev)
 	}
 	rt.mapper.IncludeUserMessages = false
-	s.register(rt)
+	rt = s.adopt(rt)
 	if q, err := s.RateLimits(ctx); err == nil {
 		rt.emit(domain.Event{SessionID: req.SessionID, Type: domain.EventQuota, Quota: &q})
 	}
@@ -720,6 +751,8 @@ type Runtime struct {
 	effort    string
 	closed    bool
 	closeOnce sync.Once
+	// refs counts the holders Start handed this runtime to.
+	refs int
 
 	// mode is the permission preset applied to each turn; empty restores config.
 	cwd                string
@@ -1037,8 +1070,23 @@ func approvalDecision(answer app.RequestAnswer) string {
 	return "accept"
 }
 
-// Close closes the runtime's event stream; the shared server stays up.
+// Close releases the caller's reference; the last one closes the runtime's
+// event stream. The shared server stays up.
 func (r *Runtime) Close() error {
+	r.mu.Lock()
+	if r.refs > 1 {
+		r.refs--
+		r.mu.Unlock()
+		return nil
+	}
+	r.refs = 0
+	r.mu.Unlock()
+	r.discard()
+	return nil
+}
+
+// discard detaches and stops the runtime for every holder.
+func (r *Runtime) discard() {
 	r.closeOnce.Do(func() {
 		srv := r.current()
 		srv.mu.Lock()
@@ -1051,7 +1099,6 @@ func (r *Runtime) Close() error {
 		r.mu.Unlock()
 		close(r.stop)
 	})
-	return nil
 }
 
 // closeEvents ends the stream after the queued events are delivered.

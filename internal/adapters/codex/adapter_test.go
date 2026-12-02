@@ -573,3 +573,44 @@ func TestCodexForkReplaysUserMessages(t *testing.T) {
 		t.Fatal("live user echo must stay suppressed")
 	}
 }
+
+func TestCodexConcurrentResumeLoserCloseKeepsTheWinner(t *testing.T) {
+	f := &Factory{Binary: fakeBin, Stderr: os.Stderr, InitTimeout: 10 * time.Second}
+	t.Cleanup(f.Close)
+	req := app.StartRequest{SessionID: "a", Cwd: t.TempDir(), NativeID: "thread-42"}
+	for _, keepFirst := range []bool{true, false} {
+		first, err := f.Start(context.Background(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		second, err := f.Start(context.Background(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		winner, loser := first, second
+		if !keepFirst {
+			winner, loser = second, first
+		}
+		if err := loser.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := winner.Send(context.Background(), "t", "hi"); err != nil {
+			t.Fatal(err)
+		}
+		drainCodex(t, winner.(*Runtime), func(ev domain.Event) bool { return ev.Type == domain.EventTurnEnded })
+		_ = winner.Close()
+	}
+}
+
+func TestCodexConcurrentAttachLoserCloseKeepsTheWinner(t *testing.T) {
+	rt := startCodex(t, app.StartRequest{})
+	srv := rt.server
+	winner, _ := srv.attachThread("child", "child-session")
+	loser, _ := srv.attachThread("child", "child-session")
+	_ = loser.Close()
+	srv.handleNotification("item/started", json.RawMessage(`{"threadId":"child","turnId":"t","item":{"type":"agentMessage","id":"i1","text":""}}`))
+	events := drainCodex(t, winner, func(ev domain.Event) bool { return ev.Item != nil })
+	if len(events) == 0 || events[len(events)-1].Item == nil {
+		t.Fatalf("winner lost its stream: %+v", events)
+	}
+}
