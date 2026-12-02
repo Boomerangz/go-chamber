@@ -114,7 +114,10 @@ final class ChamberServer: Sendable {
 }
 
 /// Runs body against a fresh server and stops it afterwards, pass or fail.
-func withServer<T: Sendable>(_ body: (ChamberServer) async throws -> T) async throws -> T {
+/// The body runs where the test does, on the main actor for a view model's.
+func withServer<T: Sendable>(
+    isolation: isolated (any Actor)? = #isolation, _ body: (ChamberServer) async throws -> T
+) async throws -> T {
     let server = try await ChamberServer.start()
     do {
         let result = try await body(server)

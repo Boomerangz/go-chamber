@@ -1,4 +1,5 @@
 import ChamberClient
+import ChamberCore
 import ChamberWire
 import Foundation
 import Testing

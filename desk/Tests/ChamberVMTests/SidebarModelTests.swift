@@ -1,0 +1,311 @@
+import ChamberCore
+import ChamberWire
+import Foundation
+import Testing
+
+@testable import ChamberVM
+
+// MARK: - Fakes
+
+/// Hands the model one connection per connect() and lets the test speak as
+/// the server on the latest one.
+@MainActor
+final class ScriptedEvents: EventsSource {
+    private var streams: [AsyncThrowingStream<SocketFrame, any Error>.Continuation] = []
+    var connections: Int { streams.count }
+
+    func open() -> AsyncThrowingStream<SocketFrame, any Error> {
+        let (stream, continuation) = AsyncThrowingStream<SocketFrame, any Error>.makeStream()
+        streams.append(continuation)
+        return stream
+    }
+
+    func send(_ frame: SocketFrame) { streams.last?.yield(frame) }
+    func hello(protocol version: Int = Wire.protocolVersion) {
+        send(.serverVersion(ServerVersionFrame(type: Wire.frameServerVersion, version: "1.4.0", protocol: version)))
+    }
+    func end(_ reason: SocketEnd) { streams.last?.finish(throwing: reason) }
+    func finishQuietly() { streams.last?.finish() }
+}
+
+@MainActor
+final class FakeServer: SessionsSource {
+    var listed: [SessionSnapshot] = []
+    var waiting: [Request] = []
+    var failure: String?
+    var sessionCalls = 0
+    /// Holds the next sessions() answer until the test lets it go.
+    var hold: CheckedContinuation<Void, Never>?
+    var holdNext = false
+
+    func sessions() async throws -> [SessionSnapshot] {
+        sessionCalls += 1
+        let answer = listed
+        if holdNext {
+            holdNext = false
+            await withCheckedContinuation { hold = $0 }
+        }
+        if let failure { throw Failure(text: failure) }
+        return answer
+    }
+
+    func requests() async throws -> [Request] { waiting }
+
+    struct Failure: Error, CustomStringConvertible {
+        var text: String
+        var description: String { text }
+    }
+}
+
+/// A sleep that ends when the test says so.
+@MainActor
+final class ManualSleep {
+    private(set) var asked: [Duration] = []
+    private var sleepers: [CheckedContinuation<Void, Never>] = []
+
+    func sleep(_ duration: Duration) async {
+        asked.append(duration)
+        await withCheckedContinuation { sleepers.append($0) }
+    }
+
+    func wake() {
+        for sleeper in sleepers { sleeper.resume() }
+        sleepers = []
+    }
+}
+
+@MainActor
+struct Bench {
+    let events = ScriptedEvents()
+    let server = FakeServer()
+    let sleep = ManualSleep()
+    let model: SidebarModel
+    let running: Task<Void, Never>
+
+    init() {
+        let sleep = sleep
+        let model = SidebarModel(sessions: server, events: events) { await sleep.sleep($0) }
+        self.model = model
+        running = Task { await model.run() }
+    }
+
+    func stop() { running.cancel() }
+}
+
+/// Lets the model's tasks run until the condition holds.
+@MainActor
+func eventually(_ what: String = "", _ condition: @MainActor () -> Bool) async throws {
+    for _ in 0..<2000 {
+        if condition() { return }
+        await Task.yield()
+    }
+    for _ in 0..<500 {
+        if condition() { return }
+        try await Task.sleep(for: .milliseconds(2))
+    }
+    Issue.record("never happened: \(what)")
+    throw CancellationError()
+}
+
+private func s(
+    _ id: String, status: SessionStatus = .idle, cwd: String = "/p/alpha", endedAt: Date? = nil
+) -> SessionSnapshot {
+    SessionSnapshot(id: id, agent: .claude, cwd: cwd, status: status, endedAt: endedAt)
+}
+
+private func state(_ seq: Int, _ session: SessionSnapshot) -> SocketFrame {
+    .event(Event(seq: seq, sessionId: session.id, type: .sessionState, session: session))
+}
+
+// MARK: - Tests
+
+@MainActor @Suite struct Connecting {
+    @Test func startsConnectingAndGoesOnlineAtTheHello() async throws {
+        let bench = Bench()
+        defer { bench.stop() }
+        #expect(bench.model.connection == .connecting)
+        bench.server.listed = [s("a")]
+        try await eventually("a connection") { bench.events.connections == 1 }
+        bench.events.hello()
+        try await eventually("online with the list") {
+            bench.model.connection == .online && bench.model.sidebar.projects.count == 1
+        }
+        #expect(bench.model.serverVersion == "1.4.0")
+        #expect(bench.model.versionMismatch == nil)
+        #expect(bench.model.sidebar.projects[0].name == "alpha")
+    }
+
+    @Test func aServerOfAnotherProtocolIsShownAsAMismatch() async throws {
+        let bench = Bench()
+        defer { bench.stop() }
+        try await eventually { bench.events.connections == 1 }
+        bench.events.hello(protocol: Wire.protocolVersion + 1)
+        try await eventually("the mismatch") { bench.model.versionMismatch != nil }
+        #expect(
+            bench.model.versionMismatch
+                == SidebarModel.VersionMismatch(server: Wire.protocolVersion + 1, client: Wire.protocolVersion))
+        // The client still works as far as it understands the server.
+        #expect(bench.model.connection == .online)
+    }
+
+    @Test func aRefusedTokenStopsTheModel() async throws {
+        let bench = Bench()
+        try await eventually { bench.events.connections == 1 }
+        bench.events.end(.unauthorized)
+        try await eventually("unauthorized") { bench.model.connection == .unauthorized }
+        await bench.running.value
+        #expect(bench.events.connections == 1)
+        #expect(bench.sleep.asked.isEmpty)
+    }
+}
+
+@MainActor @Suite struct Reconnecting {
+    @Test func aLostConnectionIsRetriedLaterAndLater() async throws {
+        let bench = Bench()
+        defer { bench.stop() }
+        try await eventually { bench.events.connections == 1 }
+        bench.events.end(.failed("connection refused"))
+        try await eventually("offline") { bench.model.connection == .offline(retryIn: .seconds(1)) }
+
+        bench.sleep.wake()
+        try await eventually("a second try") { bench.events.connections == 2 }
+        #expect(bench.model.connection == .connecting)
+        bench.events.finishQuietly()
+        try await eventually("offline again") { bench.model.connection == .offline(retryIn: .seconds(2)) }
+        #expect(bench.sleep.asked == [.seconds(1), .seconds(2)])
+    }
+
+    @Test func aHelloStartsTheWaitsOver() async throws {
+        let bench = Bench()
+        defer { bench.stop() }
+        try await eventually { bench.events.connections == 1 }
+        bench.events.end(.failed("down"))
+        try await eventually { bench.sleep.asked.count == 1 }
+        bench.sleep.wake()
+        try await eventually { bench.events.connections == 2 }
+        bench.events.hello()
+        try await eventually { bench.model.connection == .online }
+        bench.events.end(.lagged)
+        try await eventually("offline") { bench.model.connection == .offline(retryIn: .seconds(1)) }
+    }
+
+    @Test func aNewConnectionReloadsTheListAndCountsEventsAfresh() async throws {
+        let bench = Bench()
+        defer { bench.stop() }
+        try await eventually { bench.events.connections == 1 }
+        bench.events.hello()
+        try await eventually { bench.server.sessionCalls == 1 }
+        bench.events.send(state(7, s("a")))
+        try await eventually { bench.model.sidebar.projects.count == 1 }
+
+        bench.events.end(.lagged)
+        try await eventually { bench.sleep.asked.count == 1 }
+        bench.server.listed = [s("a"), s("b", cwd: "/p/beta")]
+        bench.sleep.wake()
+        try await eventually { bench.events.connections == 2 }
+        bench.events.hello()
+        try await eventually("the reloaded list") { bench.model.sidebar.projects.count == 2 }
+        #expect(bench.server.sessionCalls == 2)
+        // Far from 7, but the first of this connection: not a hole.
+        bench.events.send(state(90, s("a", status: .running)))
+        try await eventually { bench.model.sidebar.projects.contains { $0.running } }
+        #expect(bench.server.sessionCalls == 2)
+    }
+}
+
+@MainActor @Suite struct LiveList {
+    @Test func eventsChangeTheSidebar() async throws {
+        let bench = Bench()
+        defer { bench.stop() }
+        try await eventually { bench.events.connections == 1 }
+        bench.events.hello()
+        try await eventually { bench.model.connection == .online }
+        bench.events.send(state(1, s("a", status: .running)))
+        try await eventually("the session") { bench.model.sidebar.projects.first?.running == true }
+        #expect(bench.model.status(of: s("a", status: .running)) == .running)
+
+        let ended = Date(timeIntervalSince1970: 1_790_000_000)
+        bench.events.send(state(2, s("a", endedAt: ended)))
+        try await eventually("the unseen mark") { bench.model.unseenCount == 1 }
+        #expect(bench.model.isUnseen(s("a", endedAt: ended)))
+
+        bench.model.activeID = "a"
+        #expect(bench.model.unseenCount == 0)
+        #expect(!bench.model.isUnseen(s("a", endedAt: ended)))
+    }
+
+    @Test func requestsMakeASessionWait() async throws {
+        let bench = Bench()
+        defer { bench.stop() }
+        bench.server.listed = [s("a", status: .running)]
+        bench.server.waiting = [
+            Request(id: "r1", sessionId: "a", kind: .unknown("permission"), state: .unknown("open"))
+        ]
+        try await eventually { bench.events.connections == 1 }
+        bench.events.hello()
+        try await eventually("the waiting request") { bench.model.waitingCount == 1 }
+        #expect(bench.model.status(of: s("a", status: .running)) == .waiting)
+    }
+
+    @Test func aHoleInTheEventsReloadsTheList() async throws {
+        let bench = Bench()
+        defer { bench.stop() }
+        try await eventually { bench.events.connections == 1 }
+        bench.events.hello()
+        try await eventually { bench.server.sessionCalls == 1 }
+        bench.events.send(state(1, s("a")))
+        bench.server.listed = [s("a"), s("missed", cwd: "/p/beta")]
+        bench.events.send(state(5, s("a")))
+        try await eventually("the reload") { bench.model.sidebar.projects.count == 2 }
+        #expect(bench.server.sessionCalls == 2)
+    }
+
+    @Test func whatArrivesDuringAReloadIsNotLostToTheOlderAnswer() async throws {
+        let bench = Bench()
+        defer { bench.stop() }
+        bench.server.listed = [s("a")]
+        bench.server.holdNext = true
+        try await eventually { bench.events.connections == 1 }
+        bench.events.hello()
+        try await eventually("the list request") { bench.server.hold != nil }
+        bench.events.send(state(1, s("a", status: .running)))
+        try await eventually { bench.model.sidebar.projects.first?.running == true }
+        bench.server.hold?.resume()
+        bench.server.hold = nil
+        try await eventually("the load to finish") { bench.model.isLoaded }
+        #expect(bench.model.sidebar.projects.first?.running == true)
+    }
+
+    @Test func aListThatCannotLoadSaysWhyUntilItDoes() async throws {
+        let bench = Bench()
+        defer { bench.stop() }
+        bench.server.failure = "disk on fire"
+        try await eventually { bench.events.connections == 1 }
+        bench.events.hello()
+        try await eventually("the failure") { bench.model.loadFailure == "disk on fire" }
+        #expect(!bench.model.isLoaded)
+        bench.server.failure = nil
+        await bench.model.reload()
+        #expect(bench.model.loadFailure == nil)
+        #expect(bench.model.isLoaded)
+    }
+
+    @Test func projectsStayWhereTheOwnerSawThem() async throws {
+        let bench = Bench()
+        defer { bench.stop() }
+        let early = Date(timeIntervalSince1970: 1_790_000_000)
+        var alpha = s("a")
+        alpha.activeAt = early.addingTimeInterval(60)
+        var beta = s("b", cwd: "/p/beta")
+        beta.activeAt = early
+        bench.server.listed = [alpha, beta]
+        try await eventually { bench.events.connections == 1 }
+        bench.events.hello()
+        try await eventually { bench.model.sidebar.projects.map(\.name) == ["alpha", "beta"] }
+        // beta becomes the most recent; the order the owner knows stays.
+        beta.activeAt = early.addingTimeInterval(600)
+        bench.events.send(state(1, beta))
+        try await eventually { bench.model.sidebar.projects[1].activeAt == beta.activeAt }
+        #expect(bench.model.sidebar.projects.map(\.name) == ["alpha", "beta"])
+    }
+}

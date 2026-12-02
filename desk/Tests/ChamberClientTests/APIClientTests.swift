@@ -69,6 +69,13 @@ private func client(_ transport: Canned, base: String = "http://chamber.test:777
     #expect(sent == SendMessage(text: "привет"))
 }
 
+@Test func theOpenRequestsOfEverySessionComeInOneList() async throws {
+    let transport = Canned(body: #"[{"id":"r1","sessionId":"s1","kind":"permission","state":"open"}]"#)
+    let requests = try await client(transport).requests()
+    #expect(requests.map(\.id) == ["r1"])
+    #expect(transport.requests.first?.url?.absoluteString == "http://chamber.test:7777/api/requests")
+}
+
 @Test func aRefusalWithABodyKeepsTheMessageAndCode() async {
     let transport = Canned(status: 409, body: #"{"error":"branch exists","code":"branch_exists"}"#)
     await #expect(throws: APIError.refused(status: 409, message: "branch exists", code: "branch_exists")) {

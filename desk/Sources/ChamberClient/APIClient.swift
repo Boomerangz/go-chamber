@@ -58,6 +58,11 @@ public struct APIClient: Sendable {
         try await call("GET", "api/sessions")
     }
 
+    /// The requests waiting for the owner, in every session.
+    public func requests() async throws -> [Request] {
+        try await call("GET", "api/requests")
+    }
+
     public func createSession(
         agent: AgentKind, cwd: String, model: String = "", effort: String = "", permissionMode: String = ""
     ) async throws -> SessionSnapshot {

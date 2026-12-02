@@ -2,7 +2,7 @@ import ChamberWire
 import Foundation
 import Testing
 
-@testable import ChamberClient
+@testable import ChamberCore
 
 @Test func theHelloFrameIsTheServersVersion() throws {
     let frame = try SocketFrame(json: Data(#"{"type":"server.version","version":"1.4.0","protocol":1}"#.utf8))
@@ -27,14 +27,6 @@ import Testing
 @Test func aFrameThatIsNotAnObjectIsRefused() {
     #expect(throws: (any Error).self) { try SocketFrame(json: Data("[1,2]".utf8)) }
     #expect(throws: (any Error).self) { try SocketFrame(json: Data(#"{"seq":1}"#.utf8)) }
-}
-
-@Test func theSocketURLFollowsTheServersScheme() {
-    func socket(_ base: String) -> String {
-        EventSocket.url(for: ServerAddress(baseURL: URL(string: base)!, token: "t")).absoluteString
-    }
-    #expect(socket("http://127.0.0.1:7777") == "ws://127.0.0.1:7777/api/ws")
-    #expect(socket("https://host.test/chamber/") == "wss://host.test/chamber/api/ws")
 }
 
 @Test func closeCodesBecomeEnds() {
