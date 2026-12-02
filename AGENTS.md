@@ -13,7 +13,9 @@ Codex (отдельный credential file) и API key OpenRouter. Контекс
   получает. Его линт, Vitest и Playwright не входят в `make check` и запускаются по требованию
   (`make check-web`).
 - **Нативный клиент для macOS — `desk/`**: Swift/AppKit, SwiftPM-пакет, собирается из командной
-  строки (`swift build`, `swift test`), без проекта Xcode. Ходит в API по URL + токену, как веб. Новые фичи — здесь.
+  строки (`swift build`, `swift test`), без проекта Xcode. Тулчейн Xcode допустим: библиотеки на
+  XCTest (например, `swift-snapshot-testing`) можно брать. Ходит в API по URL + токену, как веб.
+  Новые фичи — здесь.
   Готовая библиотека берётся только там, где дотягивает до планки качества; иначе пишем своё.
 
 ## TDD
