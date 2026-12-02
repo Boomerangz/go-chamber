@@ -193,6 +193,12 @@ func (m *mapper) text(key string, kind domain.ItemKind, text string, done bool) 
 		e := m.ev(domain.EventTextDelta)
 		e.Delta = &domain.Delta{ItemID: it.ID, Text: strings.TrimPrefix(text, it.Text)}
 		out = append(out, e)
+		if !done {
+			// Consumers append deltas themselves; a snapshot per delta
+			// would resend the whole text each time.
+			it.Text = text
+			return out
+		}
 	}
 	it.Text = text
 	if done {

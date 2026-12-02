@@ -796,3 +796,19 @@ func TestMapperDoesNotCompleteWhatAnInterruptOrFailureCutShort(t *testing.T) {
 		}
 	}
 }
+
+func TestMapperStreamsDeltasWithoutResendingTheItem(t *testing.T) {
+	m := newMapper("s", false)
+	m.begin("t")
+	m.mapEvent(raw("session.text.started", `{"assistantMessageID":"msg","ordinal":0}`))
+	for i := 0; i < 3; i++ {
+		out := m.mapEvent(raw("session.text.delta", `{"assistantMessageID":"msg","ordinal":0,"delta":"ab"}`))
+		if len(out) != 1 || out[0].Type != domain.EventTextDelta || out[0].Delta.Text != "ab" {
+			t.Fatalf("delta %d: %+v", i, out)
+		}
+	}
+	out := m.mapEvent(raw("session.text.ended", `{"assistantMessageID":"msg","ordinal":0,"text":"ababab"}`))
+	if last := out[len(out)-1]; last.Item == nil || last.Item.Text != "ababab" || last.Item.Status != domain.ItemCompleted {
+		t.Fatalf("end: %+v", out)
+	}
+}
