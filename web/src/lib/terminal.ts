@@ -266,6 +266,7 @@ function connectWebSocketTerminal(
   let failures = 0
   let readyAt: number | null = null
   let timer: ReturnType<typeof setTimeout> | undefined
+  let exited = false
 
   const sendSize = () => {
     if (size && ws.readyState === WebSocket.OPEN) {
@@ -299,11 +300,18 @@ function connectWebSocketTerminal(
       } else if (msg.type === 'resync') {
         handlers.onReset('resync')
       } else if (msg.type === 'exit') {
+        exited = true
         handlers.onExit(msg.code ?? -1)
       }
     }
     ws.onclose = (ev: CloseEvent) => {
-      if (stopped || ev.code === NORMAL_CLOSURE) return
+      if (stopped) return
+      if (ev.code === NORMAL_CLOSURE) {
+        // Without an exit notice a normal close means the terminal is gone.
+        stopped = true
+        if (!exited) handlers.onGiveUp()
+        return
+      }
       if (readyAt !== null && Date.now() - readyAt >= stableMs) failures = 0
       failures++
       if (failures >= maxAttempts && hidden()) {

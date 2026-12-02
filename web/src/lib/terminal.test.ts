@@ -282,6 +282,25 @@ describe('connectTerminal', () => {
     expect(h.resets).toBe(0)
   })
 
+  it('reports a terminal that is gone (normal close without exit) instead of staying silent', () => {
+    const h = handlers()
+    const states: string[] = []
+    connectTerminal('t1', { ...h, onState: (s) => states.push(s) })
+    last().open()
+    last().drop(1000)
+    expect(h.gaveUp).toBe(1)
+    expect(states.at(-1)).toBe('disconnected')
+  })
+
+  it('does not report a gone terminal after an exit', () => {
+    const h = handlers()
+    connectTerminal('t1', h)
+    last().open()
+    last().message('{"type":"exit","code":0}')
+    last().drop(1000)
+    expect(h.gaveUp).toBe(0)
+  })
+
   it('signals when the scrollback replay is done', () => {
     const h = handlers()
     connectTerminal('t1', h)
