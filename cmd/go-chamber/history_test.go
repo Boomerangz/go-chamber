@@ -25,7 +25,8 @@ func startServer(t *testing.T, dataDir string) server {
 	out := &syncBuf{}
 	done := make(chan error, 1)
 	go func() { done <- run(ctx, []string{"-addr", "127.0.0.1:0", "-data", dataDir}, out) }()
-	re := regexp.MustCompile(`http://(\S+)/\?token=(\w+)`)
+	// The URL carries the token only on the run that created it.
+	re := regexp.MustCompile(`http://(\S+)/`)
 	var m []string
 	for deadline := time.Now().Add(5 * time.Second); m == nil && time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
 		m = re.FindStringSubmatch(out.String())
@@ -34,7 +35,12 @@ func startServer(t *testing.T, dataDir string) server {
 		cancel()
 		t.Fatalf("no startup URL: %q", out.String())
 	}
-	return server{base: "http://" + m[1], token: m[2], stop: func() {
+	token, err := os.ReadFile(filepath.Join(dataDir, "token"))
+	if err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	return server{base: "http://" + m[1], token: strings.TrimSpace(string(token)), stop: func() {
 		cancel()
 		if err := <-done; err != nil {
 			t.Errorf("run: %v", err)
