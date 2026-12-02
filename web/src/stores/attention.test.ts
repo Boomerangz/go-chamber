@@ -99,7 +99,7 @@ it('uses the server task start and keeps restored durations unknown', async () =
   expect(e.startedAt).toBe(Date.parse('2026-10-07T00:00:00Z'))
   expect(e.actions.r).toEqual({ label: 'Reading a', since: undefined })
   expect(e.waiting).toEqual({ q: undefined })
-  expect(api.fetchEvents).toHaveBeenCalledWith('s', 0)
+  expect(api.fetchHistoryPage).toHaveBeenCalledWith('s', 0)
   send({ seq: 4, type: 'item.updated', item: { id: 'r', sessionId: 's', kind: 'tool_call', status: 'streaming', name: 'Read', input: { path: '/p/a' } } }, 9000)
   expect(useAttention.getState().entries.s!.actions.r?.since).toBeUndefined()
 })
@@ -113,7 +113,7 @@ it('marks a failed refresh and clears it on retry without forgetting dismissal',
   expect(useAttention.getState().entries.s).toMatchObject({ historyError: 'offline', result: 'Complete', dismissed: true })
   await useAttention.getState().refresh(sessions)
   expect(useAttention.getState().entries.s?.historyError).toBeUndefined()
-  expect(api.fetchEvents).toHaveBeenLastCalledWith('s', 0)
+  expect(api.fetchHistoryPage).toHaveBeenLastCalledWith('s', 0)
 })
 
 it('ignores idle history and children, and cancels an old refresh after reset', async () => {
@@ -204,7 +204,7 @@ it('fetches a session once, then follows it live and catches up only after its l
   await useAttention.getState().refresh([running])
   await useAttention.getState().refresh([{ ...running, activeAt: 'later' }])
   expect(api.fetchEvents).toHaveBeenCalledTimes(1)
-  expect(api.fetchEvents).toHaveBeenCalledWith('s', 0)
+  expect(api.fetchHistoryPage).toHaveBeenCalledWith('s', 0)
   send({ seq: 3, type: 'item.updated', item: { id: 't', sessionId: 's', kind: 'command', status: 'streaming', text: 'make' } }, 3000)
   vi.mocked(api.fetchEvents).mockResolvedValue([{ sessionId: 's', seq: 4, type: 'turn.ended', result: { text: 'All done' } }])
   await useAttention.getState().refresh([running], { catchUp: true })
@@ -217,7 +217,7 @@ it('rebuilds a session whose live events skipped a seq', async () => {
   send({ seq: 5, type: 'turn.ended', result: { text: 'Late' } }, 5000)
   vi.mocked(api.fetchEvents).mockResolvedValue([ev(1, 'turn.started'), { sessionId: 's', seq: 5, type: 'turn.ended', result: { text: 'Late' } }])
   await useAttention.getState().refresh([running])
-  expect(api.fetchEvents).toHaveBeenCalledWith('s', 0)
+  expect(api.fetchHistoryPage).toHaveBeenCalledWith('s', 0)
   await useAttention.getState().refresh([running])
   expect(api.fetchEvents).toHaveBeenCalledTimes(1)
 })
@@ -230,7 +230,7 @@ it('follows the results the owner has not seen, not the ones they have', async (
     { ...ended, id: 'news', seen: { at: '2026-10-07T00:00:00Z' } },
   ])
   expect(api.fetchEvents).toHaveBeenCalledTimes(1)
-  expect(api.fetchEvents).toHaveBeenCalledWith('news', 0)
+  expect(api.fetchHistoryPage).toHaveBeenCalledWith('news', 0)
 })
 
 it("times a wait from the request's own opening", () => {
@@ -248,4 +248,13 @@ it('restores a dismissed result', () => {
   useAttention.getState().dismiss('s')
   useAttention.getState().undismiss('s')
   expect(useAttention.getState().entries.s?.dismissed).toBe(false)
+})
+
+it('catches up from the tail page: the next refresh asks only for what came after it', async () => {
+  vi.mocked(api.fetchHistoryPage).mockResolvedValueOnce({ events: [{ sessionId: 's', seq: 500, type: 'turn.started' }], before: 300, hasMore: true, lastSeq: 501 })
+  vi.mocked(api.fetchEvents).mockResolvedValue([])
+  const session = { id: 's', agent: 'claude' as const, cwd: '/p', status: 'running' as const }
+  await useAttention.getState().refresh([session])
+  await useAttention.getState().refresh([session], { catchUp: true })
+  expect(api.fetchEvents).toHaveBeenLastCalledWith('s', 501)
 })

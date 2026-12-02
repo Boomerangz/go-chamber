@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { fetchEvents, type Item, type Session, type SessionEvent } from '../lib/api'
+import { fetchEvents, fetchHistoryPage, type Item, type Session, type SessionEvent } from '../lib/api'
 import { basename } from '../lib/format'
 import { describeError } from './notices'
 import { isUnseen } from '../lib/visits'
@@ -173,7 +173,16 @@ export const useAttention = create<AttentionStore>((set, get) => ({
       const live: Observed[] = []
       loading.set(session.id, live)
       try {
-        const history = await fetchEvents(session.id, since)
+        // A rebuild reads the transcript's tail page only: the overview
+        // needs the current turn, not every event the session ever had.
+        let history: SessionEvent[]
+        let pageEnd = 0
+        if (since > 0) history = await fetchEvents(session.id, since)
+        else {
+          const page = await fetchHistoryPage(session.id, 0)
+          history = page.events
+          pageEnd = page.lastSeq
+        }
         if (mine !== generation) return
         const combined = new Map(history.map((event) => {
           const at = since > 0 ? undefined
@@ -195,7 +204,7 @@ export const useAttention = create<AttentionStore>((set, get) => ({
         else delete entries[session.id]
         set({ entries })
         if (entry) {
-          synced.set(session.id, Math.max(since, base.seq, ...ordered.map(({ event }) => event.seq)))
+          synced.set(session.id, Math.max(since, pageEnd, base.seq, ...ordered.map(({ event }) => event.seq)))
           stale.delete(session.id)
         }
       } catch (err) {
