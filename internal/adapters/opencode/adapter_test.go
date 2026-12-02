@@ -774,3 +774,25 @@ func TestMapperErrorIDsNeverRepeat(t *testing.T) {
 		t.Fatal(ids)
 	}
 }
+
+func TestMapperDoesNotCompleteWhatAnInterruptOrFailureCutShort(t *testing.T) {
+	for outcome, want := range map[string]domain.ItemStatus{"interrupted": domain.ItemStopped, "failed": domain.ItemFailed, "succeeded": domain.ItemCompleted} {
+		m := newMapper("s", false)
+		m.begin("t")
+		m.mapEvent(raw("session.text.delta", `{"assistantMessageID":"msg","ordinal":0,"delta":"half"}`))
+		m.mapEvent(raw("session.tool.input.started", `{"assistantMessageID":"msg","id":"call","name":"bash"}`))
+		out := m.mapEvent(raw("session.execution."+outcome, `{}`))
+		end := out[len(out)-1]
+		if end.Type != domain.EventTurnEnded {
+			t.Fatal(outcome, out)
+		}
+		for _, key := range []string{blockKey("msg", "text", 0), "call"} {
+			if got := m.items[key].Status; got != want {
+				t.Fatalf("%s: %s is %s, want %s", outcome, key, got, want)
+			}
+		}
+		if outcome == "interrupted" && !end.Result.Stopped || outcome == "failed" && !end.Result.IsError {
+			t.Fatalf("%s: result %+v", outcome, end.Result)
+		}
+	}
+}

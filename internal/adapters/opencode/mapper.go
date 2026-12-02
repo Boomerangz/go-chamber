@@ -142,8 +142,10 @@ func (m *mapper) mapEvent(e event) []domain.Event {
 		if d.Error != nil {
 			out = m.fail(d.Error.Message)
 		}
-		return append(out, m.idle()...)
-	case "session.execution.succeeded", "session.execution.interrupted":
+		return append(out, m.end(domain.ItemFailed)...)
+	case "session.execution.interrupted":
+		return m.end(domain.ItemStopped)
+	case "session.execution.succeeded":
 		return m.idle()
 	case "session.renamed":
 		if t := strings.TrimSpace(d.Title); t == "" || strings.HasPrefix(t, "New session - ") {
@@ -339,7 +341,12 @@ func (m *mapper) setUsage(cost float64, t tokens) []domain.Event {
 }
 
 // idle ends the current turn, completing whatever it left streaming.
-func (m *mapper) idle() []domain.Event {
+func (m *mapper) idle() []domain.Event { return m.end(domain.ItemCompleted) }
+
+// end ends the current turn, giving whatever it left unfinished the status
+// left: completed when it succeeded, stopped when interrupted, failed when
+// the execution failed.
+func (m *mapper) end(left domain.ItemStatus) []domain.Event {
 	if m.turn == "" {
 		return nil
 	}
@@ -351,7 +358,7 @@ func (m *mapper) idle() []domain.Event {
 			continue
 		}
 		if !it.Status.Terminal() {
-			it.Status = domain.ItemCompleted
+			it.Status = left
 			out = append(out, m.updated(it))
 		}
 		if it.Kind == domain.ItemAssistantMessage {
@@ -359,7 +366,7 @@ func (m *mapper) idle() []domain.Event {
 		}
 	}
 	e := m.ev(domain.EventTurnEnded)
-	e.Result = &domain.TurnResult{Text: strings.Join(text, "\n"), IsError: m.turnError != "", Error: m.turnError, CostUSD: m.usage.CostUSD - m.base.CostUSD, InputTokens: m.usage.InputTokens - m.base.InputTokens, OutputTokens: m.usage.OutputTokens - m.base.OutputTokens}
+	e.Result = &domain.TurnResult{Text: strings.Join(text, "\n"), IsError: m.turnError != "" || left == domain.ItemFailed, Error: m.turnError, Stopped: left == domain.ItemStopped, CostUSD: m.usage.CostUSD - m.base.CostUSD, InputTokens: m.usage.InputTokens - m.base.InputTokens, OutputTokens: m.usage.OutputTokens - m.base.OutputTokens}
 	out = append(out, e)
 	m.turn = ""
 	return out
