@@ -56,6 +56,8 @@ public final class SidebarModel {
     /// Hears every frame after the sidebar took it: the connection is the
     /// sidebar's, and the open session reads the same stream.
     @ObservationIgnored public var listener: (@MainActor (SocketFrame) -> Void)?
+    /// Called each time the lists have come from the server.
+    @ObservationIgnored public var loaded: (@MainActor () -> Void)?
 
     private let sessions: any SessionsSource
     private let events: any EventsSource
@@ -121,14 +123,21 @@ public final class SidebarModel {
             guard mine == loads, !Task.isCancelled else { return }
             live.finishLoad(live.sessions)
             loadFailure = "\(error)"
+            refresh()
+            return
         }
         refresh()
+        loaded?()
     }
 
-    /// The session the window shows, as the list knows it.
+    /// A session as the list knows it.
+    public func session(_ id: SessionID) -> SessionSnapshot? {
+        live.sessions.first { $0.id == id }
+    }
+
+    /// The session the window shows.
     public var open: SessionSnapshot? {
-        guard let activeID else { return nil }
-        return live.sessions.first { $0.id == activeID }
+        activeID.flatMap(session)
     }
 
     /// What a row shows for a session.

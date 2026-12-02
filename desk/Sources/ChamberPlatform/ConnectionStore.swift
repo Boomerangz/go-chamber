@@ -37,6 +37,17 @@ public final class ConnectionStore: ConnectionKeeper {
         defaults.set(url, forKey: "serverURL")
     }
 
+    /// The session the window on that server showed last.
+    public func lastSession(on server: URL) -> String? {
+        (defaults.dictionary(forKey: "lastSessions") as? [String: String])?[server.absoluteString]
+    }
+
+    public func saveLastSession(_ id: String?, on server: URL) {
+        var all = defaults.dictionary(forKey: "lastSessions") as? [String: String] ?? [:]
+        all[server.absoluteString] = id
+        defaults.set(all, forKey: "lastSessions")
+    }
+
     public func token(for url: URL) -> String? {
         secrets.secret(for: url.absoluteString)
     }

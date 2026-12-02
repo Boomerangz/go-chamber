@@ -23,7 +23,8 @@ struct TranscriptRenderer {
 
     /// The space under a row, given what follows it.
     static func gap(after row: TranscriptRow, before next: TranscriptRow?) -> CGFloat {
-        guard let next else { return gap }
+        // Nothing follows the last row: the sheet ends where it does.
+        guard let next else { return 0 }
         if next.id.hasPrefix(row.id + "#"), !next.id.hasSuffix("#foot") { return ownGap }
         return next.depth > 0 ? innerGap : gap
     }

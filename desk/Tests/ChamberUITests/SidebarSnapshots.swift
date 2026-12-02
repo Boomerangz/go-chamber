@@ -193,9 +193,8 @@ let asking = [Request(id: "r1", sessionId: "ask", kind: .permission, state: .pen
         open id: SessionID? = nil, history: CannedHistory = CannedHistory(), sessions: [SessionSnapshot] = busyDay
     ) async throws -> (model: WorkspaceModel, staged: Staged) {
         let staged = try await Staged(sessions, waiting: asking)
-        let model = WorkspaceModel(sidebar: staged.model, history: history) { _ in
-            try? await Task.sleep(for: .seconds(3600))
-        }
+        let model = WorkspaceModel(
+            sidebar: staged.model, history: history, sleep: { _ in try? await Task.sleep(for: .seconds(3600)) })
         guard let id else { return (model, staged) }
         model.open(id)
         for _ in 0..<5000 where model.transcript?.phase == .loading { try await Task.sleep(for: .milliseconds(1)) }

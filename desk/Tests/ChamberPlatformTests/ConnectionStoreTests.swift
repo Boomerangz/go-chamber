@@ -50,6 +50,21 @@ private struct Bench {
         #expect(bench.store.savedURL() == "http://mini.local:7777")
     }
 
+    @Test func theSessionLastOpenIsKeptPerServer() {
+        let bench = Bench()
+        defer { bench.clean() }
+        let mini = URL(string: "http://mini.local:7777")!
+        let other = URL(string: "https://chamber.example.com")!
+        #expect(bench.store.lastSession(on: mini) == nil)
+        bench.store.saveLastSession("s1", on: mini)
+        bench.store.saveLastSession("s9", on: other)
+        #expect(bench.store.lastSession(on: mini) == "s1")
+        #expect(bench.store.lastSession(on: other) == "s9")
+        bench.store.saveLastSession(nil, on: mini)
+        #expect(bench.store.lastSession(on: mini) == nil)
+        #expect(bench.store.lastSession(on: other) == "s9")
+    }
+
     @Test func aTokenIsKeptPerServer() throws {
         let bench = Bench()
         defer { bench.clean() }

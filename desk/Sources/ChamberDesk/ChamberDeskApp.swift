@@ -8,14 +8,18 @@ import SwiftUI
 /// views meet.
 @main
 struct ChamberDeskApp: App {
-    @State private var connect = ConnectModel(keeper: ConnectionStore(), probe: HealthProbe())
+    private static let store = ConnectionStore()
+    @State private var connect = ConnectModel(keeper: store, probe: HealthProbe())
 
     var body: some Scene {
         Window("go-chamber", id: "main") {
             RootView(connect: connect) { address in
                 let client = APIClient(address: address)
+                let server = address.baseURL
                 return WorkspaceModel(
-                    sidebar: SidebarModel(sessions: client, events: EventSocket(address: address)), history: client)
+                    sidebar: SidebarModel(sessions: client, events: EventSocket(address: address)), history: client,
+                    lastOpen: Self.store.lastSession(on: server),
+                    remember: { Self.store.saveLastSession($0, on: server) })
             }
         }
         .defaultSize(width: 1100, height: 720)

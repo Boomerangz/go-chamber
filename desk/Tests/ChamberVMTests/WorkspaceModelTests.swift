@@ -17,13 +17,24 @@ struct Room {
     let server = FakeServer()
     let history = ScriptedHistory()
     let sleep = ManualSleep()
+    let memory = Memory()
     let model: WorkspaceModel
     let running: Task<Void, Never>
 
-    init() {
+    /// What the window was told to keep for its next launch.
+    @MainActor
+    final class Memory {
+        var kept: [SessionID?] = []
+    }
+
+    init(lastOpen: SessionID? = nil, listed: [SessionSnapshot] = []) {
         let sleep = sleep
+        let memory = memory
+        server.listed = listed
         let sidebar = SidebarModel(sessions: server, events: events) { await sleep.sleep($0) }
-        let model = WorkspaceModel(sidebar: sidebar, history: history) { await sleep.sleep($0) }
+        let model = WorkspaceModel(
+            sidebar: sidebar, history: history, lastOpen: lastOpen, remember: { memory.kept.append($0) },
+            sleep: { await sleep.sleep($0) })
         self.model = model
         running = Task { await model.run() }
     }
@@ -31,11 +42,12 @@ struct Room {
     func stop() { running.cancel() }
 
     /// A window online, with nothing open.
-    static func online() async throws -> Room {
-        let room = Room()
+    static func online(lastOpen: SessionID? = nil, listed: [SessionSnapshot] = []) async throws -> Room {
+        let room = Room(lastOpen: lastOpen, listed: listed)
         try await eventually("a connection opens") { room.events.connections == 1 }
         room.events.hello()
         try await eventually("the window is online") { room.model.sidebar.connection == .online }
+        try await eventually("the list is loaded") { room.model.sidebar.isLoaded }
         return room
     }
 
@@ -45,6 +57,62 @@ struct Room {
         try await eventually("the history of \(id) is asked for") { history.pending == 1 }
         history.answer(events, before: before, hasMore: hasMore)
         try await eventually("the transcript of \(id) is ready") { model.transcript?.phase == .ready }
+    }
+}
+
+private func listed(_ id: String) -> SessionSnapshot {
+    SessionSnapshot(id: id, agent: .claude, cwd: "/p/alpha", status: .idle)
+}
+
+@MainActor @Suite struct ReopeningTheLastSession {
+    @Test func whatWasOpenLastTimeOpensOnceTheListHasIt() async throws {
+        let room = try await Room.online(lastOpen: "s2", listed: [listed("s1"), listed("s2")])
+        defer { room.stop() }
+        #expect(room.model.transcript?.sessionID == "s2")
+        #expect(room.model.sidebar.activeID == "s2")
+        try await eventually("its history is asked for") { room.history.asked == [.latest] }
+    }
+
+    @Test func aSessionThatIsGoneIsNotOpened() async throws {
+        let room = try await Room.online(lastOpen: "gone", listed: [listed("s1")])
+        defer { room.stop() }
+        #expect(room.model.transcript == nil)
+        #expect(room.model.sidebar.activeID == nil)
+    }
+
+    @Test func whatTheOwnerOpensAndClosesIsRemembered() async throws {
+        let room = try await Room.online()
+        defer { room.stop() }
+        room.model.open("s1")
+        room.model.open("s1")
+        room.model.open("s2")
+        room.model.close()
+        #expect(room.memory.kept == ["s1", "s2", nil])
+    }
+
+    @Test func theLastSessionIsOpenedOnlyOnce() async throws {
+        let room = try await Room.online(lastOpen: "s2", listed: [listed("s1"), listed("s2")])
+        defer { room.stop() }
+        room.model.close()
+        // A new connection loads the list again.
+        room.events.end(.failed("gone"))
+        try await eventually("the window waits to retry") { room.sleep.asked.count == 1 }
+        room.sleep.wake()
+        try await eventually("it connects again") { room.events.connections == 2 }
+        room.events.hello()
+        try await eventually("the list is loaded again") { room.server.sessionCalls == 2 }
+        try await eventually("the window is online") { room.model.sidebar.connection == .online }
+        #expect(room.model.transcript == nil)
+    }
+
+    @Test func whatTheOwnerOpenedBeforeTheListCameStays() async throws {
+        let room = Room(lastOpen: "s2", listed: [listed("s1"), listed("s2")])
+        defer { room.stop() }
+        room.model.open("s1")
+        try await eventually("a connection opens") { room.events.connections == 1 }
+        room.events.hello()
+        try await eventually("the list is loaded") { room.model.sidebar.isLoaded }
+        #expect(room.model.transcript?.sessionID == "s1")
     }
 }
 
