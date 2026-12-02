@@ -99,14 +99,20 @@ func (s *Server) subscribe(ctx context.Context, req *sdk.SubscribeRequest) error
 func (s *Server) Watch(ctx context.Context) {
 	sub := s.cfg.Events.Subscribe()
 	go func() {
-		defer sub.Close()
+		defer func() { sub.Close() }()
 		for {
 			select {
 			case <-ctx.Done():
 				return
+			case <-sub.Lagged():
+				// What the missed events touched is unknown: start whole
+				// again and say the list changed, so clients read anew.
+				sub.Close()
+				sub = s.cfg.Events.Subscribe()
+				s.updated(ctx, sessionsURI)
 			case ev := <-sub.Events():
 				for _, uri := range touched(ev) {
-					_ = s.mcp.ResourceUpdated(ctx, &sdk.ResourceUpdatedNotificationParams{URI: uri})
+					s.updated(ctx, uri)
 				}
 			}
 		}

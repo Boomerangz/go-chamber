@@ -74,6 +74,8 @@ type Server struct {
 	// done is closed by Close; blocked calls return on it.
 	done      chan struct{}
 	closeOnce sync.Once
+	// updated tells subscribed clients a resource changed.
+	updated func(ctx context.Context, uri string)
 }
 
 const instructions = `Drive go-chamber agent sessions (Claude, Codex, OpenCode).
@@ -93,6 +95,9 @@ func New(cfg Config) *Server {
 		cfg.Home, _ = os.UserHomeDir()
 	}
 	s := &Server{cfg: cfg, done: make(chan struct{})}
+	s.updated = func(ctx context.Context, uri string) {
+		_ = s.mcp.ResourceUpdated(ctx, &sdk.ResourceUpdatedNotificationParams{URI: uri})
+	}
 	s.mcp = sdk.NewServer(&sdk.Implementation{Name: "go-chamber", Version: "1"}, &sdk.ServerOptions{
 		Instructions:       instructions,
 		Capabilities:       &sdk.ServerCapabilities{},
