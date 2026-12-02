@@ -38,8 +38,16 @@ hermes mcp add go-chamber --url https://<host>/api/mcp --auth oauth
 ```
 
 An OAuth code uses PKCE (S256). Access tokens last an hour; refresh tokens last 90 days and
-rotate. Both are stored as hashes in the database and survive restarts. Dynamically registered
-client IDs live in memory: a restart may require a new authorization for a half-done link.
+rotate. Both are stored as hashes in the database and survive restarts, and so are dynamically
+registered clients. Registration is open to anyone and therefore bounded: at most 10 per minute
+and 50 kept; one not linked within an hour lapses; past a bound new registrations get 429 and no
+existing client is pushed out.
+
+A client revokes a token at `POST /oauth/revoke` (RFC 7009, with its `client_id`); revoking a
+refresh token ends the client's whole link. The owner, logged in, lists the linked clients with
+`GET /oauth/clients` and unlinks one with `DELETE /oauth/clients/<id>` (all its tokens and its
+registration go; linking again needs consent). There is no page for this yet.
+
 The tokens open `/api/mcp` and nothing else. The public origin follows each request (`Host`,
 `X-Forwarded-Proto`, `X-Forwarded-Host`); `-public-url https://host` fixes it when a proxy rewrites
 them. In ChatGPT: Settings → Apps & Connectors (developer mode) → create a connector with

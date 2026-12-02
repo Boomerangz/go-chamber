@@ -57,6 +57,24 @@ type OAuthTokens interface {
 	// TakeToken removes the token and returns what it stood for.
 	TakeToken(ctx context.Context, key string) (OAuthGrant, bool, error)
 	DeleteTokensExpiredBy(ctx context.Context, t time.Time) error
+	// LinkedClients lists the clients holding a token live at now.
+	LinkedClients(ctx context.Context, now time.Time) ([]string, error)
+	// DeleteClientTokens removes every token issued to client.
+	DeleteClientTokens(ctx context.Context, client string) error
+
+	// Client registrations are kept beside the tokens.
+	PutClient(ctx context.Context, c OAuthClient) error
+	Client(ctx context.Context, id string) (OAuthClient, bool, error)
+	DeleteClient(ctx context.Context, id string) error
+	ListClients(ctx context.Context) ([]OAuthClient, error)
+}
+
+// OAuthClient is a client that registered itself.
+type OAuthClient struct {
+	ID           string
+	Name         string
+	RedirectURIs []string
+	Created      time.Time
 }
 
 // QuotaRepo caches the latest quota snapshot per agent.

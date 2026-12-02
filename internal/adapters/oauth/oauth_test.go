@@ -59,7 +59,8 @@ func (c *clock) Now() time.Time { return c.now }
 // tokens keeps tokens in memory, so reopening the server over the same
 // tokens is a restart; fail makes every write fail.
 type tokens struct {
-	m    map[string]app.OAuthGrant
+	m       map[string]app.OAuthGrant
+	clients map[string]app.OAuthClient
 	fail bool
 	// onPut runs once, inside the next write.
 	onPut func()
@@ -430,19 +431,15 @@ func TestTokenForAnotherResourceIsRefused(t *testing.T) {
 
 func TestRegisteredClientsAreCapped(t *testing.T) {
 	f := newFixture(t)
-	var first string
-	for i := range 60 {
-		f.clock.now = f.clock.now.Add(time.Second)
-		rec := f.do(httptest.NewRequest("POST", "/oauth/register", strings.NewReader(`{"redirect_uris":["`+redirect+`"]}`)))
-		var reg map[string]any
-		_ = json.Unmarshal(rec.Body.Bytes(), &reg)
-		if i == 0 {
-			first = reg["client_id"].(string)
+	created := 0
+	for range 60 {
+		f.clock.now = f.clock.now.Add(time.Minute)
+		if register(f, `{"redirect_uris":["`+redirect+`"]}`).Code == http.StatusCreated {
+			created++
 		}
 	}
-	q := authorizeQuery(first)
-	if rec := f.do(httptest.NewRequest("GET", "/oauth/authorize?"+q.Encode(), nil)); rec.Code == http.StatusOK {
-		t.Fatal("the oldest client outlived the cap")
+	if created != 50 {
+		t.Fatalf("%d registrations kept, want the cap of 50", created)
 	}
 	if len(f.tokens.m) != 0 {
 		t.Fatalf("registration wrote tokens: %v", f.tokens.m)

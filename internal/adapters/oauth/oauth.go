@@ -73,12 +73,19 @@ func clientDocument(id string) bool {
 		host != "localhost" && net.ParseIP(host) == nil
 }
 
-// Tokens keeps the issued tokens across restarts.
+// Tokens keeps the issued tokens and the registered clients across
+// restarts.
 type Tokens interface {
 	PutToken(ctx context.Context, key string, g app.OAuthGrant) error
 	Token(ctx context.Context, key string) (app.OAuthGrant, bool, error)
 	TakeToken(ctx context.Context, key string) (app.OAuthGrant, bool, error)
 	DeleteTokensExpiredBy(ctx context.Context, t time.Time) error
+	LinkedClients(ctx context.Context, now time.Time) ([]string, error)
+	DeleteClientTokens(ctx context.Context, client string) error
+	PutClient(ctx context.Context, c app.OAuthClient) error
+	Client(ctx context.Context, id string) (app.OAuthClient, bool, error)
+	DeleteClient(ctx context.Context, id string) error
+	ListClients(ctx context.Context) ([]app.OAuthClient, error)
 }
 
 type Config struct {
@@ -97,11 +104,10 @@ type Server struct {
 	mux   *http.ServeMux
 	fetch *http.Client
 
-	mu sync.Mutex
-	// clients are registered ones; registration is open to anyone, so they
-	// are not written down: a restart only asks a half-done link again.
-	clients map[string]client
-	codes   map[string]grant
+	mu    sync.Mutex
+	codes map[string]grant
+	// registered holds when recent registrations came, for the rate limit.
+	registered []time.Time
 }
 
 // grant is what a code or token stands for.
@@ -114,15 +120,18 @@ type grant struct {
 }
 
 type client struct {
-	Name         string    `json:"name,omitempty"`
-	RedirectURIs []string  `json:"redirect_uris"`
-	Created      time.Time `json:"created"`
+	Name         string
+	RedirectURIs []string
 }
 
-// Registration is open to anyone, so it is bounded: the oldest client gives
-// way (tokens already issued to it keep working), and a client is small.
+// Registration is open to anyone, so it is bounded without ever pushing
+// out a client: a registration not linked within pendingTTL lapses, at
+// most maxClients are kept, at most registerRate come per minute, and a
+// client is small. Past a bound new registrations are refused.
 const (
 	maxClients   = 50
+	pendingTTL   = time.Hour
+	registerRate = 10
 	maxName      = 200
 	maxRedirects = 5
 )
@@ -141,7 +150,7 @@ func New(cfg Config) *Server {
 	if fetch.Timeout == 0 {
 		fetch.Timeout = 5 * time.Second
 	}
-	s := &Server{cfg: cfg, mux: http.NewServeMux(), fetch: &fetch, clients: map[string]client{}, codes: map[string]grant{}}
+	s := &Server{cfg: cfg, mux: http.NewServeMux(), fetch: &fetch, codes: map[string]grant{}}
 	s.mux.HandleFunc("GET /.well-known/oauth-protected-resource", s.resourceMetadata)
 	s.mux.HandleFunc("GET /.well-known/oauth-protected-resource"+MCPPath, s.resourceMetadata)
 	s.mux.HandleFunc("GET /.well-known/oauth-authorization-server", s.serverMetadata)
@@ -149,6 +158,9 @@ func New(cfg Config) *Server {
 	s.mux.HandleFunc("GET /oauth/authorize", s.consent)
 	s.mux.HandleFunc("POST /oauth/authorize", s.decide)
 	s.mux.HandleFunc("POST /oauth/token", s.token)
+	s.mux.HandleFunc("POST /oauth/revoke", s.revoke)
+	s.mux.HandleFunc("GET /oauth/clients", s.listClients)
+	s.mux.HandleFunc("DELETE /oauth/clients/{id}", s.unlinkClient)
 	return s
 }
 
@@ -159,7 +171,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.mux.Serve
 // Public reports whether path is an endpoint clients reach without the
 // owner's login.
 func (s *Server) Public(path string) bool {
-	return strings.HasPrefix(path, "/.well-known/") || path == "/oauth/register" || path == "/oauth/token"
+	return strings.HasPrefix(path, "/.well-known/") || path == "/oauth/register" || path == "/oauth/token" || path == "/oauth/revoke"
 }
 
 // Valid reports whether the request carries a live token issued for the
@@ -225,6 +237,7 @@ func (s *Server) serverMetadata(w http.ResponseWriter, r *http.Request) {
 		"authorization_endpoint":                         b + "/oauth/authorize",
 		"token_endpoint":                                 b + "/oauth/token",
 		"registration_endpoint":                          b + "/oauth/register",
+		"revocation_endpoint":                            b + "/oauth/revoke",
 		"response_types_supported":                       []string{"code"},
 		"grant_types_supported":                          []string{"authorization_code", "refresh_token"},
 		"code_challenge_methods_supported":               []string{"S256"},
@@ -258,19 +271,16 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		oauthError(w, http.StatusBadRequest, "invalid_client_metadata", "only public clients (none) are supported")
 		return
 	}
-	id := random()
-	s.mu.Lock()
-	for len(s.clients) >= maxClients {
-		oldest := ""
-		for k, c := range s.clients {
-			if oldest == "" || c.Created.Before(s.clients[oldest].Created) {
-				oldest = k
-			}
-		}
-		delete(s.clients, oldest)
+	if err := s.admit(r.Context()); err != nil {
+		w.Header().Set("Retry-After", "60")
+		oauthError(w, http.StatusTooManyRequests, "temporarily_unavailable", err.Error())
+		return
 	}
-	s.clients[id] = client{Name: req.Name, RedirectURIs: req.RedirectURIs, Created: s.cfg.Now()}
-	s.mu.Unlock()
+	id := random()
+	if err := s.cfg.Tokens.PutClient(r.Context(), app.OAuthClient{ID: id, Name: req.Name, RedirectURIs: req.RedirectURIs, Created: s.cfg.Now()}); err != nil {
+		oauthError(w, http.StatusInternalServerError, "server_error", "could not keep the registration")
+		return
+	}
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"client_id": id, "client_name": req.Name, "redirect_uris": req.RedirectURIs,
 		"token_endpoint_auth_method": "none", "client_id_issued_at": s.cfg.Now().Unix(),
@@ -278,14 +288,51 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// admit decides whether one more registration may come now, letting
+// lapsed unlinked ones go first.
+func (s *Server) admit(ctx context.Context) error {
+	now := s.cfg.Now()
+	s.mu.Lock()
+	s.registered = slices.DeleteFunc(s.registered, func(t time.Time) bool { return now.Sub(t) >= time.Minute })
+	busy := len(s.registered) >= registerRate
+	if !busy {
+		s.registered = append(s.registered, now)
+	}
+	s.mu.Unlock()
+	if busy {
+		return errors.New("too many registrations; try again in a minute")
+	}
+	all, err := s.cfg.Tokens.ListClients(ctx)
+	if err != nil {
+		return err
+	}
+	linked, err := s.cfg.Tokens.LinkedClients(ctx, now)
+	if err != nil {
+		return err
+	}
+	kept := 0
+	for _, c := range all {
+		if !slices.Contains(linked, c.ID) && now.Sub(c.Created) >= pendingTTL {
+			_ = s.cfg.Tokens.DeleteClient(ctx, c.ID)
+			continue
+		}
+		kept++
+	}
+	if kept >= maxClients {
+		return errors.New("too many registered clients")
+	}
+	return nil
+}
+
 // lookup finds a client: a registered one, or one whose id is the URL of
 // its metadata document.
 func (s *Server) lookup(ctx context.Context, id string) (client, error) {
-	s.mu.Lock()
-	c, ok := s.clients[id]
-	s.mu.Unlock()
+	c, ok, err := s.cfg.Tokens.Client(ctx, id)
+	if err != nil {
+		return client{}, err
+	}
 	if ok {
-		return c, nil
+		return client{Name: c.Name, RedirectURIs: c.RedirectURIs}, nil
 	}
 	if !clientDocument(id) {
 		return client{}, errors.New("unknown client")
@@ -508,6 +555,66 @@ func (s *Server) issue(w http.ResponseWriter, r *http.Request, g app.OAuthGrant,
 		"access_token": access, "token_type": "Bearer", "expires_in": int(accessTTL.Seconds()),
 		"refresh_token": refresh, "scope": scope,
 	})
+}
+
+// revoke takes back a token (RFC 7009). A refresh token ends the client's
+// link: every token issued to it goes. Unknown tokens, and tokens of
+// another client, are answered alike, so the endpoint tells nothing.
+func (s *Server) revoke(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil || r.PostForm.Get("token") == "" {
+		oauthError(w, http.StatusBadRequest, "invalid_request", "token is required")
+		return
+	}
+	raw, client := r.PostForm.Get("token"), r.PostForm.Get("client_id")
+	ctx := r.Context()
+	var err error
+	if g, ok, _ := s.cfg.Tokens.Token(ctx, refreshKey+hash(raw)); ok && g.Client == client {
+		err = s.cfg.Tokens.DeleteClientTokens(ctx, client)
+	} else if g, ok, _ := s.cfg.Tokens.Token(ctx, accessKey+hash(raw)); ok && g.Client == client {
+		_, _, err = s.cfg.Tokens.TakeToken(ctx, accessKey+hash(raw))
+	}
+	if err != nil {
+		oauthError(w, http.StatusServiceUnavailable, "temporarily_unavailable", "could not revoke the token")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+}
+
+// linkedClient is a client holding a live token, as the owner sees it.
+type linkedClient struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// listClients shows the owner which clients can reach MCP now. It is
+// behind the owner's login, as is unlinkClient.
+func (s *Server) listClients(w http.ResponseWriter, r *http.Request) {
+	ids, err := s.cfg.Tokens.LinkedClients(r.Context(), s.cfg.Now())
+	if err != nil {
+		oauthError(w, http.StatusInternalServerError, "server_error", "could not list clients")
+		return
+	}
+	out := make([]linkedClient, 0, len(ids))
+	for _, id := range ids {
+		name := id
+		if c, ok, err := s.cfg.Tokens.Client(r.Context(), id); err == nil && ok && c.Name != "" {
+			name = c.Name
+		}
+		out = append(out, linkedClient{ID: id, Name: name})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// unlinkClient takes every token of a client back and forgets its
+// registration; linking again needs the owner's consent.
+func (s *Server) unlinkClient(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if err := errors.Join(s.cfg.Tokens.DeleteClientTokens(r.Context(), id), s.cfg.Tokens.DeleteClient(r.Context(), id)); err != nil {
+		oauthError(w, http.StatusInternalServerError, "server_error", "could not unlink the client")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func verifies(verifier, challenge string) bool {

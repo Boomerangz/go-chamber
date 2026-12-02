@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -44,4 +45,78 @@ func scanGrant(row *sql.Row) (app.OAuthGrant, bool, error) {
 	}
 	g.Expires = time.Unix(0, expires)
 	return g, true, nil
+}
+
+// LinkedClients lists, in order, the clients holding a token live at now.
+func (r oauthTokens) LinkedClients(ctx context.Context, now time.Time) ([]string, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT DISTINCT client FROM oauth_tokens WHERE expires > ? ORDER BY client`, now.UnixNano())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var c string
+		if err := rows.Scan(&c); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+func (r oauthTokens) DeleteClientTokens(ctx context.Context, client string) error {
+	_, err := r.db.ExecContext(ctx, `DELETE FROM oauth_tokens WHERE client = ?`, client)
+	return err
+}
+
+func (r oauthTokens) PutClient(ctx context.Context, c app.OAuthClient) error {
+	uris, err := json.Marshal(c.RedirectURIs)
+	if err != nil {
+		return err
+	}
+	_, err = r.db.ExecContext(ctx, `INSERT OR REPLACE INTO oauth_clients (id, name, redirect_uris, created) VALUES (?,?,?,?)`,
+		c.ID, c.Name, string(uris), c.Created.UnixNano())
+	return err
+}
+
+func (r oauthTokens) Client(ctx context.Context, id string) (app.OAuthClient, bool, error) {
+	c, err := scanClient(r.db.QueryRowContext(ctx, `SELECT id, name, redirect_uris, created FROM oauth_clients WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return app.OAuthClient{}, false, nil
+	}
+	return c, err == nil, err
+}
+
+func (r oauthTokens) DeleteClient(ctx context.Context, id string) error {
+	_, err := r.db.ExecContext(ctx, `DELETE FROM oauth_clients WHERE id = ?`, id)
+	return err
+}
+
+func (r oauthTokens) ListClients(ctx context.Context) ([]app.OAuthClient, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT id, name, redirect_uris, created FROM oauth_clients ORDER BY created`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []app.OAuthClient{}
+	for rows.Next() {
+		c, err := scanClient(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+func scanClient(row interface{ Scan(...any) error }) (app.OAuthClient, error) {
+	var c app.OAuthClient
+	var uris string
+	var created int64
+	if err := row.Scan(&c.ID, &c.Name, &uris, &created); err != nil {
+		return app.OAuthClient{}, err
+	}
+	c.Created = time.Unix(0, created).UTC()
+	return c, json.Unmarshal([]byte(uris), &c.RedirectURIs)
 }
