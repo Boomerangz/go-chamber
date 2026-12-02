@@ -128,7 +128,11 @@ func (r *Runtime) Send(_ context.Context, turn domain.TurnID, text string) error
 }
 
 // Steer appends a user message to the running turn; the CLI folds it in.
+// Without a running turn the message would start one nobody tracks.
 func (r *Runtime) Steer(_ context.Context, text string) error {
+	if !r.mapper.Running() {
+		return fmt.Errorf("claude: %w", app.ErrNoActiveTurn)
+	}
 	return r.sendUser(text)
 }
 

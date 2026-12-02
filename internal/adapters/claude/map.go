@@ -48,7 +48,9 @@ type Mapper struct {
 	// the tool never ran.
 	denied map[string]bool
 	tasks  map[string]domain.ItemID
-	hooks  map[string]domain.ItemID
+	// running is set while a turn is under way.
+	running bool
+	hooks   map[string]domain.ItemID
 	// order lists items as created, for finding a tool hook's call.
 	order []domain.ItemID
 }
@@ -104,7 +106,16 @@ func (m *Mapper) Deny(id domain.RequestID) {
 func (m *Mapper) SetTurn(turn domain.TurnID) {
 	m.mu.Lock()
 	m.turn = turn
+	m.running = true
 	m.mu.Unlock()
+}
+
+// Running reports whether a turn is under way: one was sent or the CLI is
+// streaming one, and its result has not arrived.
+func (m *Mapper) Running() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.running
 }
 
 // Pending returns a remembered can_use_tool request without forgetting it.
@@ -130,12 +141,15 @@ func (m *Mapper) mapLine(line []byte) ([]domain.Event, error) {
 	}
 	switch raw.Type {
 	case "stream_event":
+		m.running = true
 		return m.mapStream(&raw), nil
 	case "assistant":
+		m.running = true
 		return m.mapAssistant(&raw), nil
 	case "user":
 		return m.mapUser(&raw), nil
 	case "result":
+		m.running = false
 		return m.mapResult(&raw), nil
 	case "control_request":
 		return m.mapControlRequest(&raw), nil

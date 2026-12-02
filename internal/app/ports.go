@@ -15,6 +15,10 @@ var ErrRequestNotFound = errors.New("request not found")
 var ErrAccountsUnsupported = errors.New("agent account management is not supported")
 var ErrQuotasUnsupported = errors.New("agent quota lookup is not supported")
 
+// ErrNoActiveTurn is returned by AgentRuntime.Steer when the agent has no
+// running turn to add the input to (for example, the turn just ended).
+var ErrNoActiveTurn = errors.New("no running turn to steer")
+
 // ErrModelsUnsupported is returned when no model catalog is configured.
 var ErrModelsUnsupported = errors.New("agent model listing is not supported")
 

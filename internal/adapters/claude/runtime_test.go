@@ -530,3 +530,17 @@ func TestRuntimeRespondKeepsTheRequestWhenTheWriteFails(t *testing.T) {
 		t.Fatal("request forgotten after a failed write")
 	}
 }
+
+func TestRuntimeSteerNeedsARunningTurn(t *testing.T) {
+	rt := startFake(t, app.StartRequest{})
+	if err := rt.Steer(context.Background(), "before"); !errors.Is(err, app.ErrNoActiveTurn) {
+		t.Fatalf("steer before any turn = %v, want ErrNoActiveTurn", err)
+	}
+	if err := rt.Send(context.Background(), "t1", "hi"); err != nil {
+		t.Fatal(err)
+	}
+	waitTurnEnd(t, rt)
+	if err := rt.Steer(context.Background(), "after"); !errors.Is(err, app.ErrNoActiveTurn) {
+		t.Fatalf("steer after the turn = %v, want ErrNoActiveTurn", err)
+	}
+}

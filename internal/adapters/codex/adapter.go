@@ -1027,7 +1027,7 @@ func (r *Runtime) StopTask(ctx context.Context, taskID string) error {
 func (r *Runtime) Steer(ctx context.Context, text string) error {
 	turnID := r.activeTurn()
 	if turnID == "" {
-		return errors.New("codex: no active turn to steer")
+		return fmt.Errorf("codex: %w", app.ErrNoActiveTurn)
 	}
 	_, err := r.current().client.Call(ctx, "turn/steer", map[string]any{
 		"threadId": r.threadID, "expectedTurnId": turnID,

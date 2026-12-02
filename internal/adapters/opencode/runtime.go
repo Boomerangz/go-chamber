@@ -3,6 +3,7 @@ package opencode
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -107,6 +108,10 @@ func (r *Runtime) send(ctx context.Context, turn domain.TurnID, text string, ima
 	}
 	if turn != "" {
 		r.mapper.begin(turn)
+	} else if r.mapper.turn == "" {
+		// A steer without a running turn would start one that never ends.
+		r.mu.Unlock()
+		return fmt.Errorf("opencode: %w", app.ErrNoActiveTurn)
 	}
 	model, variant := r.model, r.variant
 	r.mu.Unlock()
@@ -115,7 +120,8 @@ func (r *Runtime) send(ctx context.Context, turn domain.TurnID, text string, ima
 	}
 	// Only catalogued slash commands run as commands; other slash-prefixed
 	// text stays a prompt, so the model can discuss paths and unknown commands.
-	if strings.HasPrefix(text, "/") && len(images) == 0 {
+	// Steered text joins the running turn, so it is never a command.
+	if strings.HasPrefix(text, "/") && len(images) == 0 && delivery != "steer" {
 		cmds, err := r.server.commands(ctx, r.cwd)
 		if err != nil {
 			return err

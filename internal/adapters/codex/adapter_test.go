@@ -3,6 +3,7 @@ package codex
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -354,8 +355,8 @@ func TestCodexAccountLoggedIn(t *testing.T) {
 
 func TestCodexSteer(t *testing.T) {
 	rt := startCodex(t, app.StartRequest{}, "FAKECODEX_MODE=permission")
-	if err := rt.Steer(context.Background(), "before"); err == nil {
-		t.Fatal("steer without an active turn should fail")
+	if err := rt.Steer(context.Background(), "before"); !errors.Is(err, app.ErrNoActiveTurn) {
+		t.Fatalf("steer without an active turn = %v, want ErrNoActiveTurn", err)
 	}
 	if err := rt.Send(context.Background(), "t1", "hi"); err != nil {
 		t.Fatal(err)

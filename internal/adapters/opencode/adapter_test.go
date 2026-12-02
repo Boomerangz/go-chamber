@@ -812,3 +812,22 @@ func TestMapperStreamsDeltasWithoutResendingTheItem(t *testing.T) {
 		t.Fatalf("end: %+v", out)
 	}
 }
+
+func TestSteerNeedsARunningTurnAndIsNeverACommand(t *testing.T) {
+	f := factory(t, "slow")
+	rt := start(t, f, "s", t.TempDir())
+	if err := rt.Steer(context.Background(), "before"); !errors.Is(err, app.ErrNoActiveTurn) {
+		t.Fatalf("steer before any turn = %v, want ErrNoActiveTurn", err)
+	}
+	send(t, rt, "wait")
+	collect(t, rt, domain.EventTextDelta)
+	if err := rt.Steer(context.Background(), "/echo more"); err != nil {
+		t.Fatal(err)
+	}
+	if r := result(t, rt); !strings.Contains(r.Text, "/echo more") {
+		t.Fatalf("steer ran as a command: %+v", r)
+	}
+	if err := rt.Steer(context.Background(), "after"); !errors.Is(err, app.ErrNoActiveTurn) {
+		t.Fatalf("steer after the turn = %v, want ErrNoActiveTurn", err)
+	}
+}
