@@ -96,5 +96,6 @@ Go-пороги задаёт и проверяет `scripts/coverage-gate`.
 - Swift на одних Command Line Tools: XCTest нет (только Swift Testing), макросов `#Preview` и
   `@Entry` нет. SwiftPM не передаёт компилятору плагин макросов Swift Testing — без
   `-Xswiftc -plugin-path …/host/plugins/testing` `@Test` не компилируется; `make test-desk`
-  передаёт его сам.
+  передаёт его сам. С тулчейном Xcode флаг не нужен, но и не мешает. Пока лицензия Xcode не
+  принята, `swift` падает везде; обход — `DEVELOPER_DIR=/Library/Developer/CommandLineTools`.
 - Тесты и линт ограничены 4 воркерами (`-p 4`, `-j 4`): на машине параллельно работают агенты.
