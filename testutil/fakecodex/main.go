@@ -20,6 +20,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"strconv"
 	"strings"
 	"time"
@@ -118,6 +119,13 @@ func main() {
 	enc = json.NewEncoder(out)
 
 	mode := envOr("FAKECODEX_MODE", "auto")
+	if pidfile := os.Getenv("FAKECODEX_CHILD_PIDFILE"); pidfile != "" {
+		// A shell command the server started.
+		child := exec.Command("sleep", "20")
+		if child.Start() == nil {
+			_ = os.WriteFile(pidfile, []byte(strconv.Itoa(child.Process.Pid)), 0o600)
+		}
+	}
 	pending := map[string]func(result json.RawMessage){}
 
 	scanner := bufio.NewScanner(os.Stdin)

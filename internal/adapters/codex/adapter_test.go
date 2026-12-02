@@ -7,7 +7,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -634,5 +636,50 @@ func TestCodexConcurrentAttachLoserCloseKeepsTheWinner(t *testing.T) {
 	events := drainCodex(t, winner, func(ev domain.Event) bool { return ev.Item != nil })
 	if len(events) == 0 || events[len(events)-1].Item == nil {
 		t.Fatalf("winner lost its stream: %+v", events)
+	}
+}
+
+func TestCodexCloseEndsTheTurnAndItsRequests(t *testing.T) {
+	rt := startCodex(t, app.StartRequest{}, "FAKECODEX_MODE=permission")
+	if err := rt.Send(context.Background(), "t1", "rm -rf x"); err != nil {
+		t.Fatal(err)
+	}
+	req := waitCodexRequest(t, rt)
+	srv, thread := rt.server, rt.threadID
+	if err := rt.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		srv.pmu.Lock()
+		_, open := srv.pending[req.ID]
+		srv.pmu.Unlock()
+		if !open && srv.runningTurn(thread) == "" {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("after Close: request open=%v, turn %q still running", open, srv.runningTurn(thread))
+		}
+	}
+}
+
+// alive probes a test's own grandchild with signal 0, which sends nothing.
+func alive(pid int) bool { return syscall.Kill(pid, 0) == nil }
+
+func TestCodexFactoryCloseEndsTheProcessGroup(t *testing.T) {
+	pidfile := filepath.Join(t.TempDir(), "child.pid")
+	f := &Factory{Binary: fakeBin, Env: []string{"FAKECODEX_CHILD_PIDFILE=" + pidfile}, Stderr: os.Stderr, InitTimeout: 10 * time.Second}
+	if _, err := f.Start(context.Background(), app.StartRequest{SessionID: "s", Cwd: t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(pidfile)
+	pid, _ := strconv.Atoi(string(b))
+	if pid <= 1 || !alive(pid) {
+		t.Fatalf("child pid %d is not running", pid)
+	}
+	f.Close()
+	for deadline := time.Now().Add(3 * time.Second); alive(pid); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("app-server's child outlived Factory.Close")
+		}
 	}
 }

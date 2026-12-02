@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/igorzygin/go-chamber/internal/app"
@@ -195,6 +196,8 @@ func (f *Factory) supervise(dead *Server) {
 func (f *Factory) startServer(ctx context.Context) (*Server, error) {
 	cmd := exec.Command(f.binary(), append([]string{"app-server"}, f.Args...)...)
 	cmd.Env = append(os.Environ(), f.Env...)
+	// Its own process group, so closing it also ends the commands it runs.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -224,6 +227,12 @@ func (f *Factory) startServer(ctx context.Context) (*Server, error) {
 	go func() {
 		// Wait closes stdout, so it must not run before the reader is done.
 		<-s.client.Done()
+		// End what the server left running while its group id is still
+		// ours, then reap it.
+		s.groupMu.Lock()
+		s.killGroupLocked()
+		s.reaped = true
+		s.groupMu.Unlock()
 		_ = cmd.Wait()
 		f.supervise(s)
 	}()
@@ -238,11 +247,11 @@ func (f *Factory) startServer(ctx context.Context) (*Server, error) {
 		"clientInfo":   map[string]string{"name": "go-chamber", "title": "go-chamber", "version": "0.1"},
 		"capabilities": map[string]any{"experimentalApi": true},
 	}); err != nil {
-		_ = cmd.Process.Kill()
+		s.kill()
 		return nil, fmt.Errorf("codex: initialize: %w", err)
 	}
 	if err := s.client.Notify("initialized", map[string]any{}); err != nil {
-		_ = cmd.Process.Kill()
+		s.kill()
 		return nil, fmt.Errorf("codex: initialized: %w", err)
 	}
 	return s, nil
@@ -257,10 +266,13 @@ type pendingServerRequest struct {
 
 // Server owns one app-server process and dispatches per-thread messages.
 type Server struct {
-	log    io.Writer
-	cmd    *exec.Cmd
-	stdin  io.WriteCloser
-	client *Client
+	log io.Writer
+	cmd *exec.Cmd
+	// groupMu orders signals to the process group before the reap.
+	groupMu sync.Mutex
+	reaped  bool
+	stdin   io.WriteCloser
+	client  *Client
 
 	mu      sync.Mutex
 	threads map[string]*Runtime
@@ -447,13 +459,34 @@ func (s *Server) resume(rt *Runtime) error {
 	return nil
 }
 
-// Close terminates the process.
+// Close terminates the process and the commands it runs.
 func (s *Server) Close() error {
 	_ = s.stdin.Close()
-	if s.cmd.Process != nil {
-		_ = s.cmd.Process.Kill()
-	}
+	s.kill()
 	return nil
+}
+
+func (s *Server) kill() {
+	if s.cmd.Process == nil {
+		return
+	}
+	s.groupMu.Lock()
+	s.killGroupLocked()
+	s.groupMu.Unlock()
+	_ = s.cmd.Process.Kill()
+}
+
+// killGroupLocked signals the server's process group. The server leads a
+// group of its own (Setpgid), so the group id is its pid, reserved until
+// Wait reaps it; after that the number may name someone else's group, so it
+// is never signalled again. A pid ≤ 1 is never used: its negative would
+// reach every process the user owns.
+func (s *Server) killGroupLocked() {
+	p := s.cmd.Process
+	if s.reaped || p == nil || p.Pid <= 1 {
+		return
+	}
+	_ = syscall.Kill(-p.Pid, syscall.SIGKILL)
 }
 
 // RateLimits reads the account's current rate limits.
@@ -1144,7 +1177,47 @@ func (r *Runtime) Close() error {
 	r.refs = 0
 	r.mu.Unlock()
 	r.discard()
+	r.abandon()
 	return nil
+}
+
+// abandon ends what the closed thread left running, as a closed Claude
+// process would: its pending approvals and questions are cancelled (nobody
+// can answer them any more) and its running turn is interrupted. It runs in
+// the background so Close never waits on app-server.
+func (r *Runtime) abandon() {
+	srv := r.current()
+	turnID := srv.runningTurn(r.threadID)
+	if turnID == "" {
+		turnID = r.activeTurn()
+	}
+	srv.pmu.Lock()
+	var open []pendingServerRequest
+	for id, p := range srv.pending {
+		if p.threadID == r.threadID {
+			open = append(open, p)
+			delete(srv.pending, id)
+		}
+	}
+	srv.pmu.Unlock()
+	if turnID == "" && len(open) == 0 {
+		return
+	}
+	go func() {
+		for _, p := range open {
+			if result, err := codexDecision(p, app.RequestAnswer{Message: "cancel"}); err == nil {
+				_ = srv.client.Respond(p.id, result)
+			} else {
+				_ = srv.client.RespondError(p.id, -32000, "the session was closed")
+			}
+		}
+		if turnID == "" {
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_, _ = srv.client.Call(ctx, "turn/interrupt", map[string]any{"threadId": r.threadID, "turnId": turnID})
+	}()
 }
 
 // discard detaches and stops the runtime for every holder.
