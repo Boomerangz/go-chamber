@@ -1,0 +1,147 @@
+{
+  "seq": 9,
+  "sessionId": "event.SessionID",
+  "type": "event.Type",
+  "session": {
+    "pinned": true,
+    "pinRevision": 25,
+    "id": "event.Session.ID",
+    "agent": "event.Session.Agent",
+    "cwd": "event.Session.Cwd",
+    "nativeId": "event.Session.NativeID",
+    "parentId": "event.Session.ParentID",
+    "forkOf": "event.Session.ForkOf",
+    "status": "event.Session.Status",
+    "title": "event.Session.Title",
+    "interruption": {
+      "reason": "event.Session.Interruption.Reason",
+      "resumeAfter": "2026-01-02T03:04:05.123456789Z",
+      "withRequest": true,
+      "request": "event.Session.Interruption.Request"
+    },
+    "autoContinue": true,
+    "approvalReviewer": "event.Session.ApprovalReviewer",
+    "permissionMode": "event.Session.PermissionMode",
+    "createdAt": "2026-01-02T03:04:05.123456789Z",
+    "activeAt": "2026-01-02T03:04:05.123456789Z",
+    "model": "event.Session.Model",
+    "effort": "event.Session.Effort",
+    "worktree": {
+      "repo": "event.Session.Worktree.Repo",
+      "path": "event.Session.Worktree.Path",
+      "branch": "event.Session.Worktree.Branch",
+      "base": "event.Session.Worktree.Base",
+      "removed": true
+    },
+    "archivedAt": "2026-01-02T03:04:05.123456789Z",
+    "folderGone": true,
+    "seen": {
+      "item": "event.Session.Seen.Item",
+      "at": "2026-01-02T03:04:05.123456789Z"
+    },
+    "endedAt": "2026-01-02T03:04:05.123456789Z",
+    "backgroundTasks": 29,
+    "goal": {
+      "objective": "event.Session.Goal.Objective",
+      "status": "event.Session.Goal.Status",
+      "tokenBudget": 30,
+      "tokensUsed": 29,
+      "turnsUsed": 28,
+      "blockedStreak": 32,
+      "auditFailures": 32,
+      "note": "event.Session.Goal.Note"
+    }
+  },
+  "item": {
+    "id": "event.Item.ID",
+    "sessionId": "event.Item.SessionID",
+    "turnId": "event.Item.TurnID",
+    "parentItemId": "event.Item.ParentItemID",
+    "kind": "event.Item.Kind",
+    "status": "event.Item.Status",
+    "text": "event.Item.Text",
+    "name": "event.Item.Name",
+    "input": {
+      "key": "value"
+    },
+    "path": "event.Item.Path",
+    "diff": "event.Item.Diff",
+    "exitCode": 19,
+    "agentId": "event.Item.AgentID",
+    "outcome": "event.Item.Outcome",
+    "decision": "event.Item.Decision",
+    "images": [
+      "event.Item.Images[0]"
+    ],
+    "outlivesTurn": true,
+    "origin": "event.Item.Origin"
+  },
+  "delta": {
+    "itemId": "event.Delta.ItemID",
+    "text": "event.Delta.Text"
+  },
+  "request": {
+    "id": "event.Request.ID",
+    "sessionId": "event.Request.SessionID",
+    "turnId": "event.Request.TurnID",
+    "itemId": "event.Request.ItemID",
+    "kind": "event.Request.Kind",
+    "title": "event.Request.Title",
+    "prompt": "event.Request.Prompt",
+    "payload": {
+      "key": "value"
+    },
+    "state": "event.Request.State",
+    "answer": {
+      "key": "value"
+    },
+    "openedAt": "2026-01-02T03:04:05.123456789Z"
+  },
+  "result": {
+    "interruptionReason": "event.Result.InterruptionReason",
+    "text": "event.Result.Text",
+    "isError": true,
+    "error": "event.Result.Error",
+    "costUsd": 20.5,
+    "inputTokens": 24,
+    "outputTokens": 25,
+    "permissionDenials": 30,
+    "stopped": true
+  },
+  "subagent": {
+    "threadId": "event.Subagent.ThreadID",
+    "title": "event.Subagent.Title"
+  },
+  "quota": {
+    "agent": "event.Quota.Agent",
+    "windows": [
+      {
+        "name": "event.Quota.Windows[0].Name",
+        "usedPct": 30.5,
+        "resetsAt": "2026-01-02T03:04:05.123456789Z",
+        "status": "event.Quota.Windows[0].Status"
+      }
+    ],
+    "plan": "event.Quota.Plan",
+    "reached": true,
+    "updatedAt": "2026-01-02T03:04:05.123456789Z"
+  },
+  "usage": {
+    "inputTokens": 23,
+    "outputTokens": 24,
+    "totalTokens": 23,
+    "costUsd": 19.5
+  },
+  "title": "event.Title",
+  "backgroundCount": 21,
+  "goal": {
+    "objective": "event.Goal.Objective",
+    "status": "event.Goal.Status",
+    "tokenBudget": 22,
+    "tokensUsed": 21,
+    "turnsUsed": 20,
+    "blockedStreak": 24,
+    "auditFailures": 24,
+    "note": "event.Goal.Note"
+  }
+}

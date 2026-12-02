@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/wire"
 )
 
 const maxImageBytes = 10 << 20
@@ -64,7 +65,7 @@ func (s *server) uploadImage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]string{"id": name, "mimeType": mime})
+	writeJSON(w, http.StatusCreated, wire.ImageUpload{ID: name, MimeType: mime})
 }
 
 func (s *server) serveImage(w http.ResponseWriter, r *http.Request) {

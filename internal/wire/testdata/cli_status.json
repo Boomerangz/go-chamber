@@ -1,0 +1,18 @@
+{
+  "agent": "cli_status.Agent",
+  "name": "cli_status.Name",
+  "capabilities": {
+    "steer": true,
+    "images": true,
+    "fork": true,
+    "subagents": true,
+    "permissionModes": true,
+    "approvalReviewer": true,
+    "login": true,
+    "quotas": true,
+    "historyImport": true
+  },
+  "found": true,
+  "path": "cli_status.Path",
+  "hint": "cli_status.Hint"
+}

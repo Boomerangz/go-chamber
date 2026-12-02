@@ -9,7 +9,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/go-chamber/internal/wire"
 )
 
 // PresenceTracker learns from each open page where the owner is, and says
@@ -24,14 +24,7 @@ type PresenceTracker interface {
 // presenceFrame travels both ways on the event socket. A page says what it
 // shows and whether it is visible and focused; the server says which page
 // the owner was at last (active).
-type presenceFrame struct {
-	Type    string           `json:"type"`
-	Client  string           `json:"client,omitempty"`
-	Session domain.SessionID `json:"session,omitempty"`
-	Visible bool             `json:"visible,omitempty"`
-	Focused bool             `json:"focused,omitempty"`
-	Active  *string          `json:"active,omitempty"`
-}
+type presenceFrame = wire.PresenceFrame
 
 // websocket streams normalized events to a client until it disconnects. The
 // connection is already authenticated by the token middleware. The page
@@ -47,7 +40,8 @@ func (s *server) websocket(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	sub := s.cfg.Events.Subscribe()
 	defer sub.Close()
-	if err := writeEvent(ctx, c, map[string]string{"type": "server.version", "version": s.cfg.Version}); err != nil {
+	hello := wire.ServerVersionFrame{Type: wire.FrameServerVersion, Version: s.cfg.Version, Protocol: wire.ProtocolVersion}
+	if err := writeEvent(ctx, c, hello); err != nil {
 		return
 	}
 
@@ -59,7 +53,7 @@ func (s *server) websocket(w http.ResponseWriter, r *http.Request) {
 		defer stop()
 		active = updates
 		now := presence.Active()
-		if err := writeEvent(ctx, c, presenceFrame{Type: "presence", Active: &now}); err != nil {
+		if err := writeEvent(ctx, c, presenceFrame{Type: wire.FramePresence, Active: &now}); err != nil {
 			return
 		}
 	}
@@ -74,7 +68,7 @@ func (s *server) websocket(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			var f presenceFrame
-			if json.Unmarshal(data, &f) != nil || f.Type != "presence" || f.Client == "" {
+			if json.Unmarshal(data, &f) != nil || f.Type != wire.FramePresence || f.Client == "" {
 				continue
 			}
 			select {
@@ -121,7 +115,7 @@ func (s *server) websocket(w http.ResponseWriter, r *http.Request) {
 				active = nil
 				continue
 			}
-			if err := writeEvent(ctx, c, presenceFrame{Type: "presence", Active: &now}); err != nil {
+			if err := writeEvent(ctx, c, presenceFrame{Type: wire.FramePresence, Active: &now}); err != nil {
 				return
 			}
 		case <-sub.Done():

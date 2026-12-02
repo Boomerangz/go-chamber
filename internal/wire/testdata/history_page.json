@@ -1,0 +1,154 @@
+{
+  "events": [
+    {
+      "seq": 26,
+      "sessionId": "history_page.Events[0].SessionID",
+      "type": "history_page.Events[0].Type",
+      "session": {
+        "pinned": true,
+        "pinRevision": 42,
+        "id": "history_page.Events[0].Session.ID",
+        "agent": "history_page.Events[0].Session.Agent",
+        "cwd": "history_page.Events[0].Session.Cwd",
+        "nativeId": "history_page.Events[0].Session.NativeID",
+        "parentId": "history_page.Events[0].Session.ParentID",
+        "forkOf": "history_page.Events[0].Session.ForkOf",
+        "status": "history_page.Events[0].Session.Status",
+        "title": "history_page.Events[0].Session.Title",
+        "interruption": {
+          "reason": "history_page.Events[0].Session.Interruption.Reason",
+          "resumeAfter": "2026-01-02T03:04:05.123456789Z",
+          "withRequest": true,
+          "request": "history_page.Events[0].Session.Interruption.Request"
+        },
+        "autoContinue": true,
+        "approvalReviewer": "history_page.Events[0].Session.ApprovalReviewer",
+        "permissionMode": "history_page.Events[0].Session.PermissionMode",
+        "createdAt": "2026-01-02T03:04:05.123456789Z",
+        "activeAt": "2026-01-02T03:04:05.123456789Z",
+        "model": "history_page.Events[0].Session.Model",
+        "effort": "history_page.Events[0].Session.Effort",
+        "worktree": {
+          "repo": "history_page.Events[0].Session.Worktree.Repo",
+          "path": "history_page.Events[0].Session.Worktree.Path",
+          "branch": "history_page.Events[0].Session.Worktree.Branch",
+          "base": "history_page.Events[0].Session.Worktree.Base",
+          "removed": true
+        },
+        "archivedAt": "2026-01-02T03:04:05.123456789Z",
+        "folderGone": true,
+        "seen": {
+          "item": "history_page.Events[0].Session.Seen.Item",
+          "at": "2026-01-02T03:04:05.123456789Z"
+        },
+        "endedAt": "2026-01-02T03:04:05.123456789Z",
+        "backgroundTasks": 46,
+        "goal": {
+          "objective": "history_page.Events[0].Session.Goal.Objective",
+          "status": "history_page.Events[0].Session.Goal.Status",
+          "tokenBudget": 47,
+          "tokensUsed": 46,
+          "turnsUsed": 45,
+          "blockedStreak": 49,
+          "auditFailures": 49,
+          "note": "history_page.Events[0].Session.Goal.Note"
+        }
+      },
+      "item": {
+        "id": "history_page.Events[0].Item.ID",
+        "sessionId": "history_page.Events[0].Item.SessionID",
+        "turnId": "history_page.Events[0].Item.TurnID",
+        "parentItemId": "history_page.Events[0].Item.ParentItemID",
+        "kind": "history_page.Events[0].Item.Kind",
+        "status": "history_page.Events[0].Item.Status",
+        "text": "history_page.Events[0].Item.Text",
+        "name": "history_page.Events[0].Item.Name",
+        "input": {
+          "key": "value"
+        },
+        "path": "history_page.Events[0].Item.Path",
+        "diff": "history_page.Events[0].Item.Diff",
+        "exitCode": 36,
+        "agentId": "history_page.Events[0].Item.AgentID",
+        "outcome": "history_page.Events[0].Item.Outcome",
+        "decision": "history_page.Events[0].Item.Decision",
+        "images": [
+          "history_page.Events[0].Item.Images[0]"
+        ],
+        "outlivesTurn": true,
+        "origin": "history_page.Events[0].Item.Origin"
+      },
+      "delta": {
+        "itemId": "history_page.Events[0].Delta.ItemID",
+        "text": "history_page.Events[0].Delta.Text"
+      },
+      "request": {
+        "id": "history_page.Events[0].Request.ID",
+        "sessionId": "history_page.Events[0].Request.SessionID",
+        "turnId": "history_page.Events[0].Request.TurnID",
+        "itemId": "history_page.Events[0].Request.ItemID",
+        "kind": "history_page.Events[0].Request.Kind",
+        "title": "history_page.Events[0].Request.Title",
+        "prompt": "history_page.Events[0].Request.Prompt",
+        "payload": {
+          "key": "value"
+        },
+        "state": "history_page.Events[0].Request.State",
+        "answer": {
+          "key": "value"
+        },
+        "openedAt": "2026-01-02T03:04:05.123456789Z"
+      },
+      "result": {
+        "interruptionReason": "history_page.Events[0].Result.InterruptionReason",
+        "text": "history_page.Events[0].Result.Text",
+        "isError": true,
+        "error": "history_page.Events[0].Result.Error",
+        "costUsd": 37.5,
+        "inputTokens": 41,
+        "outputTokens": 42,
+        "permissionDenials": 47,
+        "stopped": true
+      },
+      "subagent": {
+        "threadId": "history_page.Events[0].Subagent.ThreadID",
+        "title": "history_page.Events[0].Subagent.Title"
+      },
+      "quota": {
+        "agent": "history_page.Events[0].Quota.Agent",
+        "windows": [
+          {
+            "name": "history_page.Events[0].Quota.Windows[0].Name",
+            "usedPct": 47.5,
+            "resetsAt": "2026-01-02T03:04:05.123456789Z",
+            "status": "history_page.Events[0].Quota.Windows[0].Status"
+          }
+        ],
+        "plan": "history_page.Events[0].Quota.Plan",
+        "reached": true,
+        "updatedAt": "2026-01-02T03:04:05.123456789Z"
+      },
+      "usage": {
+        "inputTokens": 40,
+        "outputTokens": 41,
+        "totalTokens": 40,
+        "costUsd": 36.5
+      },
+      "title": "history_page.Events[0].Title",
+      "backgroundCount": 38,
+      "goal": {
+        "objective": "history_page.Events[0].Goal.Objective",
+        "status": "history_page.Events[0].Goal.Status",
+        "tokenBudget": 39,
+        "tokensUsed": 38,
+        "turnsUsed": 37,
+        "blockedStreak": 41,
+        "auditFailures": 41,
+        "note": "history_page.Events[0].Goal.Note"
+      }
+    }
+  ],
+  "before": 19,
+  "hasMore": true,
+  "lastSeq": 20
+}

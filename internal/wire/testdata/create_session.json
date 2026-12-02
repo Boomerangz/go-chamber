@@ -1,0 +1,7 @@
+{
+  "agent": "create_session.Agent",
+  "cwd": "create_session.Cwd",
+  "model": "create_session.Model",
+  "effort": "create_session.Effort",
+  "permissionMode": "create_session.PermissionMode"
+}

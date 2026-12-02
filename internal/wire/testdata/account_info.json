@@ -1,0 +1,11 @@
+{
+  "agent": "account_info.Agent",
+  "loggedIn": true,
+  "authMode": "account_info.AuthMode",
+  "email": "account_info.Email",
+  "plan": "account_info.Plan",
+  "cliMissing": true,
+  "providers": [
+    "account_info.Providers[0]"
+  ]
+}

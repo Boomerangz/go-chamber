@@ -12,6 +12,7 @@ import (
 
 	"github.com/igorzygin/go-chamber/internal/app"
 	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/go-chamber/internal/wire"
 )
 
 // Terminals is the subset of the terminal use cases the HTTP API needs.
@@ -28,18 +29,13 @@ type Terminals interface {
 // listTerminals names the server run in a header: shells don't outlive it,
 // so a client that knew shells of another run knows they ended with it.
 func (s *server) listTerminals(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("X-Go-Chamber-Terminal-Protocol", strconv.Itoa(s.terminalProtocol()))
-	w.Header().Set("X-Go-Chamber-Run", strconv.FormatInt(s.started.UnixNano(), 36))
+	w.Header().Set(wire.HeaderTerminalProtocol, strconv.Itoa(s.terminalProtocol()))
+	w.Header().Set(wire.HeaderRun, strconv.FormatInt(s.started.UnixNano(), 36))
 	writeJSON(w, http.StatusOK, s.cfg.Terminals.List())
 }
 
 func (s *server) openTerminal(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Cwd       string           `json:"cwd"`
-		SessionID domain.SessionID `json:"sessionId"`
-		Cols      uint16           `json:"cols"`
-		Rows      uint16           `json:"rows"`
-	}
+	var body wire.OpenTerminal
 	if !decode(w, r, &body) {
 		return
 	}
@@ -63,16 +59,9 @@ func (s *server) closeTerminal(w http.ResponseWriter, r *http.Request) {
 
 // terminalControl is a text frame from the client; binary frames are raw
 // keyboard input.
-type terminalControl struct {
-	Type string `json:"type"`
-	Cols uint16 `json:"cols,omitempty"`
-	Rows uint16 `json:"rows,omitempty"`
-}
+type terminalControl = wire.TerminalControl
 
-type terminalExit struct {
-	Type string `json:"type"`
-	Code int    `json:"code"`
-}
+type terminalExit = wire.TerminalExit
 
 // terminalPTY attaches a WebSocket to a shell: binary frames carry output
 // (scrollback first) and input; text frames carry resize requests and the

@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/go-chamber/internal/wire"
 )
 
 // SessionWatcher records that the owner looked at a session.
@@ -12,9 +13,7 @@ type SessionWatcher interface {
 	MarkSeen(ctx context.Context, id domain.SessionID, item domain.ItemID) (domain.SessionSnapshot, error)
 }
 
-type seenBody struct {
-	Item domain.ItemID `json:"item"`
-}
+type seenBody = wire.Seen
 
 func (s *server) seenRoutes() {
 	w, ok := s.cfg.Sessions.(SessionWatcher)

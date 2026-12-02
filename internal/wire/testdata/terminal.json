@@ -1,0 +1,10 @@
+{
+  "id": "terminal.ID",
+  "cwd": "terminal.Cwd",
+  "shell": "terminal.Shell",
+  "title": "terminal.Title",
+  "sessionId": "terminal.SessionID",
+  "status": "terminal.Status",
+  "exitCode": 17,
+  "createdAt": "2026-01-02T03:04:05.123456789Z"
+}

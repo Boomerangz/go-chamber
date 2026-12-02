@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/go-chamber/internal/wire"
 )
 
 type SessionPinner interface {
@@ -14,9 +15,7 @@ type SessionPinner interface {
 func (s *server) pinRoutes() {
 	if p, ok := s.cfg.Sessions.(SessionPinner); ok {
 		s.mux.HandleFunc("POST /api/sessions/{id}/pin", func(w http.ResponseWriter, r *http.Request) {
-			var body struct {
-				Pinned *bool `json:"pinned"`
-			}
+			var body wire.Pin
 			if !decode(w, r, &body) {
 				return
 			}

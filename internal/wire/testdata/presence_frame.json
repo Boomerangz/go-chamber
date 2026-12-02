@@ -1,0 +1,8 @@
+{
+  "type": "presence_frame.Type",
+  "client": "presence_frame.Client",
+  "session": "presence_frame.Session",
+  "visible": true,
+  "focused": true,
+  "active": "presence_frame.Active"
+}

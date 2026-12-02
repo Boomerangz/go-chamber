@@ -1,0 +1,14 @@
+{
+  "agent": "quota.Agent",
+  "windows": [
+    {
+      "name": "quota.Windows[0].Name",
+      "usedPct": 24.5,
+      "resetsAt": "2026-01-02T03:04:05.123456789Z",
+      "status": "quota.Windows[0].Status"
+    }
+  ],
+  "plan": "quota.Plan",
+  "reached": true,
+  "updatedAt": "2026-01-02T03:04:05.123456789Z"
+}

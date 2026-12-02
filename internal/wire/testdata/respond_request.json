@@ -1,0 +1,13 @@
+{
+  "behavior": "respond_request.Behavior",
+  "message": "respond_request.Message",
+  "allowForSession": true,
+  "answers": {
+    "key": [
+      "respond_request.Answers[key][0]"
+    ]
+  },
+  "content": {
+    "key": "value"
+  }
+}

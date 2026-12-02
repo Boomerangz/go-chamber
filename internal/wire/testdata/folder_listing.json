@@ -1,0 +1,12 @@
+{
+  "path": "folder_listing.Path",
+  "parent": "folder_listing.Parent",
+  "home": "folder_listing.Home",
+  "folders": [
+    {
+      "name": "folder_listing.Folders[0].Name",
+      "path": "folder_listing.Folders[0].Path",
+      "repo": true
+    }
+  ]
+}

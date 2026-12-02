@@ -12,6 +12,7 @@ import (
 
 	"github.com/igorzygin/go-chamber/internal/adapters/hub"
 	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/go-chamber/internal/wire"
 )
 
 func TestWebSocketStreamsEvents(t *testing.T) {
@@ -28,7 +29,7 @@ func TestWebSocketStreamsEvents(t *testing.T) {
 		t.Fatalf("dial: %v", err)
 	}
 	defer func() { _ = c.CloseNow() }()
-	var hello map[string]string
+	var hello map[string]any
 	if err := wsjson.Read(ctx, c, &hello); err != nil || hello["type"] != "server.version" {
 		t.Fatalf("hello = %v, err %v", hello, err)
 	}
@@ -65,12 +66,15 @@ func TestWebSocketVersionSurvivesRestartButChangesWithBuild(t *testing.T) {
 	for _, version := range []string{"build-a", "build-a", "build-b"} {
 		ts := httptest.NewServer(NewServer(Config{Token: testToken, Events: hub.New(), Version: version}))
 		c := dialEvents(ctx, t, ts.URL)
-		var got map[string]string
+		var got wire.ServerVersionFrame
 		err := wsjson.Read(ctx, c, &got)
 		_ = c.CloseNow()
 		ts.Close()
-		if err != nil || got["type"] != "server.version" || got["version"] != version {
-			t.Fatalf("hello = %v, want version %q, err %v", got, version, err)
+		if err != nil || got.Type != wire.FrameServerVersion || got.Version != version {
+			t.Fatalf("hello = %+v, want version %q, err %v", got, version, err)
+		}
+		if got.Protocol != wire.ProtocolVersion {
+			t.Fatalf("protocol = %d, want %d", got.Protocol, wire.ProtocolVersion)
 		}
 	}
 }

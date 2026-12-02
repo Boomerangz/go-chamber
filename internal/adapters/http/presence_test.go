@@ -91,7 +91,7 @@ func TestWebSocketWithoutPresenceStillStreams(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	c := dialEvents(ctx, t, ts.URL)
-	var hello map[string]string
+	var hello map[string]any
 	if err := wsjson.Read(ctx, c, &hello); err != nil || hello["type"] != "server.version" {
 		t.Fatalf("hello = %v, err %v", hello, err)
 	}

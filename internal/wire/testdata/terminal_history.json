@@ -1,0 +1,10 @@
+{
+  "lines": [
+    {
+      "id": 28,
+      "text": "terminal_history.Lines[0].Text"
+    }
+  ],
+  "nextBefore": 27,
+  "evictedThrough": 31
+}

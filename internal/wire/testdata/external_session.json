@@ -1,0 +1,7 @@
+{
+  "agent": "external_session.Agent",
+  "nativeId": "external_session.NativeID",
+  "cwd": "external_session.Cwd",
+  "title": "external_session.Title",
+  "updatedAt": "2026-01-02T03:04:05.123456789Z"
+}

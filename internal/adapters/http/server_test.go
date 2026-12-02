@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 	"testing/fstest"
+
+	"github.com/igorzygin/go-chamber/internal/wire"
 )
 
 const testToken = "s3cret"
@@ -49,9 +51,13 @@ func TestAPIAcceptsCookie(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("code = %d, want 200", rec.Code)
 	}
-	var body map[string]string
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body["status"] != "ok" {
+	var body wire.Health
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body.Status != "ok" {
 		t.Fatalf("body = %q, err = %v", rec.Body.String(), err)
+	}
+	// A native client may meet an older or newer server; it compares this.
+	if body.Protocol != wire.ProtocolVersion {
+		t.Fatalf("protocol = %d, want %d", body.Protocol, wire.ProtocolVersion)
 	}
 	if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
 		t.Fatalf("content-type = %q", ct)

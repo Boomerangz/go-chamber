@@ -1,0 +1,6 @@
+{
+  "name": "command.Name",
+  "description": "command.Description",
+  "argumentHint": "command.ArgumentHint",
+  "insert": "command.Insert"
+}

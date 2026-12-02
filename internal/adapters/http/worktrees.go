@@ -7,6 +7,7 @@ import (
 
 	"github.com/igorzygin/go-chamber/internal/app"
 	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/go-chamber/internal/wire"
 )
 
 // Worktrees creates worktree sessions and reports a session folder's changes.
@@ -40,22 +41,11 @@ func (s *server) unmerged(w http.ResponseWriter, r *http.Request) {
 		s.failWorktree(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, struct {
-		Unmerged *app.Unmerged `json:"unmerged"`
-	}{branch})
+	writeJSON(w, http.StatusOK, wire.UnmergedResponse{Unmerged: branch})
 }
 
 func (s *server) createWorktree(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Agent  domain.AgentKind `json:"agent"`
-		Cwd    string           `json:"cwd"`
-		Branch string           `json:"branch"`
-		Model  string           `json:"model"`
-		Effort string           `json:"effort"`
-		Mode   string           `json:"permissionMode"`
-		// Continue checks out the existing branch instead of making one.
-		Continue bool `json:"continue"`
-	}
+	var body wire.CreateWorktree
 	if !decode(w, r, &body) {
 		return
 	}
@@ -74,8 +64,8 @@ func (s *server) createWorktree(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if body.Mode != "" && s.cfg.Sessions != nil {
-		if session, err = s.cfg.Sessions.SetPermissionMode(r.Context(), session.ID, body.Mode); err != nil {
+	if body.PermissionMode != "" && s.cfg.Sessions != nil {
+		if session, err = s.cfg.Sessions.SetPermissionMode(r.Context(), session.ID, body.PermissionMode); err != nil {
 			s.fail(w, err)
 			return
 		}
@@ -107,9 +97,7 @@ func (s *server) fileDiff(w http.ResponseWriter, r *http.Request) {
 		s.failWorktree(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, struct {
-		Diff string `json:"diff"`
-	}{diff})
+	writeJSON(w, http.StatusOK, wire.Diff{Diff: diff})
 }
 
 func (s *server) failWorktree(w http.ResponseWriter, err error) {
@@ -118,11 +106,11 @@ func (s *server) failWorktree(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
 	case errors.Is(err, app.ErrBranchExists):
 		// The form offers to continue on it.
-		writeJSON(w, http.StatusConflict, errorBody{Error: err.Error(), Code: "branch_exists"})
+		writeJSON(w, http.StatusConflict, errorBody{Error: err.Error(), Code: wire.CodeBranchExists})
 	case errors.Is(err, app.ErrBranchCheckedOut):
-		writeJSON(w, http.StatusConflict, errorBody{Error: err.Error(), Code: "branch_checked_out"})
+		writeJSON(w, http.StatusConflict, errorBody{Error: err.Error(), Code: wire.CodeBranchCheckedOut})
 	case errors.Is(err, app.ErrNoBranch):
-		writeJSON(w, http.StatusConflict, errorBody{Error: err.Error(), Code: "no_branch"})
+		writeJSON(w, http.StatusConflict, errorBody{Error: err.Error(), Code: wire.CodeNoBranch})
 	case errors.Is(err, app.ErrWorktreeDirty), errors.Is(err, app.ErrNoWorktree), errors.Is(err, app.ErrWorktreeExists):
 		writeJSON(w, http.StatusConflict, errorBody{Error: err.Error()})
 	default:

@@ -1,0 +1,17 @@
+{
+  "id": "request.ID",
+  "sessionId": "request.SessionID",
+  "turnId": "request.TurnID",
+  "itemId": "request.ItemID",
+  "kind": "request.Kind",
+  "title": "request.Title",
+  "prompt": "request.Prompt",
+  "payload": {
+    "key": "value"
+  },
+  "state": "request.State",
+  "answer": {
+    "key": "value"
+  },
+  "openedAt": "2026-01-02T03:04:05.123456789Z"
+}

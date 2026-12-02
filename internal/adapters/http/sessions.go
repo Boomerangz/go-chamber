@@ -9,6 +9,7 @@ import (
 
 	"github.com/igorzygin/go-chamber/internal/app"
 	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/go-chamber/internal/wire"
 )
 
 // Sessions is the subset of the session manager the HTTP API needs.
@@ -83,7 +84,7 @@ func (s *server) routes() {
 }
 
 func (s *server) health(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	writeJSON(w, http.StatusOK, wire.Health{Status: "ok", Protocol: wire.ProtocolVersion})
 }
 
 func (s *server) listSessions(w http.ResponseWriter, r *http.Request) {
@@ -96,13 +97,7 @@ func (s *server) listSessions(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) createSession(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Agent  domain.AgentKind `json:"agent"`
-		Cwd    string           `json:"cwd"`
-		Model  string           `json:"model"`
-		Effort string           `json:"effort"`
-		Mode   string           `json:"permissionMode"`
-	}
+	var body wire.CreateSession
 	if !decode(w, r, &body) {
 		return
 	}
@@ -117,8 +112,8 @@ func (s *server) createSession(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if body.Mode != "" {
-		if session, err = s.cfg.Sessions.SetPermissionMode(r.Context(), session.ID, body.Mode); err != nil {
+	if body.PermissionMode != "" {
+		if session, err = s.cfg.Sessions.SetPermissionMode(r.Context(), session.ID, body.PermissionMode); err != nil {
 			s.fail(w, err)
 			return
 		}
@@ -127,10 +122,7 @@ func (s *server) createSession(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) setModel(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Model  string `json:"model"`
-		Effort string `json:"effort"`
-	}
+	var body wire.SetModel
 	if !decode(w, r, &body) {
 		return
 	}
@@ -173,10 +165,7 @@ func (s *server) getSession(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) sendMessage(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Text   string   `json:"text"`
-		Images []string `json:"images"`
-	}
+	var body wire.SendMessage
 	if !decode(w, r, &body) {
 		return
 	}
@@ -205,9 +194,7 @@ func (s *server) sendMessage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) steer(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Text string `json:"text"`
-	}
+	var body wire.Steer
 	if !decode(w, r, &body) {
 		return
 	}
@@ -223,9 +210,7 @@ func (s *server) steer(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) setApprovalReviewer(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Reviewer domain.ApprovalReviewer `json:"reviewer"`
-	}
+	var body wire.SetApprovalReviewer
 	if !decode(w, r, &body) {
 		return
 	}
@@ -263,9 +248,7 @@ func (s *server) continueSession(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) setAutoContinue(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		On bool `json:"on"`
-	}
+	var body wire.SetAutoContinue
 	if !decode(w, r, &body) {
 		return
 	}
@@ -278,9 +261,7 @@ func (s *server) setAutoContinue(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) fork(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Agent domain.AgentKind `json:"agent"`
-	}
+	var body wire.Fork
 	if r.ContentLength != 0 && !decode(w, r, &body) {
 		return
 	}
@@ -361,22 +342,16 @@ func (s *server) listRequests(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) respondRequest(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Behavior        string              `json:"behavior"`
-		Message         string              `json:"message"`
-		AllowForSession bool                `json:"allowForSession"`
-		Answers         map[string][]string `json:"answers"`
-		Content         json.RawMessage     `json:"content"`
-	}
+	var body wire.RespondRequest
 	if !decode(w, r, &body) {
 		return
 	}
-	if body.Behavior != "allow" && body.Behavior != "deny" {
+	if body.Behavior != wire.BehaviorAllow && body.Behavior != wire.BehaviorDeny {
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: "behavior must be allow or deny"})
 		return
 	}
 	answer := app.RequestAnswer{
-		Allow:           body.Behavior == "allow",
+		Allow:           body.Behavior == wire.BehaviorAllow,
 		Message:         body.Message,
 		AllowForSession: body.AllowForSession,
 		Answers:         body.Answers,
@@ -457,9 +432,9 @@ func (s *server) fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, app.ErrFolderNotFound):
 		writeJSON(w, http.StatusNotFound, errorBody{Error: err.Error()})
 	case errors.Is(err, domain.ErrFolderGone):
-		writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: err.Error(), Code: "folder_gone"})
+		writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: err.Error(), Code: wire.CodeFolderGone})
 	case errors.Is(err, domain.ErrCLIMissing):
-		writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: err.Error(), Code: "cli_missing"})
+		writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: err.Error(), Code: wire.CodeCLIMissing})
 	case errors.Is(err, app.ErrInvalidFolder):
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
 	case errors.Is(err, app.ErrFolderForbidden):
@@ -488,8 +463,4 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	return true
 }
 
-type errorBody struct {
-	Error string `json:"error"`
-	// Code tells apart refusals that share a status, for the UI to act on.
-	Code string `json:"code,omitempty"`
-}
+type errorBody = wire.Error

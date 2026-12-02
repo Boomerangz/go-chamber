@@ -7,6 +7,7 @@ import (
 
 	"github.com/igorzygin/go-chamber/internal/app"
 	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/go-chamber/internal/wire"
 )
 
 // HistoryService lists and imports conversations recorded outside go-chamber.
@@ -33,10 +34,7 @@ func (s *server) listHistory(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) importHistory(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Agent    domain.AgentKind `json:"agent"`
-		NativeID string           `json:"nativeId"`
-	}
+	var body wire.ImportHistory
 	if !decode(w, r, &body) {
 		return
 	}

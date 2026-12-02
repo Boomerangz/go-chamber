@@ -25,7 +25,7 @@ func dialEventSocket(t *testing.T, ctx context.Context, url string) *websocket.C
 	}
 	c.SetReadLimit(-1)
 	t.Cleanup(func() { _ = c.CloseNow() })
-	var hello map[string]string
+	var hello map[string]any
 	if err := wsjson.Read(ctx, c, &hello); err != nil || hello["type"] != "server.version" {
 		t.Fatalf("hello = %v, err %v", hello, err)
 	}

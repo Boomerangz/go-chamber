@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/go-chamber/internal/wire"
 )
 
 // SessionRenamer names sessions.
@@ -17,9 +18,7 @@ type TerminalRenamer interface {
 	Rename(id domain.TerminalID, title string) (domain.Terminal, error)
 }
 
-type titleBody struct {
-	Title string `json:"title"`
-}
+type titleBody = wire.Title
 
 func (s *server) renameRoutes() {
 	if r, ok := s.cfg.Sessions.(SessionRenamer); ok {

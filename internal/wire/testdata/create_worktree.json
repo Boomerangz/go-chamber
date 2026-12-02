@@ -1,0 +1,9 @@
+{
+  "agent": "create_worktree.Agent",
+  "cwd": "create_worktree.Cwd",
+  "branch": "create_worktree.Branch",
+  "model": "create_worktree.Model",
+  "effort": "create_worktree.Effort",
+  "permissionMode": "create_worktree.PermissionMode",
+  "continue": true
+}

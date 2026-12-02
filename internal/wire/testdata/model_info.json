@@ -1,0 +1,15 @@
+{
+  "stale": true,
+  "catalogUpdatedAt": "2026-01-02T03:04:05.123456789Z",
+  "contextWindow": 24,
+  "id": "model_info.ID",
+  "name": "model_info.Name",
+  "description": "model_info.Description",
+  "provider": "model_info.Provider",
+  "images": true,
+  "efforts": [
+    "model_info.Efforts[0]"
+  ],
+  "defaultEffort": "model_info.DefaultEffort",
+  "default": true
+}

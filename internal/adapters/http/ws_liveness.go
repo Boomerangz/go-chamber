@@ -7,12 +7,13 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
+	"github.com/igorzygin/go-chamber/internal/wire"
 )
 
 // StatusLagged closes an event socket whose subscriber missed events. The
 // page reconnects on any close and reloads what it shows, which is the
 // resync a stream with a hole needs.
-const StatusLagged websocket.StatusCode = 4001
+const StatusLagged websocket.StatusCode = wire.StatusLagged
 
 // eventsWriteTimeout bounds one frame's write to the event socket.
 const eventsWriteTimeout = 15 * time.Second

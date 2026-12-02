@@ -1,0 +1,5 @@
+{
+  "type": "server_version_frame.Type",
+  "version": "server_version_frame.Version",
+  "protocol": 29
+}

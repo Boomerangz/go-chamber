@@ -1,0 +1,18 @@
+{
+  "repository": true,
+  "root": "changes.Root",
+  "base": "changes.Base",
+  "files": [
+    {
+      "path": "changes.Files[0].Path",
+      "from": "changes.Files[0].From",
+      "status": "changes.Files[0].Status",
+      "added": 22,
+      "removed": 24,
+      "binary": true
+    }
+  ],
+  "commits": 15,
+  "removed": true,
+  "branch": "changes.Branch"
+}

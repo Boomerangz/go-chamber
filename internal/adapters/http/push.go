@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/igorzygin/go-chamber/internal/adapters/webpush"
+	"github.com/igorzygin/go-chamber/internal/wire"
 )
 
 // PushSubscriptions registers browsers for Web Push notifications.
@@ -18,7 +19,7 @@ func (s *server) pushRoutes() {
 		return
 	}
 	s.mux.HandleFunc("GET /api/push/key", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]string{"key": s.cfg.Push.PublicKey()})
+		writeJSON(w, http.StatusOK, wire.PushKey{Key: s.cfg.Push.PublicKey()})
 	})
 	s.mux.HandleFunc("POST /api/push/subscriptions", func(w http.ResponseWriter, r *http.Request) {
 		var sub webpush.Subscription
@@ -32,9 +33,7 @@ func (s *server) pushRoutes() {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	s.mux.HandleFunc("DELETE /api/push/subscriptions", func(w http.ResponseWriter, r *http.Request) {
-		var body struct {
-			Endpoint string `json:"endpoint"`
-		}
+		var body wire.PushUnsubscribe
 		if !decode(w, r, &body) {
 			return
 		}

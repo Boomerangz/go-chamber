@@ -1,0 +1,50 @@
+{
+  "pinned": true,
+  "pinRevision": 19,
+  "id": "session.ID",
+  "agent": "session.Agent",
+  "cwd": "session.Cwd",
+  "nativeId": "session.NativeID",
+  "parentId": "session.ParentID",
+  "forkOf": "session.ForkOf",
+  "status": "session.Status",
+  "title": "session.Title",
+  "interruption": {
+    "reason": "session.Interruption.Reason",
+    "resumeAfter": "2026-01-02T03:04:05.123456789Z",
+    "withRequest": true,
+    "request": "session.Interruption.Request"
+  },
+  "autoContinue": true,
+  "approvalReviewer": "session.ApprovalReviewer",
+  "permissionMode": "session.PermissionMode",
+  "createdAt": "2026-01-02T03:04:05.123456789Z",
+  "activeAt": "2026-01-02T03:04:05.123456789Z",
+  "model": "session.Model",
+  "effort": "session.Effort",
+  "worktree": {
+    "repo": "session.Worktree.Repo",
+    "path": "session.Worktree.Path",
+    "branch": "session.Worktree.Branch",
+    "base": "session.Worktree.Base",
+    "removed": true
+  },
+  "archivedAt": "2026-01-02T03:04:05.123456789Z",
+  "folderGone": true,
+  "seen": {
+    "item": "session.Seen.Item",
+    "at": "2026-01-02T03:04:05.123456789Z"
+  },
+  "endedAt": "2026-01-02T03:04:05.123456789Z",
+  "backgroundTasks": 23,
+  "goal": {
+    "objective": "session.Goal.Objective",
+    "status": "session.Goal.Status",
+    "tokenBudget": 24,
+    "tokensUsed": 23,
+    "turnsUsed": 22,
+    "blockedStreak": 26,
+    "auditFailures": 26,
+    "note": "session.Goal.Note"
+  }
+}
