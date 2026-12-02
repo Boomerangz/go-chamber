@@ -333,6 +333,38 @@ func (r *Runtime) resolveControl(line []byte) bool {
 	return true
 }
 
+// refuseControl answers a control_request the host does not handle (only
+// can_use_tool reaches the owner) with an error, so the CLI does not wait on
+// it. The answer is written off the read loop: the CLI may be blocked
+// writing stdout while its stdin is full.
+func (r *Runtime) refuseControl(line []byte) bool {
+	if !bytes.Contains(line, []byte(`"control_request"`)) {
+		return false
+	}
+	var msg struct {
+		Type      string `json:"type"`
+		RequestID string `json:"request_id"`
+		Request   struct {
+			Subtype string `json:"subtype"`
+		} `json:"request"`
+	}
+	if json.Unmarshal(line, &msg) != nil || msg.Type != "control_request" || msg.RequestID == "" || msg.Request.Subtype == "can_use_tool" {
+		return false
+	}
+	reply, err := json.Marshal(map[string]any{
+		"type": "control_response",
+		"response": map[string]any{
+			"subtype": "error", "request_id": msg.RequestID,
+			"error": "go-chamber does not support control request " + msg.Request.Subtype,
+		},
+	})
+	if err != nil {
+		return true
+	}
+	go func() { _ = r.writeLine(append(reply, '\n')) }()
+	return true
+}
+
 // Close terminates the process and closes Events.
 func (r *Runtime) Close() error {
 	r.closeOnce.Do(func() {
@@ -357,13 +389,20 @@ func (r *Runtime) read(stdout io.Reader) {
 	defer close(r.readDone)
 	scanner := bufio.NewScanner(stdout)
 	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
+	badLine := false
 	for scanner.Scan() {
 		line := scanner.Bytes()
-		if r.resolveControl(line) {
+		if r.resolveControl(line) || r.refuseControl(line) {
 			continue
 		}
 		events, err := r.mapper.Map(line)
 		if err != nil {
+			if !badLine {
+				// Logged once: a CLI that changed its format would
+				// otherwise flood the log.
+				badLine = true
+				_, _ = fmt.Fprintf(r.log, "claude: ignoring unparseable stdout line: %.200s\n", line)
+			}
 			continue
 		}
 		for _, ev := range events {

@@ -52,6 +52,7 @@ type envelope struct {
 		Content json.RawMessage `json:"content"`
 	} `json:"message"`
 	Response struct {
+		Subtype   string `json:"subtype"`
 		RequestID string `json:"request_id"`
 		Response  struct {
 			Behavior     string          `json:"behavior"`
@@ -135,6 +136,12 @@ func main() {
 		}
 		switch env.Type {
 		case "control_response":
+			if env.Response.RequestID == "cli-hook-1" {
+				// The host answered the control_request it does not support.
+				emitTextTurn(enc, out, sessionID, "foreign control answered: "+env.Response.Subtype)
+				_ = out.Flush()
+				continue
+			}
 			if pending != nil && env.Response.RequestID == pending.requestID {
 				finishTurn(enc, out, sessionID, pending,
 					env.Response.Response.Behavior,
@@ -291,6 +298,13 @@ func startTurn(mode string, enc *json.Encoder, out *bufio.Writer, sessionID, pro
 			_ = out.Flush()
 			time.Sleep(200 * time.Millisecond)
 			os.Exit(3)
+		case strings.Contains(low, "foreign control"):
+			// A line the host cannot parse, then a control_request the host
+			// does not support; the turn ends once the host answers it.
+			_, _ = out.WriteString("not json at all\n")
+			_ = enc.Encode(map[string]any{"type": "control_request", "request_id": "cli-hook-1",
+				"request": map[string]any{"subtype": "hook_callback", "callback_id": "cb"}})
+			_ = out.Flush()
 		case strings.Contains(low, "permission"):
 			return emitPermission(enc, out, sessionID, prompt)
 		case strings.Contains(low, "ask"):

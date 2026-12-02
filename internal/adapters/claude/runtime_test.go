@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -38,7 +39,16 @@ func TestMain(m *testing.M) {
 
 func startFake(t *testing.T, req app.StartRequest, env ...string) *Runtime {
 	t.Helper()
-	f := &Factory{Binary: fakeBin, Env: env, Stderr: os.Stderr}
+	return startFakeWith(t, &Factory{Binary: fakeBin, Env: env, Stderr: os.Stderr}, req)
+}
+
+func startFakeLogging(t *testing.T, log io.Writer) *Runtime {
+	t.Helper()
+	return startFakeWith(t, &Factory{Binary: fakeBin, Stderr: log}, app.StartRequest{})
+}
+
+func startFakeWith(t *testing.T, f *Factory, req app.StartRequest) *Runtime {
+	t.Helper()
 	if req.SessionID == "" {
 		req.SessionID = "s1"
 	}
@@ -572,4 +582,32 @@ func TestRuntimeCloseEndsTheProcessGroup(t *testing.T) {
 			t.Fatal("the CLI's child outlived Close")
 		}
 	}
+}
+
+func TestRuntimeAnswersControlRequestsItDoesNotSupport(t *testing.T) {
+	var log strings.Builder
+	var mu sync.Mutex
+	rt := startFakeLogging(t, &lockedWriter{w: &log, mu: &mu})
+	if err := rt.Send(context.Background(), "t1", "foreign control"); err != nil {
+		t.Fatal(err)
+	}
+	if res := waitTurnEnd(t, rt); res.Text != "foreign control answered: error" {
+		t.Fatalf("result = %+v", res)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !strings.Contains(log.String(), "not json at all") {
+		t.Fatalf("unparseable line not logged: %q", log.String())
+	}
+}
+
+type lockedWriter struct {
+	w  io.Writer
+	mu *sync.Mutex
+}
+
+func (l *lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
 }
