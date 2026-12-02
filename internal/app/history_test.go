@@ -216,3 +216,43 @@ func TestClaudeForkShowsTheParentConversation(t *testing.T) {
 		t.Fatal("the parent's items were changed")
 	}
 }
+
+// meetingTranscripts lets a caller of Sessions wait a moment for another,
+// so two imports read the list side by side when nothing keeps them apart.
+type meetingTranscripts struct {
+	fakeTranscripts
+	arrived chan struct{}
+}
+
+func (f *meetingTranscripts) Sessions(ctx context.Context) ([]ExternalSession, error) {
+	select {
+	case f.arrived <- struct{}{}:
+	case <-f.arrived:
+	case <-time.After(100 * time.Millisecond):
+	}
+	return f.fakeTranscripts.Sessions(ctx)
+}
+
+func TestHistoryImportsAConversationOnceWhenAskedTwiceAtOnce(t *testing.T) {
+	src := &meetingTranscripts{arrived: make(chan struct{}),
+		fakeTranscripts: fakeTranscripts{list: []ExternalSession{{Agent: domain.AgentClaude, NativeID: "c1", Cwd: "/p"}}}}
+	repo, ids := &historyRepo{}, &counter{}
+	h := NewHistory(HistoryConfig{Repo: repo, Bus: &recordingBus{},
+		Sources: map[domain.AgentKind]TranscriptSource{domain.AgentClaude: src}, NewID: ids.next})
+	var wg sync.WaitGroup
+	got := make([]domain.SessionID, 2)
+	for i := range got {
+		wg.Go(func() {
+			snap, err := h.Import(context.Background(), domain.AgentClaude, "c1")
+			if err != nil {
+				t.Error(err)
+			}
+			got[i] = snap.ID
+		})
+	}
+	wg.Wait()
+	all, _ := repo.List(context.Background())
+	if len(all) != 1 || got[0] != got[1] {
+		t.Fatalf("imported %d sessions: %v", len(all), got)
+	}
+}

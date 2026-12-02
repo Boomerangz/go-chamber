@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/igorzygin/go-chamber/internal/domain"
@@ -42,6 +43,9 @@ type HistoryConfig struct {
 // as detached sessions; continuing one uses the usual lazy resume.
 type History struct {
 	cfg HistoryConfig
+	// importMu keeps two imports of one conversation from both finding it
+	// new and creating two sessions.
+	importMu sync.Mutex
 }
 
 func NewHistory(cfg HistoryConfig) *History {
@@ -81,6 +85,8 @@ func (h *History) List(ctx context.Context) ([]ExternalSession, error) {
 // publishes its transcript as items. Importing one already known returns
 // the existing session.
 func (h *History) Import(ctx context.Context, agent domain.AgentKind, nativeID string) (domain.SessionSnapshot, error) {
+	h.importMu.Lock()
+	defer h.importMu.Unlock()
 	known, err := h.imported(ctx)
 	if err != nil {
 		return domain.SessionSnapshot{}, err
