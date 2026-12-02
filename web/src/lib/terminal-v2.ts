@@ -178,7 +178,16 @@ export function connectTerminalV2(id: string, h: TerminalHandlers, options: Conn
     }
   }
   function reconnect() { if (!stopped) { attempt++; connect() } }
-  const wake = () => { if (!document.hidden) reconnect() }
+  // Waking up checks the connection instead of tearing down a healthy one:
+  // an open socket gets a probe (the heartbeat reconnects if it goes
+  // unanswered), a dropped one retries at once.
+  const probe = () => { if (!ping) { ping = { token: String(++sequence), at: performance.now() }; control({ type: 'ping', token: ping.token }) } }
+  const wake = () => {
+    if (document.hidden || stopped) return
+    if (ws.readyState === WebSocket.OPEN) { if (hello) probe(); return }
+    if (ws.readyState === 0 && retry === undefined) return
+    reconnect()
+  }
   function close() {
     if (stopped) return
     stopped = true; generation++; clearTimeout(retry); clearTimeout(rtcTimer); candidate?.close(); candidate = undefined; unsubscribeRTC(); clearInterval(heartbeat); pending = new Uint8Array(0)
@@ -191,7 +200,7 @@ export function connectTerminalV2(id: string, h: TerminalHandlers, options: Conn
     if (transport === 'webrtc' && performance.now() - activatedAt > 10000) rtcDelay = 1000
     if (!hello) return
     if (ping && performance.now() - ping.at > 6000) { reconnect(); return }
-    if (!ping) { ping = { token: String(++sequence), at: performance.now() }; control({ type: 'ping', token: ping.token }) }
+    probe()
   }, 2000)
   window.addEventListener('online', wake); window.addEventListener('pageshow', wake); window.addEventListener('focus', wake)
   document.addEventListener('visibilitychange', wake)

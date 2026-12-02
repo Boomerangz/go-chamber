@@ -146,3 +146,21 @@ it('retains single-flight compatibility without the server pipeline capability',
   expect(new DataView(frames()[1].buffer).getBigUint64(9)).toBe(1n)
   conn.close()
 })
+
+it('does not reconnect a healthy terminal on focus or visibility, but probes it', () => {
+  const {conn, socket} = setup()
+  window.dispatchEvent(new Event('focus'))
+  document.dispatchEvent(new Event('visibilitychange'))
+  expect(Socket.all).toHaveLength(1)
+  expect(socket.sent.some((x) => typeof x === 'string' && x.includes('"ping"'))).toBe(true)
+  conn.close()
+})
+
+it('reconnects at once on focus when the connection is down', () => {
+  const {conn, socket} = setup()
+  socket.readyState = 3
+  socket.onclose?.({code: 1006})
+  window.dispatchEvent(new Event('focus'))
+  expect(Socket.all).toHaveLength(2)
+  conn.close()
+})
