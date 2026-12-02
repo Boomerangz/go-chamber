@@ -127,6 +127,13 @@ func (Repo) RemoveWorktree(ctx context.Context, wt domain.Worktree, force bool) 
 	return err
 }
 
+// DeleteBranch deletes branch from repo, merged or not; git refuses a
+// branch a worktree has checked out.
+func (Repo) DeleteBranch(ctx context.Context, repo, branch string) error {
+	_, err := run(ctx, repo, "branch", "-D", "--", branch)
+	return err
+}
+
 func (r Repo) Changes(ctx context.Context, dir, base string) ([]app.FileChange, error) {
 	root, err := r.Toplevel(ctx, dir)
 	if err != nil {

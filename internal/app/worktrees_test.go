@@ -30,6 +30,8 @@ type fakeGit struct {
 	continued   []string
 	continueErr error
 
+	deletedBranches []string
+
 	ahead    int
 	head     string
 	aheadErr error
@@ -65,6 +67,11 @@ func (g *fakeGit) ContinueWorktree(_ context.Context, repo, path, branch string)
 	}
 	g.continued = append(g.continued, repo+"|"+path+"|"+branch)
 	return domain.Worktree{Repo: repo, Path: path, Branch: branch, Base: "fork1"}, nil
+}
+
+func (g *fakeGit) DeleteBranch(_ context.Context, repo, branch string) error {
+	g.deletedBranches = append(g.deletedBranches, repo+"|"+branch)
+	return nil
 }
 
 func (g *fakeGit) RemoveWorktree(_ context.Context, wt domain.Worktree, force bool) error {
@@ -172,6 +179,21 @@ func TestCreateWorktreeCleansUpWhenTheSessionFails(t *testing.T) {
 	}
 	if len(git.removed) != 1 || !git.forced[0] {
 		t.Fatalf("removed = %v forced = %v", git.removed, git.forced)
+	}
+	// The branch it made goes too, so trying again doesn't find it there.
+	if len(git.deletedBranches) != 1 || git.deletedBranches[0] != "/src/app|chamber/x" {
+		t.Fatalf("deleted branches = %v", git.deletedBranches)
+	}
+}
+
+// Continuing keeps the branch it found, whatever happens to the session.
+func TestContinueWorktreeKeepsTheBranchWhenTheSessionFails(t *testing.T) {
+	w, _, git, _ := newTestWorktrees(t)
+	if _, err := w.Continue(context.Background(), domain.AgentKind("nope"), "/src/app", "x"); err == nil {
+		t.Fatal("expected an error for an unknown agent")
+	}
+	if len(git.removed) != 1 || len(git.deletedBranches) != 0 {
+		t.Fatalf("removed = %v, deleted branches = %v", git.removed, git.deletedBranches)
 	}
 }
 

@@ -114,3 +114,24 @@ func TestParseWorktreeList(t *testing.T) {
 		t.Fatal("empty list has branches")
 	}
 }
+
+// A branch made for a worktree that was then taken back can be deleted, so
+// the same name can be asked for again.
+func TestDeleteBranchAfterARolledBackWorktree(t *testing.T) {
+	ctx := context.Background()
+	repo := newRepo(t)
+	path := filepath.Join(filepath.Dir(repo), "wt", "app", "fix")
+	wt, err := (Repo{}).AddWorktree(ctx, repo, path, "chamber/fix")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := (Repo{}).RemoveWorktree(ctx, wt, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := (Repo{}).DeleteBranch(ctx, repo, "chamber/fix"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (Repo{}).AddWorktree(ctx, repo, path, "chamber/fix"); err != nil {
+		t.Fatalf("same name again: %v", err)
+	}
+}

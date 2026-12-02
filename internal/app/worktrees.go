@@ -88,6 +88,8 @@ type GitRepo interface {
 	ContinueWorktree(ctx context.Context, repo, path, branch string) (domain.Worktree, error)
 	// RemoveWorktree removes the worktree; the branch is kept.
 	RemoveWorktree(ctx context.Context, wt domain.Worktree, force bool) error
+	// DeleteBranch deletes a branch no worktree has checked out, merged or not.
+	DeleteBranch(ctx context.Context, repo, branch string) error
 	// Changes lists files in dir that differ from base (a commit-ish).
 	Changes(ctx context.Context, dir, base string) ([]FileChange, error)
 	// FileDiff is the unified diff of one file in dir against base.
@@ -141,18 +143,20 @@ const BranchPrefix = "chamber/"
 // Create adds a worktree of the repository containing dir on a new branch
 // chamber/<slug> and starts a session in it.
 func (w *Worktrees) Create(ctx context.Context, agent domain.AgentKind, dir, name string) (domain.SessionSnapshot, error) {
-	return w.start(ctx, agent, dir, name, w.cfg.Git.AddWorktree)
+	return w.start(ctx, agent, dir, name, w.cfg.Git.AddWorktree, true)
 }
 
 // Continue is Create on the branch chamber/<slug> that is already there,
 // such as the one a removed worktree kept: its work goes on in a new
 // worktree and a new session.
 func (w *Worktrees) Continue(ctx context.Context, agent domain.AgentKind, dir, name string) (domain.SessionSnapshot, error) {
-	return w.start(ctx, agent, dir, name, w.cfg.Git.ContinueWorktree)
+	return w.start(ctx, agent, dir, name, w.cfg.Git.ContinueWorktree, false)
 }
 
+// start adds the worktree and its session; newBranch says add made the
+// branch, so a failure takes it back too.
 func (w *Worktrees) start(ctx context.Context, agent domain.AgentKind, dir, name string,
-	add func(ctx context.Context, repo, path, branch string) (domain.Worktree, error),
+	add func(ctx context.Context, repo, path, branch string) (domain.Worktree, error), newBranch bool,
 ) (domain.SessionSnapshot, error) {
 	slug := slugify(name)
 	if slug == "" {
@@ -181,7 +185,10 @@ func (w *Worktrees) start(ctx context.Context, agent domain.AgentKind, dir, name
 		snap, err = w.cfg.Sessions.SetWorktree(ctx, snap.ID, &wt)
 	}
 	if err != nil {
-		_ = w.cfg.Git.RemoveWorktree(context.WithoutCancel(ctx), wt, true)
+		cleanup := context.WithoutCancel(ctx)
+		if w.cfg.Git.RemoveWorktree(cleanup, wt, true) == nil && newBranch {
+			_ = w.cfg.Git.DeleteBranch(cleanup, wt.Repo, wt.Branch)
+		}
 		return domain.SessionSnapshot{}, err
 	}
 	return snap, nil
