@@ -59,6 +59,16 @@ private func client(_ transport: Canned, base: String = "http://chamber.test:777
     #expect(sent == CreateSession(agent: .claude, cwd: "/p", model: "opus", effort: "", permissionMode: ""))
 }
 
+@Test func aMessageGoesToItsSessionAndTheAnswerIsNotRead() async throws {
+    let transport = Canned(status: 202, body: "")
+    try await client(transport).sendMessage("привет", to: "s 1")
+    let request = try #require(transport.requests.first)
+    #expect(request.httpMethod == "POST")
+    #expect(request.url?.absoluteString == "http://chamber.test:7777/api/sessions/s%201/messages")
+    let sent = try WireCoding.decoder.decode(SendMessage.self, from: try #require(request.httpBody))
+    #expect(sent == SendMessage(text: "привет"))
+}
+
 @Test func aRefusalWithABodyKeepsTheMessageAndCode() async {
     let transport = Canned(status: 409, body: #"{"error":"branch exists","code":"branch_exists"}"#)
     await #expect(throws: APIError.refused(status: 409, message: "branch exists", code: "branch_exists")) {

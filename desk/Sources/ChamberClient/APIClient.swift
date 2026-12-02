@@ -62,7 +62,13 @@ public struct APIClient: Sendable {
         agent: AgentKind, cwd: String, model: String = "", effort: String = "", permissionMode: String = ""
     ) async throws -> SessionSnapshot {
         let body = CreateSession(agent: agent, cwd: cwd, model: model, effort: effort, permissionMode: permissionMode)
-        return try await call("POST", "api/sessions", body: body)
+        return try await decode(post("api/sessions", body))
+    }
+
+    /// Starts a turn with the message; what the agent does with it arrives
+    /// on the event socket.
+    public func sendMessage(_ text: String, images: [String]? = nil, to session: SessionID) async throws {
+        _ = try await post("api/sessions/\(session)/messages", SendMessage(text: text, images: images))
     }
 
     // MARK: - Plumbing
@@ -71,13 +77,11 @@ public struct APIClient: Sendable {
         try await decode(send(request(method, path)))
     }
 
-    private func call<Body: Encodable, Answer: Decodable>(
-        _ method: String, _ path: String, body: Body
-    ) async throws -> Answer {
-        var request = request(method, path)
+    private func post<Body: Encodable>(_ path: String, _ body: Body) async throws -> Data {
+        var request = request("POST", path)
         request.httpBody = try WireCoding.encoder.encode(body)
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        return try await decode(send(request))
+        return try await send(request)
     }
 
     /// No Origin header: the server takes a request without one as its own,
