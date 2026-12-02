@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -56,6 +57,9 @@ type Config struct {
 	// AllowApprovals lets clients grant permission requests. Off, they may
 	// only deny them, so one agent cannot widen another's rights.
 	AllowApprovals bool
+	// Home is the owner's home directory, where edits taken unasked are as
+	// good as commands; the process's own when empty.
+	Home string
 	// MaxWait caps how long one wait call blocks; 30 minutes when zero.
 	MaxWait time.Duration
 	// Recheck is how often wait looks again in case the hub dropped the
@@ -84,6 +88,9 @@ func New(cfg Config) *Server {
 	}
 	if cfg.Recheck == 0 {
 		cfg.Recheck = 5 * time.Second
+	}
+	if cfg.Home == "" {
+		cfg.Home, _ = os.UserHomeDir()
 	}
 	s := &Server{cfg: cfg, done: make(chan struct{})}
 	s.mcp = sdk.NewServer(&sdk.Implementation{Name: "go-chamber", Version: "1"}, &sdk.ServerOptions{
@@ -240,8 +247,8 @@ func (s *Server) startSession(ctx context.Context, _ *sdk.CallToolRequest, in st
 	if !domain.AcceptsPermissionMode(agent, in.PermissionMode) {
 		return nil, startOut{}, fmt.Errorf("%w: %q for %s", domain.ErrInvalidPermissionMode, in.PermissionMode, agent)
 	}
-	if domain.UnboundedPermissionMode(in.PermissionMode) && !s.cfg.AllowApprovals {
-		return nil, startOut{}, fmt.Errorf("permission mode %q lets the agent act unchecked; MCP may set it only with -mcp-allow-approvals", in.PermissionMode)
+	if err := s.mayDrive(agent, in.PermissionMode, in.Cwd); err != nil {
+		return nil, startOut{}, err
 	}
 	reviewer := domain.ApprovalReviewer(in.ApprovalReviewer)
 	if reviewer != domain.ReviewerDefault {
@@ -309,6 +316,18 @@ func (s *Server) sendMessage(ctx context.Context, _ *sdk.CallToolRequest, in sen
 	return nil, sendOut{SinceSeq: since}, err
 }
 
+// mayDrive refuses what would let the agent act unchecked, unless the owner
+// let MCP clients grant permissions.
+func (s *Server) mayDrive(agent domain.AgentKind, mode, cwd string) error {
+	if s.cfg.AllowApprovals {
+		return nil
+	}
+	if err := domain.DelegateMayDrive(agent, mode, cwd, s.cfg.Home); err != nil {
+		return fmt.Errorf("%w; MCP may do that only with -mcp-allow-approvals", err)
+	}
+	return nil
+}
+
 // send delivers text and returns the seq of the message it left in the
 // transcript: what the turn does after it comes later.
 func (s *Server) send(ctx context.Context, id domain.SessionID, text string) (domain.Seq, error) {
@@ -316,8 +335,8 @@ func (s *Server) send(ctx context.Context, id domain.SessionID, text string) (do
 	if err != nil {
 		return 0, err
 	}
-	if domain.UnboundedPermissionMode(snap.PermissionMode) && !s.cfg.AllowApprovals {
-		return 0, fmt.Errorf("session %s runs in %q, unchecked; MCP may drive it only with -mcp-allow-approvals", id, snap.PermissionMode)
+	if err := s.mayDrive(snap.Agent, snap.PermissionMode, snap.Cwd); err != nil {
+		return 0, fmt.Errorf("session %s: %w", id, err)
 	}
 	// Too early a seq only repeats old lines; too late a one loses the turn.
 	before := s.cfg.Events.LastSeq(id)

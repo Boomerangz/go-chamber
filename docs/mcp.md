@@ -105,11 +105,18 @@ Without `-mcp-allow-approvals`, MCP clients cannot give an agent free rein:
   elicitations, which count as grants);
 - `start_session` refuses the unchecked modes, `bypassPermissions` and `full-access`; the asking
   and workspace-writing ones (`default`, `plan`, `acceptEdits`, `read-only`, `auto`) are fine;
-- `send_message` refuses a session the owner runs in an unchecked mode.
+- `start_session` refuses OpenCode: go-chamber passes it no permission mode, and OpenCode's
+  default policy allows shell commands and edits;
+- `start_session` refuses the modes that edit unasked (`acceptEdits`, Codex `auto`) when `cwd` is
+  the home directory or one above it, where shell startup files and the agents' own settings
+  turn an edit into a command;
+- `send_message` refuses a session the owner runs in any of those ways.
 
-What stays open: a session with no mode follows the agent's own configuration, including allow
-rules in the project folder; and a workspace-writing agent can edit whatever lies in its folder,
-the agents' own settings included when that folder is the home directory.
+The policy is `domain.DelegateMayDrive`. What stays open: a session with no mode follows the
+agent's own configuration, which may itself accept edits or allow commands; the home check
+compares cleaned paths, so a symlink to the home directory, or a project folder holding
+executable hooks, is not caught; and a workspace-writing agent can edit whatever lies in its
+folder.
 
 - Messages and decisions sent over MCP are tagged `via MCP` in the transcript and do not mark the
   session as seen.
