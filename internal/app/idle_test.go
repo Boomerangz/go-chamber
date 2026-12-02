@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -87,4 +88,36 @@ func TestIdleTimeoutSparesRunningAndCodexSessions(t *testing.T) {
 	if busy.isClosed() || cx.isClosed() {
 		t.Fatalf("closed: running claude %v, idle codex %v", busy.isClosed(), cx.isClosed())
 	}
+}
+
+// An agent that starts and then sits idle without a turn ending — a fork
+// waiting for its first message, a send that failed — is closed too.
+func TestIdleTimeoutClosesAgentsThatNeverEndedATurn(t *testing.T) {
+	t.Run("fork", func(t *testing.T) {
+		m, _, factory := newIdleManager(t, 20*time.Millisecond)
+		t.Cleanup(m.Close)
+		parent := createClaude(t, m)
+		rt := newFakeRuntime("n1")
+		startWith(t, m, factory, parent.ID, rt)
+		rt.events <- domain.Event{SessionID: parent.ID, Type: domain.EventTurnEnded}
+		eventually(t, "parent idle", func() bool { return currentStatus(m, parent.ID) != domain.StatusRunning })
+		child := newFakeRuntime("n2")
+		factory.next = child
+		if _, err := m.Fork(context.Background(), parent.ID); err != nil {
+			t.Fatal(err)
+		}
+		eventually(t, "idle fork closed", child.isClosed)
+	})
+	t.Run("failed send", func(t *testing.T) {
+		m, _, factory := newIdleManager(t, 20*time.Millisecond)
+		t.Cleanup(m.Close)
+		snap := createClaude(t, m)
+		rt := newFakeRuntime("n1")
+		rt.sendErr = errors.New("broken pipe")
+		factory.runtimes = []*fakeRuntime{rt}
+		if err := m.SendMessage(context.Background(), snap.ID, "hi"); err == nil {
+			t.Fatal("want send error")
+		}
+		eventually(t, "idle agent closed", rt.isClosed)
+	})
 }

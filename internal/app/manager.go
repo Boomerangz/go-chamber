@@ -400,6 +400,7 @@ func (m *Manager) SendInput(ctx context.Context, id domain.SessionID, text strin
 				Result: &domain.TurnResult{IsError: true, Error: fmt.Sprintf("The message could not be sent: %v", sendErr)}})
 		}
 		m.settle(s)
+		m.armIdle(s, rt)
 	}()
 	m.cfg.Bus.Publish(domain.Event{SessionID: id, Type: domain.EventTurnStarted, Session: &snap})
 	if sendErr = m.recordUserItem(s, message, turn, OriginOf(ctx), text, images...); sendErr != nil {
@@ -802,6 +803,9 @@ func (m *Manager) ensureRuntimeFor(ctx context.Context, s *domain.Session, nativ
 		return nil, err
 	}
 	go m.consume(s, rt)
+	// An agent may sit idle without ever ending a turn (a fork waiting for
+	// its first message, a send that fails); a turn that runs outlasts this.
+	m.armIdle(s, rt)
 	return rt, nil
 }
 
