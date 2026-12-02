@@ -1,0 +1,152 @@
+import ChamberWire
+import Foundation
+
+/// A project's heading in the sidebar.
+public struct ProjectLine: Equatable, Sendable {
+    public var cwd: String
+    public var name: String
+    public var count: Int
+    /// A session in it is running.
+    public var running: Bool
+    /// Finished turns nobody looked at, subagents included.
+    public var unseen: Int
+    /// What waits for the owner, subagents included.
+    public var waiting: Int
+    public var mode: SessionGroup.Mode
+}
+
+/// One session in the sidebar.
+public struct SessionLine: Equatable, Sendable, Identifiable {
+    public var session: SessionSnapshot
+    /// 0 for a session, 1 for its subagent, and so on.
+    public var depth: Int
+    public var status: ShownStatus
+    /// What waits for the owner in this session itself.
+    public var waiting: Int
+    public var unseen: Bool
+    /// The window shows this session.
+    public var active: Bool
+    /// How long ago it was last active, in a few characters.
+    public var age: String
+
+    public var id: SessionID { session.id }
+    public var title: String { SessionList.title(of: session) }
+
+    /// The branch of a worktree session. The prefix go-chamber gives its own
+    /// branches says nothing in a list of them.
+    public var branch: String? {
+        guard let branch = session.worktree?.branch else { return nil }
+        return branch.hasPrefix("chamber/") ? String(branch.dropFirst("chamber/".count)) : branch
+    }
+}
+
+/// A line of the sidebar, top to bottom.
+public enum SidebarRow: Equatable, Sendable, Identifiable {
+    case pinnedHeading
+    case project(ProjectLine)
+    /// A divider by age inside a project shown whole.
+    case bucket(cwd: String, ActivityBucket)
+    case session(SessionLine)
+    /// The fold under a project: hidden older sessions to show, or, with
+    /// none hidden, the way back to the latest few.
+    case more(cwd: String, hidden: Int)
+
+    public var id: String {
+        switch self {
+        case .pinnedHeading: "pinned"
+        case .project(let line): "project:\(line.cwd)"
+        case .bucket(let cwd, let bucket): "bucket:\(bucket.label):\(cwd)"
+        case .session(let line): "session:\(line.id)"
+        case .more(let cwd, _): "more:\(cwd)"
+        }
+    }
+}
+
+extension ActivityBucket {
+    public var label: String {
+        switch self {
+        case .today: "Today"
+        case .yesterday: "Yesterday"
+        case .thisWeek: "This week"
+        case .thisMonth: "This month"
+        case .older: "Older"
+        }
+    }
+}
+
+public enum SidebarRows {
+    /// How many sessions a project shows before "older".
+    public static let recent = 5
+
+    /// Lays the sidebar out as lines. modes holds the projects the owner
+    /// folded or unfolded; the others show their latest sessions.
+    public static func rows(
+        of sidebar: Sidebar, modes: [String: SessionGroup.Mode] = [:], activeID: SessionID? = nil, now: Date,
+        calendar: Calendar = .current, waiting: (SessionSnapshot) -> Int = { _ in 0 }
+    ) -> [SidebarRow] {
+        withoutActuallyEscaping(waiting) { waiting in
+            var layout = Layout(activeID: activeID, now: now, calendar: calendar, waiting: waiting)
+            if !sidebar.pinned.isEmpty {
+                layout.rows.append(.pinnedHeading)
+                for node in sidebar.pinned { layout.add(node, depth: 0) }
+            }
+            for group in sidebar.projects {
+                layout.add(group, mode: modes[group.cwd] ?? .recent)
+            }
+            return layout.rows
+        }
+    }
+
+    private struct Layout {
+        var rows: [SidebarRow] = []
+        let activeID: SessionID?
+        let now: Date
+        let calendar: Calendar
+        let waiting: (SessionSnapshot) -> Int
+
+        mutating func add(_ group: SessionGroup, mode: SessionGroup.Mode) {
+            let line = ProjectLine(
+                cwd: group.cwd, name: group.name, count: group.count, running: group.running,
+                unseen: group.nodes.reduce(0) { $0 + unseen(in: $1) },
+                waiting: group.nodes.reduce(0) { $0 + waiting(in: $1) }, mode: mode)
+            rows.append(.project(line))
+            let (shown, hidden) = group.visible(mode: mode, recent: SidebarRows.recent, activeID: activeID)
+            let whole = mode == .all && group.count > SidebarRows.recent
+            var last: ActivityBucket?
+            for node in shown {
+                if whole {
+                    let bucket = ActivityBucket(
+                        node.session.activeAt ?? node.session.createdAt, now: now, calendar: calendar)
+                    if bucket != last { rows.append(.bucket(cwd: group.cwd, bucket)) }
+                    last = bucket
+                }
+                add(node, depth: 0)
+            }
+            if mode != .collapsed, hidden > 0 || whole {
+                rows.append(.more(cwd: group.cwd, hidden: hidden))
+            }
+        }
+
+        mutating func add(_ node: SessionNode, depth: Int) {
+            let session = node.session
+            let own = waiting(session)
+            let active = session.id == activeID
+            rows.append(
+                .session(
+                    SessionLine(
+                        session: session, depth: depth, status: ShownStatus(of: session, waiting: own), waiting: own,
+                        unseen: !active && SessionList.isUnseen(session), active: active,
+                        age: RelativeTime.text(session.activeAt ?? session.createdAt, now: now, calendar: calendar))))
+            for child in node.children { add(child, depth: depth + 1) }
+        }
+
+        func waiting(in node: SessionNode) -> Int {
+            node.children.reduce(waiting(node.session)) { $0 + waiting(in: $1) }
+        }
+
+        func unseen(in node: SessionNode) -> Int {
+            let own = node.session.id != activeID && SessionList.isUnseen(node.session) ? 1 : 0
+            return node.children.reduce(own) { $0 + unseen(in: $1) }
+        }
+    }
+}

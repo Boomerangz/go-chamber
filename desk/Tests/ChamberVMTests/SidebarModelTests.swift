@@ -309,3 +309,77 @@ private func state(_ seq: Int, _ session: SessionSnapshot) -> SocketFrame {
         #expect(bench.model.sidebar.projects.map(\.name) == ["alpha", "beta"])
     }
 }
+
+@MainActor @Suite struct Folding {
+    private let noon = Date(timeIntervalSince1970: 1_790_000_000)
+
+    /// Seven sessions in one project, a day apart, the first the newest.
+    private func loaded() async throws -> Bench {
+        let bench = Bench()
+        bench.server.listed = (1...7).map { index in
+            var session = s("s\(index)")
+            session.activeAt = noon.addingTimeInterval(-86_400 * Double(index))
+            return session
+        }
+        try await eventually { bench.events.connections == 1 }
+        bench.events.hello()
+        try await eventually("the list") { bench.model.isLoaded }
+        return bench
+    }
+
+    private func sessions(_ model: SidebarModel) -> [String] {
+        model.rows(now: noon).compactMap { row in
+            if case .session(let line) = row { line.id } else { nil }
+        }
+    }
+
+    @Test func aProjectShowsItsLatestSessionsUntilAskedForMore() async throws {
+        let bench = try await loaded()
+        defer { bench.stop() }
+        #expect(sessions(bench.model) == ["s1", "s2", "s3", "s4", "s5"])
+        #expect(bench.model.rows(now: noon).last == .more(cwd: "/p/alpha", hidden: 2))
+        bench.model.show(.all, in: "/p/alpha")
+        #expect(sessions(bench.model).count == 7)
+        #expect(bench.model.rows(now: noon).last == .more(cwd: "/p/alpha", hidden: 0))
+        bench.model.show(.recent, in: "/p/alpha")
+        #expect(sessions(bench.model).count == 5)
+    }
+
+    @Test func aProjectFoldsAwayAndComesBackToItsLatest() async throws {
+        let bench = try await loaded()
+        defer { bench.stop() }
+        bench.model.show(.all, in: "/p/alpha")
+        bench.model.fold("/p/alpha")
+        #expect(sessions(bench.model).isEmpty)
+        bench.model.fold("/p/alpha")
+        #expect(sessions(bench.model) == ["s1", "s2", "s3", "s4", "s5"])
+    }
+
+    @Test func theOpenSessionIsMarkedAndStaysListedWhenItsProjectFolds() async throws {
+        let bench = try await loaded()
+        defer { bench.stop() }
+        bench.model.activeID = "s7"
+        bench.model.fold("/p/alpha")
+        #expect(sessions(bench.model) == ["s7"])
+        guard case .session(let line) = bench.model.rows(now: noon).last else {
+            Issue.record("no session line")
+            return
+        }
+        #expect(line.active)
+    }
+
+    @Test func aLineCountsWhatWaitsInItsSession() async throws {
+        let bench = try await loaded()
+        defer { bench.stop() }
+        bench.server.waiting = [Request(id: "r1", sessionId: "s3", kind: .permission, state: .pending)]
+        await bench.model.reload()
+        guard case .session(let first) = bench.model.rows(now: noon)[1] else {
+            Issue.record("no session line")
+            return
+        }
+        // What waits leads its project.
+        #expect(first.id == "s3")
+        #expect(first.waiting == 1)
+        #expect(first.status == .waiting)
+    }
+}

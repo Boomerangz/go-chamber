@@ -27,12 +27,22 @@ let package = Package(
         // What only this Mac gives: the settings, the Keychain, files of a
         // server on this machine.
         .target(name: "ChamberPlatform", dependencies: ["ChamberVM"]),
+        // The views: SwiftUI chrome in the colours and sizes of DESIGN.md.
+        .target(name: "ChamberUI", dependencies: ["ChamberCore", "ChamberVM", "ChamberWire"]),
+        // The app: the one place where the modules are wired together.
+        .executableTarget(
+            name: "ChamberDesk",
+            dependencies: ["ChamberClient", "ChamberCore", "ChamberPlatform", "ChamberUI", "ChamberVM"]),
 
         .testTarget(name: "ChamberWireTests", dependencies: ["ChamberWire"]),
         .testTarget(name: "ChamberCoreTests", dependencies: ["ChamberCore"]),
         .testTarget(name: "ChamberClientTests", dependencies: ["ChamberClient"]),
         .testTarget(name: "ChamberVMTests", dependencies: ["ChamberVM"]),
         .testTarget(name: "ChamberPlatformTests", dependencies: ["ChamberPlatform"]),
+        // Pictures of the views against references kept beside the tests.
+        .testTarget(
+            name: "ChamberUITests", dependencies: ["ChamberCore", "ChamberUI", "ChamberVM", "ChamberWire"],
+            exclude: ["__Snapshots__"]),
         // A real go-chamber with fake agent CLIs against the real client.
         .testTarget(
             name: "ScenarioTests",

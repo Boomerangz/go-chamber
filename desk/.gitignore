@@ -1,2 +1,5 @@
 .build/
 .swiftpm/
+/out/
+# What a snapshot test drew when it did not match its reference.
+*.failed.png

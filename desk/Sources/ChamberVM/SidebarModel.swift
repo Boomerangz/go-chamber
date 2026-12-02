@@ -1,5 +1,6 @@
 import ChamberCore
 import ChamberWire
+import Foundation
 import Observation
 
 /// Where the sidebar reads its lists from.
@@ -57,6 +58,8 @@ public final class SidebarModel {
     private let sleep: @MainActor (Duration) async -> Void
     private var live = LiveSessions()
     private var projectOrder = StableOrder()
+    /// The projects the owner folded or unfolded.
+    private var modes: [String: SessionGroup.Mode] = [:]
     private var loads = 0
     private var reloading: Task<Void, Never>?
 
@@ -127,6 +130,23 @@ public final class SidebarModel {
     /// open session is being looked at.
     public func isUnseen(_ session: SessionSnapshot) -> Bool {
         session.id != activeID && SessionList.isUnseen(session)
+    }
+
+    /// The sidebar as lines, top to bottom, for the time being now.
+    public func rows(now: Date, calendar: Calendar = .current) -> [SidebarRow] {
+        SidebarRows.rows(of: sidebar, modes: modes, activeID: activeID, now: now, calendar: calendar) { [live] in
+            live.waiting(for: $0.id)
+        }
+    }
+
+    /// Folds a project away, or brings a folded one back to its latest.
+    public func fold(_ cwd: String) {
+        modes[cwd] = modes[cwd] == .collapsed ? .recent : .collapsed
+    }
+
+    /// Shows all of a project, or its latest sessions again.
+    public func show(_ mode: SessionGroup.Mode, in cwd: String) {
+        modes[cwd] = mode
     }
 
     // MARK: - Internals

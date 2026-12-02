@@ -10,7 +10,7 @@ DESK_SWIFT = $(shell find desk/Sources desk/Tests desk/Package.swift -name '*.sw
 # plugin off the compiler's path, so @Test does not expand; pass it.
 SWIFT_TESTING_PLUGINS = $(shell dirname "$$(xcrun --find swift)")/../lib/swift/host/plugins/testing
 
-.PHONY: all dev build web test test-web test-protocol-tools cover-gate cover-gate-go mutate mutate-go mutate-web lint lint-go lint-web lint-desk test-desk cover-gate-desk e2e check check-go check-desk check-web check-all web-stamp-verify web-stamp-write clean restart
+.PHONY: all dev build web test test-web test-protocol-tools cover-gate cover-gate-go mutate mutate-go mutate-web lint lint-go lint-web lint-desk test-desk cover-gate-desk desk-app e2e check check-go check-desk check-web check-all web-stamp-verify web-stamp-write clean restart
 
 all: check
 
@@ -100,6 +100,10 @@ cover-gate-desk: test-desk
 	scripts/desk-coverage-gate
 
 check-desk: lint-desk cover-gate-desk
+
+# desk/out/go-chamber.app, a release build signed ad hoc.
+desk-app:
+	scripts/desk-bundle release
 
 check-web: lint-web test-web e2e
 	scripts/web-stamp write
