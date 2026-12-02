@@ -72,7 +72,8 @@ type RestoredTerminal struct {
 
 // PTYRestorer is implemented by a factory whose shells survive a restart.
 type PTYRestorer interface {
-	// Restore reattaches every surviving shell at the given size.
+	// Restore reattaches every surviving shell at the given size. It
+	// returns those it reattached even when some failed, with their errors.
 	Restore(cols, rows uint16) ([]RestoredTerminal, error)
 }
 
@@ -238,10 +239,8 @@ func (t *Terminals) Restore() error {
 	if !ok {
 		return nil
 	}
+	// Shells that came back are adopted even when others failed to.
 	survivors, err := r.Restore(defaultCols, defaultRows)
-	if err != nil {
-		return err
-	}
 	for _, s := range survivors {
 		rt := t.newRunning(s.Term, s.PTY, defaultCols, defaultRows)
 		t.mu.Lock()
@@ -249,7 +248,7 @@ func (t *Terminals) Restore() error {
 		t.mu.Unlock()
 		go rt.pump()
 	}
-	return nil
+	return err
 }
 
 // remember lets a persistent PTY record the terminal's current description.

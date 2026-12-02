@@ -3,6 +3,7 @@ package pty
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"strconv"
@@ -122,13 +123,23 @@ func (tx Tmux) attach(name string, cols, rows uint16, cleanup func()) (*tmuxPTY,
 }
 
 // Restore reattaches the sessions left by an earlier run. A session without
-// a description was never fully opened and is removed.
+// a description was never fully opened and is removed. One that fails to
+// reattach is reported and skipped; the rest are still restored.
 func (tx Tmux) Restore(cols, rows uint16) ([]app.RestoredTerminal, error) {
+	return tx.restore(cols, rows, tx.attachRestored)
+}
+
+func (tx Tmux) attachRestored(name string, cols, rows uint16) (*tmuxPTY, error) {
+	return tx.attach(name, cols, rows, nil)
+}
+
+func (tx Tmux) restore(cols, rows uint16, attach func(name string, cols, rows uint16) (*tmuxPTY, error)) ([]app.RestoredTerminal, error) {
 	out, err := tx.command("list-sessions", "-F", "#{session_name}|#{"+tmuxMeta+"}").Output()
 	if err != nil {
 		return nil, nil // ponytail: no server running reads the same as any list failure
 	}
 	var restored []app.RestoredTerminal
+	var errs []error
 	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 		name, meta, _ := strings.Cut(line, "|")
 		if !strings.HasPrefix(name, tmuxPrefix) {
@@ -139,13 +150,14 @@ func (tx Tmux) Restore(cols, rows uint16) ([]app.RestoredTerminal, error) {
 			_ = tx.command("kill-session", "-t", "="+name).Run()
 			continue
 		}
-		p, err := tx.attach(name, cols, rows, nil)
+		p, err := attach(name, cols, rows)
 		if err != nil {
-			return restored, err
+			errs = append(errs, fmt.Errorf("reattach %s: %w", name, err))
+			continue
 		}
 		restored = append(restored, app.RestoredTerminal{Term: term, PTY: p})
 	}
-	return restored, nil
+	return restored, errors.Join(errs...)
 }
 
 // tmuxPTY is a shell in a tmux session, seen through an attached client.
