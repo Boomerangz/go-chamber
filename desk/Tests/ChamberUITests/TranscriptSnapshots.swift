@@ -1,0 +1,253 @@
+import AppKit
+import ChamberCore
+import ChamberVM
+import ChamberWire
+import Foundation
+import SwiftUI
+import Testing
+
+@testable import ChamberUI
+
+// MARK: - A session made of fixed events
+
+private func item(
+    _ id: String, _ kind: ItemKind, status: ItemStatus = .completed, text: String? = nil, name: String? = nil,
+    input: JSONValue? = nil, path: String? = nil, diff: String? = nil, exitCode: Int? = nil, parent: String? = nil,
+    outcome: HookOutcome? = nil, decision: Decision? = nil, turn: String = "t1"
+) -> Item {
+    Item(
+        id: id, sessionId: "ask", turnId: turn, parentItemId: parent, kind: kind, status: status, text: text,
+        name: name, input: input, path: path, diff: diff, exitCode: exitCode, outcome: outcome, decision: decision)
+}
+
+private func events(_ items: [Item], ending result: TurnResult? = nil) -> [Event] {
+    var all = items.enumerated().map { index, item in
+        Event(seq: index + 1, sessionId: "ask", type: .itemUpdated, item: item)
+    }
+    if let result { all.append(Event(seq: all.count + 1, sessionId: "ask", type: .turnEnded, result: result)) }
+    return all
+}
+
+private func rows(_ items: [Item], ending result: TurnResult? = nil, toggled: Set<String> = []) -> [TranscriptRow] {
+    var chat = ChatState()
+    for event in events(items, ending: result) { chat.apply(event) }
+    return TranscriptRows.rows(
+        of: chat, options: .init(folder: "/Users/me/Develop/go-chamber", toggled: toggled))
+}
+
+private func command(_ id: String, _ line: String, exit: Int = 0, output: String? = nil, parent: String? = nil) -> Item
+{
+    item(
+        id, .command, status: exit == 0 ? .completed : .failed, text: output, name: "Bash",
+        input: .object(["command": .string(line)]), exitCode: exit, parent: parent)
+}
+
+private func read(_ id: String, _ path: String, parent: String? = nil) -> Item {
+    item(id, .toolCall, name: "Read", input: .object(["file_path": .string(path)]), parent: parent)
+}
+
+private let answer = """
+    ## Что нашлось
+
+    Тест падает из‑за **гонки** в `session_darwin.go`: сигнал уходит раньше, чем ребёнок \
+    успевает сменить группу. Подробности — в [issue 412](https://example.com/issues/412), \
+    а *короткая* версия ниже.
+
+    1. Читатель закрывает pty первым.
+    2. `SIGHUP` получает уже чужая группа:
+       - на Linux это видно сразу;
+       - на macOS — раз в сотню прогонов.
+    3. Тест ждёт вывода и не дожидается.
+
+    ```go
+    func (s *Session) Close() error {
+        s.once.Do(func() { close(s.done) })
+        return s.pty.Close()
+    }
+    ```
+
+    > Сначала дождаться ребёнка, потом закрывать.
+
+    | Платформа | Прогонов | Упало |
+    |---|---|---|
+    | darwin/arm64 | 500 | 4 |
+    | linux/amd64 | 500 | 0 |
+
+    - [x] воспроизвести
+    - [ ] починить ~~и забыть~~
+    """
+
+/// A question, an answer with every kind of markdown, and a turn that
+/// is still being written.
+private let talk: [Item] = [
+    item("u1", .userMessage, text: "Почему падает TestSessionClose?\nПосмотри pty."),
+    item("a1", .assistantMessage, text: answer),
+    item("u2", .userMessage, text: "Чини.", turn: "t2"),
+    item("a2", .assistantMessage, status: .streaming, text: "Меняю порядок: сначала `Wait`, потом", turn: "t2"),
+]
+
+/// A turn of work: thought, commands, files, a subagent, what went wrong.
+private let work: [Item] = [
+    item("u1", .userMessage, text: "Run the pty tests and fix what fails."),
+    item("r1", .reasoning, text: "The failure is likely in Close.\nLook at the order of teardown first."),
+    command(
+        "c1", "go test ./internal/adapters/pty -run TestSessionClose -count=50", exit: 1,
+        output: """
+            --- FAIL: TestSessionClose (0.42s)
+                session_test.go:88: no output after close
+            FAIL
+            FAIL	go-chamber/internal/adapters/pty	3.117s
+            """),
+    read("t1", "/Users/me/Develop/go-chamber/internal/adapters/pty/session.go"),
+    read("t2", "/Users/me/Develop/go-chamber/internal/adapters/pty/session_darwin.go"),
+    item("t3", .toolCall, name: "Grep", input: .object(["pattern": .string("SIGHUP")])),
+    command("c2", "git log --oneline -5 -- internal/adapters/pty"),
+    item("m1", .assistantMessage, text: "The child is signalled before it is waited for."),
+    item(
+        "s1", .subagent, status: .streaming, name: "Explore",
+        input: .object(["description": .string("Find every caller of Close")])),
+    item("s1a", .toolCall, name: "Grep", input: .object(["pattern": .string("\\.Close\\(")]), parent: "s1"),
+    read("s1b", "/Users/me/Develop/go-chamber/internal/app/terminals.go", parent: "s1"),
+    item(
+        "f1", .fileChange, name: "Edit", path: "/Users/me/Develop/go-chamber/internal/adapters/pty/session.go",
+        diff: "@@ -41,2 +41,3 @@\n-\ts.pty.Close()\n+\t<-s.exited\n+\ts.pty.Close()\n"),
+    item(
+        "h1", .hook, status: .failed, text: "gofmt: session.go needs formatting", name: "PostToolUse", outcome: .blocked
+    ),
+    item("d1", .decision, text: "only inside the worktree", name: "Bash", decision: .denied),
+    command("c3", "make check-go", parent: nil),
+    item("e1", .error, status: .failed, text: "The agent stopped: usage limit reached", name: ChatState.turnFailed),
+]
+
+/// A short exchange for the window as a whole.
+let shortTalk: [Event] = events(
+    [
+        item("u1", .userMessage, text: "Почему падает TestSessionClose?"),
+        command("c1", "go test ./internal/adapters/pty -run TestSessionClose", exit: 1, output: "FAIL"),
+        item(
+            "a1", .assistantMessage,
+            text: "Сигнал уходит раньше, чем ребёнок меняет группу. Починю порядок в `Close`:\n\n"
+                + "1. дождаться ребёнка;\n2. закрыть pty."),
+    ], ending: TurnResult(costUsd: 0.07, inputTokens: 5400, outputTokens: 310))
+
+/// History answered from what the test holds.
+struct CannedHistory: HistorySource {
+    var events: [Event] = []
+    var failure: HistoryUnavailable?
+
+    func latest(of session: SessionID) async throws -> HistoryPage {
+        if let failure { throw failure }
+        return HistoryPage(events: events, before: 0, hasMore: false, lastSeq: events.last?.seq ?? 0)
+    }
+    func older(of session: SessionID, before: Int) async throws -> HistoryPage {
+        HistoryPage(events: [], before: 0, hasMore: false, lastSeq: 0)
+    }
+    func events(of session: SessionID, after seq: Int) async throws -> [Event] { [] }
+}
+
+// MARK: - Pictures
+
+@MainActor @Suite(.serialized, .enabled(if: Snapshot.canRender)) struct TranscriptSnapshots {
+    private func document(_ rows: [TranscriptRow]) -> some View {
+        TranscriptDocument(rows: rows).background(Theme.paper)
+    }
+
+    @Test(arguments: [false, true]) func aConversationInMarkdown(dark: Bool) throws {
+        let verdict = try Snapshot.verify(
+            document(rows(talk)), named: dark ? "transcript-talk-dark" : "transcript-talk",
+            size: CGSize(width: 820, height: 900), dark: dark)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    @Test(arguments: [false, true]) func aTurnOfWork(dark: Bool) throws {
+        let all = rows(work, ending: TurnResult(costUsd: 0.42, inputTokens: 18200, outputTokens: 2310))
+        let verdict = try Snapshot.verify(
+            document(all), named: dark ? "transcript-work-dark" : "transcript-work",
+            size: CGSize(width: 820, height: 760), dark: dark)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    @Test func whatWasFoldedIsOpened() throws {
+        let all = rows(work, toggled: ["run:r1", "r1", "s1a", "f1"])
+        let verdict = try Snapshot.verify(
+            document(all), named: "transcript-work-open", size: CGSize(width: 820, height: 1100))
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    @Test func aNarrowWindowKeepsTheColumn() throws {
+        let verdict = try Snapshot.verify(
+            document(rows(talk)), named: "transcript-narrow", size: CGSize(width: 420, height: 1100))
+        #expect(verdict.matched, "\(verdict)")
+    }
+}
+
+// MARK: - What the document does
+
+@MainActor @Suite struct TheTranscriptDocument {
+    private func view(_ rows: [TranscriptRow]) -> TranscriptDocumentView {
+        let view = TranscriptDocumentView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        view.layoutSubtreeIfNeeded()
+        view.show(rows)
+        return view
+    }
+
+    @Test func saysWhatTheRowsSay() {
+        let view = view(rows(talk))
+        #expect(view.string.contains("Почему падает TestSessionClose?"))
+        #expect(view.string.contains("Читатель закрывает pty первым."))
+        #expect(view.string.contains("darwin/arm64\t500\t4"))
+        #expect(!view.string.contains("**"))
+    }
+
+    @Test func setsAgainOnlyWhatChanged() {
+        var said = talk
+        let view = view(rows(said))
+        let before = view.string
+        said[3] = item(
+            "a2", .assistantMessage, status: .streaming, text: "Меняю порядок: сначала `Wait`, потом `Close`.",
+            turn: "t2")
+        view.show(rows(said))
+        #expect(view.string.hasPrefix(String(before.dropLast(4))))
+        #expect(view.string.contains("потом Close."))
+        // The same rows shown again leave the text alone.
+        let settled = view.string
+        view.show(rows(said))
+        #expect(view.string == settled)
+    }
+
+    @Test func olderRowsGoAboveWhatIsShown() {
+        let view = view(rows(Array(talk[2...])))
+        #expect(!view.string.contains("TestSessionClose"))
+        view.show(rows(talk))
+        #expect(view.string.contains("TestSessionClose"))
+        #expect(view.string.components(separatedBy: "Чини.").count == 2)
+    }
+
+    @Test func aPressOnAFoldedLineTogglesIt() throws {
+        let view = view(rows(work))
+        let text = view.textView
+        let layout = try #require(text.textLayoutManager)
+        layout.ensureLayout(for: layout.documentRange)
+        var found: [String] = []
+        // Every paragraph is asked what a press in its middle would toggle.
+        layout.enumerateTextLayoutFragments(from: layout.documentRange.location, options: []) { fragment in
+            let frame = fragment.layoutFragmentFrame
+            let origin = text.textContainerOrigin
+            if let id = text.toggle(at: CGPoint(x: origin.x + 80, y: origin.y + frame.midY)), found.last != id {
+                found.append(id)
+            }
+            return true
+        }
+        #expect(found == ["run:r1", "s1a", "s1b", "f1", "h1"], "\(found)")
+        #expect(text.toggle(at: CGPoint(x: 80, y: 4)) == nil)
+    }
+
+    @Test func copiesLineBreaksAsLineEnds() {
+        let view = view(rows([item("a", .assistantMessage, text: "one  \ntwo")]))
+        view.textView.selectAll(nil)
+        let board = NSPasteboard(name: NSPasteboard.Name("chamber.tests.\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        #expect(view.textView.writeSelection(to: board, type: .string))
+        #expect(board.string(forType: .string) == "one\ntwo\n")
+    }
+}

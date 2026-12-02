@@ -13,7 +13,9 @@ struct ChamberDeskApp: App {
     var body: some Scene {
         Window("go-chamber", id: "main") {
             RootView(connect: connect) { address in
-                SidebarModel(sessions: APIClient(address: address), events: EventSocket(address: address))
+                let client = APIClient(address: address)
+                return WorkspaceModel(
+                    sidebar: SidebarModel(sessions: client, events: EventSocket(address: address)), history: client)
             }
         }
         .defaultSize(width: 1100, height: 720)

@@ -368,6 +368,16 @@ private func state(_ seq: Int, _ session: SessionSnapshot) -> SocketFrame {
         #expect(line.active)
     }
 
+    @Test func theOpenSessionIsWhatTheListSaysOfIt() async throws {
+        let bench = try await loaded()
+        defer { bench.stop() }
+        #expect(bench.model.open == nil)
+        bench.model.activeID = "s7"
+        #expect(bench.model.open?.id == "s7")
+        bench.model.activeID = "gone"
+        #expect(bench.model.open == nil)
+    }
+
     @Test func aLineCountsWhatWaitsInItsSession() async throws {
         let bench = try await loaded()
         defer { bench.stop() }

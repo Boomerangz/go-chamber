@@ -1,0 +1,176 @@
+import ChamberCore
+import ChamberVM
+import ChamberWire
+import SwiftUI
+
+/// The open session: its heading and what was said in it.
+struct TranscriptPane: View {
+    let workspace: WorkspaceModel
+
+    var body: some View {
+        if let transcript = workspace.transcript {
+            OpenTranscript(model: transcript, sidebar: workspace.sidebar)
+                // What the owner unfolded belongs to one session.
+                .id(transcript.sessionID)
+        } else {
+            NothingOpen()
+        }
+    }
+}
+
+private struct NothingOpen: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("No session open")
+                .font(Theme.sans(Theme.Size.display, .semibold))
+                .foregroundStyle(Theme.ink)
+            Text("Pick one on the left.").font(Theme.sans(Theme.Size.body)).foregroundStyle(Theme.ink3)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.paper)
+    }
+}
+
+private struct OpenTranscript: View {
+    let model: TranscriptModel
+    let sidebar: SidebarModel
+    /// The rows the owner folded or unfolded.
+    @State private var toggled: Set<String> = []
+
+    var body: some View {
+        let session = sidebar.open
+        VStack(spacing: 0) {
+            if let session {
+                SessionHeading(session: session, status: sidebar.status(of: session))
+                Hairline()
+            }
+            content(folder: session?.cwd)
+        }
+        .background(Theme.paper)
+    }
+
+    @ViewBuilder private func content(folder: String?) -> some View {
+        let rows = TranscriptRows.rows(of: model.chat, options: .init(folder: folder, toggled: toggled))
+        if !rows.isEmpty {
+            VStack(spacing: 0) {
+                if let failure = model.olderFailure {
+                    Notice(text: "Couldn't load what came before: \(failure)", bad: true, action: "Retry") {
+                        Task { await model.loadOlder() }
+                    }
+                } else if model.olderLoading {
+                    Notice(text: "loading what came before…")
+                }
+                TranscriptDocument(rows: rows) { id in
+                    toggled.formSymmetricDifference([id])
+                } nearTop: {
+                    guard model.hasOlder, !model.olderLoading, model.olderFailure == nil else { return }
+                    Task { await model.loadOlder() }
+                }
+            }
+        } else {
+            switch model.phase {
+            case .loading:
+                Centred { LoadingLine(text: "loading the transcript…") }
+            case .failed(let failure):
+                Centred {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(
+                            failure.notFound
+                                ? "This session is gone." : "Couldn't load the transcript: \(failure.reason)"
+                        )
+                        .font(Theme.sans(Theme.Size.small))
+                        .foregroundStyle(Theme.bad)
+                        .fixedSize(horizontal: false, vertical: true)
+                        if !failure.notFound {
+                            Button("Retry") { Task { await model.retry() } }
+                                .buttonStyle(ChamberButton(.plain, small: true))
+                        }
+                    }
+                }
+            case .ready:
+                Centred {
+                    Text("Nothing said yet.").font(Theme.sans(Theme.Size.small)).foregroundStyle(Theme.ink3)
+                }
+            }
+        }
+    }
+}
+
+/// Which session this is and what it is doing.
+private struct SessionHeading: View {
+    let session: SessionSnapshot
+    let status: ShownStatus
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(SessionList.title(of: session))
+                .font(Theme.sans(Theme.Size.body, .semibold))
+                .foregroundStyle(Theme.ink)
+                .lineLimit(1)
+            HStack(spacing: 6) {
+                StateMark(status: status)
+                Text(status.word).font(Theme.sans(Theme.Size.meta)).foregroundStyle(Theme.ink2)
+            }
+            .fixedSize()
+            Spacer(minLength: 12)
+            Text(session.cwd)
+                .font(Theme.mono())
+                .foregroundStyle(Theme.ink3)
+                .lineLimit(1)
+                .truncationMode(.head)
+                .textSelection(.enabled)
+        }
+        .padding(.horizontal, 20)
+        .frame(height: 40)
+    }
+}
+
+/// A line above the transcript about what is being fetched for it.
+private struct Notice: View {
+    let text: String
+    var bad = false
+    var action: String?
+    var act: (() -> Void)?
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(text)
+                .font(Theme.sans(Theme.Size.meta))
+                .foregroundStyle(bad ? Theme.bad : Theme.ink3)
+                .lineLimit(2)
+            if let action, let act {
+                Button(action, action: act).buttonStyle(QuietLink())
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 6)
+        Hairline()
+    }
+}
+
+/// A few words in the middle of an empty pane.
+private struct Centred<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        content.frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.paper)
+    }
+}
+
+/// The document view inside SwiftUI.
+struct TranscriptDocument: NSViewRepresentable {
+    let rows: [TranscriptRow]
+    var toggle: (String) -> Void = { _ in }
+    var nearTop: () -> Void = {}
+
+    func makeNSView(context: Context) -> TranscriptDocumentView {
+        TranscriptDocumentView(frame: .zero)
+    }
+
+    func updateNSView(_ view: TranscriptDocumentView, context: Context) {
+        view.onToggle = toggle
+        view.onNearTop = nearTop
+        view.show(rows)
+    }
+}

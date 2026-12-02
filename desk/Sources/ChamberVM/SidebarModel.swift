@@ -125,6 +125,12 @@ public final class SidebarModel {
         refresh()
     }
 
+    /// The session the window shows, as the list knows it.
+    public var open: SessionSnapshot? {
+        guard let activeID else { return nil }
+        return live.sessions.first { $0.id == activeID }
+    }
+
     /// What a row shows for a session.
     public func status(of session: SessionSnapshot) -> ShownStatus {
         ShownStatus(of: session, waiting: live.waiting(for: session.id))

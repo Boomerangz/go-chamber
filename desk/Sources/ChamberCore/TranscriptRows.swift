@@ -67,8 +67,10 @@ public struct TranscriptRow: Equatable, Identifiable, Sendable {
         /// Reasoning, opened.
         case thinking(text: String)
         case line(TranscriptLine)
-        /// Plain output: what a command printed, a tool's input.
-        case block(label: String?, text: String)
+        /// Plain output: what a command printed, a tool's input. A long one
+        /// shows its end: earlier counts the lines cut before it, 0 once
+        /// the owner asked for all of it, nil when it was never long.
+        case block(label: String?, text: String, earlier: Int?)
         /// A question its cut-off turn never got answered.
         case question(String)
         case error(keyword: String, text: String)
@@ -102,6 +104,7 @@ public struct TranscriptRow: Equatable, Identifiable, Sendable {
         case .line(let line): line.open == nil ? nil : id
         case .thought: id
         case .user(_, _, _, let folded): folded == nil ? nil : id
+        case .block(_, _, let earlier): earlier == nil ? nil : id
         default: nil
         }
     }
@@ -127,6 +130,15 @@ public enum TranscriptRows {
     /// pasted log should not push the answer off screen.
     static let longLines = 20
     static let longCharacters = 2000
+    /// Output longer than this shows its last lines until asked for whole:
+    /// what a command ended with says the most.
+    static let blockLines = 40
+
+    /// The start of a long message: what is read while it stays folded.
+    static func head(of text: String) -> String {
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        return String(lines.prefix(longLines).joined(separator: "\n").prefix(longCharacters))
+    }
 
     /// The transcript as rows.
     public static func rows(of chat: ChatState, options: Options = Options()) -> [TranscriptRow] {
@@ -221,11 +233,12 @@ private struct Builder {
             let long =
                 text.split(separator: "\n", omittingEmptySubsequences: false).count > TranscriptRows.longLines
                 || text.count > TranscriptRows.longCharacters
+            let folded = long ? !isOpen(item.id) : nil
             add(
                 item.id, depth, rail,
                 .user(
-                    text: text, images: item.images ?? [], viaMCP: item.origin == .mcp,
-                    folded: long ? !isOpen(item.id) : nil))
+                    text: folded == true ? TranscriptRows.head(of: text) : text, images: item.images ?? [],
+                    viaMCP: item.origin == .mcp, folded: folded))
         case .assistantMessage:
             add(item.id, depth, rail, .assistant(text: text, streaming: item.isLive))
         case .plan:
@@ -412,7 +425,17 @@ private struct Builder {
         add(id, depth, rail, .line(line))
         guard line.open == true else { return }
         for (index, body) in bodies.enumerated() {
-            add("\(id)#block\(index)", depth, rail, .block(label: body.label, text: body.text))
+            let key = "\(id)#block\(index)"
+            let lines = ToolText.lines(of: body.text)
+            let extra = lines.count - TranscriptRows.blockLines
+            if extra <= 0 {
+                add(key, depth, rail, .block(label: body.label, text: body.text, earlier: nil))
+            } else if isOpen(key) {
+                add(key, depth, rail, .block(label: body.label, text: body.text, earlier: 0))
+            } else {
+                let end = lines.suffix(TranscriptRows.blockLines).joined(separator: "\n")
+                add(key, depth, rail, .block(label: body.label, text: end, earlier: extra))
+            }
         }
     }
 }

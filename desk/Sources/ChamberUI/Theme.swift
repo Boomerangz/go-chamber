@@ -52,14 +52,42 @@ enum Theme {
 
 extension Color {
     init(light: UInt32, dark: UInt32) {
-        self.init(
-            nsColor: NSColor(name: nil) { appearance in
-                NSColor(hex: appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light)
-            })
+        self.init(nsColor: NSColor(light: light, dark: dark))
+    }
+}
+
+extension Theme {
+    /// The same colours and faces for what AppKit draws: the transcript is
+    /// a text document, not a SwiftUI view.
+    enum Paint {
+        static let paper = NSColor(light: 0xfaf9f6, dark: 0x151412)
+        static let paper2 = NSColor(light: 0xf1efea, dark: 0x1b1a17)
+        static let ink = NSColor(light: 0x2c2b27, dark: 0xd4cfc4)
+        static let ink2 = NSColor(light: 0x57554e, dark: 0xa7a297)
+        static let ink3 = NSColor(light: 0x68655e, dark: 0x8d887e)
+        static let rule = NSColor(light: 0xe4e0d9, dark: 0x2a2825)
+        static let ruleStrong = NSColor(light: 0x8c8780, dark: 0x6b665e)
+        static let act = NSColor(light: 0x3550b8, dark: 0x9aa8e6)
+        static let bad = NSColor(light: 0xb3261e, dark: 0xf07a6a)
+
+        static func sans(_ size: CGFloat, _ weight: NSFont.Weight = .regular) -> NSFont {
+            .monospacedDigitSystemFont(ofSize: size, weight: weight)
+        }
+
+        static func mono(_ size: CGFloat = 12) -> NSFont {
+            NSFont(name: "PTMono-Regular", size: size) ?? .monospacedSystemFont(ofSize: size, weight: .regular)
+        }
     }
 }
 
 extension NSColor {
+    /// A colour that follows the sheet it is drawn on.
+    convenience init(light: UInt32, dark: UInt32) {
+        self.init(name: nil) { appearance in
+            NSColor(hex: appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light)
+        }
+    }
+
     convenience init(hex: UInt32) {
         self.init(
             srgbRed: CGFloat((hex >> 16) & 0xff) / 255, green: CGFloat((hex >> 8) & 0xff) / 255,

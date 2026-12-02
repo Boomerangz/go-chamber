@@ -117,7 +117,7 @@ let asking = [Request(id: "r1", sessionId: "ask", kind: .permission, state: .pen
     private let size = CGSize(width: 300, height: 520)
 
     private func sidebar(_ staged: Staged) -> some View {
-        SidebarView(model: staged.model, now: noon, changeServer: {})
+        SidebarView(model: staged.model, now: noon, open: { _ in }, changeServer: {})
             .environment(\.marksHoldStill, true)
             .environment(\.calendar, utc)
     }
@@ -179,33 +179,60 @@ let asking = [Request(id: "r1", sessionId: "ask", kind: .permission, state: .pen
 }
 
 @MainActor @Suite(.serialized, .enabled(if: Snapshot.canRender)) struct WorkspaceSnapshots {
-    private let size = CGSize(width: 860, height: 480)
+    private let size = CGSize(width: 1000, height: 560)
 
-    private func workspace(_ staged: Staged, notice: String? = nil) -> some View {
-        Workspace(sidebar: staged.model, notice: notice, now: noon, changeServer: {})
+    private func workspace(_ model: WorkspaceModel, notice: String? = nil) -> some View {
+        Workspace(model: model, notice: notice, now: noon, changeServer: {})
             .environment(\.marksHoldStill, true)
             .environment(\.calendar, utc)
     }
 
+    /// The window on a busy day, with a session open once its transcript
+    /// has come.
+    private func room(
+        open id: SessionID? = nil, history: CannedHistory = CannedHistory(), sessions: [SessionSnapshot] = busyDay
+    ) async throws -> (model: WorkspaceModel, staged: Staged) {
+        let staged = try await Staged(sessions, waiting: asking)
+        let model = WorkspaceModel(sidebar: staged.model, history: history) { _ in
+            try? await Task.sleep(for: .seconds(3600))
+        }
+        guard let id else { return (model, staged) }
+        model.open(id)
+        for _ in 0..<5000 where model.transcript?.phase == .loading { try await Task.sleep(for: .milliseconds(1)) }
+        return (model, staged)
+    }
+
     @Test func nothingOpenYet() async throws {
-        let staged = try await Staged(busyDay, waiting: asking)
-        let verdict = try Snapshot.verify(workspace(staged), named: "workspace-nothing-open", size: size)
+        let room = try await room()
+        let verdict = try Snapshot.verify(workspace(room.model), named: "workspace-nothing-open", size: size)
         #expect(verdict.matched, "\(verdict)")
     }
 
     @Test(arguments: [false, true]) func aSessionOpen(dark: Bool) async throws {
-        let staged = try await Staged(busyDay, waiting: asking)
-        staged.model.activeID = "ask"
+        let room = try await room(open: "ask", history: CannedHistory(events: shortTalk))
         let verdict = try Snapshot.verify(
-            workspace(staged), named: dark ? "workspace-open-dark" : "workspace-open", size: size, dark: dark)
+            workspace(room.model), named: dark ? "workspace-open-dark" : "workspace-open", size: size, dark: dark)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    @Test func aSessionWithNothingSaid() async throws {
+        let room = try await room(open: "ask")
+        let verdict = try Snapshot.verify(workspace(room.model), named: "workspace-open-empty", size: size)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    @Test func aTranscriptThatCouldNotBeLoaded() async throws {
+        let down = CannedHistory(failure: HistoryUnavailable(reason: "the server does not answer", notFound: false))
+        let room = try await room(open: "ask", history: down)
+        let verdict = try Snapshot.verify(workspace(room.model), named: "workspace-open-failed", size: size)
         #expect(verdict.matched, "\(verdict)")
     }
 
     @Test func aTokenThatCouldNotBeKept() async throws {
-        let staged = try await Staged(busyDay)
+        let room = try await room()
         let verdict = try Snapshot.verify(
-            workspace(staged, notice: "The token was not saved: the keychain is locked"), named: "workspace-notice",
-            size: size)
+            workspace(room.model, notice: "The token was not saved: the keychain is locked"),
+            named: "workspace-notice", size: size)
         #expect(verdict.matched, "\(verdict)")
     }
 }

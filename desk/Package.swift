@@ -13,11 +13,17 @@ let package = Package(
         .library(name: "ChamberVM", targets: ["ChamberVM"]),
         .library(name: "ChamberPlatform", targets: ["ChamberPlatform"]),
     ],
+    dependencies: [
+        // The CommonMark parser; what it reads is drawn by our own renderer.
+        .package(url: "https://github.com/apple/swift-markdown", exact: "0.9.0")
+    ],
     targets: [
         // The API's types, generated from the Go server (internal/wire).
         .target(name: "ChamberWire"),
         // Pure logic: no network, no UI, the clock is passed in.
         .target(name: "ChamberCore", dependencies: ["ChamberWire"]),
+        // Markdown as blocks of our own, so nothing above knows the parser.
+        .target(name: "ChamberMarkdown", dependencies: [.product(name: "Markdown", package: "swift-markdown")]),
         // View models: what a window shows and does, with the server behind
         // protocols declared here.
         .target(name: "ChamberVM", dependencies: ["ChamberCore", "ChamberWire"]),
@@ -28,7 +34,7 @@ let package = Package(
         // server on this machine.
         .target(name: "ChamberPlatform", dependencies: ["ChamberVM"]),
         // The views: SwiftUI chrome in the colours and sizes of DESIGN.md.
-        .target(name: "ChamberUI", dependencies: ["ChamberCore", "ChamberVM", "ChamberWire"]),
+        .target(name: "ChamberUI", dependencies: ["ChamberCore", "ChamberMarkdown", "ChamberVM", "ChamberWire"]),
         // The app: the one place where the modules are wired together.
         .executableTarget(
             name: "ChamberDesk",
@@ -36,6 +42,7 @@ let package = Package(
 
         .testTarget(name: "ChamberWireTests", dependencies: ["ChamberWire"]),
         .testTarget(name: "ChamberCoreTests", dependencies: ["ChamberCore"]),
+        .testTarget(name: "ChamberMarkdownTests", dependencies: ["ChamberMarkdown"]),
         .testTarget(name: "ChamberClientTests", dependencies: ["ChamberClient", "ChamberVM"]),
         .testTarget(name: "ChamberVMTests", dependencies: ["ChamberVM"]),
         .testTarget(name: "ChamberPlatformTests", dependencies: ["ChamberPlatform"]),

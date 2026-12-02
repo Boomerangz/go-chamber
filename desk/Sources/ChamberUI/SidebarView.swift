@@ -9,14 +9,19 @@ import SwiftUI
 public struct SidebarView: View {
     private let model: SidebarModel
     private let now: Date?
+    private let open: (SessionID) -> Void
     private let changeServer: () -> Void
     @Environment(\.calendar) private var calendar
 
     /// now fixes the time the ages are counted from; without it they follow
-    /// the clock.
-    public init(model: SidebarModel, now: Date? = nil, changeServer: @escaping () -> Void) {
+    /// the clock. open is called with the session a pressed row stands for.
+    public init(
+        model: SidebarModel, now: Date? = nil, open: @escaping (SessionID) -> Void,
+        changeServer: @escaping () -> Void
+    ) {
         self.model = model
         self.now = now
+        self.open = open
         self.changeServer = changeServer
     }
 
@@ -77,7 +82,7 @@ public struct SidebarView: View {
             }
         case .session(let session):
             Outlined {
-                SessionRowView(line: session) { model.activeID = session.id }
+                SessionRowView(line: session) { open(session.id) }
             }
         case .more(let cwd, let hidden):
             Button(hidden > 0 ? "Show \(hidden) older" : "Show less") {

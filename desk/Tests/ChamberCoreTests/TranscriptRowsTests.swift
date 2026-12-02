@@ -59,7 +59,8 @@ private func line(_ row: TranscriptRow?) -> TranscriptLine? {
     @Test func aLongMessageOfTheOwnersFoldsUntilAskedFor() {
         let pasted = Array(repeating: "line", count: 21).joined(separator: "\n")
         let long = item("u1", .userMessage, text: pasted, images: ["img1"], origin: .mcp)
-        #expect(rows(long)[0].content == .user(text: pasted, images: ["img1"], viaMCP: true, folded: true))
+        let head = Array(repeating: "line", count: 20).joined(separator: "\n")
+        #expect(rows(long)[0].content == .user(text: head, images: ["img1"], viaMCP: true, folded: true))
         #expect(rows(long)[0].toggles == "u1")
         #expect(
             rows(long, toggled: ["u1"])[0].content == .user(text: pasted, images: ["img1"], viaMCP: true, folded: false)
@@ -67,7 +68,7 @@ private func line(_ row: TranscriptRow?) -> TranscriptLine? {
         let wide = String(repeating: "a", count: 2001)
         #expect(
             rows(item("u1", .userMessage, text: wide))[0].content
-                == .user(text: wide, images: [], viaMCP: false, folded: true))
+                == .user(text: String(repeating: "a", count: 2000), images: [], viaMCP: false, folded: true))
         #expect(rows(item("u1", .userMessage, text: "short"))[0].toggles == nil)
     }
 
@@ -135,7 +136,7 @@ private func line(_ row: TranscriptRow?) -> TranscriptLine? {
         #expect(closed[0].toggles == "c")
         let open = rows(bash(text: "ok\n"), toggled: ["c"])
         #expect(open.map(\.id) == ["c", "c#block0"])
-        #expect(open[1].content == .block(label: nil, text: "ok\n"))
+        #expect(open[1].content == .block(label: nil, text: "ok\n", earlier: nil))
     }
 
     @Test func aFailureIsTaggedAndOpensItsOutputByItself() {
@@ -146,6 +147,24 @@ private func line(_ row: TranscriptRow?) -> TranscriptLine? {
         #expect(failed.count == 2)
         // The owner can still close it.
         #expect(rows(bash(.failed, exit: 2, text: "no rule"), toggled: ["c"]).count == 1)
+    }
+
+    @Test func longOutputShowsItsEndUntilAskedForWhole() {
+        let printed = (1...45).map { "line \($0)" }.joined(separator: "\n") + "\n"
+        let clipped = rows(bash(text: printed), toggled: ["c"])
+        guard case .block(_, let text, let earlier) = clipped[1].content else {
+            Issue.record("not a block")
+            return
+        }
+        #expect(earlier == 5)
+        #expect(text.hasPrefix("line 6\n"))
+        #expect(text.hasSuffix("line 45"))
+        #expect(clipped[1].toggles == "c#block0")
+        let whole = rows(bash(text: printed), toggled: ["c", "c#block0"])
+        #expect(whole[1].content == .block(label: nil, text: printed, earlier: 0))
+        #expect(whole[1].toggles == "c#block0")
+        // Output that fits is never cut and has nothing to toggle.
+        #expect(rows(bash(text: "ok"), toggled: ["c"])[1].toggles == nil)
     }
 
     @Test func saysWhenACommandNeverRanOrWasStopped() {
@@ -175,11 +194,13 @@ private func line(_ row: TranscriptRow?) -> TranscriptLine? {
         let grep = item("t", .toolCall, text: "a.go:1", name: "Grep", input: .object(["pattern": .string("x")]))
         let open = rows(grep, toggled: ["t"])
         #expect(open.map(\.id) == ["t", "t#block0", "t#block1"])
-        #expect(open[1].content == .block(label: "Input", text: "{\n  \"pattern\": \"x\"\n}"))
-        #expect(open[2].content == .block(label: "Output", text: "a.go:1"))
+        #expect(open[1].content == .block(label: "Input", text: "{\n  \"pattern\": \"x\"\n}", earlier: nil))
+        #expect(open[2].content == .block(label: "Output", text: "a.go:1", earlier: nil))
         // One of the two needs no label.
         let quiet = item("t", .toolCall, name: "Grep", input: .object(["pattern": .string("x")]))
-        #expect(rows(quiet, toggled: ["t"])[1].content == .block(label: nil, text: "{\n  \"pattern\": \"x\"\n}"))
+        #expect(
+            rows(quiet, toggled: ["t"])[1].content
+                == .block(label: nil, text: "{\n  \"pattern\": \"x\"\n}", earlier: nil))
         #expect(line(rows(item("t", .toolCall, name: "Ping")).first)?.open == nil)
     }
 
@@ -219,13 +240,15 @@ private func line(_ row: TranscriptRow?) -> TranscriptLine? {
         let closed = rows(edit, folder: "/p/alpha")
         #expect(line(closed[0]) == TranscriptLine(icon: .file, code: "a.go", open: false))
         let open = rows(edit, toggled: ["f"], folder: "/p/alpha")
-        #expect(open[1].content == .block(label: "Diff", text: "@@ -1 +1 @@\n-a\n+b\n"))
+        #expect(open[1].content == .block(label: "Diff", text: "@@ -1 +1 @@\n-a\n+b\n", earlier: nil))
     }
 
     @Test func withoutADiffItFoldsItsInputAndWithoutAPathItIsNamedByItsTool() {
         let write = item("f", .fileChange, name: "Write", input: .object(["content": .string("x")]))
         #expect(line(rows(write)[0])?.code == "Write")
-        #expect(rows(write, toggled: ["f"])[1].content == .block(label: "Input", text: "{\n  \"content\": \"x\"\n}"))
+        #expect(
+            rows(write, toggled: ["f"])[1].content
+                == .block(label: "Input", text: "{\n  \"content\": \"x\"\n}", earlier: nil))
         #expect(line(rows(item("f", .fileChange, status: .failed, path: "/a")).first)?.open == nil)
     }
 
@@ -262,7 +285,9 @@ private func line(_ row: TranscriptRow?) -> TranscriptLine? {
     }
 
     @Test func itsLineOpensWhatItSaid() {
-        #expect(rows(hook(.blocked, text: "why"), toggled: ["h"])[1].content == .block(label: nil, text: "why"))
+        #expect(
+            rows(hook(.blocked, text: "why"), toggled: ["h"])[1].content
+                == .block(label: nil, text: "why", earlier: nil))
     }
 }
 

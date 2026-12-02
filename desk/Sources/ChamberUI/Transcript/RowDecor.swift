@@ -1,0 +1,170 @@
+import AppKit
+
+extension NSAttributedString.Key {
+    /// What is drawn around a paragraph besides its text: a RowDecor.
+    static let rowDecor = NSAttributedString.Key("chamber.rowDecor")
+    /// The id the transcript toggles when the text is pressed.
+    static let rowToggle = NSAttributedString.Key("chamber.rowToggle")
+}
+
+/// What a paragraph of the transcript carries besides its text: the paper
+/// behind output, the rules at its left, the turn number in the margin.
+/// All x are measured from the left of the text container.
+final class RowDecor: NSObject {
+    struct Edge {
+        /// How far along the paragraph an edge runs.
+        enum Reach {
+            /// Beside the paragraph's own paper only.
+            case paper
+            /// Through the space between paragraphs of one row too: the
+            /// rule of a quote.
+            case row
+            /// Through everything, the gap to the next row included: the
+            /// rail of what sits under a subagent.
+            case rail
+        }
+
+        var x: CGFloat
+        var color: NSColor
+        var dashed = false
+        var reach = Reach.paper
+    }
+
+    /// Paper behind the paragraph, from fillX to the column's right edge.
+    var fill: NSColor?
+    var fillX: CGFloat = 0
+    /// The space above and below the paragraph that stays the sheet's:
+    /// the fill stops short of it.
+    var clearAbove: CGFloat = 0
+    var clearBelow: CGFloat = 0
+    /// Vertical rules beside the paragraph: the edge of output, the rule of
+    /// the owner's turn, the rails of what sits under a subagent.
+    var edges: [Edge] = []
+    /// The gap to the next row, when this paragraph ends its row.
+    var rowGap: CGFloat = 0
+    /// A hairline across the column, this far below the top of the
+    /// paragraph's own space (the spacing before it included).
+    var ruleTop: CGFloat?
+    var ruleX: CGFloat = 0
+    /// Hung in the margin beside the first line, ending at marginRight.
+    var margin: NSAttributedString?
+    var marginRight: CGFloat = 0
+    /// A small picture before the first line.
+    var icon: NSImage?
+    var iconX: CGFloat = 0
+    var iconColor: NSColor = Theme.Paint.ink3
+}
+
+/// Draws a paragraph's decor under its text.
+final class DecoratedFragment: NSTextLayoutFragment {
+    private let decor: RowDecor
+
+    init(textElement: NSTextElement, range: NSTextRange?, decor: RowDecor) {
+        self.decor = decor
+        super.init(textElement: textElement, range: range)
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError("not coded") }
+
+    private var columnWidth: CGFloat {
+        textLayoutManager?.textContainer?.size.width ?? layoutFragmentFrame.maxX
+    }
+
+    /// The paragraph with the spacing around it, in the fragment's own
+    /// coordinates; x runs over the whole column.
+    private var band: CGRect {
+        let frame = layoutFragmentFrame
+        return CGRect(
+            x: -frame.minX, y: -topMargin, width: max(columnWidth, frame.maxX),
+            height: frame.height + topMargin + bottomMargin)
+    }
+
+    override var renderingSurfaceBounds: CGRect {
+        super.renderingSurfaceBounds.union(band)
+    }
+
+    override func draw(at point: CGPoint, in context: CGContext) {
+        context.saveGState()
+        // Fragment coordinates, x from the left of the column.
+        context.translateBy(x: point.x, y: point.y)
+        let band = band
+        let left = band.minX
+        let painted = CGRect(
+            x: left, y: band.minY + decor.clearAbove, width: band.width,
+            height: band.height - decor.clearAbove - decor.clearBelow)
+        if let fill = decor.fill {
+            context.setFillColor(fill.cgColor)
+            context.fill(
+                CGRect(x: left + decor.fillX, y: painted.minY, width: band.width - decor.fillX, height: painted.height))
+        }
+        for edge in decor.edges {
+            let span: CGRect
+            switch edge.reach {
+            case .paper: span = painted
+            case .row: span = CGRect(x: band.minX, y: band.minY, width: band.width, height: band.height - decor.rowGap)
+            case .rail: span = band
+            }
+            context.setStrokeColor(edge.color.cgColor)
+            context.setLineWidth(1)
+            context.setLineDash(phase: 0, lengths: edge.dashed ? [3, 3] : [])
+            let x = (left + edge.x).rounded() + 0.5
+            context.move(to: CGPoint(x: x, y: span.minY))
+            context.addLine(to: CGPoint(x: x, y: span.maxY))
+            context.strokePath()
+        }
+        context.setLineDash(phase: 0, lengths: [])
+        if let top = decor.ruleTop {
+            context.setFillColor(Theme.Paint.rule.cgColor)
+            context.fill(CGRect(x: left + decor.ruleX, y: band.minY + top, width: band.width - decor.ruleX, height: 1))
+        }
+        let firstLine =
+            textLineFragments.first?.typographicBounds ?? CGRect(origin: .zero, size: layoutFragmentFrame.size)
+        if let icon = decor.icon {
+            let size = icon.size
+            let rect = CGRect(
+                x: left + decor.iconX, y: firstLine.midY - size.height / 2, width: size.width, height: size.height)
+            draw(icon, tinted: decor.iconColor, in: rect, context: context)
+        }
+        if let margin = decor.margin {
+            let size = margin.size()
+            let origin = CGPoint(x: left + decor.marginRight - size.width, y: firstLine.midY - size.height / 2)
+            let graphics = NSGraphicsContext(cgContext: context, flipped: true)
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = graphics
+            margin.draw(at: origin)
+            NSGraphicsContext.restoreGraphicsState()
+        }
+        context.restoreGState()
+        super.draw(at: point, in: context)
+    }
+
+    /// A template picture in one colour.
+    private func draw(_ image: NSImage, tinted color: NSColor, in rect: CGRect, context: CGContext) {
+        // Tinted when drawn, so the colour is the one of the sheet in use.
+        let tinted = NSImage(size: rect.size, flipped: false) { box in
+            image.draw(in: box)
+            color.set()
+            box.fill(using: .sourceAtop)
+            return true
+        }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+        tinted.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        NSGraphicsContext.restoreGraphicsState()
+    }
+}
+
+/// Hands the layout a decorated fragment for every paragraph that has decor.
+final class DecorLayout: NSObject, NSTextLayoutManagerDelegate {
+    func textLayoutManager(
+        _ textLayoutManager: NSTextLayoutManager, textLayoutFragmentFor location: any NSTextLocation,
+        in textElement: NSTextElement
+    ) -> NSTextLayoutFragment {
+        if let paragraph = textElement as? NSTextParagraph, paragraph.attributedString.length > 0,
+            let decor = paragraph.attributedString.attribute(.rowDecor, at: 0, effectiveRange: nil) as? RowDecor
+        {
+            return DecoratedFragment(textElement: textElement, range: textElement.elementRange, decor: decor)
+        }
+        return NSTextLayoutFragment(textElement: textElement, range: textElement.elementRange)
+    }
+}
