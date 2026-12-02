@@ -173,3 +173,8 @@
   .term-workspace:not([data-attached]):not([data-missing]) > .term-main { display: none; }
   .term-workspace:not([data-attached]) > .term-main > .hero > :not(.term-missing) { display: none; }
 }
+
+/* The terminal's font smoothing is its own setting, apart from the page's:
+   the system's unless Settings switch it off. */
+:is(.xterm, .xterm-rows, .xterm-rows *) { -webkit-font-smoothing: auto !important; }
+:root[data-term-antialiased] :is(.xterm, .xterm-rows, .xterm-rows *) { -webkit-font-smoothing: antialiased !important; }

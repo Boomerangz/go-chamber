@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, Settings } from 'lucide-react'
 import { icon } from '../icon'
 import { Accounts } from '../account/AccountPanel'
-import AppearanceSettings from '../shell/AppearanceSettings'
+import { openSettings } from '../shell/overlay'
 import AgentAvatar from '../AgentAvatar'
 import FolderField from '../folders/FolderField'
 import QuotaWidget from '../quota/QuotaWidget'
@@ -26,7 +26,7 @@ import './Sidebar.css'
 import type { AgentKind, Session } from '../../lib/api'
 
 const AGENT_KEY = 'gc.lastAgent'
-const AGENTS = ['claude', 'codex', 'opencode'] as const
+const AGENTS = ['claude', 'codex', 'opencode', 'native'] as const
 
 function lastAgent(): AgentKind {
   try {
@@ -236,7 +236,7 @@ export default function Sidebar(props: SidebarProps) {
                 }}
               >
                 <AgentAvatar agent={a} />
-                {a === 'claude' ? 'Claude' : a === 'opencode' ? 'OpenCode' : 'Codex'}
+                {a === 'native' ? 'Native' : a === 'claude' ? 'Claude' : a === 'opencode' ? 'OpenCode' : 'Codex'}
               </button>
             )
           })}
@@ -350,7 +350,10 @@ export default function Sidebar(props: SidebarProps) {
         </button>
         <Accounts />
         <QuotaWidget />
-        <AppearanceSettings />
+        <button type="button" className="accounts-fold settings-open" onClick={openSettings} title="Settings (,)">
+          <Settings {...icon(14)} className="icon" />
+          Settings
+        </button>
         <SignOut className="sidebar-signout" />
       </footer>
     </aside>

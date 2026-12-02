@@ -148,6 +148,8 @@ interface Props {
 // ChatHeader names the open session and holds its settings. On a phone it
 // folds to one title row; the folder, model, mode and fork
 // open behind "⋯" so the transcript keeps the screen.
+const goalWord: Partial<Record<NonNullable<Session['goal']>['status'], string>> = { budgetLimited: 'out of budget', usageLimited: 'at usage limit' }
+
 export default function ChatHeader({ session, status, unsettled, loading, notFound, forking, onFork }: Props) {
   const caps = useCapabilities(session?.agent ?? 'claude')
   const renameSession = useSessionStore((s) => s.renameSession)
@@ -200,10 +202,18 @@ export default function ChatHeader({ session, status, unsettled, loading, notFou
             <span className="status-word">{statusWord(status)}</span>
           </span>
         )}
+        {!!session?.backgroundTasks && (
+          <span className="usage">{session.backgroundTasks} background {session.backgroundTasks === 1 ? 'task' : 'tasks'}</span>
+        )}
+        {session?.goal && (
+          <span className="usage" title={[session.goal.objective, session.goal.note].filter(Boolean).join('\n\n')}>
+            goal {goalWord[session.goal.status] ?? session.goal.status}
+          </span>
+        )}
         {unguarded && (
-          <span className="no-approvals" aria-label="No approvals" title="The agent won't ask before running commands or editing files">
+          <span className="no-approvals" aria-label={session?.agent === 'codex' ? 'Full access' : 'No approvals'} title={session?.agent === 'codex' ? 'Full access selected. Permission changes apply to the next Codex turn.' : "The agent won't ask before running commands or editing files"}>
             <ShieldOff {...icon(16)} className="icon no-approvals-icon" />
-            <span className="no-approvals-text">no approvals</span>
+            <span className="no-approvals-text">{session?.agent === 'codex' ? 'full access' : 'no approvals'}</span>
           </span>
         )}
         {session?.archivedAt && <span className="archived-tag">archived</span>}
@@ -220,6 +230,12 @@ export default function ChatHeader({ session, status, unsettled, loading, notFou
             </span>
             {caps.permissionModes && <PermissionModeSelect session={session} />}
             <ApprovalReviewerSelect session={session} />
+            {session.agent === 'codex' && (
+              <span className="permission-timing" title="Permission and reviewer changes apply to the next turn.">
+                <span className="permission-timing-short">next turn</span>
+                <span className="permission-timing-full">Permission and reviewer changes apply to the next turn.</span>
+              </span>
+            )}
             {/* A fork starts in the session's folder: none once it's gone. */}
             {session.nativeId && !session.folderGone && (
               <button ref={forkButton} disabled={forking} type="button" className="btn btn-ghost chat-fork" aria-busy={forking} aria-haspopup="dialog" onClick={() => setForkOpen(true)}>

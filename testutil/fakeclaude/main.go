@@ -19,8 +19,7 @@
 // FAKECLAUDE_CHILD_PIDFILE starts a long-lived child process and writes its
 // pid there.
 //
-// Without --input-format (a one-shot prompt on stdin) it prints "Generated chat name"
-// when the prompt contains "name me", and nothing otherwise.
+// Without --input-format it preserves the first message as title; "name me" tests title generation.
 //
 // set_model to "bad-model" is rejected with an error control_response.
 //
@@ -45,6 +44,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
 type envelope struct {
@@ -82,13 +83,9 @@ func main() {
 	sessionID := envOr("FAKECLAUDE_SESSION_ID", "fake-session-1")
 	args := os.Args[1:]
 	if !slices.Contains(args, "--input-format") {
-		// A one-shot `claude -p` (the host naming a session): answer with a
-		// name when the conversation asks for one ("name me"); otherwise say
-		// nothing, so the session keeps its first message as its name.
+		// A one-shot `claude -p` (the host naming a session): answer with a name.
 		prompt, _ := io.ReadAll(os.Stdin)
-		if strings.Contains(string(prompt), "name me") {
-			fmt.Print("Generated chat name")
-		}
+		fmt.Print(fakeTitle(string(prompt)))
 		return
 	}
 	for i, a := range args {
@@ -297,6 +294,8 @@ func startTurn(mode string, enc *json.Encoder, out *bufio.Writer, sessionID, pro
 		emitTaskTurn(enc, out, sessionID, prompt)
 	default: // auto
 		switch {
+		case strings.Contains(low, "background lifecycle probe"):
+			emitBackgroundLifecycle(enc, out, sessionID)
 		case strings.Contains(low, "crash while asking"):
 			// The process dies while a permission waits for the owner.
 			emitPermission(enc, out, sessionID, prompt)
@@ -344,6 +343,17 @@ func startTurn(mode string, enc *json.Encoder, out *bufio.Writer, sessionID, pro
 		}
 	}
 	return nil
+}
+
+func emitBackgroundLifecycle(enc *json.Encoder, out *bufio.Writer, sessionID string) {
+	_ = enc.Encode(map[string]any{"type": "system", "subtype": "background_tasks_changed", "session_id": sessionID,
+		"tasks": []any{map[string]any{"task_id": "bg-test", "task_type": "local_bash"}}})
+	emitTextTurn(enc, out, sessionID, "waiting for background work")
+	_ = out.Flush()
+	time.Sleep(8 * time.Second)
+	_ = enc.Encode(map[string]any{"type": "system", "subtype": "background_tasks_changed", "session_id": sessionID, "tasks": []any{}})
+	_ = enc.Encode(map[string]any{"type": "system", "subtype": "status", "status": "requesting", "session_id": sessionID})
+	emitTextTurn(enc, out, sessionID, "background work finished")
 }
 
 func emitPermission(enc *json.Encoder, out *bufio.Writer, sessionID, prompt string) *pendingTurn {
@@ -767,4 +777,20 @@ func writeInit(enc *json.Encoder, out *bufio.Writer, sessionID string) {
 		},
 	})
 	_ = out.Flush()
+}
+
+// Keep unrelated scenarios independent of asynchronous title generation.
+func fakeTitle(prompt string) string {
+	_, rest, ok := strings.Cut(prompt, "User message:\n")
+	if !ok {
+		return ""
+	}
+	first, _, ok := strings.Cut(rest, "\n\nAssistant reply:")
+	if !ok {
+		return ""
+	}
+	if strings.HasPrefix(first, "name me ") {
+		return "Generated chat name"
+	}
+	return domain.PlainText(first)
 }

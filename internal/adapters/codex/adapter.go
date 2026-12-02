@@ -274,6 +274,11 @@ type Server struct {
 	stdin   io.WriteCloser
 	client  *Client
 
+	// threadLocks serialize one thread's subscription changes with its
+	// runtime replacement; other threads don't wait for them.
+	threadLocksMu sync.Mutex
+	threadLocks   map[string]*sync.Mutex
+
 	mu      sync.Mutex
 	threads map[string]*Runtime
 	orphans map[string][]orphan
@@ -439,10 +444,35 @@ func (s *Server) takeAll() ([]*Runtime, map[string][]domain.RequestID) {
 	return threads, stale
 }
 
+// threadLock returns the lock for one thread's subscription.
+// ponytail: locks are never pruned; one small mutex per thread seen.
+func (s *Server) threadLock(threadID string) *sync.Mutex {
+	s.threadLocksMu.Lock()
+	defer s.threadLocksMu.Unlock()
+	if s.threadLocks == nil {
+		s.threadLocks = map[string]*sync.Mutex{}
+	}
+	l := s.threadLocks[threadID]
+	if l == nil {
+		l = &sync.Mutex{}
+		s.threadLocks[threadID] = l
+	}
+	return l
+}
+
 // resume reattaches a thread of a crashed server to this one.
 func (s *Server) resume(rt *Runtime) error {
-	params := map[string]any{"threadId": rt.threadID}
+	rt.lifecycleMu.Lock()
+	defer rt.lifecycleMu.Unlock()
+	l := s.threadLock(rt.threadID)
+	l.Lock()
+	defer l.Unlock()
+	params := map[string]any{"threadId": rt.threadID, "excludeTurns": true}
 	rt.mu.Lock()
+	if rt.closed {
+		rt.mu.Unlock()
+		return nil
+	}
 	addReviewer(params, rt.reviewer)
 	if rt.model != "" {
 		params["model"] = rt.model
@@ -627,6 +657,9 @@ func (s *Server) registerLocked(rt *Runtime) {
 // attachThread registers a passive runtime for a thread the agent created
 // itself (a collab subagent) and replays messages buffered before it existed.
 func (s *Server) attachThread(nativeID string, session domain.SessionID) (*Runtime, error) {
+	l := s.threadLock(nativeID)
+	l.Lock()
+	defer l.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if rt := s.shareLocked(nativeID); rt != nil {
@@ -662,7 +695,7 @@ func (s *Server) adopt(rt *Runtime) *Runtime {
 	s.mu.Lock()
 	if existing := s.shareLocked(rt.threadID); existing != nil {
 		s.mu.Unlock()
-		rt.discard()
+		rt.drop()
 		return existing
 	}
 	s.registerLocked(rt)
@@ -673,6 +706,9 @@ func (s *Server) adopt(rt *Runtime) *Runtime {
 func (s *Server) startThread(ctx context.Context, req app.StartRequest) (*Runtime, error) {
 	var thread rpcThread
 	if req.NativeID != "" {
+		l := s.threadLock(req.NativeID)
+		l.Lock()
+		defer l.Unlock()
 		params := map[string]any{"threadId": req.NativeID}
 		addReviewer(params, req.ApprovalReviewer)
 		if req.Model != "" {
@@ -681,6 +717,8 @@ func (s *Server) startThread(ctx context.Context, req app.StartRequest) (*Runtim
 		method := "thread/resume"
 		if req.Fork {
 			method = "thread/fork"
+		} else {
+			params["excludeTurns"] = true
 		}
 		res, err := s.client.Call(ctx, method, params)
 		if err != nil {
@@ -719,8 +757,10 @@ func (s *Server) startThread(ctx context.Context, req app.StartRequest) (*Runtim
 	rt.reviewer, rt.effort, rt.mode = req.ApprovalReviewer, req.Effort, req.PermissionMode
 	rt.cwd = req.Cwd
 	rt.mapper.IncludeUserMessages = req.Fork
-	for _, ev := range rt.mapThread(thread) {
-		rt.emit(ev)
+	if req.Fork {
+		for _, ev := range rt.mapThread(thread) {
+			rt.emit(ev)
+		}
 	}
 	rt.mapper.IncludeUserMessages = false
 	rt = s.adopt(rt)
@@ -842,13 +882,19 @@ type Runtime struct {
 	// doneTurn is the last completed turn; a late turn/start response must
 	// not revive it.
 	doneTurn string
-	reviewer domain.ApprovalReviewer
+	// goalActive says Codex is pursuing a goal and may start turns itself.
+	goalActive bool
+	// turnsStarted counts turn/started notifications, so a command can tell
+	// that the turn it caused has begun even if it already ended.
+	turnsStarted int
+	reviewer     domain.ApprovalReviewer
 	// model and effort override the thread's choice from the next turn on;
 	// empty values keep what the thread already uses.
-	model     string
-	effort    string
-	closed    bool
-	closeOnce sync.Once
+	model       string
+	effort      string
+	closed      bool
+	closeOnce   sync.Once
+	lifecycleMu sync.Mutex // Serializes Close with crash recovery.
 	// refs counts the holders Start handed this runtime to.
 	refs int
 	// children are the collab agent threads this thread spawned.
@@ -887,6 +933,7 @@ func (r *Runtime) mapNotification(method string, params json.RawMessage) []domai
 			r.mu.Lock()
 			if method == "turn/started" {
 				r.turnID = n.Turn.ID
+				r.turnsStarted++
 			} else {
 				r.doneTurn = n.Turn.ID
 				if r.turnID == n.Turn.ID {
@@ -896,7 +943,7 @@ func (r *Runtime) mapNotification(method string, params json.RawMessage) []domai
 			r.mu.Unlock()
 		}
 	}
-	return events
+	return r.noteGoal(method, events)
 }
 
 func (r *Runtime) activeTurn() string {
@@ -992,7 +1039,10 @@ func (r *Runtime) pump() {
 }
 
 // Send starts a new turn on the thread.
-func (r *Runtime) Send(ctx context.Context, _ domain.TurnID, text string) error {
+func (r *Runtime) Send(ctx context.Context, turn domain.TurnID, text string) error {
+	if command, ok := app.ParseGoalCommand(text); ok {
+		return r.goal(ctx, turn, command)
+	}
 	return r.startTurn(ctx, []map[string]any{{"type": "text", "text": text}})
 }
 
@@ -1111,6 +1161,13 @@ func (r *Runtime) Interrupt(ctx context.Context) error {
 	_, err := r.current().client.Call(ctx, "turn/interrupt", map[string]any{
 		"threadId": r.threadID, "turnId": turnID,
 	})
+	r.mu.Lock()
+	pursuing := r.goalActive
+	r.mu.Unlock()
+	if err == nil && pursuing {
+		// Codex leaves an interrupted goal active; say what the stop meant.
+		_, _ = r.current().client.Call(ctx, "thread/goal/set", map[string]any{"threadId": r.threadID, "status": domain.GoalPaused})
+	}
 	return err
 }
 
@@ -1195,8 +1252,9 @@ func approvalDecision(answer app.RequestAnswer) string {
 	return "accept"
 }
 
-// Close releases the caller's reference; the last one closes the runtime's
-// event stream. The shared server stays up.
+// Close releases the caller's reference; the last one unsubscribes the
+// owned thread (Codex unloads it after its grace period), closes its event
+// stream and ends what it left running. The shared server stays up.
 func (r *Runtime) Close() error {
 	r.mu.Lock()
 	if r.refs > 1 {
@@ -1250,11 +1308,28 @@ func (r *Runtime) abandon() {
 	}()
 }
 
+// drop stops a runtime that never owned its thread: a concurrent resume's
+// duplicate. The caller may hold the thread lock, which discard takes.
+func (r *Runtime) drop() {
+	r.closeOnce.Do(func() {
+		r.mu.Lock()
+		r.closed = true
+		r.mu.Unlock()
+		close(r.stop)
+	})
+}
+
 // discard detaches and stops the runtime for every holder.
 func (r *Runtime) discard() {
 	r.closeOnce.Do(func() {
+		r.lifecycleMu.Lock()
+		defer r.lifecycleMu.Unlock()
 		srv := r.current()
+		l := srv.threadLock(r.threadID)
+		l.Lock()
+		defer l.Unlock()
 		srv.mu.Lock()
+		owned := srv.threads[r.threadID] == r
 		if srv.threads[r.threadID] == r {
 			delete(srv.threads, r.threadID)
 		}
@@ -1263,6 +1338,11 @@ func (r *Runtime) discard() {
 		r.closed = true
 		r.mu.Unlock()
 		close(r.stop)
+		if owned {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			_, _ = srv.client.Call(ctx, "thread/unsubscribe", map[string]any{"threadId": r.threadID})
+		}
 	})
 }
 

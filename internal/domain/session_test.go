@@ -375,3 +375,20 @@ func TestSnapshotsWithEqualWorktreesAreEqual(t *testing.T) {
 		t.Fatal("titles ignored")
 	}
 }
+
+func TestSnapshotsWithEqualGoalsAreEqual(t *testing.T) {
+	a := SessionSnapshot{ID: "s", Goal: &Goal{Objective: "ship", Status: "active"}}
+	b := a
+	b.Goal = &Goal{Objective: "ship", Status: "active"}
+	if !a.Equal(b) {
+		t.Fatal("same goal in another copy differs")
+	}
+	b.Goal.TurnsUsed = 1
+	if a.Equal(b) {
+		t.Fatal("a goal that moved equals the old one")
+	}
+	b.Goal = nil
+	if a.Equal(b) || b.Equal(a) {
+		t.Fatal("no goal equals one")
+	}
+}

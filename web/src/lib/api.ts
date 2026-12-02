@@ -1,6 +1,6 @@
 export type Health = 'online' | 'offline' | 'unauthorized'
 
-export type AgentKind = 'claude' | 'codex' | 'opencode'
+export type AgentKind = 'claude' | 'codex' | 'opencode' | 'native'
 export type SessionStatus = 'detached' | 'idle' | 'running' | 'interrupted'
 
 export interface Interruption {
@@ -17,6 +17,15 @@ export interface Interruption {
 // absent means the agent's own configuration decides.
 export type ApprovalReviewer = 'user' | 'auto_review'
 
+export interface SessionGoal {
+  objective: string
+  status: 'active' | 'paused' | 'blocked' | 'budgetLimited' | 'usageLimited' | 'complete'
+  note?: string
+  turnsUsed?: number
+  tokensUsed?: number
+  tokenBudget?: number
+}
+
 export interface Session {
   id: string
   agent: AgentKind
@@ -26,6 +35,9 @@ export interface Session {
   // forkOf is the session this one branched off from.
   forkOf?: string
   status: SessionStatus
+  backgroundTasks?: number
+  // goal is the objective the agent is pursuing across continuations.
+  goal?: SessionGoal
   title?: string
   interruption?: Interruption
   // autoContinue resumes a quota-interrupted turn once the limit resets.
@@ -566,6 +578,9 @@ export function searchMessages(query: string): Promise<SearchHit[]> {
 }
 
 export interface ModelInfo {
+  stale?: boolean
+  catalogUpdatedAt?: string
+  contextWindow?: number
   provider?: string
   images?: boolean
   id: string
@@ -576,8 +591,10 @@ export interface ModelInfo {
   default?: boolean
 }
 
-export function listModels(agent: AgentKind, cwd?: string): Promise<ModelInfo[]> {
-  const query = cwd === undefined ? '' : `?${new URLSearchParams({ cwd })}`
+export function listModels(agent: AgentKind, cwd?: string, refresh = false): Promise<ModelInfo[]> {
+  const params = new URLSearchParams(cwd === undefined ? {} : { cwd })
+  if (refresh) params.set('refresh', 'true')
+  const query = params.size ? `?${params}` : ''
   return request<ModelInfo[]>(`/api/agents/${agent}/models${query}`, undefined, SLOW_MS)
 }
 

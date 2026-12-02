@@ -34,7 +34,8 @@ func TestAgentStartedTurnRunsTheSession(t *testing.T) {
 	})
 	eventually(t, "running announced", func() bool {
 		for _, ev := range bus.snapshot() {
-			if ev.Type == domain.EventSessionState && ev.Session.Status == domain.StatusRunning {
+			// The turn-started event itself carries the running session.
+			if ev.Session != nil && ev.Session.Status == domain.StatusRunning {
 				return true
 			}
 		}
