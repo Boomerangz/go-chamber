@@ -77,6 +77,9 @@ func (f *Factory) ensure(ctx context.Context) (*server, error) {
 	if s.cmd.Stderr == nil {
 		s.cmd.Stderr = io.Discard
 	}
+	// A tool process that outlives the server may hold the stderr pipe open;
+	// Wait must still return once the server itself has exited.
+	s.cmd.WaitDelay = time.Second
 	out, err := s.cmd.StdoutPipe()
 	if err != nil {
 		s.cancel()

@@ -293,6 +293,23 @@ func TestReconnectAndProcessExit(t *testing.T) {
 		}
 	}
 }
+func TestProcessExitIsSeenWhileAToolHoldsStderr(t *testing.T) {
+	f := factory(t, "crash-orphan")
+	c := start(t, f, "crash", t.TempDir())
+	send(t, c, "crash")
+	timer := time.NewTimer(5 * time.Second)
+	defer timer.Stop()
+	for {
+		select {
+		case _, ok := <-c.Events():
+			if !ok {
+				return
+			}
+		case <-timer.C:
+			t.Fatal("events not closed while an orphan holds the server's stderr")
+		}
+	}
+}
 func TestStartupAndHTTPFailures(t *testing.T) {
 	f := &Factory{Binary: "/not-installed"}
 	if _, err := f.Start(context.Background(), app.StartRequest{Cwd: t.TempDir()}); err == nil {

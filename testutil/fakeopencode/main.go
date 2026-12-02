@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -316,6 +317,12 @@ func (s *server) start(v *session, text, user string) {
 	s.emit("session.execution.started", object{"sessionID": v.ID})
 	switch {
 	case s.mode == "crash":
+		go func() { time.Sleep(20 * time.Millisecond); os.Exit(2) }()
+	case s.mode == "crash-orphan":
+		// A tool process outlives the server and keeps its stderr open.
+		orphan := exec.Command("sleep", "10")
+		orphan.Stderr = os.Stderr
+		_ = orphan.Start()
 		go func() { time.Sleep(20 * time.Millisecond); os.Exit(2) }()
 	case text == "child":
 		child := &session{ID: s.id("ses_child"), ParentID: v.ID, Directory: v.Directory, Title: "Explore child", Status: "running", Messages: []object{}}
