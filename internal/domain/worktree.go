@@ -20,6 +20,10 @@ type Worktree struct {
 // ErrWorktreeRemoved refuses work in a session whose worktree folder is gone.
 var ErrWorktreeRemoved = errors.New("the session's worktree was removed")
 
+// ErrWorktreeRemoving refuses work, or another removal, while the session's
+// worktree folder is being removed.
+var ErrWorktreeRemoving = fmt.Errorf("%w: the session's worktree is being removed", ErrInvalidTransition)
+
 // WorktreeRemoved reports whether the session's worktree folder is gone.
 func (s *Session) WorktreeRemoved() bool { return s.worktree != nil && s.worktree.Removed }
 
@@ -31,13 +35,30 @@ func (s *Session) WorktreeRemovable() error {
 		return fmt.Errorf("%w: no worktree to remove", ErrInvalidTransition)
 	case s.status == StatusRunning:
 		return ErrSessionBusy
+	case s.removingWorktree:
+		return ErrWorktreeRemoving
 	}
 	return nil
 }
 
+// StartWorktreeRemoval holds off new turns while the folder is taken away;
+// RemoveWorktree or CancelWorktreeRemoval ends it.
+func (s *Session) StartWorktreeRemoval() error {
+	if err := s.WorktreeRemovable(); err != nil {
+		return err
+	}
+	s.removingWorktree = true
+	return nil
+}
+
+// CancelWorktreeRemoval makes the session workable again after a removal
+// that did not happen.
+func (s *Session) CancelWorktreeRemoval() { s.removingWorktree = false }
+
 // RemoveWorktree records that the worktree folder is gone. The session
 // remembers the repository and branch it worked on.
 func (s *Session) RemoveWorktree() error {
+	s.removingWorktree = false
 	if err := s.WorktreeRemovable(); err != nil {
 		return err
 	}
@@ -47,8 +68,11 @@ func (s *Session) RemoveWorktree() error {
 
 // Workable refuses a turn in a folder that no longer exists.
 func (s *Session) Workable() error {
-	if s.WorktreeRemoved() {
+	switch {
+	case s.WorktreeRemoved():
 		return ErrWorktreeRemoved
+	case s.removingWorktree:
+		return ErrWorktreeRemoving
 	}
 	return nil
 }

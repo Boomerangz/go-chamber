@@ -409,3 +409,27 @@ func TestSetWorktreeRejectsAnotherFolder(t *testing.T) {
 		t.Fatalf("missing: err = %v", err)
 	}
 }
+
+// A turn can't start in the folder while git is taking it away.
+func TestRemoveWorktreeHoldsOffNewTurns(t *testing.T) {
+	m, _, _, factory := newArchiveManager(t)
+	git := &fakeGit{top: "/src/app"}
+	w := NewWorktrees(WorktreesConfig{Sessions: m, Git: git, Root: "/data/worktrees"})
+	ctx := context.Background()
+	snap, _ := w.Create(ctx, domain.AgentClaude, "/src/app", "x")
+	factory.runtimes = []*fakeRuntime{newFakeRuntime("n1")}
+	var sendErr error
+	_, err := m.RemoveWorktree(ctx, snap.ID, func(domain.Worktree) error {
+		sendErr = m.SendMessage(ctx, snap.ID, "go")
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(sendErr, domain.ErrWorktreeRemoving) {
+		t.Fatalf("send during removal: err = %v", sendErr)
+	}
+	if len(factory.requests()) != 0 {
+		t.Fatal("an agent started in a folder being removed")
+	}
+}

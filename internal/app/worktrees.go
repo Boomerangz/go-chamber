@@ -407,19 +407,40 @@ func (m *Manager) RemoveWorktree(ctx context.Context, id domain.SessionID, remov
 	if err != nil {
 		return domain.SessionSnapshot{}, err
 	}
+	// Check and hold off new turns in one go, so none starts in the folder
+	// between the check and its removal.
+	all := append([]*domain.Session{s}, sharing...)
+	var held []*domain.Session
+	cancel := func() {
+		m.mu.Lock()
+		for _, o := range held {
+			o.CancelWorktreeRemoval()
+		}
+		m.mu.Unlock()
+	}
 	m.mu.Lock()
-	for _, o := range sharing {
-		if err := o.WorktreeRemovable(); errors.Is(err, domain.ErrSessionBusy) {
+	for i, o := range all {
+		err := o.StartWorktreeRemoval()
+		if err == nil {
+			held = append(held, o)
+			continue
+		}
+		if i == 0 || errors.Is(err, domain.ErrSessionBusy) || errors.Is(err, domain.ErrWorktreeRemoving) {
 			m.mu.Unlock()
+			cancel()
+			if errors.Is(err, domain.ErrInvalidTransition) && !errors.Is(err, domain.ErrWorktreeRemoving) {
+				err = ErrNoWorktree
+			}
 			return domain.SessionSnapshot{}, err
 		}
 	}
 	m.mu.Unlock()
 	if err := remove(*wt); err != nil {
+		cancel()
 		return domain.SessionSnapshot{}, err
 	}
 	var snap domain.SessionSnapshot
-	for i, o := range append([]*domain.Session{s}, sharing...) {
+	for i, o := range all {
 		var stale []*domain.Request
 		m.mu.Lock()
 		err = o.RemoveWorktree()

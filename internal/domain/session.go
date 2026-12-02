@@ -111,9 +111,11 @@ type Session struct {
 	model        string
 	effort       string
 	worktree     *Worktree
-	archivedAt   time.Time
-	seen         Seen
-	endedAt      time.Time
+	// removingWorktree holds off turns while the worktree folder goes.
+	removingWorktree bool
+	archivedAt       time.Time
+	seen             Seen
+	endedAt          time.Time
 }
 
 // SessionSnapshot is the persistable state of a Session.

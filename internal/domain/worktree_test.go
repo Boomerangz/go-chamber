@@ -147,3 +147,33 @@ func TestForkOfRemovedWorktreeLandsInTheRepo(t *testing.T) {
 		t.Fatal("the fork shares the worktree's value, not the parent's record")
 	}
 }
+
+// While its worktree is being removed a session takes no new turn and no
+// second removal; a removal that fails leaves it workable again.
+func TestWorktreeRemovalInProgressRefusesWork(t *testing.T) {
+	s, _ := NewSession("s1", AgentClaude, "/wt/app/fix")
+	_ = s.SetWorktree(&Worktree{Repo: "/src/app", Path: "/wt/app/fix", Branch: "chamber/fix", Base: "abc"})
+	_ = s.RuntimeAttached("n1")
+	if err := s.StartWorktreeRemoval(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.TurnStarted(); !errors.Is(err, ErrWorktreeRemoving) {
+		t.Fatalf("turn: err = %v", err)
+	}
+	if err := s.StartWorktreeRemoval(); !errors.Is(err, ErrWorktreeRemoving) {
+		t.Fatalf("second removal: err = %v", err)
+	}
+	s.CancelWorktreeRemoval()
+	if err := s.Workable(); err != nil {
+		t.Fatalf("after a failed removal: %v", err)
+	}
+	if err := s.StartWorktreeRemoval(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RemoveWorktree(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Workable(); !errors.Is(err, ErrWorktreeRemoved) {
+		t.Fatalf("removed: err = %v", err)
+	}
+}
