@@ -745,7 +745,11 @@ func (m *Manager) session(ctx context.Context, id domain.SessionID) (*domain.Ses
 // ensureRuntime attaches a runtime to the session, resuming when the session
 // already has a native id.
 func (m *Manager) ensureRuntime(ctx context.Context, s *domain.Session) (AgentRuntime, error) {
-	return m.ensureRuntimeFor(ctx, s, s.NativeID(), false, false)
+	// Another sender's attach may be writing it.
+	m.mu.Lock()
+	native := s.NativeID()
+	m.mu.Unlock()
+	return m.ensureRuntimeFor(ctx, s, native, false, false)
 }
 
 func (m *Manager) ensureRuntimeFor(ctx context.Context, s *domain.Session, nativeID string, passive, fork bool) (AgentRuntime, error) {
