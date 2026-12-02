@@ -430,6 +430,16 @@ func (r *Runtime) reconcile(ctx context.Context, replayUsers bool, initial ...[]
 		if form {
 			path = "/api/form"
 		}
+		// Only requests known before the list was asked for can be gone
+		// from it; one asked meanwhile is newer than the list.
+		r.mu.Lock()
+		known := map[string]bool{}
+		for id, p := range r.mapper.requests {
+			if p.Form == form {
+				known[id] = true
+			}
+		}
+		r.mu.Unlock()
 		var pending envelope[[]request]
 		if err := r.server.call(ctx, http.MethodGet, located(path, r.cwd), nil, &pending); err != nil {
 			return err
@@ -449,7 +459,7 @@ func (r *Runtime) reconcile(ctx context.Context, replayUsers bool, initial ...[]
 			}
 		}
 		for id, p := range r.mapper.requests {
-			if p.Form == form && !seen[id] {
+			if p.Form == form && known[id] && !seen[id] {
 				r.emit(r.mapper.resolveRequest(id, domain.RequestStale))
 			}
 		}

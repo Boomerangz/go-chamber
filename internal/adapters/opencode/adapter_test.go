@@ -907,3 +907,35 @@ func TestASlowConsumerNeverStallsTheEventStream(t *testing.T) {
 		}
 	}
 }
+
+func TestReconcileKeepsAPermissionAskedWhileListingPending(t *testing.T) {
+	var rt *Runtime
+	httpServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/session/active":
+			_, _ = w.Write([]byte(`{"data":{"n":{"type":"running"}}}`))
+		case "/api/session/n":
+			_, _ = w.Write([]byte(`{"data":{"id":"n"}}`))
+		case "/api/permission/request":
+			// The ask arrives on the event stream after the list was made.
+			rt.handle(raw("permission.asked", `{"id":"per_new","sessionID":"n","action":"shell","resources":["ls"]}`))
+			_, _ = w.Write([]byte(`{"data":[]}`))
+		default:
+			_, _ = w.Write([]byte(`{"data":[]}`))
+		}
+	}))
+	defer httpServer.Close()
+	s := &server{base: httpServer.URL, client: httpServer.Client()}
+	rt = newRuntime(s, "n", "/p", newMapper("s", false))
+	defer func() { _ = rt.Close() }()
+	if err := rt.reconcile(context.Background(), false); err != nil {
+		t.Fatal(err)
+	}
+	rt.mu.Lock()
+	_, open := rt.mapper.requests["per_new"]
+	rt.mu.Unlock()
+	if !open {
+		t.Fatal("a permission asked during reconcile was marked stale")
+	}
+}
