@@ -57,6 +57,13 @@ func main() {
 	}
 	s := &server{sessions: map[string]*session{}, subs: map[chan object]bool{}, mode: os.Getenv("FAKEOPENCODE_MODE"), data: os.Getenv("FAKEOPENCODE_DATA"), allowed: map[string]bool{}}
 	s.load()
+	if pidfile := os.Getenv("FAKEOPENCODE_CHILD_PIDFILE"); pidfile != "" {
+		// A tool process (LSP, MCP server) the server started.
+		child := exec.Command("sleep", "20")
+		if child.Start() == nil {
+			_ = os.WriteFile(pidfile, []byte(strconv.Itoa(child.Process.Pid)), 0o600)
+		}
+	}
 	fmt.Printf("Server listening on http://%s\n", ln.Addr())
 	_ = http.Serve(ln, http.HandlerFunc(s.handle))
 }

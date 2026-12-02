@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/igorzygin/go-chamber/internal/app"
 	"github.com/igorzygin/go-chamber/internal/domain"
@@ -294,7 +295,19 @@ func (r *Runtime) Close() error {
 	}
 	r.refs = 0
 	r.server.mu.Unlock()
+	r.mu.Lock()
+	running := r.mapper.turn != ""
+	r.mu.Unlock()
 	r.shutdown()
+	if running {
+		// Like a closed Claude process, a closed session stops its run;
+		// nobody observes or answers it any more.
+		go func() {
+			ctx, cancel := context.WithTimeout(r.server.ctx, 10*time.Second)
+			defer cancel()
+			_ = r.Interrupt(ctx)
+		}()
+	}
 	return nil
 }
 

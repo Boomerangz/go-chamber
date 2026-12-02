@@ -11,7 +11,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -829,5 +831,47 @@ func TestSteerNeedsARunningTurnAndIsNeverACommand(t *testing.T) {
 	}
 	if err := rt.Steer(context.Background(), "after"); !errors.Is(err, app.ErrNoActiveTurn) {
 		t.Fatalf("steer after the turn = %v, want ErrNoActiveTurn", err)
+	}
+}
+
+func TestCloseAbortsTheSessionsRun(t *testing.T) {
+	f := factory(t, "")
+	rt := start(t, f, "s", t.TempDir())
+	send(t, rt, "permission")
+	collect(t, rt, domain.EventRequestOpened)
+	if err := rt.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		busy, err := rt.running(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !busy {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the closed session still runs")
+		}
+	}
+}
+
+// alive probes a test's own grandchild with signal 0, which sends nothing.
+func alive(pid int) bool { return syscall.Kill(pid, 0) == nil }
+
+func TestFactoryCloseEndsTheServersProcessGroup(t *testing.T) {
+	pidfile := filepath.Join(t.TempDir(), "child.pid")
+	f := &Factory{Binary: fakeBin, Env: []string{"FAKEOPENCODE_CHILD_PIDFILE=" + pidfile, "FAKEOPENCODE_DATA=" + t.TempDir()}, InitTimeout: 5 * time.Second}
+	start(t, f, "s", t.TempDir())
+	b, _ := os.ReadFile(pidfile)
+	pid, _ := strconv.Atoi(string(b))
+	if pid <= 1 || !alive(pid) {
+		t.Fatalf("child pid %d is not running", pid)
+	}
+	_ = f.Close()
+	for deadline := time.Now().Add(3 * time.Second); alive(pid); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the server's child outlived Factory.Close")
+		}
 	}
 }

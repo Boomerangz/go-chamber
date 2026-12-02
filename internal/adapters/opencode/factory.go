@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/igorzygin/go-chamber/internal/app"
@@ -45,6 +46,9 @@ type server struct {
 	orphans        map[string][]event
 	grants         map[string][]permissionGrant
 	processDone    chan struct{}
+	// groupMu orders signals to the process group with the reap.
+	groupMu sync.Mutex
+	reaped  bool
 }
 
 func (f *Factory) ensure(ctx context.Context) (*server, error) {
@@ -80,6 +84,8 @@ func (f *Factory) ensure(ctx context.Context) (*server, error) {
 	// A tool process that outlives the server may hold the stderr pipe open;
 	// Wait must still return once the server itself has exited.
 	s.cmd.WaitDelay = time.Second
+	// Its own process group, so stopping it also ends its tools (LSP, MCP).
+	s.cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	out, err := s.cmd.StdoutPipe()
 	if err != nil {
 		s.cancel()
@@ -103,7 +109,15 @@ func (f *Factory) ensure(ctx context.Context) (*server, error) {
 			}
 		}
 	}()
-	go func() { _ = s.cmd.Wait(); s.cancel(); close(s.processDone); s.closeRuntimes() }()
+	go func() {
+		_ = s.cmd.Wait()
+		s.groupMu.Lock()
+		s.reaped = true
+		s.groupMu.Unlock()
+		s.cancel()
+		close(s.processDone)
+		s.closeRuntimes()
+	}()
 	timeout := f.InitTimeout
 	if timeout <= 0 {
 		timeout = 30 * time.Second
@@ -244,8 +258,17 @@ func (f *Factory) Close() error {
 }
 func (s *server) stop() {
 	s.cancel()
-	if s.cmd.Process != nil {
-		_ = s.cmd.Process.Kill()
+	if p := s.cmd.Process; p != nil {
+		// The server leads a group of its own (Setpgid), so the group id
+		// is its pid. Once reaped, the number may name someone else's
+		// group and is never signalled; nor is a pid <= 1, whose negative
+		// would reach every process the user owns.
+		s.groupMu.Lock()
+		if !s.reaped && p.Pid > 1 {
+			_ = syscall.Kill(-p.Pid, syscall.SIGKILL)
+		}
+		s.groupMu.Unlock()
+		_ = p.Kill()
 	}
 	<-s.processDone
 	s.client.CloseIdleConnections()
