@@ -835,9 +835,17 @@ func (m *Manager) consume(s *domain.Session, rt AgentRuntime) {
 			hold.Unlock()
 			continue
 		}
-		quotaStop := false
+		quotaStop, agentTurn := false, false
 		var left []domain.Item
 		switch ev.Type {
+		case domain.EventTurnStarted:
+			// A turn the agent began on its own (one already under way when
+			// it was picked up); a turn we started is running already.
+			if s.Status() != domain.StatusRunning && s.TurnStarted() == nil {
+				agentTurn = true
+				snap := s.Snapshot()
+				ev.Session = &snap
+			}
 		case domain.EventTitle:
 			changed := s.Name(clipTitle(ev.Title), domain.TitleAgent)
 			m.mu.Unlock()
@@ -897,7 +905,7 @@ func (m *Manager) consume(s *domain.Session, rt AgentRuntime) {
 		if quotaEvent {
 			m.quotaEventsMu.Unlock()
 		}
-		if quotaStop {
+		if quotaStop || agentTurn {
 			m.settle(s)
 		}
 		switch ev.Type {
