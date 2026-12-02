@@ -277,6 +277,7 @@ func (r *Runtime) replyNative(ctx context.Context, pending request, answer app.R
 	}
 	return r.server.call(ctx, http.MethodPost, r.path("/permission/"+url.PathEscape(pending.ID)+"/reply"), body, nil)
 }
+
 // Close releases the caller's reference; the facade shuts down with the last.
 func (r *Runtime) Close() error {
 	r.server.mu.Lock()

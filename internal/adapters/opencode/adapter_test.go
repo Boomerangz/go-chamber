@@ -755,3 +755,22 @@ func TestMapperTurnsRenameIntoTitle(t *testing.T) {
 		t.Fatalf("the placeholder is not a name: %+v", out)
 	}
 }
+
+func TestMapperErrorIDsNeverRepeat(t *testing.T) {
+	ids := map[domain.ItemID]bool{}
+	for i := 0; i < 2; i++ {
+		m := newMapper("s", false)
+		for _, text := range []string{"first", "second"} {
+			m.begin("t")
+			for _, ev := range m.fail(text) {
+				if ids[ev.Item.ID] {
+					t.Fatalf("error id %s repeats", ev.Item.ID)
+				}
+				ids[ev.Item.ID] = true
+			}
+		}
+	}
+	if len(ids) != 4 {
+		t.Fatal(ids)
+	}
+}

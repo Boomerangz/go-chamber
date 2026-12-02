@@ -1,6 +1,8 @@
 package opencode
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"reflect"
@@ -25,10 +27,20 @@ type mapper struct {
 	seen        map[string]bool
 	usage, base domain.Usage
 	turnError   string
+	// errors counts error items; prefix keeps them apart from those of any
+	// earlier mapper of the same session.
+	errors int
+	prefix string
 }
 
 func newMapper(id domain.SessionID, replay bool) *mapper {
-	return &mapper{session: id, replayUsers: replay, items: map[string]*domain.Item{}, requests: map[string]request{}, opened: map[string]domain.Request{}, children: map[string]bool{}, seen: map[string]bool{}}
+	return &mapper{session: id, replayUsers: replay, items: map[string]*domain.Item{}, requests: map[string]request{}, opened: map[string]domain.Request{}, children: map[string]bool{}, seen: map[string]bool{}, prefix: newPrefix()}
+}
+
+func newPrefix() string {
+	var b [6]byte
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
 }
 func (m *mapper) ev(typ domain.EventType) domain.Event {
 	return domain.Event{SessionID: m.session, Type: typ}
@@ -357,7 +369,8 @@ func (m *mapper) fail(text string) []domain.Event {
 		return nil
 	}
 	m.turnError = text
-	it, _ := domain.NewItem(domain.ItemID(fmt.Sprintf("oc-error-%d", len(m.items))), m.session, m.turn, "", domain.ItemError)
+	m.errors++
+	it, _ := domain.NewItem(domain.ItemID(fmt.Sprintf("oc-error-%s-%d", m.prefix, m.errors)), m.session, m.turn, "", domain.ItemError)
 	it.Text = text
 	it.Status = domain.ItemFailed
 	return []domain.Event{m.updated(it)}
