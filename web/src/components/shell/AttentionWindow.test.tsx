@@ -11,6 +11,8 @@ let pip: Window
 let requestWindow: ReturnType<typeof vi.fn>
 beforeEach(() => {
   vi.spyOn(api, 'fetchEvents').mockResolvedValue([])
+  // The overview reads a transcript's tail page: here, all of fetchEvents.
+  vi.spyOn(api, 'fetchHistoryPage').mockImplementation(async (id) => ({ events: await api.fetchEvents(id, 0), before: 0, hasMore: false, lastSeq: 0 }))
   vi.spyOn(api, 'markSeen').mockResolvedValue({ id: 's', agent: 'claude', cwd: '/', status: 'idle' })
   useNotices.setState({ notices: [] })
   resetStore()
