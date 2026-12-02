@@ -163,8 +163,11 @@ func (m *Manager) forkBootstrapFailed(fork *domain.Session, prompt string, cause
 	fork.NoteTurnEnd(m.cfg.Now())
 	m.mu.Unlock()
 	snap, _ := m.save(context.Background(), fork)
-	m.cfg.Bus.Publish(domain.Event{SessionID: snap.ID, Type: domain.EventTurnEnded,
-		Result: &domain.TurnResult{IsError: true, Error: fmt.Sprintf("Fork created, but the first message could not be sent: %v. Retry to continue in this session.", cause)}})
+	if !recorded {
+		// A recorded message's turn was ended, failed, by SendInput.
+		m.cfg.Bus.Publish(domain.Event{SessionID: snap.ID, Type: domain.EventTurnEnded,
+			Result: &domain.TurnResult{IsError: true, Error: fmt.Sprintf("Fork created, but the first message could not be sent: %v. Retry to continue in this session.", cause)}})
+	}
 	m.cfg.Bus.Publish(domain.Event{SessionID: snap.ID, Type: domain.EventSessionState, Session: &snap})
 	return snap
 }

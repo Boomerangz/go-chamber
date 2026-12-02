@@ -380,22 +380,29 @@ func (m *Manager) SendInput(ctx context.Context, id domain.SessionID, text strin
 	if err != nil {
 		return err
 	}
+	var sendErr error
 	sent := false
 	defer func() {
 		if sent {
 			return
 		}
+		// Clients saw the turn start: end it, failed, so none waits on it.
 		m.mu.Lock()
 		_ = s.TurnCompleted()
+		s.NoteTurnEnd(m.cfg.Now())
 		m.mu.Unlock()
+		if sendErr != nil {
+			m.cfg.Bus.Publish(domain.Event{SessionID: id, Type: domain.EventTurnEnded,
+				Result: &domain.TurnResult{IsError: true, Error: fmt.Sprintf("The message could not be sent: %v", sendErr)}})
+		}
 		m.settle(s)
 	}()
 	m.cfg.Bus.Publish(domain.Event{SessionID: id, Type: domain.EventTurnStarted, Session: &snap})
-	if err := m.recordUserItem(s, message, turn, OriginOf(ctx), text, images...); err != nil {
-		return err
+	if sendErr = m.recordUserItem(s, message, turn, OriginOf(ctx), text, images...); sendErr != nil {
+		return sendErr
 	}
-	if _, err := m.save(ctx, s); err != nil {
-		return err
+	if _, sendErr = m.save(ctx, s); sendErr != nil {
+		return sendErr
 	}
 	send := func() error { return rt.Send(ctx, turn, text) }
 	if len(images) > 0 {
@@ -407,8 +414,8 @@ func (m *Manager) SendInput(ctx context.Context, id domain.SessionID, text strin
 			return sender.SendImages(ctx, turn, text, images)
 		}
 	}
-	if err := send(); err != nil {
-		return err
+	if sendErr = send(); sendErr != nil {
+		return sendErr
 	}
 	sent = true
 	return nil
@@ -444,11 +451,12 @@ func (m *Manager) Steer(ctx context.Context, id domain.SessionID, text string) e
 	if rt == nil || !running {
 		return m.SendMessage(ctx, id, text)
 	}
-	message := domain.ItemID(m.cfg.NewID())
-	if err := m.recordUserItem(s, message, "", OriginOf(ctx), text); err != nil {
+	// Recorded once the agent took it: input it never got is not said.
+	if err := rt.Steer(ctx, text); err != nil {
 		return err
 	}
-	if err := rt.Steer(ctx, text); err != nil {
+	message := domain.ItemID(m.cfg.NewID())
+	if err := m.recordUserItem(s, message, "", OriginOf(ctx), text); err != nil {
 		return err
 	}
 	if OriginOf(ctx) != "" {
@@ -506,25 +514,33 @@ func (m *Manager) SetApprovalReviewer(ctx context.Context, id domain.SessionID, 
 		return domain.SessionSnapshot{}, err
 	}
 	m.mu.Lock()
+	old := s.ApprovalReviewer()
 	err = s.SetApprovalReviewer(r)
-	snap := s.Snapshot()
 	rt := m.runtimes[id]
 	m.mu.Unlock()
 	if err != nil {
 		return domain.SessionSnapshot{}, err
 	}
-	if _, err := m.save(ctx, s); err != nil {
-		return domain.SessionSnapshot{}, err
+	undo := func() {
+		m.mu.Lock()
+		_ = s.SetApprovalReviewer(old)
+		m.mu.Unlock()
 	}
-	if setter, ok := rt.(ApprovalReviewerSetter); ok {
+	setter, live := rt.(ApprovalReviewerSetter)
+	if live {
 		if err := setter.SetApprovalReviewer(ctx, r); err != nil {
+			undo()
 			return domain.SessionSnapshot{}, err
 		}
 	}
-	m.mu.Lock()
-	snap = s.Snapshot()
-	m.mu.Unlock()
-	m.cfg.Bus.Publish(domain.Event{SessionID: id, Type: domain.EventSessionState, Session: &snap})
+	snap, err := m.announce(ctx, s)
+	if err != nil {
+		undo()
+		if live {
+			_ = setter.SetApprovalReviewer(context.Background(), old)
+		}
+		return domain.SessionSnapshot{}, err
+	}
 	return snap, nil
 }
 

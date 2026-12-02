@@ -104,6 +104,7 @@ type fakeRuntime struct {
 	interrupts   int
 	closed       bool
 	sendErr      error
+	steerErr     error
 	respondErr   error
 	responses    []fakeResponse
 	steers       []string
@@ -142,6 +143,9 @@ func (f *fakeRuntime) Interrupt(context.Context) error {
 func (f *fakeRuntime) Steer(_ context.Context, text string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.steerErr != nil {
+		return f.steerErr
+	}
 	f.steers = append(f.steers, text)
 	return nil
 }
