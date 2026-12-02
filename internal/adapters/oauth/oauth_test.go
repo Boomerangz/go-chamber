@@ -61,7 +61,7 @@ func (c *clock) Now() time.Time { return c.now }
 type tokens struct {
 	m       map[string]app.OAuthGrant
 	clients map[string]app.OAuthClient
-	fail bool
+	fail    bool
 	// onPut runs once, inside the next write.
 	onPut func()
 }
