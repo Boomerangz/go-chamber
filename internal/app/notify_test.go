@@ -119,3 +119,13 @@ func TestAnAnsweredRequestClosesItsNotificationEverywhere(t *testing.T) {
 		t.Fatalf("closed twice: %+v", got)
 	}
 }
+
+func TestAgentNameNamesEveryAgent(t *testing.T) {
+	for agent, want := range map[domain.AgentKind]string{
+		domain.AgentClaude: "Claude", domain.AgentCodex: "Codex", domain.AgentOpenCode: "OpenCode",
+	} {
+		if got := agentName(agent); got != want {
+			t.Errorf("%s: %q, want %q", agent, got, want)
+		}
+	}
+}

@@ -143,8 +143,11 @@ func (n *Notifications) Watch(ctx context.Context, events <-chan domain.Event, p
 }
 
 func agentName(a domain.AgentKind) string {
-	if a == domain.AgentCodex {
+	switch a {
+	case domain.AgentCodex:
 		return "Codex"
+	case domain.AgentOpenCode:
+		return "OpenCode"
 	}
 	return "Claude"
 }
