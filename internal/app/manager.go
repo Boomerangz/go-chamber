@@ -812,6 +812,12 @@ func (m *Manager) ensureRuntimeFor(ctx context.Context, s *domain.Session, nativ
 // spawnSubagent creates and attaches a child session for an agent-spawned
 // subagent thread.
 func (m *Manager) spawnSubagent(parent *domain.Session, sp *domain.SubagentSpawn) {
+	m.mu.Lock()
+	live := m.sessions[parent.ID()] == parent
+	m.mu.Unlock()
+	if !live {
+		return
+	}
 	id := domain.SessionID(m.cfg.NewID())
 	child, err := domain.NewChildSession(id, parent.Agent(), parent.Cwd(), parent.ID())
 	if err != nil {
@@ -947,7 +953,9 @@ func (m *Manager) consume(s *domain.Session, rt AgentRuntime) {
 			m.armIdle(s, rt)
 			m.nameFromTurn(s, ev.Result)
 		case domain.EventSubagentSpawned:
-			m.spawnSubagent(s, ev.Subagent)
+			// Starting its thread may take a while: not under the parent's
+			// answer lock, which would hold up the parent's own events.
+			go m.spawnSubagent(s, ev.Subagent)
 		}
 		hold.Unlock()
 	}
