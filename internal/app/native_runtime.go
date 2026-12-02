@@ -59,6 +59,13 @@ type NativeRuntime struct {
 	steering       []steered
 	answers        map[domain.RequestID]chan RequestAnswer
 	grants         map[string]bool
+	// measured is what the provider counted for the request over the first
+	// measuredAt messages; compactRetryAt holds off another automatic
+	// compaction until the context reaches it. Only the turn goroutine
+	// touches them.
+	measured       int
+	measuredAt     int
+	compactRetryAt int
 	wg             sync.WaitGroup
 	closeOnce      sync.Once
 }
@@ -251,11 +258,14 @@ func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text st
 		return nativeFailure(err)
 	}
 	if text == "/compact" {
-		if err := r.compact(ctx); err != nil {
+		reply := "Context compacted."
+		if err := r.compact(ctx, manualCut(r.cfg.Conversation.Messages)); errors.Is(err, errNothingToCompact) {
+			reply = "Nothing to compact yet."
+		} else if err != nil {
 			return nativeFailure(err)
 		}
-		r.Emit(domain.Event{Type: domain.EventItemUpdated, Item: &domain.Item{ID: domain.ItemID(rand.Text()), SessionID: r.cfg.SessionID, TurnID: turn, Kind: domain.ItemAssistantMessage, Status: domain.ItemCompleted, Text: "Context compacted."}})
-		return domain.TurnResult{Text: "Context compacted."}
+		r.notice(turn, reply)
+		return domain.TurnResult{Text: reply}
 	}
 	for step := 0; step < 100; step++ {
 		if err := ctx.Err(); err != nil {
@@ -266,11 +276,12 @@ func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text st
 			return nativeFailure(err)
 		}
 		if r.needsCompaction() {
-			if err := r.compact(ctx); err != nil {
+			if err := r.autoCompact(ctx, turn); err != nil {
 				return nativeFailure(err)
 			}
 		}
 		message, usage, err := r.infer(ctx, turn)
+		r.measure(usage, len(r.cfg.Conversation.Messages))
 		result.InputTokens += usage.Input
 		result.OutputTokens += usage.Output
 		if err != nil {
