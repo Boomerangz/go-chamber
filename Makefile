@@ -64,7 +64,7 @@ e2e: build $(FAKE_CLAUDE) $(FAKE_CODEX) $(FAKE_OPENCODE) e2e/.installed
 	cd e2e && npx playwright test
 
 e2e/.installed: e2e/package.json
-	cd e2e && npm install && npx playwright install chromium && touch .installed
+	cd e2e && npm install && touch .installed
 
 # Mutation testing is out of check for now: run alongside parallel agents'
 # suites it exhausted the machine's memory. `make mutate` still runs it.
