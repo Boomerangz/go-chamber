@@ -467,6 +467,11 @@ func (m *Manager) Steer(ctx context.Context, id domain.SessionID, text string) e
 	}
 	// Recorded once the agent took it: input it never got is not said.
 	if err := rt.Steer(ctx, text); err != nil {
+		// The turn ended before its end reached us: once it has, the
+		// input goes out as the next message.
+		if errors.Is(err, ErrNoActiveTurn) && m.awaitTurnEnd(ctx, s) {
+			return m.SendMessage(ctx, id, text)
+		}
 		return err
 	}
 	message := domain.ItemID(m.cfg.NewID())

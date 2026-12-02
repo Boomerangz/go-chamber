@@ -3,7 +3,9 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
@@ -21,6 +23,26 @@ func TestFailedSteerRecordsNothing(t *testing.T) {
 		if ev.Item != nil && ev.Item.Text == "also this" {
 			t.Fatalf("unsent input recorded: %+v", ev.Item)
 		}
+	}
+}
+
+// Steering into a turn the agent has just ended (its end not yet consumed)
+// sends the input as the next message instead of failing it.
+func TestSteerAfterTheTurnEndedSendsIt(t *testing.T) {
+	m, _, rt, id := runTurn(t, domain.AgentClaude)
+	rt.mu.Lock()
+	rt.steerErr = fmt.Errorf("claude: %w", ErrNoActiveTurn)
+	rt.mu.Unlock()
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		rt.events <- domain.Event{SessionID: id, Type: domain.EventTurnEnded, Result: &domain.TurnResult{Text: "ok"}}
+	}()
+	if err := m.Steer(context.Background(), id, "also this"); err != nil {
+		t.Fatal(err)
+	}
+	msgs := rt.sentMessages()
+	if len(msgs) != 2 || msgs[1].text != "also this" {
+		t.Fatalf("sent = %+v", msgs)
 	}
 }
 
