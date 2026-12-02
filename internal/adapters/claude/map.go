@@ -71,6 +71,14 @@ func NewMapper(session domain.SessionID) *Mapper {
 	}
 }
 
+// HasTask reports whether the CLI reported taskID through task_started.
+func (m *Mapper) HasTask(taskID string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, ok := m.tasks[taskID]
+	return ok
+}
+
 // TakePending returns and forgets a remembered can_use_tool request.
 func (m *Mapper) TakePending(id domain.RequestID) (pendingRequest, bool) {
 	m.mu.Lock()

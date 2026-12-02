@@ -344,7 +344,16 @@ func TestRuntimeRespondUnknownRequest(t *testing.T) {
 }
 
 func TestRuntimeStopTask(t *testing.T) {
-	rt := startFake(t, app.StartRequest{})
+	rt := startFake(t, app.StartRequest{}, "FAKECLAUDE_MODE=task")
+	// Before task_started the item's agent id is its subagent_type, which
+	// the CLI cannot stop.
+	if err := rt.StopTask(context.Background(), "general-purpose"); err == nil {
+		t.Fatal("stop_task sent for a task that has not started")
+	}
+	if err := rt.Send(context.Background(), "t1", "work"); err != nil {
+		t.Fatal(err)
+	}
+	drain(t, rt, func(ev domain.Event) bool { return ev.Item != nil && ev.Item.AgentID == "task-1" })
 	if err := rt.StopTask(context.Background(), "task-1"); err != nil {
 		t.Fatalf("stop task: %v", err)
 	}

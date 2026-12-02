@@ -244,8 +244,16 @@ func (r *Runtime) Interrupt(_ context.Context) error {
 	return r.controlRequest(map[string]any{"subtype": "interrupt"})
 }
 
+// ErrTaskNotStarted is returned by StopTask for a subagent the CLI has not
+// reported as a task yet: until task_started its item carries only the
+// subagent type, which stop_task cannot name.
+var ErrTaskNotStarted = errors.New("claude: the subagent has not started as a task yet; stop it once it runs")
+
 // StopTask asks the CLI to stop one background subagent task.
 func (r *Runtime) StopTask(_ context.Context, taskID string) error {
+	if !r.mapper.HasTask(taskID) {
+		return ErrTaskNotStarted
+	}
 	return r.controlRequest(map[string]any{"subtype": "stop_task", "task_id": taskID})
 }
 
