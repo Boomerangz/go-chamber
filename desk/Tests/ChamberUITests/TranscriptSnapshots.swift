@@ -316,7 +316,43 @@ struct NoActions: SessionActions, RequestAnswers, SessionStarter, SessionSetting
             heights.append(fragment.layoutFragmentFrame.height)
             return heights.count < 2
         }
-        #expect(heights == [21, 35])
+        #expect(heights == [23, 37])
+    }
+
+    /// A line is as tall as it is set. An offset of the baseline does not
+    /// move the letters of a line in this layout, it makes the line
+    /// shorter: the reply's 24 pt came out as 21.
+    @Test func everyLineIsAsTallAsItIsSet() throws {
+        for rows in [rows(talk), rows(work, toggled: ["run:r1", "r1", "s1a", "f1"])] {
+            let view = view(rows)
+            let storage = try #require(view.textView.textStorage)
+            let layout = try #require(view.textView.textLayoutManager)
+            layout.ensureLayout(for: layout.documentRange)
+            var wrong: [String] = []
+            var lines = 0
+            layout.enumerateTextLayoutFragments(from: layout.documentRange.location, options: []) { fragment in
+                let at = layout.offset(from: layout.documentRange.location, to: fragment.rangeInElement.location)
+                guard at < storage.length,
+                    let style = storage.attribute(.paragraphStyle, at: at, effectiveRange: nil) as? NSParagraphStyle
+                else { return true }
+                for line in fragment.textLineFragments where line.characterRange.length > 0 {
+                    lines += 1
+                    let height = line.typographicBounds.height
+                    if abs(height - style.minimumLineHeight) > 0.01 {
+                        wrong.append("\(height) for \(style.minimumLineHeight) at \(at)")
+                    }
+                }
+                return true
+            }
+            #expect(lines > 10)
+            #expect(wrong.isEmpty, "\(wrong.prefix(5))")
+            var offsets = 0
+            storage.enumerateAttribute(.baselineOffset, in: NSRange(location: 0, length: storage.length)) {
+                value, _, _ in
+                if value != nil { offsets += 1 }
+            }
+            #expect(offsets == 0)
+        }
     }
 
     // A table's lines are cut to its columns before the layout sees them:

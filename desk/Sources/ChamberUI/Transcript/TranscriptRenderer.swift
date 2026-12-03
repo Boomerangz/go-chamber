@@ -373,14 +373,16 @@ final class Sheet {
         }
         style.defaultTabInterval = 29
 
-        var decor: RowDecor?
-        if decorate != nil || !rails.isEmpty {
-            let made = RowDecor()
-            made.edges = rails
-            made.clearAbove = before
-            made.clearBelow = after
-            decorate?(made)
-            decor = made
+        // Every paragraph has a decor: it is what draws the letters in
+        // the middle of a line taller than they are.
+        let decor = RowDecor()
+        decor.edges = rails
+        decor.clearAbove = before
+        decor.clearBelow = after
+        decorate?(decor)
+        let font = (words.length > 0 ? words.attribute(.font, at: 0, effectiveRange: nil) as? NSFont : nil)
+        if let font {
+            decor.lift = max(0, ((lineHeight - (font.ascender - font.descender + font.leading)) / 2).rounded(.down))
         }
 
         let start = out.length
@@ -390,15 +392,7 @@ final class Sheet {
         out.append(NSAttributedString(string: "\n", attributes: [.font: ending[.font] ?? Theme.Paint.sans(12)]))
         let range = NSRange(location: start, length: out.length - start)
         out.addAttribute(.paragraphStyle, value: style, range: range)
-        if let decor { out.addAttribute(.rowDecor, value: decor, range: range) }
-        // Letters sit at the bottom of a line taller than they are: lift
-        // them to its middle.
-        let font = (words.length > 0 ? words.attribute(.font, at: 0, effectiveRange: nil) as? NSFont : nil)
-        if let font {
-            let natural = font.ascender - font.descender + font.leading
-            let lift = ((lineHeight - natural) / 2).rounded(.down)
-            if lift > 0 { out.addAttribute(.baselineOffset, value: lift, range: range) }
-        }
+        out.addAttribute(.rowDecor, value: decor, range: range)
         last = (range, style, decor, padBelow)
     }
 
