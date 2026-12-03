@@ -316,12 +316,13 @@ let filling = [
     /// has come.
     private func room(
         open id: SessionID? = nil, history: CannedHistory = CannedHistory(), sessions: [SessionSnapshot] = busyDay,
-        actions: NoActions = NoActions(), waiting: [Request] = asking, pauses: Duration = .seconds(3600)
+        actions: NoActions = NoActions(), waiting: [Request] = asking, pauses: Duration = .seconds(3600),
+        files: CannedFiles = CannedFiles()
     ) async throws -> (model: WorkspaceModel, staged: Staged) {
         let staged = try await Staged(sessions, waiting: waiting)
         let model = WorkspaceModel(
             sidebar: staged.model, history: history, actions: actions, answers: actions, starter: actions,
-            settings: actions, completions: actions,
+            settings: actions, completions: actions, files: files,
             sleep: { _ in try? await Task.sleep(for: pauses) })
         guard let id else { return (model, staged) }
         model.open(id)
@@ -359,6 +360,30 @@ let filling = [
         let room = try await room(open: "ask", history: CannedHistory(events: shortTalk))
         let verdict = try Snapshot.verify(
             workspace(room.model), named: dark ? "workspace-open-dark" : "workspace-open", size: size, dark: dark)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    /// A window where the owner followed a link to a file.
+    private func reading(_ link: String) async throws -> WorkspaceModel {
+        let code = (1...60).map { "func step\($0)() error { return run(\($0)) }" }.joined(separator: "\n")
+        let room = try await room(
+            open: "ask", history: CannedHistory(events: shortTalk),
+            files: CannedFiles(files: ["internal/app/steps.go": Data(code.utf8)]))
+        #expect(room.model.follow(link) == nil)
+        for _ in 0..<5000 where room.model.viewer?.phase == .loading { try await Task.sleep(for: .milliseconds(1)) }
+        return room.model
+    }
+
+    @Test func aFileLiesOverTheTranscriptInAWindowWithNoRoomBeside() async throws {
+        let model = try await reading("internal/app/steps.go#L12")
+        let verdict = try Snapshot.verify(workspace(model), named: "workspace-file-over", size: size)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    @Test func aFileStandsBesideTheTranscriptInAWideWindow() async throws {
+        let model = try await reading("internal/app/steps.go#L12")
+        let verdict = try Snapshot.verify(
+            workspace(model), named: "workspace-file-beside", size: CGSize(width: 1600, height: 560))
         #expect(verdict.matched, "\(verdict)")
     }
 

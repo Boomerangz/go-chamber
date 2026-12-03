@@ -13,10 +13,12 @@ final class Canned: HTTPTransport, @unchecked Sendable {
     private let status: Int
     private let body: Data
     private let failure: (any Error)?
+    private let headers: [String: String]?
 
-    init(status: Int = 200, body: String = "{}", failure: (any Error)? = nil) {
+    init(status: Int = 200, body: String = "{}", headers: [String: String]? = nil, failure: (any Error)? = nil) {
         self.status = status
         self.body = Data(body.utf8)
+        self.headers = headers
         self.failure = failure
     }
 
@@ -25,7 +27,7 @@ final class Canned: HTTPTransport, @unchecked Sendable {
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         lock.withLock { seen.append(request) }
         if let failure { throw failure }
-        return (body, HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
+        return (body, HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: headers)!)
     }
 }
 
@@ -299,4 +301,65 @@ private func client(_ transport: Canned, base: String = "http://chamber.test:777
     } catch {
         #expect("\(error)" == "only png, jpeg, gif and webp images are accepted")
     }
+}
+
+@Test func whatIsAskedInAQueryKeepsItsPlusSigns() async throws {
+    // The server reads a bare "+" in a query as a space.
+    let transport = Canned(body: "[]")
+    let source: any CompletionSource = client(transport)
+    _ = try await source.files(matching: "c++/a&b", in: "s1")
+    #expect(
+        transport.requests.first?.url?.absoluteString
+            == "http://chamber.test:7777/api/sessions/s1/complete/files?q=c%2B%2B/a%26b")
+}
+
+@Test func theHeadOfAFileIsAskedByItsPathAndARange() async throws {
+    let transport = Canned(status: 206, body: "package", headers: ["Content-Range": "bytes 0-6/9000"])
+    let files: any FileSource = client(transport)
+    let head = try await files.file("src/a+b c.go", in: "s1", upTo: 4096)
+    #expect(head == FileHead(bytes: Data("package".utf8), size: 9000))
+    let request = try #require(transport.requests.first)
+    #expect(request.httpMethod == "GET")
+    #expect(request.url?.absoluteString == "http://chamber.test:7777/api/sessions/s1/file?path=src/a%2Bb%20c.go")
+    #expect(request.value(forHTTPHeaderField: "Range") == "bytes=0-4095")
+    #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer secret")
+}
+
+@Test func aFileSentWholeIsAsLongAsWhatCame() async throws {
+    let files: any FileSource = client(Canned(body: "short"))
+    #expect(try await files.file("a.txt", in: "s1", upTo: 4096) == FileHead(bytes: Data("short".utf8), size: 5))
+}
+
+@Test func aPartOfAFileOfUnknownLengthLeavesItsSizeUnsaid() async throws {
+    for range in ["bytes 0-6/*", "bytes 0-6", "items 0-6/9", "bytes 0-6/many"] {
+        let files: any FileSource = client(Canned(status: 206, body: "package", headers: ["Content-Range": range]))
+        #expect(
+            try await files.file("a.txt", in: "s1", upTo: 7) == FileHead(bytes: Data("package".utf8), size: nil),
+            "\(range)")
+    }
+    let files: any FileSource = client(Canned(status: 206, body: "package"))
+    #expect(try await files.file("a.txt", in: "s1", upTo: 7).size == nil)
+}
+
+@Test func aFileTheServerKeepsBackSaysWhy() async {
+    let refusals: [(Int, String, String)] = [
+        (403, #"{"error":"file is outside the session folder"}"#, "this file is outside the session's folder"),
+        (404, #"{"error":"file not found"}"#, "there is no such file"),
+        (500, #"{"error":"disk on fire"}"#, "disk on fire"),
+        (401, "", "the server refuses this token"),
+    ]
+    for (status, body, words) in refusals {
+        let files: any FileSource = client(Canned(status: status, body: body))
+        do {
+            _ = try await files.file("a.txt", in: "s1", upTo: 10)
+            Issue.record("the file was given")
+        } catch {
+            #expect(error as? FileUnavailable == FileUnavailable(reason: words))
+        }
+    }
+}
+
+@Test func aCancelledReadOfAFileStaysACancellation() async {
+    let files: any FileSource = client(Canned(failure: URLError(.cancelled)))
+    await #expect(throws: CancellationError.self) { _ = try await files.file("a.txt", in: "s1", upTo: 10) }
 }

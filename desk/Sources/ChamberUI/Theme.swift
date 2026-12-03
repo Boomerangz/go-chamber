@@ -68,6 +68,7 @@ extension Theme {
     enum Paint {
         static let paper = NSColor(light: 0xfaf9f6, dark: 0x151412)
         static let paper2 = NSColor(light: 0xf1efea, dark: 0x1b1a17)
+        static let paper3 = NSColor(light: 0xe7e4dd, dark: 0x23211e)
         static let ink = NSColor(light: 0x2c2b27, dark: 0xd4cfc4)
         static let ink2 = NSColor(light: 0x57554e, dark: 0xa7a297)
         static let ink3 = NSColor(light: 0x68655e, dark: 0x8d887e)

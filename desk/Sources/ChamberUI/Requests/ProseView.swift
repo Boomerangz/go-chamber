@@ -6,10 +6,13 @@ import SwiftUI
 /// a request. It does not scroll; what holds it does.
 struct ProseView: NSViewRepresentable {
     let markdown: String
+    /// A link in it was pressed.
+    var link: (String) -> Void = { _ in }
 
     func makeNSView(context: Context) -> ProseHolder { ProseHolder() }
 
     func updateNSView(_ view: ProseHolder, context: Context) {
+        view.onLink = link
         view.show(markdown)
     }
 
@@ -23,9 +26,16 @@ struct ProseView: NSViewRepresentable {
 /// margin the transcript keeps for turn numbers.
 @MainActor
 final class ProseHolder: NSView {
-    private let textView = NSTextView(usingTextLayoutManager: true)
+    let textView = NSTextView(usingTextLayoutManager: true)
     private let decor = DecorLayout()
+    private let links = LinkFollower()
     private var shown: String?
+
+    /// A link was pressed: called with what it says.
+    var onLink: ((String) -> Void)? {
+        get { links.follow }
+        set { links.follow = newValue }
+    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -43,6 +53,7 @@ final class ProseHolder: NSView {
             .cursor: NSCursor.pointingHand,
         ]
         textView.textLayoutManager?.delegate = decor
+        textView.delegate = links
         addSubview(textView)
     }
 

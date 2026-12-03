@@ -21,6 +21,7 @@ struct Room {
     let starter = ScriptedStarter()
     let settings = ScriptedSettings()
     let completions = ScriptedCompletions()
+    let files = ScriptedFiles()
     let startMemory = MemoryStart()
     let drafts = Drafts()
     let sleep = ManualSleep()
@@ -45,7 +46,8 @@ struct Room {
         }
         let model = WorkspaceModel(
             sidebar: sidebar, history: history, actions: actions, answers: answers, starter: starter,
-            settings: settings, completions: completions, notifier: notifier, startKeeper: startMemory,
+            settings: settings, completions: completions, files: files, notifier: notifier,
+            startKeeper: startMemory,
             drafts: drafts,
             lastOpen: lastOpen,
             remember: { memory.kept.append($0) },

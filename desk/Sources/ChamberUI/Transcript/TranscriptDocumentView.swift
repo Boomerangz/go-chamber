@@ -17,6 +17,7 @@ final class TranscriptDocumentView: NSView {
     let scrollView = NSScrollView()
     let textView = TranscriptTextView(usingTextLayoutManager: true)
     private let decor = DecorLayout()
+    private let links = LinkFollower()
 
     private var rows: [TranscriptRow] = []
     /// How many characters each row takes in the storage.
@@ -25,6 +26,11 @@ final class TranscriptDocumentView: NSView {
     /// The reader stays at the end while new text arrives, until they
     /// scroll away from it.
     private(set) var follows = true
+    /// A talk is read from its end and kept there; a file is read from its
+    /// start and left where the reader put it.
+    var keepsToEnd = true {
+        didSet { if !keepsToEnd { follows = false } }
+    }
     /// Scrolling of our own is not the reader's.
     private var adjusting = false
     private var laidOut: NSSize = .zero
@@ -33,6 +39,11 @@ final class TranscriptDocumentView: NSView {
     var onToggle: ((String) -> Void)?
     /// The reader is near the start of what is loaded.
     var onNearTop: (() -> Void)?
+    /// A link was pressed: called with what it says.
+    var onLink: ((String) -> Void)? {
+        get { links.follow }
+        set { links.follow = newValue }
+    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -54,6 +65,7 @@ final class TranscriptDocumentView: NSView {
             .cursor: NSCursor.pointingHand,
         ]
         textView.textLayoutManager?.delegate = decor
+        textView.delegate = links
         textView.pressed = { [weak self] id in self?.onToggle?(id) }
 
         scrollView.hasVerticalScroller = true
@@ -195,7 +207,7 @@ final class TranscriptDocumentView: NSView {
 
     @objc private func scrolled() {
         guard !adjusting else { return }
-        follows = distanceFromEnd <= Self.near
+        follows = keepsToEnd && distanceFromEnd <= Self.near
         reachForOlder()
     }
 

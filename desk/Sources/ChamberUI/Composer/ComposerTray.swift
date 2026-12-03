@@ -17,7 +17,7 @@ struct ComposerDock: View {
             // One at a time, the oldest first: the next shows once this
             // one is answered.
             if let request = workspace.requests.first {
-                RequestBlock(model: request, position: (1, workspace.requests.count))
+                RequestBlock(model: request, position: (1, workspace.requests.count)) { workspace.go($0) }
                     .id(request.id)
                     .padding(.bottom, 4)
             }

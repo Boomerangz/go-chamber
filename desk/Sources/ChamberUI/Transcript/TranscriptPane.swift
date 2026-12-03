@@ -9,12 +9,39 @@ struct TranscriptPane: View {
 
     var body: some View {
         if let transcript = workspace.transcript {
-            OpenTranscript(workspace: workspace, model: transcript, sidebar: workspace.sidebar)
-                // What the owner unfolded belongs to one session.
-                .id(transcript.sessionID)
+            GeometryReader { room in
+                let viewer = workspace.viewer
+                // A file stands beside the transcript when the window has
+                // the room, and over it when not.
+                let spare = room.size.width - FilePlace.transcript
+                let beside = viewer != nil && spare >= FilePlace.least
+                HStack(spacing: 0) {
+                    OpenTranscript(workspace: workspace, model: transcript, sidebar: workspace.sidebar)
+                        // What the owner unfolded belongs to one session.
+                        .id(transcript.sessionID)
+                        .frame(width: beside ? FilePlace.transcript : room.size.width)
+                    if beside, let viewer {
+                        Rectangle().fill(Theme.rule).frame(width: 1)
+                        file(viewer).frame(width: spare - 1)
+                    }
+                }
+                .overlay {
+                    if !beside, let viewer { file(viewer, covers: true) }
+                }
+            }
         } else {
             NothingOpen()
         }
+    }
+}
+
+extension TranscriptPane {
+    private func file(_ viewer: FileViewerModel, covers: Bool = false) -> some View {
+        FileViewer(model: viewer, covers: covers, follow: { workspace.go(viewer.link($0)) }) {
+            workspace.closeViewer()
+        }
+        // Another file is another sheet, read from its own start.
+        .id(ObjectIdentifier(viewer))
     }
 }
 
@@ -76,12 +103,14 @@ private struct OpenTranscript: View {
                 } else if model.olderLoading {
                     Notice(text: "loading what came before…")
                 }
-                TranscriptDocument(rows: rows) { id in
-                    toggled.formSymmetricDifference([id])
-                } nearTop: {
-                    guard model.hasOlder, !model.olderLoading, model.olderFailure == nil else { return }
-                    Task { await model.loadOlder() }
-                }
+                TranscriptDocument(
+                    rows: rows,
+                    toggle: { toggled.formSymmetricDifference([$0]) },
+                    nearTop: {
+                        guard model.hasOlder, !model.olderLoading, model.olderFailure == nil else { return }
+                        Task { await model.loadOlder() }
+                    },
+                    link: { workspace.go($0) })
             }
         } else {
             switch model.phase {
@@ -195,14 +224,21 @@ struct TranscriptDocument: NSViewRepresentable {
     let rows: [TranscriptRow]
     var toggle: (String) -> Void = { _ in }
     var nearTop: () -> Void = {}
+    /// Read from its start, like a file, and not kept at its end.
+    var fromStart = false
+    /// A link was pressed.
+    var link: (String) -> Void = { _ in }
 
     func makeNSView(context: Context) -> TranscriptDocumentView {
-        TranscriptDocumentView(frame: .zero)
+        let view = TranscriptDocumentView(frame: .zero)
+        view.keepsToEnd = !fromStart
+        return view
     }
 
     func updateNSView(_ view: TranscriptDocumentView, context: Context) {
         view.onToggle = toggle
         view.onNearTop = nearTop
+        view.onLink = link
         view.show(rows)
     }
 }

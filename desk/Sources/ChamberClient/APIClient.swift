@@ -138,6 +138,20 @@ public struct APIClient: Sendable {
         return try await decode(send(request))
     }
 
+    /// The first bytes of a file of a session's folder, limit of them at
+    /// most, and the length of the whole file when the server says it.
+    public func fileHead(_ path: String, in session: SessionID, upTo limit: Int) async throws -> FileHead {
+        var request = asked(request("GET", "api/sessions/\(session)/file"), [URLQueryItem(name: "path", value: path)])
+        request.setValue("bytes=0-\(max(limit, 1) - 1)", forHTTPHeaderField: "Range")
+        let (bytes, response) = try await exchange(request)
+        // A file sent whole is as long as what came; of a part, the server
+        // says the length of the whole after the slash.
+        guard response.statusCode == 206 else { return FileHead(bytes: bytes, size: bytes.count) }
+        let said = response.value(forHTTPHeaderField: "Content-Range") ?? ""
+        let whole = said.hasPrefix("bytes ") ? said.split(separator: "/").dropFirst().first.flatMap { Int($0) } : nil
+        return FileHead(bytes: bytes, size: whole)
+    }
+
     /// Starts a turn with the message; what the agent does with it arrives
     /// on the event socket.
     public func sendMessage(_ text: String, images: [String]? = nil, to session: SessionID) async throws {
@@ -175,9 +189,20 @@ public struct APIClient: Sendable {
     private func call<Answer: Decodable>(
         _ method: String, _ path: String, _ query: [URLQueryItem] = []
     ) async throws -> Answer {
-        var request = request(method, path)
-        if !query.isEmpty { request.url?.append(queryItems: query) }
-        return try await decode(send(request))
+        try await decode(send(asked(request(method, path), query)))
+    }
+
+    /// The request with a query. A "+" goes out encoded: the server reads
+    /// a bare one as a space.
+    private func asked(_ request: URLRequest, _ query: [URLQueryItem]) -> URLRequest {
+        guard !query.isEmpty, let url = request.url,
+            var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        else { return request }
+        parts.queryItems = query
+        parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        var request = request
+        request.url = parts.url
+        return request
     }
 
     private func post<Body: Encodable>(_ path: String, _ body: Body) async throws -> Data {
@@ -197,6 +222,11 @@ public struct APIClient: Sendable {
     }
 
     private func send(_ request: URLRequest) async throws -> Data {
+        try await exchange(request).0
+    }
+
+    /// The answer to a request with what the server said about it.
+    private func exchange(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let data: Data
         let response: HTTPURLResponse
         do {
@@ -210,7 +240,7 @@ public struct APIClient: Sendable {
         }
         switch response.statusCode {
         case 200..<300:
-            return data
+            return (data, response)
         case 401:
             throw APIError.unauthorized
         default:

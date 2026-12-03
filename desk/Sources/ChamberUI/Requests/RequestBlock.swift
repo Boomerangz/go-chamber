@@ -14,6 +14,8 @@ struct RequestBlock: View {
     let model: RequestModel
     /// Where this one stands among the requests that wait, when several do.
     var position: (index: Int, count: Int)?
+    /// A link in what is asked was pressed.
+    var follow: (String) -> Void = { _ in }
 
     private var asksToChoose: Bool {
         if case .permission = model.card.body { false } else { true }
@@ -34,7 +36,7 @@ struct RequestBlock: View {
                             .textSelection(.enabled)
                     }
                     switch model.card.body {
-                    case .permission(let permission): PermissionBody(permission: permission)
+                    case .permission(let permission): PermissionBody(permission: permission, follow: follow)
                     case .questions(let questions): QuestionsBody(model: model, questions: questions)
                     case .form(let message, let fields): FormBody(model: model, message: message, fields: fields)
                     }
@@ -86,6 +88,7 @@ struct RequestBlock: View {
 
 private struct PermissionBody: View {
     let permission: RequestCard.Permission
+    let follow: (String) -> Void
     @State private var showsRaw = false
 
     var body: some View {
@@ -94,7 +97,7 @@ private struct PermissionBody: View {
                 .font(Theme.sans(Theme.Size.meta))
         }
         if let plan = permission.plan {
-            ProseView(markdown: plan)
+            ProseView(markdown: plan, link: follow)
         } else {
             if let note = permission.note {
                 Text(note).font(Theme.sans(Theme.Size.small)).foregroundStyle(Theme.ink2)

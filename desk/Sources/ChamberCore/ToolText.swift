@@ -89,6 +89,21 @@ public enum ToolText {
         return number < 0 ? "-" + out : out
     }
 
+    /// How long a file is: "1 byte", "1.5 KB", "8.6 MB".
+    public static func size(_ bytes: Int) -> String {
+        guard bytes >= 1024 else { return "\(count(bytes)) \(bytes == 1 ? "byte" : "bytes")" }
+        var amount = Double(bytes) / 1024
+        var unit = "KB"
+        // What would be written as a thousand of a unit is said in the next.
+        if amount >= 1023.5 {
+            amount /= 1024
+            unit = "MB"
+        }
+        let tenths = Int((amount * 10).rounded())
+        guard tenths < 100 else { return "\(count(Int(amount.rounded()))) \(unit)" }
+        return tenths % 10 == 0 ? "\(tenths / 10) \(unit)" : "\(tenths / 10).\(tenths % 10) \(unit)"
+    }
+
     /// How many lines a text has: "1 line", "12,001 lines".
     public static func lineCount(of text: String) -> String {
         let lines = lines(of: text).count

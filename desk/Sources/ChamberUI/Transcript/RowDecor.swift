@@ -53,6 +53,11 @@ final class RowDecor: NSObject {
     var icon: NSImage?
     var iconX: CGFloat = 0
     var iconColor: NSColor = Theme.Paint.ink3
+    /// How far above its place in the line the text is drawn. A line
+    /// taller than its letters keeps them at its bottom, and a baseline
+    /// offset in the text makes the line shorter instead of moving them:
+    /// the lift is in the drawing alone.
+    var lift: CGFloat = 0
 }
 
 /// Draws a paragraph's decor under its text.
@@ -143,7 +148,7 @@ final class DecoratedFragment: NSTextLayoutFragment {
             NSGraphicsContext.restoreGraphicsState()
         }
         context.restoreGState()
-        super.draw(at: point, in: context)
+        super.draw(at: CGPoint(x: point.x, y: point.y - decor.lift), in: context)
     }
 
     /// A template picture in one colour.

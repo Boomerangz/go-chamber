@@ -747,7 +747,8 @@ struct Prose {
         if face.italic { font = TranscriptRenderer.italic(font) }
         var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
         if face.struck { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
-        if let link = face.link { attributes[.link] = URL(string: link) ?? link as Any }
+        // As written: the view follows a link itself, and a path is no address.
+        if let link = face.link { attributes[.link] = link }
         return attributes
     }
 

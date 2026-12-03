@@ -38,6 +38,8 @@ public final class WorkspaceModel {
     public private(set) var settings: SettingsModel?
     /// What waits for the owner in the open session, oldest first.
     public private(set) var requests: [RequestModel] = []
+    /// The file the owner looks at, of the open session's folder.
+    public private(set) var viewer: FileViewerModel?
 
     @ObservationIgnored private let history: any HistorySource
     @ObservationIgnored private let actions: any SessionActions
@@ -46,6 +48,7 @@ public final class WorkspaceModel {
     @ObservationIgnored private let catalog: ModelCatalog
     @ObservationIgnored private let notifier: any OwnerNotifier
     @ObservationIgnored private let completions: any CompletionSource
+    @ObservationIgnored private let files: any FileSource
     @ObservationIgnored private var notices = Notices()
     /// The cards of the requests still open, the half-made answers in
     /// them included.
@@ -67,7 +70,8 @@ public final class WorkspaceModel {
     public init(
         sidebar: SidebarModel, history: any HistorySource, actions: any SessionActions,
         answers: any RequestAnswers, starter: any SessionStarter, settings: any SessionSettings,
-        completions: any CompletionSource = NoCompletions(), notifier: any OwnerNotifier = NoNotices(),
+        completions: any CompletionSource = NoCompletions(), files: any FileSource = NoFiles(),
+        notifier: any OwnerNotifier = NoNotices(),
         startKeeper: any StartKeeper = MemoryStart(),
         drafts: any DraftKeeper = MemoryDrafts(), lastOpen: SessionID? = nil,
         remember: @escaping @MainActor (SessionID?) -> Void = { _ in },
@@ -81,6 +85,7 @@ public final class WorkspaceModel {
         catalog = ModelCatalog(settings: settings)
         self.notifier = notifier
         self.completions = completions
+        self.files = files
         self.drafts = drafts
         self.lastOpen = lastOpen
         self.remember = remember
@@ -147,6 +152,29 @@ public final class WorkspaceModel {
         composer.submit(after: Outbox.lastOwnMessage(in: transcript.chat))
     }
 
+    /// Follows a link in what an agent said. A file of the open session
+    /// is shown here; a web address is handed back for the system to open,
+    /// and anything else an agent wrote is followed nowhere.
+    public func follow(_ link: String) -> URL? {
+        if FileLink.path(of: link) != nil {
+            guard let session = sidebar.activeID,
+                let shown = FileViewerModel(link: link, session: session, folder: sidebar.open?.cwd, files: files)
+            else { return nil }
+            viewer = shown
+            Task { await shown.load() }
+            return nil
+        }
+        guard let address = URL(string: link), let scheme = address.scheme?.lowercased(),
+            ["http", "https", "mailto"].contains(scheme)
+        else { return nil }
+        return address
+    }
+
+    /// Puts the file away.
+    public func closeViewer() {
+        viewer = nil
+    }
+
     /// Leaves nothing open.
     public func close() {
         leave()
@@ -174,6 +202,8 @@ public final class WorkspaceModel {
     private func leave() {
         catchingUp?.cancel()
         catchingUp = nil
+        // A file belongs to the session it was mentioned in.
+        viewer = nil
         guard let transcript else { return }
         if let whole = transcript.kept { kept.put(whole, for: transcript.sessionID) }
         transcript.close()

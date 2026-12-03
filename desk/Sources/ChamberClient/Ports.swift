@@ -77,6 +77,20 @@ extension APIClient: SessionSettings {
 
 extension APIClient: CompletionSource {}
 
+extension APIClient: FileSource {
+    public func file(_ path: String, in session: SessionID, upTo limit: Int) async throws -> FileHead {
+        do {
+            return try await fileHead(path, in: session, upTo: limit)
+        } catch APIError.refused(status: 403, _, _) {
+            throw FileUnavailable(reason: "this file is outside the session's folder")
+        } catch APIError.refused(status: 404, _, _) {
+            throw FileUnavailable(reason: "there is no such file")
+        } catch let error as APIError {
+            throw FileUnavailable(reason: error.description)
+        }
+    }
+}
+
 extension EventSocket: EventsSource {
     public func open() -> EventLine {
         let connection = connect()

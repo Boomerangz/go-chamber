@@ -144,6 +144,21 @@ private func tool(_ name: String? = "Read", _ input: JSONValue? = nil, kind: Ite
         #expect(ToolText.count(-1500) == "-1,500")
     }
 
+    @Test func saysHowLongAFileIs() {
+        #expect(ToolText.size(0) == "0 bytes")
+        #expect(ToolText.size(1) == "1 byte")
+        #expect(ToolText.size(1023) == "1,023 bytes")
+        #expect(ToolText.size(1024) == "1 KB")
+        #expect(ToolText.size(1536) == "1.5 KB")
+        #expect(ToolText.size(10 * 1024 + 600) == "11 KB")
+        #expect(ToolText.size(512 * 1024) == "512 KB")
+        #expect(ToolText.size(1_258_291) == "1.2 MB")
+        #expect(ToolText.size(9_000_000) == "8.6 MB")
+        #expect(ToolText.size(300 * 1024 * 1024) == "300 MB")
+        // Just under a whole unit is not written as a thousand of the smaller.
+        #expect(ToolText.size(1024 * 1024 - 1) == "1 MB")
+    }
+
     @Test func countsLines() {
         #expect(ToolText.lineCount(of: "one") == "1 line")
         #expect(ToolText.lineCount(of: "one\ntwo\n") == "2 lines")
