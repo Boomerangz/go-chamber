@@ -86,6 +86,20 @@ private let talk: [Item] = [
     item("a2", .assistantMessage, status: .streaming, text: "Меняю порядок: сначала `Wait`, потом", turn: "t2"),
 ]
 
+/// A table too wide for the column: a long path, a long sentence, numbers
+/// set to the right.
+private let wideTable = """
+    Что меняется:
+
+    | Файл | Что меняется | Строк |
+    |:--|:--|--:|
+    | `internal/adapters/pty/session_darwin.go` | Сигнал уходит группе только после того, как ребёнок сменил группу; до этого ждём `Wait` и закрываем pty, иначе читатель видит **EOF** раньше вывода. | 42 |
+    | `internal/app/terminal.go` | Порт `PTYFactory` получает контекст. | 7 |
+    | [docs/native-runtime.md](docs/native-runtime.md) | Абзац про порядок закрытия. | 118 |
+
+    Больше ничего не трогаю.
+    """
+
 /// A turn of work: thought, commands, files, a subagent, what went wrong.
 private let work: [Item] = [
     item("u1", .userMessage, text: "Run the pty tests and fix what fails."),
@@ -245,6 +259,21 @@ struct NoActions: SessionActions, RequestAnswers, SessionStarter, SessionSetting
         #expect(verdict.matched, "\(verdict)")
     }
 
+    @Test(arguments: [false, true]) func aTableWiderThanTheColumn(dark: Bool) throws {
+        let verdict = try Snapshot.verify(
+            document(rows([item("a1", .assistantMessage, text: wideTable)])),
+            named: dark ? "transcript-table-dark" : "transcript-table", size: CGSize(width: 820, height: 330),
+            dark: dark)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    @Test func aTableInANarrowWindow() throws {
+        let verdict = try Snapshot.verify(
+            document(rows([item("a1", .assistantMessage, text: wideTable)])), named: "transcript-table-narrow",
+            size: CGSize(width: 420, height: 560))
+        #expect(verdict.matched, "\(verdict)")
+    }
+
     @Test func aNarrowWindowKeepsTheColumn() throws {
         let verdict = try Snapshot.verify(
             document(rows(talk)), named: "transcript-narrow", size: CGSize(width: 420, height: 1100))
@@ -288,6 +317,36 @@ struct NoActions: SessionActions, RequestAnswers, SessionStarter, SessionSetting
             return heights.count < 2
         }
         #expect(heights == [21, 35])
+    }
+
+    // A table's lines are cut to its columns before the layout sees them:
+    // a line the layout wrapped on its own would throw the columns off.
+    @Test(arguments: [800, 420] as [CGFloat]) func aWideTableIsWrappedInsideItsColumns(width: CGFloat) throws {
+        let view = TranscriptDocumentView(frame: NSRect(x: 0, y: 0, width: width, height: 600))
+        view.layoutSubtreeIfNeeded()
+        view.show(rows([item("a1", .assistantMessage, text: wideTable)]))
+        let layout = try #require(view.textView.textLayoutManager)
+        layout.ensureLayout(for: layout.documentRange)
+        var wrapped = 0
+        var rowsSeen = 0
+        layout.enumerateTextLayoutFragments(from: layout.documentRange.location, options: []) { fragment in
+            guard let paragraph = fragment.textElement as? NSTextParagraph else { return true }
+            let said = paragraph.attributedString.string
+            guard said.contains("\t") else { return true }
+            rowsSeen += 1
+            let lines = said.components(separatedBy: "\u{2028}").count
+            let laid = fragment.textLineFragments.filter { $0.characterRange.length > 0 }.count
+            #expect(laid == lines, "\(said)")
+            if lines > 1 { wrapped += 1 }
+            return true
+        }
+        #expect(rowsSeen == 4)
+        #expect(wrapped > 0)
+        // Nothing of what the cells say is lost to the wrapping.
+        let said = view.string.replacingOccurrences(of: "\u{2028}", with: "")
+        for word in ["session_darwin.go", "ребёнок", "раньше", "вывода.", "PTYFactory", "118", "Строк"] {
+            #expect(said.contains(word), "\(word)")
+        }
     }
 
     // With a mouse plugged in a scroller has a track of its own, 17pt

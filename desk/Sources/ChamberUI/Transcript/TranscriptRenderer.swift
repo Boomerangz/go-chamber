@@ -5,9 +5,16 @@ import ChamberMarkdown
 /// Sets the rows of a transcript as text: one attributed string per row,
 /// each paragraph carrying its own indent, spacing and decor.
 @MainActor
-struct TranscriptRenderer {
+struct TranscriptRenderer: Equatable {
     /// The size the transcript is read at: 14, 15 or 16.
     var readSize: CGFloat = 15
+    /// How wide a line of the column is, the margin left out: less in a
+    /// window too narrow for the whole column. Text wraps to the window by
+    /// itself; a table is cut to its columns here and has to be told.
+    var measure: CGFloat = TranscriptRenderer.fullMeasure
+
+    /// The measure of the column in a window wide enough for it.
+    static let fullMeasure: CGFloat = 650
 
     /// The margin left of the column, where turn numbers hang.
     static let margin: CGFloat = 56
@@ -32,7 +39,7 @@ struct TranscriptRenderer {
     /// first: the row opens the document, so it needs no rule above it.
     /// gap: the space left under the row.
     func attributed(_ row: TranscriptRow, first: Bool, gap: CGFloat = TranscriptRenderer.gap) -> NSAttributedString {
-        let sheet = Sheet(row: row)
+        let sheet = Sheet(row: row, measure: measure)
         switch row.content {
         case .user(let text, let images, let viaMCP, let folded):
             user(text, images: images, viaMCP: viaMCP, folded: folded, turn: row.turn, first: first, on: sheet)
@@ -318,13 +325,16 @@ final class Sheet {
     let row: TranscriptRow
     /// Where the row's text starts, from the left of the column.
     let base: CGFloat
+    /// How wide a line of the row is, from where its text starts.
+    let width: CGFloat
     private let out = NSMutableAttributedString()
     private let rails: [RowDecor.Edge]
     private var last: (range: NSRange, style: NSMutableParagraphStyle, decor: RowDecor?, pad: CGFloat)?
 
-    init(row: TranscriptRow) {
+    init(row: TranscriptRow, measure: CGFloat = TranscriptRenderer.fullMeasure) {
         self.row = row
         base = TranscriptRenderer.margin + CGFloat(row.depth) * TranscriptRenderer.step
+        width = measure - CGFloat(row.depth) * TranscriptRenderer.step
         guard row.depth > 0, row.rail != .none else {
             rails = []
             return
@@ -344,7 +354,8 @@ final class Sheet {
     func paragraph(
         _ words: NSAttributedString, indent: CGFloat = 0, firstIndent: CGFloat? = nil, lineHeight: CGFloat,
         before: CGFloat = 0, after: CGFloat = 0, padAbove: CGFloat = 0, padBelow: CGFloat = 0,
-        truncates: Bool = false, tabs: [CGFloat] = [], decorate: ((RowDecor) -> Void)? = nil
+        truncates: Bool = false, tabs: [CGFloat] = [], aligned: [NSTextAlignment] = [],
+        decorate: ((RowDecor) -> Void)? = nil
     ) {
         let style = NSMutableParagraphStyle()
         style.headIndent = base + indent
@@ -355,7 +366,11 @@ final class Sheet {
         style.paragraphSpacing = after + padBelow
         style.lineBreakMode = truncates ? .byTruncatingTail : .byWordWrapping
         // Past the stops asked for, a tab is four letters of mono wide.
-        style.tabStops = tabs.map { NSTextTab(textAlignment: .left, location: base + $0) }
+        // aligned says how the text at each stop sits against it: left of
+        // it, around it, or (said for none) right of it.
+        style.tabStops = tabs.enumerated().map { index, stop in
+            NSTextTab(textAlignment: index < aligned.count ? aligned[index] : .left, location: base + stop)
+        }
         style.defaultTabInterval = 29
 
         var decor: RowDecor?
@@ -584,37 +599,89 @@ struct Prose {
         }
     }
 
-    /// A table as lines with its columns at tab stops: enough to read one
-    /// that fits the column.
+    /// The space between two columns of a table.
+    static let columnGap: CGFloat = 20
+
+    /// A table as lines with its columns at tab stops. A table too wide for
+    /// the line wraps inside its cells: every cell is cut into lines of its
+    /// column's width, and the row is set as that many lines, each with one
+    /// line of every cell. The layout never wraps a line of a table itself;
+    /// it would not know of the columns.
     private func table(_ table: MarkdownTable, after: CGFloat) {
-        let font = Paint.sans(Theme.Size.small)
         let rows = [table.header] + table.rows
-        var widths = [CGFloat](repeating: 0, count: rows.map(\.count).max() ?? 0)
+        let count = rows.map(\.count).max() ?? 0
+        guard count > 0 else { return }
+        let font = Paint.sans(Theme.Size.small)
         var small = self
         small.size = Theme.Size.small
-        let cells = rows.enumerated().map { index, row in
-            row.map { small.text($0, face: Face(bold: index == 0)) }
-        }
-        for row in cells {
-            for (column, cell) in row.enumerated() {
-                widths[column] = max(widths[column], cell.size().width.rounded(.up))
+        let cells: [[NSAttributedString]] = rows.enumerated().map { index, row in
+            (0..<count).map { column in
+                column < row.count ? small.text(row[column], face: Face(bold: index == 0)) : NSAttributedString()
             }
         }
-        var stops: [CGFloat] = []
-        var x: CGFloat = 0
-        for width in widths.dropLast() {
-            x += min(width, 280) + 20
-            stops.append(x)
-        }
-        for (index, row) in cells.enumerated() {
-            let words = NSMutableAttributedString()
+        var natural = [Double](repeating: 0, count: count)
+        var least = [Double](repeating: 0, count: count)
+        for row in cells {
             for (column, cell) in row.enumerated() {
-                if column > 0 { words.append(NSAttributedString(string: "\t", attributes: [.font: font])) }
-                words.append(cell)
+                natural[column] = max(natural[column], Double(cell.size().width.rounded(.up)))
+                least[column] = max(least[column], Double(Self.longestWord(of: cell).rounded(.up)))
+            }
+        }
+        // A column is kept wide enough for a short word; a very long one
+        // (a path, an address) is broken rather than left to take the line.
+        let room = max(0, sheet.width - indent - Self.columnGap * CGFloat(count - 1))
+        let widths = TableColumns.widths(
+            natural: natural, least: least.map { min(max($0, 36), 200) }, room: Double(room)
+        ).map { CGFloat($0.rounded(.down)) }
+
+        // Where each column's text is tied: a column set to the left starts
+        // at a stop, one set to the right ends at it, a centred one sits
+        // around it. The first column, set to the left, needs none.
+        var stops: [CGFloat] = []
+        var aligned: [NSTextAlignment] = []
+        var tabbed: [Bool] = []
+        var left: CGFloat = 0
+        for column in 0..<count {
+            switch column < table.alignments.count ? table.alignments[column] : nil {
+            case .right?:
+                stops.append(left + widths[column])
+                aligned.append(.right)
+                tabbed.append(true)
+            case .center?:
+                stops.append(left + widths[column] / 2)
+                aligned.append(.center)
+                tabbed.append(true)
+            case .left?, nil:
+                if column > 0 {
+                    stops.append(left)
+                    aligned.append(.left)
+                }
+                tabbed.append(column > 0)
+            }
+            left += widths[column] + Self.columnGap
+        }
+
+        let tab = NSAttributedString(string: "\t", attributes: [.font: font])
+        let turn = NSAttributedString(string: "\u{2028}", attributes: [.font: font])
+        for (index, row) in cells.enumerated() {
+            let cut = row.enumerated().map { column, cell in
+                Double(cell.size().width.rounded(.up)) > Double(widths[column])
+                    ? Self.wrap(cell, to: widths[column]) : [cell]
+            }
+            let words = NSMutableAttributedString()
+            for line in 0..<(cut.map(\.count).max() ?? 1) {
+                if line > 0 { words.append(turn) }
+                // Nothing is set after the last cell that has this line.
+                let filled = cut.lastIndex { line < $0.count && $0[line].length > 0 } ?? -1
+                for column in 0..<max(filled + 1, 0) {
+                    if tabbed[column] { words.append(tab) }
+                    if line < cut[column].count { words.append(cut[column][line]) }
+                }
             }
             let ends = index == cells.count - 1
             sheet.paragraph(
-                words, indent: indent, lineHeight: 22, after: ends ? after : 0, tabs: stops.map { indent + $0 }
+                words, indent: indent, lineHeight: 18, after: ends ? after : 0, padAbove: 2, padBelow: 2,
+                tabs: stops.map { indent + $0 }, aligned: aligned
             ) { decor in
                 decorate(decor)
                 // A hairline under the head and between the rows.
@@ -623,6 +690,50 @@ struct Prose {
                 decor.ruleX = sheet.base + indent
             }
         }
+    }
+
+    /// The text cut into lines no wider than width, the spaces it was cut
+    /// at left out. A word wider than the line is cut inside.
+    static func wrap(_ text: NSAttributedString, to width: CGFloat) -> [NSAttributedString] {
+        let setter = CTTypesetterCreateWithAttributedString(text)
+        var lines: [NSAttributedString] = []
+        var start = 0
+        while start < text.length {
+            let count = max(1, CTTypesetterSuggestLineBreak(setter, start, Double(max(width, 1))))
+            let piece = NSMutableAttributedString(
+                attributedString: text.attributedSubstring(from: NSRange(location: start, length: count)))
+            while let last = piece.string.unicodeScalars.last, CharacterSet.whitespacesAndNewlines.contains(last) {
+                piece.deleteCharacters(in: NSRange(location: piece.length - 1, length: 1))
+            }
+            if piece.length > 0 { lines.append(piece) }
+            start += count
+        }
+        return lines.isEmpty ? [text] : lines
+    }
+
+    /// The width of the longest piece of the text a line is not broken
+    /// inside: a word, or a part of a path up to its slash.
+    static func longestWord(of text: NSAttributedString) -> CGFloat {
+        let said = text.string as NSString
+        var longest: CGFloat = 0
+        var start = 0
+        func measure(to end: Int) {
+            guard end > start else { return }
+            longest = max(
+                longest, text.attributedSubstring(from: NSRange(location: start, length: end - start)).size().width)
+        }
+        for index in 0..<said.length {
+            let unit = said.character(at: index)
+            if let scalar = Unicode.Scalar(unit), CharacterSet.whitespacesAndNewlines.contains(scalar) {
+                measure(to: index)
+                start = index + 1
+            } else if unit == 0x2F {
+                measure(to: index + 1)
+                start = index + 1
+            }
+        }
+        measure(to: said.length)
+        return longest
     }
 
     private func text(_ inlines: [MarkdownInline], face: Face = Face()) -> NSMutableAttributedString {

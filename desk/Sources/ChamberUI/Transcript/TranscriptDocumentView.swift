@@ -81,7 +81,16 @@ final class TranscriptDocumentView: NSView {
         // less of them: stay at the end if the reader was.
         guard bounds.size != laidOut else { return }
         laidOut = bounds.size
+        // What was cut to the old width (a table) is set again.
+        if measure != renderer.measure, !rows.isEmpty { show(rows, renderer: renderer) }
         if follows, !rows.isEmpty { scrollToEnd() }
+    }
+
+    /// How wide a line of the column is in this view: all of it, or what a
+    /// narrow window leaves.
+    private var measure: CGFloat {
+        let whole = bounds.width - 2 * Self.side - TranscriptRenderer.margin
+        return min(TranscriptRenderer.fullMeasure, max(120, whole.rounded(.down)))
     }
 
     /// Puts the column in the middle of the view.
@@ -97,7 +106,9 @@ final class TranscriptDocumentView: NSView {
     /// of the document is left alone, the rest is set again.
     func show(_ next: [TranscriptRow], renderer: TranscriptRenderer = TranscriptRenderer()) {
         guard let storage = textView.textStorage else { return }
-        if renderer.readSize != self.renderer.readSize {
+        var renderer = renderer
+        renderer.measure = measure
+        if renderer != self.renderer {
             self.renderer = renderer
             rows = []
             lengths = []
