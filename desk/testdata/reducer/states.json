@@ -1,0 +1,185 @@
+[
+  {
+    "items": {
+      "3111e4f2ca34727f8a14c470d2dcf63f": {
+        "id": "3111e4f2ca34727f8a14c470d2dcf63f",
+        "sessionId": "0fa17d680c1ebf464675c20d3dba82ed",
+        "turnId": "20e5fe88a98913534176fcbd90a1177d",
+        "kind": "user_message",
+        "status": "completed",
+        "text": "Проверка окна обзора"
+      }
+    },
+    "order": [
+      "3111e4f2ca34727f8a14c470d2dcf63f"
+    ],
+    "status": "running",
+    "lastSeq": 3,
+    "requests": {},
+    "lastTurnFailed": false
+  },
+  {
+    "items": {
+      "3111e4f2ca34727f8a14c470d2dcf63f": {
+        "id": "3111e4f2ca34727f8a14c470d2dcf63f",
+        "sessionId": "0fa17d680c1ebf464675c20d3dba82ed",
+        "turnId": "20e5fe88a98913534176fcbd90a1177d",
+        "kind": "user_message",
+        "status": "completed",
+        "text": "Проверка окна обзора"
+      },
+      "it-9e8a1774-d2a2-470b-88e0-9b48d80150e3-1": {
+        "id": "it-9e8a1774-d2a2-470b-88e0-9b48d80150e3-1",
+        "sessionId": "0fa17d680c1ebf464675c20d3dba82ed",
+        "turnId": "20e5fe88a98913534176fcbd90a1177d",
+        "kind": "assistant_message",
+        "status": "streaming",
+        "text": "echo: П��ов�"
+      }
+    },
+    "order": [
+      "3111e4f2ca34727f8a14c470d2dcf63f",
+      "it-9e8a1774-d2a2-470b-88e0-9b48d80150e3-1"
+    ],
+    "status": "running",
+    "lastSeq": 10,
+    "requests": {},
+    "lastTurnFailed": false
+  },
+  {
+    "items": {
+      "3111e4f2ca34727f8a14c470d2dcf63f": {
+        "id": "3111e4f2ca34727f8a14c470d2dcf63f",
+        "sessionId": "0fa17d680c1ebf464675c20d3dba82ed",
+        "turnId": "20e5fe88a98913534176fcbd90a1177d",
+        "kind": "user_message",
+        "status": "completed",
+        "text": "Проверка окна обзора"
+      },
+      "it-9e8a1774-d2a2-470b-88e0-9b48d80150e3-1": {
+        "id": "it-9e8a1774-d2a2-470b-88e0-9b48d80150e3-1",
+        "sessionId": "0fa17d680c1ebf464675c20d3dba82ed",
+        "turnId": "20e5fe88a98913534176fcbd90a1177d",
+        "kind": "assistant_message",
+        "status": "completed",
+        "text": "echo: П��ов��рк�� ��кн�� ��бз��ра"
+      }
+    },
+    "order": [
+      "3111e4f2ca34727f8a14c470d2dcf63f",
+      "it-9e8a1774-d2a2-470b-88e0-9b48d80150e3-1"
+    ],
+    "status": "running",
+    "lastSeq": 21,
+    "requests": {},
+    "lastTurnFailed": false
+  },
+  {
+    "items": {
+      "3111e4f2ca34727f8a14c470d2dcf63f": {
+        "id": "3111e4f2ca34727f8a14c470d2dcf63f",
+        "sessionId": "0fa17d680c1ebf464675c20d3dba82ed",
+        "turnId": "20e5fe88a98913534176fcbd90a1177d",
+        "kind": "user_message",
+        "status": "completed",
+        "text": "Проверка окна обзора"
+      },
+      "it-9e8a1774-d2a2-470b-88e0-9b48d80150e3-1": {
+        "id": "it-9e8a1774-d2a2-470b-88e0-9b48d80150e3-1",
+        "sessionId": "0fa17d680c1ebf464675c20d3dba82ed",
+        "turnId": "20e5fe88a98913534176fcbd90a1177d",
+        "kind": "assistant_message",
+        "status": "completed",
+        "text": "echo: Проверка окна обзора"
+      }
+    },
+    "order": [
+      "3111e4f2ca34727f8a14c470d2dcf63f",
+      "it-9e8a1774-d2a2-470b-88e0-9b48d80150e3-1"
+    ],
+    "status": "running",
+    "lastSeq": 22,
+    "requests": {},
+    "lastTurnFailed": false
+  },
+  {
+    "items": {
+      "3111e4f2ca34727f8a14c470d2dcf63f": {
+        "id": "3111e4f2ca34727f8a14c470d2dcf63f",
+        "sessionId": "0fa17d680c1ebf464675c20d3dba82ed",
+        "turnId": "20e5fe88a98913534176fcbd90a1177d",
+        "kind": "user_message",
+        "status": "completed",
+        "text": "Проверка окна обзора"
+      },
+      "it-9e8a1774-d2a2-470b-88e0-9b48d80150e3-1": {
+        "id": "it-9e8a1774-d2a2-470b-88e0-9b48d80150e3-1",
+        "sessionId": "0fa17d680c1ebf464675c20d3dba82ed",
+        "turnId": "20e5fe88a98913534176fcbd90a1177d",
+        "kind": "assistant_message",
+        "status": "completed",
+        "text": "echo: Проверка окна обзора"
+      }
+    },
+    "order": [
+      "3111e4f2ca34727f8a14c470d2dcf63f",
+      "it-9e8a1774-d2a2-470b-88e0-9b48d80150e3-1"
+    ],
+    "status": "idle",
+    "lastSeq": 23,
+    "requests": {},
+    "lastTurnFailed": false,
+    "result": {
+      "text": "echo: Проверка окна обзора",
+      "inputTokens": 44,
+      "outputTokens": 44
+    },
+    "turnResults": {
+      "it-9e8a1774-d2a2-470b-88e0-9b48d80150e3-1": {
+        "text": "echo: Проверка окна обзора",
+        "inputTokens": 44,
+        "outputTokens": 44
+      }
+    }
+  },
+  {
+    "items": {
+      "3111e4f2ca34727f8a14c470d2dcf63f": {
+        "id": "3111e4f2ca34727f8a14c470d2dcf63f",
+        "sessionId": "0fa17d680c1ebf464675c20d3dba82ed",
+        "turnId": "20e5fe88a98913534176fcbd90a1177d",
+        "kind": "user_message",
+        "status": "completed",
+        "text": "Проверка окна обзора"
+      },
+      "it-9e8a1774-d2a2-470b-88e0-9b48d80150e3-1": {
+        "id": "it-9e8a1774-d2a2-470b-88e0-9b48d80150e3-1",
+        "sessionId": "0fa17d680c1ebf464675c20d3dba82ed",
+        "turnId": "20e5fe88a98913534176fcbd90a1177d",
+        "kind": "assistant_message",
+        "status": "completed",
+        "text": "echo: Проверка окна обзора"
+      }
+    },
+    "order": [
+      "3111e4f2ca34727f8a14c470d2dcf63f",
+      "it-9e8a1774-d2a2-470b-88e0-9b48d80150e3-1"
+    ],
+    "status": "detached",
+    "lastSeq": 26,
+    "requests": {},
+    "lastTurnFailed": false,
+    "result": {
+      "text": "echo: Проверка окна обзора",
+      "inputTokens": 44,
+      "outputTokens": 44
+    },
+    "turnResults": {
+      "it-9e8a1774-d2a2-470b-88e0-9b48d80150e3-1": {
+        "text": "echo: Проверка окна обзора",
+        "inputTokens": 44,
+        "outputTokens": 44
+      }
+    }
+  }
+]

@@ -1,0 +1,25 @@
+#!/bin/sh
+# Regenerate the Swift reducer reference with the frozen web implementation.
+set -eu
+cd "$(dirname "$0")/.."
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+web/node_modules/.bin/rolldown web/src/lib/events.ts --platform node -f esm -o "$scratch/events.mjs"
+node --input-type=module - "$scratch/events.mjs" <<'JS'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
+const { initialChat, applyEvents } = await import(pathToFileURL(process.argv[2]).href)
+const folder = 'desk/testdata/reducer'
+const events = JSON.parse(readFileSync(folder + '/events.json', 'utf8'))
+// Sample a partial answer, both full-text replacements, turn end and the
+// final session state. Each batch overlaps the last to exercise reconnect.
+let state = initialChat()
+let previous = 0
+const states = []
+for (const seq of [3, 10, 21, 22, 23, events.at(-1).seq]) {
+  state = applyEvents(state, events.filter(event => event.seq >= previous && event.seq <= seq))
+  states.push(state)
+  previous = seq
+}
+writeFileSync(folder + '/states.json', JSON.stringify(states, null, 2) + '\n')
+JS
