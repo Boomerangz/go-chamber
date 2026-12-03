@@ -55,18 +55,46 @@ public enum Dress {
 /// type size, the measure, the marks.
 public struct Dressed<Content: View>: View {
     private let model: AppearanceModel
+    private let titleBar: Bool
     private let content: Content
 
-    public init(by model: AppearanceModel, @ViewBuilder content: () -> Content) {
+    /// - Parameter titleBar: the window's title bar is of the paper too. Not
+    ///   for a settings window: given a background of its own it shows
+    ///   neither its title nor its buttons.
+    public init(by model: AppearanceModel, titleBar: Bool = true, @ViewBuilder content: () -> Content) {
         self.model = model
+        self.titleBar = titleBar
         self.content = content()
     }
 
     public var body: some View {
+        let look = Look(model.appearance)
         content
-            .environment(\.look, Look(model.appearance))
+            .environment(\.look, look)
+            .modifier(WindowPaper(scheme: model.appearance.colours, titleBar: titleBar))
             // The app is up by now: the sheet can be put on its windows.
             .onAppear { Dress.wear(model.appearance) }
+    }
+}
+
+/// Makes the window one sheet of paper: the title bar takes the paper of
+/// the scheme worn instead of the system's grey.
+struct WindowPaper: ViewModifier {
+    let scheme: Scheme
+    let titleBar: Bool
+    @Environment(\.colorScheme) private var sheet
+
+    func body(content: Content) -> some View {
+        // Named outright: a window keeps the colour it was given, whatever
+        // the scheme has become since.
+        let paper = Color(nsColor: NSColor(hex: scheme.palette(dark: sheet == .dark).paper))
+        if #available(macOS 15, *), titleBar {
+            content
+                .containerBackground(paper, for: .window)
+                .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        } else {
+            content
+        }
     }
 }
 

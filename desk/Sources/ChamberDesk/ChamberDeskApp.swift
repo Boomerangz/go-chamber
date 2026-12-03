@@ -37,7 +37,9 @@ struct ChamberDeskApp: App {
             }
         }
         Settings {
-            SettingsView(model: Self.look)
+            Dressed(by: Self.look, titleBar: false) {
+                SettingsView(model: Self.look)
+            }
         }
     }
 
