@@ -393,6 +393,11 @@ private let stages: [(String, PictureState)] = [
     }
 }
 
+/// The attribute edits a text storage went through.
+@MainActor private final class EditsSeen {
+    var ranges: [NSRange] = []
+}
+
 // MARK: - What the document does
 
 @MainActor @Suite struct TheTranscriptDocument {
@@ -473,6 +478,37 @@ private let stages: [(String, PictureState)] = [
         #expect(!decor.acted)
         #expect(try fragment(of: "return nil", in: view) is DecoratedFragment)
         #expect((try fragment(of: "return nil", in: view) as? DecoratedFragment)?.actionFrame == nil)
+    }
+
+    /// What a pressed "Copy" draws is no text, and its decor is the same
+    /// object as before: a live window draws the paragraph again only when
+    /// the text system is told that its attributes changed.
+    @Test func aPressedWordIsDrawnAgain() throws {
+        let view = view(rows([item("a1", .assistantMessage, text: "Before.\n\n```go\nreturn nil\n```")]))
+        let board = board()
+        defer { board.releaseGlobally() }
+        view.textView.pasteboard = board
+        let storage = try #require(view.textView.textStorage)
+        let seen = EditsSeen()
+        let watch = NotificationCenter.default.addObserver(
+            forName: NSTextStorage.didProcessEditingNotification, object: storage, queue: nil
+        ) { note in
+            guard let storage = note.object as? NSTextStorage, storage.editedMask == .editedAttributes else { return }
+            let range = storage.editedRange
+            MainActor.assumeIsolated { seen.ranges.append(range) }
+        }
+        defer { NotificationCenter.default.removeObserver(watch) }
+
+        let bar = (view.string as NSString).range(of: "go\n")
+        let frame = try #require((try fragment(of: "go\n", in: view) as? DecoratedFragment)?.actionFrame)
+        let origin = view.textView.textContainerOrigin
+        #expect(view.textView.press(at: CGPoint(x: frame.midX + origin.x, y: frame.midY + origin.y)))
+        #expect(seen.ranges.count == 1)
+        #expect(seen.ranges.allSatisfy { NSIntersectionRange($0, bar).length > 0 })
+        view.textView.settle(try decor(of: "go\n", in: view))
+        #expect(seen.ranges.count == 2)
+        // Nothing of the text itself changed.
+        #expect(view.string.contains("go\nreturn nil\n"))
     }
 
     @Test func theMenuOffersWhatLiesUnderThePointer() throws {

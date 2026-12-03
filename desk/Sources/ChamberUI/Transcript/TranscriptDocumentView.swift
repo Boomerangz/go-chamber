@@ -328,21 +328,22 @@ final class TranscriptTextView: NSTextView {
         redraw(decor)
     }
 
-    /// Has the paragraph of a decor drawn again: what it draws is not text,
-    /// so nothing tells the layout that it changed.
+    /// Has the paragraph of a decor drawn again. What it draws is not text
+    /// and the decor is the same object as before, so the text system is
+    /// told that the attributes of the paragraph changed: marking its
+    /// layout or the view as stale leaves the old drawing in a live window.
     private func redraw(_ decor: RowDecor) {
-        guard let layout = textLayoutManager, let storage = textStorage else { return }
+        guard let storage = textStorage else { return }
+        var held: NSRange?
         storage.enumerateAttribute(.rowDecor, in: NSRange(location: 0, length: storage.length)) { value, range, stop in
             guard value as? RowDecor === decor else { return }
-            if let start = layout.location(layout.documentRange.location, offsetBy: range.location),
-                let end = layout.location(start, offsetBy: range.length),
-                let whole = NSTextRange(location: start, end: end)
-            {
-                layout.invalidateLayout(for: whole)
-            }
+            held = range
             stop.pointee = true
         }
-        needsDisplay = true
+        guard let held else { return }
+        storage.beginEditing()
+        storage.edited(.editedAttributes, range: held, changeInLength: 0)
+        storage.endEditing()
     }
 
     private func take(_ text: String) {
