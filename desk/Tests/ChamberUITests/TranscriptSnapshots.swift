@@ -213,6 +213,12 @@ struct NoActions: SessionActions, RequestAnswers, SessionStarter, SessionSetting
     }
 
     func agents() async throws -> [CLIStatus] { clis }
+    func startWorktree(_ agent: AgentKind, in folder: String, branch: String, continuing: Bool) async throws
+        -> SessionSnapshot
+    {
+        try await start(agent, in: folder)
+    }
+
     func start(_ agent: AgentKind, in folder: String) async throws -> SessionSnapshot {
         if case .refusing(let why) = manner { throw StartRefusal.folder(why) }
         try await answer()

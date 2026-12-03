@@ -10,6 +10,7 @@ import Testing
 final class ScriptedStarter: SessionStarter {
     enum Call: Equatable {
         case agents
+        case worktree(AgentKind, String, String, Bool)
         case start(AgentKind, String)
         case folders(String, hidden: Bool)
     }
@@ -26,6 +27,13 @@ final class ScriptedStarter: SessionStarter {
 
     func start(_ agent: AgentKind, in folder: String) async throws -> SessionSnapshot {
         calls.append(.start(agent, folder))
+        return try await withCheckedThrowingContinuation { starts.append($0) }
+    }
+
+    func startWorktree(_ agent: AgentKind, in folder: String, branch: String, continuing: Bool) async throws
+        -> SessionSnapshot
+    {
+        calls.append(.worktree(agent, folder, branch, continuing))
         return try await withCheckedThrowingContinuation { starts.append($0) }
     }
 
@@ -139,6 +147,25 @@ private func snapshot(_ id: String, in cwd: String) -> SessionSnapshot {
         #expect(bench.model.folder == "/work")
         #expect(bench.model.folderProblem == nil)
         #expect(bench.model.failure == nil)
+    }
+
+    @Test func existingBranchNeedsAnExplicitContinuation() async throws {
+        let bench = await StartBench(lastFolder: "/repo")
+        let model = bench.model
+        model.usesWorktree = true
+        model.branch = "feature"
+        model.submit()
+        try await eventually("branch requested") { bench.starter.startsAsked == 1 }
+        #expect(bench.starter.calls.last == .worktree(.claude, "/repo", "feature", false))
+        bench.starter.refuse(StartRefusal.existingBranch("branch exists"))
+        try await eventually("continuation offered") { model.canContinueBranch }
+        model.continueBranch()
+        try await eventually("continued branch requested") { bench.starter.startsAsked == 1 }
+        #expect(bench.starter.calls.last == .worktree(.claude, "/repo", "feature", true))
+        bench.starter.started(snapshot("tree", in: "/tree"))
+        try await eventually("worktree session opened") { bench.begun.sessions == ["tree"] }
+        #expect(!model.canContinueBranch)
+        #expect(!model.usesWorktree)
     }
 
     @Test func anEmptyFolderAsksNothing() async {

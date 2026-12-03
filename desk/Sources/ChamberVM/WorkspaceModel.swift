@@ -27,6 +27,9 @@ public final class WorkspaceModel {
     /// How many transcripts left behind are kept for a revisit.
     public static let keptTranscripts = 5
 
+    @ObservationIgnored private let changesSource: (any ChangesSource)?
+    public private(set) var changes: ChangesModel?
+    public var showsChanges = false
     public let terminals: TerminalWorkspaceModel?
     public let sidebar: SidebarModel
     /// The form a new session starts from.
@@ -88,7 +91,7 @@ public final class WorkspaceModel {
     public init(
         sidebar: SidebarModel, history: any HistorySource, actions: any SessionActions,
         answers: any RequestAnswers, starter: any SessionStarter, settings: any SessionSettings,
-        terminals: TerminalWorkspaceModel? = nil,
+        terminals: TerminalWorkspaceModel? = nil, changesSource: (any ChangesSource)? = nil,
         quotas: any QuotaSource = NoQuotas(), accounts: any AccountSource = NoAccounts(),
         completions: any CompletionSource = NoCompletions(), files: any FileSource = NoFiles(),
         pictures: any PictureSource = NoPictures(),
@@ -100,6 +103,7 @@ public final class WorkspaceModel {
         remember: @escaping @MainActor (SessionID?) -> Void = { _ in },
         sleep: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
     ) {
+        self.changesSource = changesSource
         self.terminals = terminals
         self.sidebar = sidebar
         self.history = history
@@ -192,6 +196,7 @@ public final class WorkspaceModel {
             seen: sidebar.session(id)?.seen?.item, sleep: sleep)
         opened.changed = { [weak self] in self?.read() }
         endInView = false
+        changes = changesSource.map { ChangesModel(session: id, source: $0) }
         transcript = opened
         composer = composer(of: id)
         sidebar.activeID = id
@@ -297,6 +302,8 @@ public final class WorkspaceModel {
     /// Ends the visit to the open session, keeping a whole transcript for
     /// the next one.
     private func leave() {
+        showsChanges = false
+        changes = nil
         catchingUp?.cancel()
         catchingUp = nil
         // A file belongs to the session it was mentioned in.
@@ -317,6 +324,9 @@ public final class WorkspaceModel {
             if let transcript { catchUp(transcript) }
             Task { await greet() }
         case .event(let event):
+            if showsChanges, event.sessionId == sidebar.activeID, event.type == .turnEnded, let changes {
+                Task { await changes.refresh() }
+            }
             quotas.hear(event)
             transcript?.receive(event)
             // Where the owner stopped may have moved on another device.

@@ -53,6 +53,16 @@ extension APIClient: SessionKeeper {}
 extension APIClient: SeenReporter {}
 
 extension APIClient: SessionStarter {
+    public func startWorktree(_ agent: AgentKind, in folder: String, branch: String, continuing: Bool) async throws
+        -> SessionSnapshot
+    {
+        do {
+            return try await createWorktree(agent: agent, cwd: folder, branch: branch, continuing: continuing)
+        } catch APIError.refused(_, let message, Wire.codeBranchExists) {
+            throw StartRefusal.existingBranch(message)
+        }
+    }
+
     public func start(_ agent: AgentKind, in folder: String) async throws -> SessionSnapshot {
         do {
             return try await createSession(agent: agent, cwd: folder)
@@ -115,3 +125,13 @@ extension EventSocket: EventsSource {
     }
 }
 extension APIClient: TerminalService {}
+
+extension APIClient: ChangesSource {
+    public func removeFolder(of session: SessionID, force: Bool) async throws -> SessionSnapshot {
+        do {
+            return try await removeWorktree(of: session, force: force)
+        } catch APIError.refused(409, let message, _) where message.hasPrefix("worktree has uncommitted changes") {
+            throw RemovalRefusal.dirty
+        }
+    }
+}

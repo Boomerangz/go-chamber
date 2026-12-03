@@ -70,6 +70,18 @@ struct StartPanel: View {
                 if !model.recent.isEmpty {
                     RecentFolders(projects: model.recent, chosen: model.folder) { model.folder = $0 }
                 }
+                Toggle("Use a Git worktree", isOn: $model.usesWorktree)
+                    .font(Theme.sans(Theme.Size.label))
+                if model.usesWorktree {
+                    TextField("Branch name", text: $model.branch)
+                        .font(Theme.mono())
+                        .onSubmit { model.submit() }
+                }
+                if model.canContinueBranch {
+                    Button("Continue on existing branch") { model.continueBranch() }
+                        .buttonStyle(ChamberButton(.primary))
+                        .disabled(model.isStarting)
+                }
                 Button(model.isStarting && model.startingIn == nil ? "Starting…" : "New session") { model.submit() }
                     .buttonStyle(ChamberButton(.primary))
                     .disabled(model.isStarting)

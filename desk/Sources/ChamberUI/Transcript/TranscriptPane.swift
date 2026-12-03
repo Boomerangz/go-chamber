@@ -68,12 +68,22 @@ private struct OpenTranscript: View {
     @Environment(\.marksHoldStill) private var still
 
     var body: some View {
+        @Bindable var workspace = workspace
         let session = sidebar.open
         VStack(spacing: 0) {
             if let session {
-                SessionHeading(
-                    session: session, status: sidebar.status(of: session), settings: workspace.settings,
-                    keeping: workspace.keeping)
+                HStack(spacing: 0) {
+                    SessionHeading(
+                        session: session, status: sidebar.status(of: session), settings: workspace.settings,
+                        keeping: workspace.keeping)
+                    if let changes = workspace.changes {
+                        Button("Changes") { workspace.showsChanges = true }
+                            .buttonStyle(ChamberButton(.plain)).padding(.trailing, 8)
+                            .sheet(isPresented: $workspace.showsChanges) {
+                                ChangesPanel(model: changes, session: session, removed: sidebar.learn)
+                            }
+                    }
+                }
                 Hairline()
             }
             if let failure = workspace.settings?.failure {

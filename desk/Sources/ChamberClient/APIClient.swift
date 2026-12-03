@@ -255,6 +255,34 @@ public struct APIClient: Sendable {
         _ = try await send(request("DELETE", "api/sessions/\(session)"))
     }
 
+    public func createWorktree(agent: AgentKind, cwd: String, branch: String, continuing: Bool = false) async throws
+        -> SessionSnapshot
+    {
+        let body = CreateWorktree(
+            agent: agent, cwd: cwd, branch: branch, model: "", effort: "", permissionMode: "", continue: continuing)
+        return try await decode(post("api/worktrees", body))
+    }
+
+    public func removeWorktree(of session: SessionID, force: Bool = false) async throws -> SessionSnapshot {
+        try await call(
+            "DELETE", "api/sessions/\(session)/worktree", force ? [URLQueryItem(name: "force", value: "1")] : [])
+    }
+
+    public func changes(of session: SessionID) async throws -> Changes {
+        try await call("GET", "api/sessions/\(session)/changes")
+    }
+
+    public func diff(of path: String, in session: SessionID) async throws -> String {
+        let result: Diff = try await call(
+            "GET", "api/sessions/\(session)/changes/diff", [URLQueryItem(name: "path", value: path)])
+        return result.diff
+    }
+
+    public func unmerged(of session: SessionID) async throws -> Unmerged? {
+        let result: UnmergedResponse = try await call("GET", "api/sessions/\(session)/unmerged")
+        return result.unmerged
+    }
+
     public func terminalHistory(_ id: TerminalID, before: UInt64?, limit: Int, query: String) async throws
         -> TerminalHistoryPage
     {

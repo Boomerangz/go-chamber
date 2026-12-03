@@ -6,6 +6,7 @@ import Observation
 /// Why a session did not start, as the form tells it apart.
 public enum StartRefusal: Error, Equatable, Sendable {
     /// The folder is not there (or is not a folder): said at the field.
+    case existingBranch(String)
     case folder(String)
     /// Anything else, in words.
     case other(String)
@@ -14,7 +15,7 @@ public enum StartRefusal: Error, Equatable, Sendable {
 extension StartRefusal: CustomStringConvertible {
     public var description: String {
         switch self {
-        case .folder(let why), .other(let why): why
+        case .folder(let why), .other(let why), .existingBranch(let why): why
         }
     }
 }
@@ -25,6 +26,8 @@ public protocol SessionStarter: Sendable {
     func agents() async throws -> [CLIStatus]
     /// Starts a session; throws StartRefusal when the server will not.
     func start(_ agent: AgentKind, in folder: String) async throws -> SessionSnapshot
+    func startWorktree(_ agent: AgentKind, in folder: String, branch: String, continuing: Bool) async throws
+        -> SessionSnapshot
     /// The folders under path on the server; "" is its home.
     func folders(at path: String, hidden: Bool) async throws -> FolderListing
 }
@@ -124,6 +127,25 @@ public final class StartModel {
     public private(set) var folderProblem: String?
     /// Why a session did not start, when it was not the folder.
     public private(set) var failure: String?
+    public var usesWorktree = false {
+        didSet { if usesWorktree != oldValue { clearBranchOffer() } }
+    }
+    public var branch = "" {
+        didSet { if branch != oldValue { clearBranchOffer() } }
+    }
+    private var offeredFolder: String?
+    public var canContinueBranch: Bool { usesWorktree && offeredFolder == StartForm.cleaned(folder) }
+
+    private func clearBranchOffer() {
+        offeredFolder = nil
+        failure = nil
+    }
+
+    public func continueBranch() {
+        guard !isStarting, canContinueBranch else { return }
+        begin(agent, in: StartForm.cleaned(folder), from: nil, continuing: true)
+    }
+
     public let browser: FolderBrowser
 
     /// Called with a session once it started.
@@ -161,6 +183,7 @@ public final class StartModel {
     public var folder: String {
         get { form.folder(open: sidebar.open, remembered: remembered, among: sidebar.listed) }
         set {
+            clearBranchOffer()
             form.typed = newValue
             folderProblem = nil
             failure = nil
@@ -207,19 +230,37 @@ public final class StartModel {
         begin(agent, in: folder, from: folder)
     }
 
-    private func begin(_ agent: AgentKind, in folder: String, from project: String?) {
+    private func begin(_ agent: AgentKind, in folder: String, from project: String?, continuing: Bool = false) {
+        let requestedBranch =
+            project == nil && usesWorktree ? branch.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+        offeredFolder = nil
         isStarting = true
         startingIn = project
         folderProblem = nil
         failure = nil
         Task {
             do {
-                let session = try await starter.start(agent, in: folder)
+                let session: SessionSnapshot
+                if let requestedBranch {
+                    session = try await starter.startWorktree(
+                        agent, in: folder, branch: requestedBranch, continuing: continuing)
+                } else {
+                    session = try await starter.start(agent, in: folder)
+                }
+                usesWorktree = false
+                branch = ""
                 keeper.lastFolder = folder
                 remembered = folder
                 form.typed = nil
                 isOpen = false
                 await started?(session)
+            } catch StartRefusal.existingBranch(let why) {
+                if usesWorktree && branch.trimmingCharacters(in: .whitespacesAndNewlines) == requestedBranch
+                    && StartForm.cleaned(self.folder) == folder
+                {
+                    offeredFolder = folder
+                    failure = why
+                }
             } catch StartRefusal.folder(let why) where project == nil {
                 folderProblem = why
                 isOpen = true

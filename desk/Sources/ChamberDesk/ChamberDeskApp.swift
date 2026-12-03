@@ -54,7 +54,7 @@ struct ChamberDeskApp: App {
                 terminals: TerminalWorkspaceModel(server: client) { id, version in
                     TerminalPaneConnection(address: address, terminal: id, version: version)
                 },
-                quotas: client, accounts: client,
+                changesSource: client, quotas: client, accounts: client,
                 completions: client, files: client, pictures: client,
                 shrink: { Thumbnail.shrink($0) }, keeper: client, seen: client, notifier: Self.notifier,
                 startKeeper: StartStore(server: server),
