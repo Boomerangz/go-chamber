@@ -54,6 +54,7 @@ struct TranscriptRenderer: Equatable {
     func attributed(
         _ row: TranscriptRow, first: Bool, gap: CGFloat = TranscriptRenderer.gap,
         assistantBlocks: [MarkdownBlock]? = nil, endsInOpenFence: Bool = false,
+        startsInsideAnswer: Bool = false, lastBlockStarts: (Int) -> Void = { _ in },
         code: ([FencedCode]) -> Void = { _ in }, pictures: (String) -> NSImage? = { _ in nil }
     ) -> NSAttributedString {
         let sheet = Sheet(row: row, measure: measure)
@@ -65,7 +66,9 @@ struct TranscriptRenderer: Equatable {
         case .outgoing(let text, let note):
             outgoing(text, note: note, first: first, on: sheet)
         case .assistant(let text, let streaming):
-            prose(on: sheet).set(assistantBlocks ?? MarkdownText.blocks(of: text), caret: streaming)
+            prose(on: sheet).set(
+                assistantBlocks ?? MarkdownText.blocks(of: text), caret: streaming,
+                startsInsideAnswer: startsInsideAnswer, lastBlockStarts: lastBlockStarts)
         case .plan(let text):
             prose(on: sheet).set(MarkdownText.blocks(of: text))
         case .thought(let label, let preview, let streaming, let open):
@@ -531,7 +534,10 @@ struct Prose {
     static let between: CGFloat = 10
 
     /// trailing is the space left under the last block.
-    func set(_ blocks: [MarkdownBlock], trailing: CGFloat = 0, caret: Bool = false) {
+    func set(
+        _ blocks: [MarkdownBlock], trailing: CGFloat = 0, caret: Bool = false,
+        startsInsideAnswer: Bool = false, lastBlockStarts: (Int) -> Void = { _ in }
+    ) {
         if blocks.isEmpty {
             // Nothing said yet: the caret alone, so the row has a line.
             if caret { paragraph(NSMutableAttributedString(), caret: true) }
@@ -539,7 +545,10 @@ struct Prose {
         }
         for (index, block) in blocks.enumerated() {
             let last = index == blocks.count - 1
-            set(block, first: index == 0, after: last ? trailing : Self.between, caret: caret && last)
+            if last { lastBlockStarts(sheet.length) }
+            set(
+                block, first: index == 0 && !startsInsideAnswer, after: last ? trailing : Self.between,
+                caret: caret && last)
         }
     }
 

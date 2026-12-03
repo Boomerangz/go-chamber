@@ -46,6 +46,8 @@ final class TranscriptColours {
     private let scanner = FenceScanner()
     private var tasks: [String: Task<Void, Never>] = [:]
 
+    func isPending(_ id: String) -> Bool { tasks[id] != nil }
+
     func cancel(_ id: String) { tasks.removeValue(forKey: id)?.cancel() }
 
     func schedule(_ blocks: [FencedCode], for id: String, apply: @escaping ([CodeSpan]) -> Void) {

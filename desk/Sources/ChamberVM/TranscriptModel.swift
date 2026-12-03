@@ -32,9 +32,8 @@ public protocol HistorySource: Sendable {
 /// A model serves one visit to a session; close() ends it.
 @MainActor @Observable
 public final class TranscriptModel {
-    /// Text deltas are folded in at most this often, so a fast stream does
-    /// not redraw the transcript per token.
-    public static let coalescing: Duration = .milliseconds(100)
+    /// Collect incoming tokens into short batches, up to 30 redraws a second.
+    private static let coalescing: Duration = .milliseconds(33)
     /// How long a failed fetch waits before the next try.
     public static let retryDelay: Duration = .seconds(1)
 

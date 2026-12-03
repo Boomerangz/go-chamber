@@ -189,7 +189,7 @@ struct Desk {
         #expect(desk.model.chat.items["a"]?.text == "He")
         try await eventually("a flush is scheduled") { !desk.sleep.asked.isEmpty }
         // One wait for the batch, however many deltas it gathers.
-        #expect(desk.sleep.asked == [TranscriptModel.coalescing])
+        #expect(desk.sleep.asked == [.milliseconds(33)])
         desk.sleep.wake()
         try await eventually("the deltas are folded") { desk.model.chat.items["a"]?.text == "Hello" }
 

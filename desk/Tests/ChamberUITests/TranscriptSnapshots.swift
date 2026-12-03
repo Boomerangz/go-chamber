@@ -676,6 +676,41 @@ private let stages: [(String, PictureState)] = [
         #expect(opened == ["tall", "soon"])
     }
 
+    @Test func streamingTheLastParagraphPreservesEarlierTextKitParagraphs() throws {
+        func answer(_ text: String) -> TranscriptRow {
+            TranscriptRow(id: "answer", content: .assistant(text: text, streaming: true))
+        }
+        let start = "Первый абзац.\n\nВторой абзац"
+        let view = view([answer(start)])
+        let first = try decor(of: "Первый", in: view)
+        let selection = (view.string as NSString).range(of: "Первый")
+        view.textView.setSelectedRange(selection)
+        view.show([answer(start + " растёт.\n\n# Новый заголовок")])
+        #expect(try decor(of: "Первый", in: view) === first)
+        #expect(view.textView.selectedRange() == selection)
+        #expect(view.string.contains("Второй абзац растёт."))
+        view.show([answer("Заменённый абзац.\n\nОтвет исправлен.")])
+        #expect(!view.string.contains("Первый"))
+        #expect(view.string.contains("Ответ исправлен."))
+    }
+
+    @Test func streamingCodeAfterRetainedProseIsColouredAtItsDocumentOffset() async throws {
+        let prefix = TranscriptRow(id: "prior", content: .assistant(text: "👩🏽‍💻", streaming: false))
+        func answer(_ text: String) -> TranscriptRow {
+            TranscriptRow(id: "stream", content: .assistant(text: text, streaming: true))
+        }
+        let prose = "Сначала текст.\n\nЗатем ещё.\n\n"
+        let view = view([prefix, answer(prose + "~~~swift\nlet a")])
+        view.show([prefix, answer(prose + "~~~swift\nlet a = 1\n~~~")])
+        await view.colours.settle()
+        let storage = try #require(view.textView.textStorage)
+        let range = (storage.string as NSString).range(of: "let a")
+        #expect(
+            storage.attribute(.foregroundColor, at: range.location, effectiveRange: nil) as? NSColor
+                == Theme.Paint.colour(of: .keyword))
+        #expect(storage.attribute(.codeCopy, at: range.location, effectiveRange: nil) as? String == "let a = 1")
+    }
+
     @Test func aStreamingFenceStaysPlainUntilItCloses() async throws {
         let source = "Предисловие\n\n~~~~swift\nlet x = 1\n"
         let view = view(rows([item("a", .assistantMessage, status: .streaming, text: source)]))

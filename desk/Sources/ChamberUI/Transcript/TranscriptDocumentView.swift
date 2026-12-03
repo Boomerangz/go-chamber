@@ -29,6 +29,11 @@ final class TranscriptDocumentView: NSView {
     private let links = LinkFollower()
 
     let colours = TranscriptColours()
+    private struct RenderedAnswer {
+        let blocks: [MarkdownBlock]
+        let lastBlockStart: Int
+    }
+    private var renderedAnswers: [String: RenderedAnswer] = [:]
     private var streams: [String: MarkdownStream] = [:]
     private var rows: [TranscriptRow] = []
     /// How many characters each row takes in the storage.
@@ -159,6 +164,7 @@ final class TranscriptDocumentView: NSView {
         if renderer != self.renderer {
             self.renderer = renderer
             for row in rows { colours.cancel(row.id) }
+            renderedAnswers.removeAll()
             rows = []
             lengths = []
             storage.setAttributedString(NSAttributedString())
@@ -181,7 +187,20 @@ final class TranscriptDocumentView: NSView {
         }
         guard head < old.count - tail || head < next.count - tail else { return }
 
-        for row in old[head..<old.count - tail] { colours.cancel(row.id) }
+        // Only the first replaced row can retain text in place. If its
+        // colouring is still in flight, redraw it whole and reschedule.
+        var previousAnswer: RenderedAnswer?
+        if head < old.count - tail, head < next.count - tail, old[head].id == next[head].id,
+            old[head].depth == next[head].depth, old[head].rail == next[head].rail,
+            !colours.isPending(old[head].id)
+        {
+            previousAnswer = renderedAnswers[old[head].id]
+        }
+        for row in old[head..<old.count - tail] {
+            renderedAnswers[row.id] = nil
+            colours.cancel(row.id)
+        }
+        var preserved = 0
         let fresh = NSMutableAttributedString()
         var freshLengths: [Int] = []
         for index in head..<next.count - tail {
@@ -194,24 +213,43 @@ final class TranscriptDocumentView: NSView {
                     blocks = finished.update(text)
                 }
             }
+            var body = blocks
+            var retained = 0
+            if case .assistant(_, true) = row.content, let blocks {
+                if index == head, let previousAnswer, previousAnswer.lastBlockStart > 0 {
+                    let count = previousAnswer.blocks.count - 1
+                    if blocks.count > count, blocks.prefix(count).elementsEqual(previousAnswer.blocks.prefix(count)) {
+                        retained = previousAnswer.lastBlockStart
+                        preserved = retained
+                        body = Array(blocks.dropFirst(count))
+                    }
+                }
+            }
+            let rowOffset = retained
             let text = renderer.attributed(
-                row, first: index == 0, gap: gap(next, index), assistantBlocks: blocks,
+                row, first: index == 0, gap: gap(next, index), assistantBlocks: body,
                 endsInOpenFence: streams[row.id]?.endsInOpenFence == true,
+                startsInsideAnswer: retained > 0,
+                lastBlockStarts: { location in
+                    if case .assistant(_, true) = row.content, let blocks {
+                        renderedAnswers[row.id] = RenderedAnswer(blocks: blocks, lastBlockStart: rowOffset + location)
+                    }
+                },
                 code: { blocks in
                     colours.schedule(blocks, for: row.id) { [weak self] spans in
                         guard let self, let index = rows.firstIndex(where: { $0.id == row.id }),
                             let storage = textView.textStorage
                         else { return }
                         storage.beginEditing()
-                        Theme.Paint.colour(storage, by: spans, offset: lengths[..<index].reduce(0, +))
+                        Theme.Paint.colour(storage, by: spans, offset: rowOffset + lengths[..<index].reduce(0, +))
                         storage.endEditing()
                     }
                 }, pictures: pictures)
-            freshLengths.append(text.length)
+            freshLengths.append(rowOffset + text.length)
             fresh.append(text)
         }
-        let start = lengths[..<head].reduce(0, +)
-        let replaced = lengths[head..<old.count - tail].reduce(0, +)
+        let start = lengths[..<head].reduce(0, +) + preserved
+        let replaced = lengths[head..<old.count - tail].reduce(0, +) - preserved
 
         // Text set above what is read must not move it.
         let anchor = follows ? nil : self.anchor(after: start + replaced)
