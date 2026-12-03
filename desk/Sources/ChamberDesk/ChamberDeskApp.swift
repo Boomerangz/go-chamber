@@ -51,6 +51,9 @@ struct ChamberDeskApp: App {
                 sidebar: SidebarModel(sessions: client, events: EventSocket(address: address), search: client),
                 history: client,
                 actions: client, answers: client, starter: client, settings: client,
+                terminals: TerminalWorkspaceModel(server: client) { id, version in
+                    TerminalPaneConnection(address: address, terminal: id, version: version)
+                },
                 quotas: client, accounts: client,
                 completions: client, files: client, pictures: client,
                 shrink: { Thumbnail.shrink($0) }, keeper: client, seen: client, notifier: Self.notifier,

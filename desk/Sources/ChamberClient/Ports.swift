@@ -114,3 +114,4 @@ extension EventSocket: EventsSource {
         }
     }
 }
+extension APIClient: TerminalService {}

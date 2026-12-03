@@ -249,6 +249,15 @@ public struct GoCommands: Commands {
             .keyboardShortcut("s", modifiers: [.command, .control])
             .disabled(workspace == nil)
         }
+        CommandMenu("Terminal") {
+            Button("Show Terminal Panel") { workspace?.terminals?.place = .dock }
+                .keyboardShortcut("`", modifiers: .control)
+                .disabled(workspace?.terminals == nil)
+            Button("Show Terminal Workspace") { workspace?.terminals?.place = .workspace }
+                .disabled(workspace?.terminals == nil)
+            Button("Hide Terminal") { workspace?.terminals?.place = nil }
+                .disabled(workspace?.terminals?.place == nil)
+        }
         CommandMenu("Go") {
             Group {
                 Button("Go to Session…") { workspace?.switcher.toggle() }

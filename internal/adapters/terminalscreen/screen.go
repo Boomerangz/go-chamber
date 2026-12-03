@@ -364,6 +364,12 @@ func (s *Screen) Resize(cols, rows uint16) []byte {
 	return s.collectReplies()
 }
 
+// CursorPosition returns zero-based physical coordinates, including in origin mode.
+func (s *Screen) CursorPosition() (int, int) {
+	p := s.em.CursorPosition()
+	return p.X, p.Y
+}
+
 func (s *Screen) cursor() string {
 	p := s.em.CursorPosition()
 	return fmt.Sprintf("\x1b[%d;%dH", p.Y+1, p.X+1)

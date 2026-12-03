@@ -255,6 +255,14 @@ public struct APIClient: Sendable {
         _ = try await send(request("DELETE", "api/sessions/\(session)"))
     }
 
+    public func terminalHistory(_ id: TerminalID, before: UInt64?, limit: Int, query: String) async throws
+        -> TerminalHistoryPage
+    {
+        var items = [URLQueryItem(name: "q", value: query), URLQueryItem(name: "limit", value: String(limit))]
+        if let before { items.append(URLQueryItem(name: "before", value: String(before))) }
+        return try await call("GET", "api/terminals/\(id)/history", items)
+    }
+
     public func terminals() async throws -> (shells: [Terminal], run: String?, protocolVersion: Int) {
         let (data, response) = try await exchange(request("GET", "api/terminals"))
         let shells: [Terminal]? = try decode(data)

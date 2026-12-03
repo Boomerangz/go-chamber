@@ -107,7 +107,7 @@ final class ChamberServer: Sendable {
     func folder(_ name: String) throws -> String {
         let url = scratch.appending(path: "projects/\(name)")
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url.path()
+        return url.path(percentEncoded: false)
     }
 
     func stop() {

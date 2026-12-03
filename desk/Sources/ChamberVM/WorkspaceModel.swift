@@ -27,6 +27,7 @@ public final class WorkspaceModel {
     /// How many transcripts left behind are kept for a revisit.
     public static let keptTranscripts = 5
 
+    public let terminals: TerminalWorkspaceModel?
     public let sidebar: SidebarModel
     /// The form a new session starts from.
     public let start: StartModel
@@ -87,6 +88,7 @@ public final class WorkspaceModel {
     public init(
         sidebar: SidebarModel, history: any HistorySource, actions: any SessionActions,
         answers: any RequestAnswers, starter: any SessionStarter, settings: any SessionSettings,
+        terminals: TerminalWorkspaceModel? = nil,
         quotas: any QuotaSource = NoQuotas(), accounts: any AccountSource = NoAccounts(),
         completions: any CompletionSource = NoCompletions(), files: any FileSource = NoFiles(),
         pictures: any PictureSource = NoPictures(),
@@ -98,6 +100,7 @@ public final class WorkspaceModel {
         remember: @escaping @MainActor (SessionID?) -> Void = { _ in },
         sleep: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
     ) {
+        self.terminals = terminals
         self.sidebar = sidebar
         self.history = history
         self.actions = actions

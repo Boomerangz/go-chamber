@@ -95,7 +95,18 @@ struct Workspace: View {
                         .padding(.vertical, 8)
                     Hairline()
                 }
-                TranscriptPane(workspace: model)
+                if let terminals = model.terminals, let place = terminals.place {
+                    if place == .workspace {
+                        TerminalPanel(model: terminals, session: model.sidebar.open)
+                    } else {
+                        VSplitView {
+                            TranscriptPane(workspace: model).frame(minHeight: 140)
+                            TerminalPanel(model: terminals, session: model.sidebar.open).frame(minHeight: 140)
+                        }
+                    }
+                } else {
+                    TranscriptPane(workspace: model)
+                }
             }
         }
         .background(Theme.paper)

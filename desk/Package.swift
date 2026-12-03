@@ -14,8 +14,9 @@ let package = Package(
         .library(name: "ChamberPlatform", targets: ["ChamberPlatform"]),
     ],
     dependencies: [
+        .package(path: "../third_party/SwiftTerm"),
         // The CommonMark parser; what it reads is drawn by our own renderer.
-        .package(url: "https://github.com/apple/swift-markdown", exact: "0.9.0")
+        .package(url: "https://github.com/apple/swift-markdown", exact: "0.9.0"),
     ],
     targets: [
         // The API's types, generated from the Go server (internal/wire).
@@ -34,12 +35,18 @@ let package = Package(
         // server on this machine.
         .target(name: "ChamberPlatform", dependencies: ["ChamberVM"]),
         // The views: SwiftUI chrome in the colours and sizes of DESIGN.md.
-        .target(name: "ChamberUI", dependencies: ["ChamberCore", "ChamberMarkdown", "ChamberVM", "ChamberWire"]),
+        .target(
+            name: "ChamberUI",
+            dependencies: [
+                "ChamberCore", "ChamberMarkdown", "ChamberVM", "ChamberWire",
+                .product(name: "SwiftTerm", package: "SwiftTerm"),
+            ]),
         // The app: the one place where the modules are wired together.
         .executableTarget(
             name: "ChamberDesk",
             dependencies: ["ChamberClient", "ChamberCore", "ChamberPlatform", "ChamberUI", "ChamberVM"]),
 
+        .testTarget(name: "TerminalScreenTests", dependencies: [.product(name: "SwiftTerm", package: "SwiftTerm")]),
         .testTarget(name: "ChamberWireTests", dependencies: ["ChamberWire"]),
         .testTarget(name: "ChamberCoreTests", dependencies: ["ChamberCore"]),
         .testTarget(name: "ChamberMarkdownTests", dependencies: ["ChamberMarkdown"]),

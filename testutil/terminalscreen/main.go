@@ -10,7 +10,14 @@ import (
 	"github.com/igorzygin/go-chamber/internal/app"
 )
 
+type point struct {
+	X int `json:"x"`
+	Y int `json:"y"`
+}
+
 type fixture struct {
+	Cursor        point                      `json:"cursor"`
+	AfterCursor   point                      `json:"afterCursor"`
 	Name          string                     `json:"name"`
 	Cols          uint16                     `json:"cols"`
 	Rows          uint16                     `json:"rows"`
@@ -46,8 +53,10 @@ func main() {
 			s.Resize(f.ResizeCols, f.ResizeRows)
 		}
 		f.Snapshot = s.Snapshot()
+		f.Cursor.X, f.Cursor.Y = s.CursorPosition()
 		s.Feed([]byte(f.After))
 		f.AfterSnapshot = s.Snapshot()
+		f.AfterCursor.X, f.AfterCursor.Y = s.CursorPosition()
 		s.Close()
 	}
 	if err := json.NewEncoder(os.Stdout).Encode(fixtures); err != nil {
