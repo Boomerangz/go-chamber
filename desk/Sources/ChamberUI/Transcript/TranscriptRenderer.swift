@@ -53,7 +53,7 @@ struct TranscriptRenderer: Equatable {
     /// here.
     func attributed(
         _ row: TranscriptRow, first: Bool, gap: CGFloat = TranscriptRenderer.gap,
-        pictures: (String) -> NSImage? = { _ in nil }
+        assistantBlocks: [MarkdownBlock]? = nil, pictures: (String) -> NSImage? = { _ in nil }
     ) -> NSAttributedString {
         let sheet = Sheet(row: row, measure: measure)
         switch row.content {
@@ -63,7 +63,7 @@ struct TranscriptRenderer: Equatable {
         case .outgoing(let text, let note):
             outgoing(text, note: note, first: first, on: sheet)
         case .assistant(let text, let streaming):
-            prose(on: sheet).set(MarkdownText.blocks(of: text), caret: streaming)
+            prose(on: sheet).set(assistantBlocks ?? MarkdownText.blocks(of: text), caret: streaming)
         case .plan(let text):
             prose(on: sheet).set(MarkdownText.blocks(of: text))
         case .thought(let label, let preview, let streaming, let open):

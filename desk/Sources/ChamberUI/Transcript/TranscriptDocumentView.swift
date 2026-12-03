@@ -1,5 +1,6 @@
 import AppKit
 import ChamberCore
+import ChamberMarkdown
 
 /// The transcript as one document: every row is a run of paragraphs in one
 /// text view, so selection, copy and find run across the whole session.
@@ -27,6 +28,7 @@ final class TranscriptDocumentView: NSView {
     private let decor = DecorLayout()
     private let links = LinkFollower()
 
+    private var streams: [String: MarkdownStream] = [:]
     private var rows: [TranscriptRow] = []
     /// How many characters each row takes in the storage.
     private var lengths: [Int] = []
@@ -180,8 +182,17 @@ final class TranscriptDocumentView: NSView {
         let fresh = NSMutableAttributedString()
         var freshLengths: [Int] = []
         for index in head..<next.count - tail {
+            let row = next[index]
+            var blocks: [MarkdownBlock]?
+            if case .assistant(let text, let streaming) = row.content {
+                if streaming {
+                    blocks = streams[row.id, default: MarkdownStream()].update(text)
+                } else if var finished = streams.removeValue(forKey: row.id) {
+                    blocks = finished.update(text)
+                }
+            }
             let text = renderer.attributed(
-                next[index], first: index == 0, gap: gap(next, index), pictures: pictures)
+                row, first: index == 0, gap: gap(next, index), assistantBlocks: blocks, pictures: pictures)
             freshLengths.append(text.length)
             fresh.append(text)
         }
@@ -194,6 +205,14 @@ final class TranscriptDocumentView: NSView {
         storage.beginEditing()
         storage.replaceCharacters(in: NSRange(location: start, length: replaced), with: fresh)
         storage.endEditing()
+        if !streams.isEmpty {
+            let shown = Set(
+                next.compactMap { row -> String? in
+                    if case .assistant(_, true) = row.content { return row.id }
+                    return nil
+                })
+            streams = streams.filter { shown.contains($0.key) }
+        }
         rows = next
         lengths.replaceSubrange(head..<old.count - tail, with: freshLengths)
         // News that came to a reader at the end is read from its start.

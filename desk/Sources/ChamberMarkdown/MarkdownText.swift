@@ -77,7 +77,7 @@ public enum MarkdownText {
         }.joined()
     }
 
-    private static func block(_ markup: any Markup) -> MarkdownBlock? {
+    static func block(_ markup: any Markup) -> MarkdownBlock? {
         switch markup {
         case let paragraph as Paragraph:
             return .paragraph(inlines(paragraph.children))
