@@ -56,6 +56,8 @@ public final class FileViewerModel: Identifiable {
     public let kind: FileKind
     /// The language the file is written in, for colouring it.
     public let language: String?
+    /// A picture the owner sent, not a file of the folder: it has no path.
+    public let attached: Bool
     public private(set) var phase: Phase = .loading
 
     @ObservationIgnored private let files: any FileSource
@@ -69,7 +71,20 @@ public final class FileViewerModel: Identifiable {
         label = ToolText.relative(path, to: folder)
         kind = FileLink.kind(of: path)
         language = FileLink.language(of: path)
+        attached = false
         self.files = files
+    }
+
+    /// A picture sent with a message, by the name the server keeps it under.
+    public init(picture: String, session: SessionID, pictures: any PictureSource) {
+        self.session = session
+        path = picture
+        line = nil
+        label = "attached image"
+        kind = .image
+        language = nil
+        attached = true
+        files = SentPictures(pictures: pictures)
     }
 
     /// The file and the place in it: "src/app.go:42".

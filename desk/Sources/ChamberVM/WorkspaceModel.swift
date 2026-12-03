@@ -40,6 +40,8 @@ public final class WorkspaceModel {
     public private(set) var requests: [RequestModel] = []
     /// The file the owner looks at, of the open session's folder.
     public private(set) var viewer: FileViewerModel?
+    /// The pictures of the owner's messages, small, for every session seen.
+    public let pictures: PictureShelf
 
     @ObservationIgnored private let history: any HistorySource
     @ObservationIgnored private let actions: any SessionActions
@@ -49,6 +51,7 @@ public final class WorkspaceModel {
     @ObservationIgnored private let notifier: any OwnerNotifier
     @ObservationIgnored private let completions: any CompletionSource
     @ObservationIgnored private let files: any FileSource
+    @ObservationIgnored private let pictureSource: any PictureSource
     @ObservationIgnored private var notices = Notices()
     /// The cards of the requests still open, the half-made answers in
     /// them included.
@@ -71,6 +74,8 @@ public final class WorkspaceModel {
         sidebar: SidebarModel, history: any HistorySource, actions: any SessionActions,
         answers: any RequestAnswers, starter: any SessionStarter, settings: any SessionSettings,
         completions: any CompletionSource = NoCompletions(), files: any FileSource = NoFiles(),
+        pictures: any PictureSource = NoPictures(),
+        shrink: @escaping @Sendable (Data) -> Data? = { $0 },
         notifier: any OwnerNotifier = NoNotices(),
         startKeeper: any StartKeeper = MemoryStart(),
         drafts: any DraftKeeper = MemoryDrafts(), lastOpen: SessionID? = nil,
@@ -86,6 +91,8 @@ public final class WorkspaceModel {
         self.notifier = notifier
         self.completions = completions
         self.files = files
+        pictureSource = pictures
+        self.pictures = PictureShelf(source: pictures, shrink: shrink)
         self.drafts = drafts
         self.lastOpen = lastOpen
         self.remember = remember
@@ -120,7 +127,7 @@ public final class WorkspaceModel {
         lastOpen = nil
         if sidebar.activeID != id { remember(id) }
         leave()
-        let opened = TranscriptModel(session: id, history: history, kept: kept[id], sleep: sleep)
+        let opened = TranscriptModel(session: id, history: history, kept: kept[id], pictures: pictures, sleep: sleep)
         transcript = opened
         composer = composer(of: id)
         sidebar.activeID = id
@@ -170,6 +177,14 @@ public final class WorkspaceModel {
         return address
     }
 
+    /// Shows a picture of the open session's messages whole.
+    public func openPicture(_ id: String) {
+        guard let session = sidebar.activeID else { return }
+        let shown = FileViewerModel(picture: id, session: session, pictures: pictureSource)
+        viewer = shown
+        Task { await shown.load() }
+    }
+
     /// Puts the file away.
     public func closeViewer() {
         viewer = nil
@@ -214,6 +229,7 @@ public final class WorkspaceModel {
         case .serverVersion:
             // A socket hears only what happens from now on: what was said
             // before it connected is in history.
+            pictures.tryAgain()
             if let transcript { catchUp(transcript) }
         case .event(let event):
             transcript?.receive(event)

@@ -58,7 +58,7 @@ public struct TranscriptRow: Equatable, Identifiable, Sendable {
     public enum Content: Equatable, Sendable {
         /// The owner's words. folded is nil for a short message, else
         /// whether the long one is cut.
-        case user(text: String, images: [String], viaMCP: Bool, folded: Bool?)
+        case user(text: String, images: [TranscriptPicture], viaMCP: Bool, folded: Bool?)
         /// The owner's words on their way to the server, and how far they
         /// got.
         case outgoing(text: String, note: String)
@@ -121,11 +121,18 @@ public enum TranscriptRows {
         /// The rows the owner opened that start closed, and closed that
         /// start open.
         public var toggled: Set<String>
+        /// How far the pictures of the owner's messages got. One nobody
+        /// has asked for yet is on its way.
+        public var pictures: [String: PictureState]
 
-        public init(hooks: HookVisibility = .objected, folder: String? = nil, toggled: Set<String> = []) {
+        public init(
+            hooks: HookVisibility = .objected, folder: String? = nil, toggled: Set<String> = [],
+            pictures: [String: PictureState] = [:]
+        ) {
             self.hooks = hooks
             self.folder = folder
             self.toggled = toggled
+            self.pictures = pictures
         }
     }
 
@@ -250,7 +257,10 @@ private struct Builder {
             add(
                 item.id, depth, rail,
                 .user(
-                    text: folded == true ? TranscriptRows.head(of: text) : text, images: item.images ?? [],
+                    text: folded == true ? TranscriptRows.head(of: text) : text,
+                    images: (item.images ?? []).map {
+                        TranscriptPicture(id: $0, state: options.pictures[$0] ?? .waiting)
+                    },
                     viaMCP: item.origin == .mcp, folded: folded))
         case .assistantMessage:
             add(item.id, depth, rail, .assistant(text: text, streaming: item.isLive))

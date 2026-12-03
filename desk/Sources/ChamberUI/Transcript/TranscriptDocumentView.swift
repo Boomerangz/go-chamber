@@ -44,6 +44,13 @@ final class TranscriptDocumentView: NSView {
         get { links.follow }
         set { links.follow = newValue }
     }
+    /// The small picture of a message by its name, once it is here.
+    var pictures: (String) -> NSImage? = { _ in nil }
+    /// A picture of a message was pressed.
+    var onPicture: ((String) -> Void)? {
+        get { textView.onPicture }
+        set { textView.onPicture = newValue }
+    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -147,7 +154,8 @@ final class TranscriptDocumentView: NSView {
         let fresh = NSMutableAttributedString()
         var freshLengths: [Int] = []
         for index in head..<next.count - tail {
-            let text = renderer.attributed(next[index], first: index == 0, gap: gap(next, index))
+            let text = renderer.attributed(
+                next[index], first: index == 0, gap: gap(next, index), pictures: pictures)
             freshLengths.append(text.length)
             fresh.append(text)
         }
@@ -252,6 +260,8 @@ final class TranscriptDocumentView: NSView {
 final class TranscriptTextView: NSTextView {
     /// Called with the id a pressed paragraph toggles.
     var pressed: ((String) -> Void)?
+    /// Called with the name of a pressed picture.
+    var onPicture: ((String) -> Void)?
 
     /// Where what is copied goes: the system's pasteboard, or a test's own.
     var pasteboard = NSPasteboard.general
@@ -288,8 +298,18 @@ final class TranscriptTextView: NSTextView {
         return (decor, code)
     }
 
+    /// The picture of a message under a point of the view.
+    private func shot(at point: CGPoint) -> String? {
+        guard let found = paragraph(at: point) else { return nil }
+        return (found.fragment as? DecoratedFragment)?.shot(at: found.inside)
+    }
+
     /// Presses what a point holds besides text. True when it held something.
     @discardableResult func press(at point: CGPoint) -> Bool {
+        if let picture = shot(at: point) {
+            onPicture?(picture)
+            return true
+        }
         guard let (decor, code) = action(at: point) else { return false }
         take(code)
         decor.acted = true
@@ -374,8 +394,9 @@ final class TranscriptTextView: NSTextView {
     // MARK: - The mouse
 
     override func mouseMoved(with event: NSEvent) {
-        // The word is drawn, not text: the text view knows no cursor for it.
-        if action(at: convert(event.locationInWindow, from: nil)) != nil {
+        // What is drawn is not text: the text view knows no cursor for it.
+        let point = convert(event.locationInWindow, from: nil)
+        if action(at: point) != nil || shot(at: point) != nil {
             NSCursor.pointingHand.set()
         } else {
             super.mouseMoved(with: event)

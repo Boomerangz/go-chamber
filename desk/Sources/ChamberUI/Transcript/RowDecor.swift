@@ -56,6 +56,24 @@ final class RowDecor: NSObject {
     /// Hung in the margin beside the first line, ending at marginRight.
     var margin: NSAttributedString?
     var marginRight: CGFloat = 0
+    /// The margin stands in the middle of this much of the top of the
+    /// first line: of all of it when nil. A line of pictures is far taller
+    /// than the number beside it.
+    var marginHeight: CGFloat?
+    /// A picture drawn in the paragraph's line, not set in its text.
+    struct Shot {
+        var id: String
+        /// nil while it is on its way, and when it never came.
+        var image: NSImage?
+        var failed = false
+        /// x from the left of the text container, y from the top of the
+        /// line.
+        var frame: CGRect
+    }
+
+    /// The pictures of the owner's message that stand in this line.
+    var shots: [Shot] = []
+    static let shotCorner: CGFloat = 3
     /// A small picture before the first line.
     var icon: NSImage?
     var iconX: CGFloat = 0
@@ -149,6 +167,20 @@ final class DecoratedFragment: NSTextLayoutFragment {
             height: firstLine.height)
     }
 
+    private var lineTop: CGFloat { layoutFragmentFrame.minY + firstLine.minY }
+
+    /// Where a picture of the paragraph stands, as the text container
+    /// counts.
+    func shotFrame(_ id: String) -> CGRect? {
+        decor.shots.first { $0.id == id }?.frame.offsetBy(dx: 0, dy: lineTop)
+    }
+
+    /// The picture at a point of the text container.
+    func shot(at point: CGPoint) -> String? {
+        let top = lineTop
+        return decor.shots.first { $0.frame.offsetBy(dx: 0, dy: top).contains(point) }?.id
+    }
+
     override func draw(at point: CGPoint, in context: CGContext) {
         context.saveGState()
         // Fragment coordinates, x from the left of the column.
@@ -184,6 +216,9 @@ final class DecoratedFragment: NSTextLayoutFragment {
             context.fill(CGRect(x: left + decor.ruleX, y: band.minY + top, width: band.width - decor.ruleX, height: 1))
         }
         let firstLine = firstLine
+        for shot in decor.shots {
+            draw(shot, in: shot.frame.offsetBy(dx: left, dy: firstLine.minY), context: context)
+        }
         if let words = decor.actionWords, let box = actionBox {
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
@@ -198,7 +233,8 @@ final class DecoratedFragment: NSTextLayoutFragment {
         }
         if let margin = decor.margin {
             let size = margin.size()
-            let origin = CGPoint(x: left + decor.marginRight - size.width, y: firstLine.midY - size.height / 2)
+            let middle = decor.marginHeight.map { firstLine.minY + $0 / 2 } ?? firstLine.midY
+            let origin = CGPoint(x: left + decor.marginRight - size.width, y: middle - size.height / 2)
             let graphics = NSGraphicsContext(cgContext: context, flipped: true)
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = graphics
@@ -207,6 +243,43 @@ final class DecoratedFragment: NSTextLayoutFragment {
         }
         context.restoreGState()
         super.draw(at: CGPoint(x: point.x, y: point.y - decor.lift), in: context)
+    }
+
+    /// A picture of a message in its box: filling it and cut to it, as
+    /// the web client's object-fit: cover. One that is not here is an empty
+    /// dashed box, the form of what is not settled yet.
+    private func draw(_ shot: RowDecor.Shot, in rect: CGRect, context: CGContext) {
+        let corner = RowDecor.shotCorner
+        context.saveGState()
+        defer { context.restoreGState() }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+        if let image = shot.image, image.size.width > 0, image.size.height > 0 {
+            context.saveGState()
+            context.addPath(CGPath(roundedRect: rect, cornerWidth: corner, cornerHeight: corner, transform: nil))
+            context.clip()
+            let scale = max(rect.width / image.size.width, rect.height / image.size.height)
+            let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+            let whole = CGRect(
+                x: rect.midX - size.width / 2, y: rect.midY - size.height / 2, width: size.width, height: size.height)
+            image.draw(
+                in: whole, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true,
+                hints: [.interpolation: NSImageInterpolation.high.rawValue])
+            context.restoreGState()
+        } else if shot.failed {
+            let words = NSAttributedString(
+                string: "no picture",
+                attributes: [.font: Theme.Paint.sans(Theme.Size.label), .foregroundColor: Theme.Paint.ink3])
+            let size = words.size()
+            words.draw(at: CGPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2))
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        let edge = rect.insetBy(dx: 0.5, dy: 0.5)
+        context.setStrokeColor(Theme.Paint.ruleStrong.cgColor)
+        context.setLineWidth(1)
+        context.setLineDash(phase: 0, lengths: shot.image == nil ? [3, 3] : [])
+        context.addPath(CGPath(roundedRect: edge, cornerWidth: corner, cornerHeight: corner, transform: nil))
+        context.strokePath()
     }
 
     /// A template picture in one colour.

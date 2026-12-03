@@ -22,6 +22,7 @@ struct Room {
     let settings = ScriptedSettings()
     let completions = ScriptedCompletions()
     let files = ScriptedFiles()
+    let pictures = ScriptedPictures()
     let startMemory = MemoryStart()
     let drafts = Drafts()
     let sleep = ManualSleep()
@@ -46,7 +47,7 @@ struct Room {
         }
         let model = WorkspaceModel(
             sidebar: sidebar, history: history, actions: actions, answers: answers, starter: starter,
-            settings: settings, completions: completions, files: files, notifier: notifier,
+            settings: settings, completions: completions, files: files, pictures: pictures, notifier: notifier,
             startKeeper: startMemory,
             drafts: drafts,
             lastOpen: lastOpen,
@@ -95,6 +96,56 @@ final class RecordedNotifier: OwnerNotifier {
 
 private func listed(_ id: String) -> SessionSnapshot {
     SessionSnapshot(id: id, agent: .claude, cwd: "/p/alpha", status: .idle)
+}
+
+@MainActor @Suite struct ThePicturesOfTheOpenSession {
+    private func sent(_ seq: Int, _ id: String, images: [String]) -> Event {
+        Event(
+            seq: seq, sessionId: "s1", type: .itemUpdated,
+            item: Item(id: id, sessionId: "s1", kind: .userMessage, status: .completed, text: id, images: images))
+    }
+
+    @Test func whatTheTranscriptShowsIsFetched() async throws {
+        let room = try await Room.online(listed: [listed("s1")])
+        defer { room.stop() }
+        try await room.open("s1", with: [sent(1, "u1", images: ["a"])])
+        #expect(room.model.pictures.states == ["a": .waiting])
+        try await eventually("asked") { room.pictures.calls == [ScriptedPictures.Call(id: "a", session: "s1")] }
+        room.pictures.give("A")
+        try await eventually("here") { room.model.pictures.states["a"] == .ready }
+        // A message that arrives brings its own.
+        room.events.send(.event(sent(2, "u2", images: ["b"])))
+        try await eventually("asked") { room.pictures.calls.last == ScriptedPictures.Call(id: "b", session: "s1") }
+    }
+
+    @Test func aPictureOpensWholeBesideTheTalk() async throws {
+        let room = try await Room.online(listed: [listed("s1")])
+        defer { room.stop() }
+        // With nothing open there is no talk to open it beside.
+        room.model.openPicture("a")
+        #expect(room.model.viewer == nil)
+        try await room.open("s1", with: [sent(1, "u1", images: ["a"])])
+        try await eventually("the small one is asked for") { room.pictures.calls.count == 1 }
+        room.model.openPicture("a")
+        let viewer = try #require(room.model.viewer)
+        #expect(viewer.attached)
+        #expect(viewer.path == "a")
+        try await eventually("the whole one is asked for") { room.pictures.calls.count == 2 }
+        room.pictures.give("small")
+        room.pictures.give("WHOLE")
+        try await eventually("shown") { viewer.phase == .image(Data("WHOLE".utf8)) }
+    }
+
+    @Test func aNewConnectionTriesWhatFailed() async throws {
+        let room = try await Room.online(listed: [listed("s1")])
+        defer { room.stop() }
+        try await room.open("s1", with: [sent(1, "u1", images: ["a"])])
+        try await eventually("asked") { room.pictures.calls.count == 1 }
+        room.pictures.refuse()
+        try await eventually("failed") { room.model.pictures.states["a"] == .failed }
+        room.events.hello()
+        try await eventually("asked again") { room.pictures.calls.count == 2 }
+    }
 }
 
 @MainActor @Suite struct ReopeningTheLastSession {

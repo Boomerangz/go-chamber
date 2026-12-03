@@ -325,6 +325,15 @@ private func client(_ transport: Canned, base: String = "http://chamber.test:777
     #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer secret")
 }
 
+@Test func aSentPictureIsAskedByItsName() async throws {
+    let transport = Canned(body: "PNG")
+    let pictures: any PictureSource = client(transport)
+    #expect(try await pictures.picture("0a1b.png", of: "s1") == Data("PNG".utf8))
+    let request = try #require(transport.requests.first)
+    #expect(request.httpMethod == "GET")
+    #expect(request.url?.absoluteString == "http://chamber.test:7777/api/sessions/s1/images/0a1b.png")
+}
+
 @Test func aFileSentWholeIsAsLongAsWhatCame() async throws {
     let files: any FileSource = client(Canned(body: "short"))
     #expect(try await files.file("a.txt", in: "s1", upTo: 4096) == FileHead(bytes: Data("short".utf8), size: 5))

@@ -88,7 +88,9 @@ private struct OpenTranscript: View {
     /// What was said, then what the owner sent that the transcript does
     /// not have yet.
     private func rows(folder: String?) -> [TranscriptRow] {
-        TranscriptRows.rows(of: model.chat, options: .init(folder: folder, toggled: toggled))
+        TranscriptRows.rows(
+            of: model.chat,
+            options: .init(folder: folder, toggled: toggled, pictures: workspace.pictures.states))
             + TranscriptRows.outgoing(workspace.pending, offline: sidebar.connection != .online)
     }
 
@@ -110,7 +112,9 @@ private struct OpenTranscript: View {
                         guard model.hasOlder, !model.olderLoading, model.olderFailure == nil else { return }
                         Task { await model.loadOlder() }
                     },
-                    link: { workspace.go($0) })
+                    link: { workspace.go($0) },
+                    pictures: { workspace.pictures.thumb($0).flatMap { NSImage(data: $0) } },
+                    picture: { workspace.openPicture($0) })
             }
         } else {
             switch model.phase {
@@ -228,6 +232,10 @@ struct TranscriptDocument: NSViewRepresentable {
     var fromStart = false
     /// A link was pressed.
     var link: (String) -> Void = { _ in }
+    /// The small picture of a message by its name, once it is here.
+    var pictures: (String) -> NSImage? = { _ in nil }
+    /// A picture of a message was pressed.
+    var picture: (String) -> Void = { _ in }
 
     func makeCoordinator() -> FindHold { FindHold() }
 
@@ -247,6 +255,8 @@ struct TranscriptDocument: NSViewRepresentable {
         view.onToggle = toggle
         view.onNearTop = nearTop
         view.onLink = link
+        view.pictures = pictures
+        view.onPicture = picture
         view.show(rows)
     }
 }

@@ -138,6 +138,11 @@ public struct APIClient: Sendable {
         return try await decode(send(request))
     }
 
+    /// A picture sent with a message of a session, whole.
+    public func image(_ id: String, of session: SessionID) async throws -> Data {
+        try await send(request("GET", "api/sessions/\(session)/images/\(id)"))
+    }
+
     /// The first bytes of a file of a session's folder, limit of them at
     /// most, and the length of the whole file when the server says it.
     public func fileHead(_ path: String, in session: SessionID, upTo limit: Int) async throws -> FileHead {

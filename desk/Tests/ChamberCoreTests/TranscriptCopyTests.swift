@@ -33,7 +33,8 @@ import Testing
 
     @Test func nothingIsOfferedWhereThereAreNoWords() {
         #expect(offer(.assistant(text: " \n", streaming: false)) == nil)
-        #expect(offer(.user(text: "", images: ["a.png"], viaMCP: false, folded: nil)) == nil)
+        let picture = TranscriptPicture(id: "a.png", state: .ready)
+        #expect(offer(.user(text: "", images: [picture], viaMCP: false, folded: nil)) == nil)
         #expect(offer(.foot(keyword: nil, text: "$0.42")) == nil)
         #expect(offer(.thought(label: "Thought", preview: "so", streaming: false, open: false)) == nil)
         #expect(offer(.decision(keyword: "allowed", name: "Bash", denied: false, viaMCP: false, text: nil)) == nil)

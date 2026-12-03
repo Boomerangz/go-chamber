@@ -345,6 +345,18 @@ private let notes = """
         #expect(verdict.matched, "\(verdict)")
     }
 
+    /// A picture sent with a message has no path to copy.
+    @Test func aSentPictureIsShownWithoutAPath() async throws {
+        struct Sent: PictureSource {
+            let bytes: Data
+            func picture(_ id: String, of session: SessionID) async throws -> Data { bytes }
+        }
+        let model = FileViewerModel(picture: "0a1b.png", session: "s1", pictures: Sent(bytes: drawing()))
+        await model.load()
+        let verdict = try Snapshot.verify(picture(model), named: "file-attached", size: size)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
     @Test func whatCannotBeShownSaysSo() async throws {
         let small = CGSize(width: 720, height: 160)
         var model = try await shown("gone.txt", CannedFiles())

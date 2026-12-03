@@ -53,17 +53,20 @@ struct FileViewer: View {
                 .truncationMode(.head)
                 .help(model.title)
             Spacer(minLength: 12)
-            Button(copied ? "Copied" : "Copy path") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(model.label, forType: .string)
-                copied = true
-                Task {
-                    try? await Task.sleep(for: .seconds(1.5))
-                    copied = false
+            // A picture sent with a message is in no folder.
+            if !model.attached {
+                Button(copied ? "Copied" : "Copy path") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(model.label, forType: .string)
+                    copied = true
+                    Task {
+                        try? await Task.sleep(for: .seconds(1.5))
+                        copied = false
+                    }
                 }
+                .buttonStyle(QuietLink())
+                .fixedSize()
             }
-            .buttonStyle(QuietLink())
-            .fixedSize()
             closeButton
         }
         .padding(.horizontal, 20)

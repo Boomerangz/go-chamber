@@ -25,6 +25,8 @@ struct TranscriptRenderer: Equatable {
     static let gap: CGFloat = 14
     static let innerGap: CGFloat = 10
     static let ownGap: CGFloat = 6
+    /// The space between the pictures of a message, and above them.
+    static let shotGap: CGFloat = 6
 
     private typealias Paint = Theme.Paint
 
@@ -38,11 +40,17 @@ struct TranscriptRenderer: Equatable {
 
     /// first: the row opens the document, so it needs no rule above it.
     /// gap: the space left under the row.
-    func attributed(_ row: TranscriptRow, first: Bool, gap: CGFloat = TranscriptRenderer.gap) -> NSAttributedString {
+    /// pictures: the small picture of a message by its name, once it is
+    /// here.
+    func attributed(
+        _ row: TranscriptRow, first: Bool, gap: CGFloat = TranscriptRenderer.gap,
+        pictures: (String) -> NSImage? = { _ in nil }
+    ) -> NSAttributedString {
         let sheet = Sheet(row: row, measure: measure)
         switch row.content {
         case .user(let text, let images, let viaMCP, let folded):
-            user(text, images: images, viaMCP: viaMCP, folded: folded, turn: row.turn, first: first, on: sheet)
+            let lines = shotLines(images, on: sheet, pictures)
+            user(text, pictures: lines, viaMCP: viaMCP, folded: folded, turn: row.turn, first: first, on: sheet)
         case .outgoing(let text, let note):
             outgoing(text, note: note, first: first, on: sheet)
         case .assistant(let text, let streaming):
@@ -87,37 +95,85 @@ struct TranscriptRenderer: Equatable {
     /// The owner's turn: a rule across the column, the turn's number in the
     /// margin, and the words beside a vertical ink rule. No bubble.
     private func user(
-        _ text: String, images: [String], viaMCP: Bool, folded: Bool?, turn: Int?, first: Bool, on sheet: Sheet
+        _ text: String, pictures: [ShotLine], viaMCP: Bool, folded: Bool?, turn: Int?, first: Bool, on sheet: Sheet
     ) {
         let font = Paint.sans(readSize)
         let lineHeight = (readSize * 1.55).rounded()
         var paragraphs: [NSAttributedString] = []
         if viaMCP { paragraphs.append(tag("via MCP", .quiet)) }
-        paragraphs += text.split(separator: "\n", omittingEmptySubsequences: false).map {
-            run(String($0), font, Paint.ink)
-        }
-        if !images.isEmpty {
-            let count = images.count == 1 ? "1 image" : "\(images.count) images"
-            paragraphs.append(run("[\(count)]", Paint.sans(Theme.Size.meta), Paint.ink3))
+        // A message of pictures alone has no line of words.
+        if !text.isEmpty || pictures.isEmpty {
+            paragraphs += text.split(separator: "\n", omittingEmptySubsequences: false).map {
+                run(String($0), font, Paint.ink)
+            }
         }
         if let folded { paragraphs.append(link(folded ? "show more" : "show less")) }
         let opens = !first && sheet.row.depth == 0
+        func dress(_ decor: RowDecor, leads: Bool) {
+            decor.edges.append(RowDecor.Edge(x: sheet.base - 13, color: Paint.ink))
+            guard leads else { return }
+            if opens {
+                decor.clearAbove = 17
+                decor.ruleTop = 7
+                decor.ruleX = Self.margin
+            }
+            if let turn {
+                decor.margin = self.run("\(turn).", Paint.sans(Theme.Size.small), Paint.ink3)
+                decor.marginRight = 34
+                decor.marginHeight = lineHeight
+            }
+        }
         for (index, words) in paragraphs.enumerated() {
-            sheet.paragraph(words, lineHeight: lineHeight, before: index == 0 && opens ? 17 : 0) { decor in
-                decor.edges.append(RowDecor.Edge(x: sheet.base - 13, color: Paint.ink))
-                guard index == 0 else { return }
-                if opens {
-                    decor.clearAbove = 17
-                    decor.ruleTop = 7
-                    decor.ruleX = Self.margin
-                }
-                if let turn {
-                    decor.margin = self.run("\(turn).", Paint.sans(Theme.Size.small), Paint.ink3)
-                    decor.marginRight = 34
-                }
+            sheet.paragraph(words, lineHeight: lineHeight, before: index == 0 && opens ? 17 : 0) {
+                dress($0, leads: index == 0)
             }
         }
         if folded != nil { sheet.toggleLast() }
+        // The pictures are drawn in lines of their own, as tall as they
+        // are: a selection passes them as empty lines.
+        for (index, line) in pictures.enumerated() {
+            let leads = paragraphs.isEmpty && index == 0
+            sheet.paragraph(
+                NSAttributedString(), lineHeight: line.height, before: leads && opens ? 17 : 0,
+                padAbove: leads ? 0 : Self.shotGap
+            ) { decor in
+                dress(decor, leads: leads)
+                decor.shots = line.shots
+            }
+        }
+    }
+
+    private struct ShotLine {
+        var height: CGFloat = 0
+        var shots: [RowDecor.Shot] = []
+    }
+
+    /// The pictures of a message in lines: each in its box, six apart, as
+    /// many to a line as the row is wide.
+    private func shotLines(
+        _ images: [TranscriptPicture], on sheet: Sheet, _ pictures: (String) -> NSImage?
+    ) -> [ShotLine] {
+        var lines: [ShotLine] = []
+        var x: CGFloat = 0
+        for picture in images {
+            let image = picture.state == .ready ? pictures(picture.id) : nil
+            let box =
+                image.map { PictureFrame.thumb(width: $0.size.width, height: $0.size.height) } ?? PictureFrame.waiting
+            let size = CGSize(width: box.width, height: box.height)
+            if lines.isEmpty || x + size.width > sheet.width {
+                lines.append(ShotLine())
+                x = 0
+            }
+            lines[lines.count - 1].shots.append(
+                RowDecor.Shot(
+                    id: picture.id, image: image,
+                    // Said to be here and not, it is as one that never came.
+                    failed: image == nil && picture.state != .waiting,
+                    frame: CGRect(origin: CGPoint(x: sheet.base + x, y: 0), size: size)))
+            lines[lines.count - 1].height = max(lines[lines.count - 1].height, size.height)
+            x += size.width + Self.shotGap
+        }
+        return lines
     }
 
     /// The owner's words the server has not echoed yet: set like a turn

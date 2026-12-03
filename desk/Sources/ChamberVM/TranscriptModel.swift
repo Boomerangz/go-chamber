@@ -58,6 +58,8 @@ public final class TranscriptModel {
 
     @ObservationIgnored private var feed: TranscriptFeed
     @ObservationIgnored private let history: any HistorySource
+    /// Where the pictures of what is shown are fetched to.
+    @ObservationIgnored private let pictures: PictureShelf?
     @ObservationIgnored private let sleep: @MainActor (Duration) async -> Void
     /// Counts fetches: only the latest one's answer is taken.
     @ObservationIgnored private var generation = 0
@@ -68,11 +70,12 @@ public final class TranscriptModel {
     @ObservationIgnored private var flushing: Task<Void, Never>?
 
     public init(
-        session: SessionID, history: any HistorySource, kept: Kept? = nil,
+        session: SessionID, history: any HistorySource, kept: Kept? = nil, pictures: PictureShelf? = nil,
         sleep: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
     ) {
         sessionID = session
         self.history = history
+        self.pictures = pictures
         self.sleep = sleep
         let feed = TranscriptFeed(
             chat: kept?.chat ?? ChatState(), olderBefore: kept?.olderBefore, historical: kept?.historical ?? [])
@@ -207,6 +210,7 @@ public final class TranscriptModel {
     /// (the transcript: whenever asked), so nothing redraws for nothing.
     private func publish() {
         chat = feed.chat
+        pictures?.want(chat.pictures, of: sessionID)
         if phase != feed.phase { phase = feed.phase }
         let older = feed.olderBefore != nil
         if hasOlder != older { hasOlder = older }

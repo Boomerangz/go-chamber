@@ -60,10 +60,11 @@ private func line(_ row: TranscriptRow?) -> TranscriptLine? {
         let pasted = Array(repeating: "line", count: 21).joined(separator: "\n")
         let long = item("u1", .userMessage, text: pasted, images: ["img1"], origin: .mcp)
         let head = Array(repeating: "line", count: 20).joined(separator: "\n")
-        #expect(rows(long)[0].content == .user(text: head, images: ["img1"], viaMCP: true, folded: true))
+        let picture = [TranscriptPicture(id: "img1", state: .waiting)]
+        #expect(rows(long)[0].content == .user(text: head, images: picture, viaMCP: true, folded: true))
         #expect(rows(long)[0].toggles == "u1")
         #expect(
-            rows(long, toggled: ["u1"])[0].content == .user(text: pasted, images: ["img1"], viaMCP: true, folded: false)
+            rows(long, toggled: ["u1"])[0].content == .user(text: pasted, images: picture, viaMCP: true, folded: false)
         )
         let wide = String(repeating: "a", count: 2001)
         #expect(

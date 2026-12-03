@@ -77,6 +77,12 @@ extension APIClient: SessionSettings {
 
 extension APIClient: CompletionSource {}
 
+extension APIClient: PictureSource {
+    public func picture(_ id: String, of session: SessionID) async throws -> Data {
+        try await image(id, of: session)
+    }
+}
+
 extension APIClient: FileSource {
     public func file(_ path: String, in session: SessionID, upTo limit: Int) async throws -> FileHead {
         do {

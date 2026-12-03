@@ -27,7 +27,8 @@ private func desk(
     let client = APIClient(address: server.address)
     let model = WorkspaceModel(
         sidebar: SidebarModel(sessions: client, events: EventSocket(address: server.address)), history: client,
-        actions: client, answers: client, starter: client, settings: client, completions: client)
+        actions: client, answers: client, starter: client, settings: client, completions: client,
+        pictures: client)
     let running = Task { await model.run() }
     defer { running.cancel() }
     try await eventually("online") { model.sidebar.connection == .online && model.sidebar.isLoaded }
@@ -355,6 +356,37 @@ private let dot = Data(
             // Nothing is left in the tray, or on its way.
             #expect(composer.attachments.pictures.isEmpty)
             #expect(model.pending.isEmpty)
+        }
+    }
+}
+
+/// A picture sent with a message is shown under it, small, and opens whole
+/// beside the talk.
+@MainActor @Test func aSentPictureIsShownUnderItsMessage() async throws {
+    try await withServer { server in
+        try await desk(on: server) { model, composer in
+            composer.attach([PickedFile(name: "dot.png", data: dot, isImage: true)])
+            try await eventually("the upload") { !composer.attachments.isUploading }
+            composer.text = "describe"
+            model.submit()
+            try await eventually("the turn") { said(model).count == 2 && composer.status == .idle }
+
+            let chat = try #require(model.transcript?.chat)
+            let id = try #require(chat.pictures.first)
+            #expect(chat.pictures.count == 1)
+            try await eventually("the picture") { model.pictures.states[id] == .ready }
+            #expect(model.pictures.thumb(id) == dot)
+            let shown = TranscriptRows.rows(of: chat, options: .init(pictures: model.pictures.states))
+                .compactMap { row -> [TranscriptPicture]? in
+                    if case .user(_, let images, _, _) = row.content { images } else { nil }
+                }
+            #expect(shown == [[TranscriptPicture(id: id, state: .ready)]])
+
+            model.openPicture(id)
+            let viewer = try #require(model.viewer)
+            try await eventually("the whole picture") { viewer.phase != .loading }
+            #expect(viewer.phase == .image(dot))
+            #expect(viewer.title == "attached image")
         }
     }
 }

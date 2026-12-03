@@ -282,6 +282,43 @@ private let coloured = """
     ```
     """
 
+/// A picture of one colour with a disc in it, so its bytes are the same on
+/// every machine.
+@MainActor private func shot(_ width: Int, _ height: Int, _ hex: UInt32) -> NSImage {
+    let rep = NSBitmapImageRep(
+        bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4,
+        hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+    NSColor(hex: hex).setFill()
+    NSRect(x: 0, y: 0, width: width, height: height).fill()
+    NSColor(hex: 0xf9f8f4).setFill()
+    NSBezierPath(ovalIn: NSRect(x: width / 2 - 60, y: height / 2 - 60, width: 120, height: 120)).fill()
+    NSGraphicsContext.restoreGraphicsState()
+    let image = NSImage(size: NSSize(width: width, height: height))
+    image.addRepresentation(rep)
+    return image
+}
+
+/// The owner's message with pictures at every stage of getting here.
+private func pictured(_ pictures: [(String, PictureState)], text: String = "Look.") -> TranscriptRow {
+    TranscriptRow(
+        id: "u1", turn: 1,
+        content: .user(
+            text: text, images: pictures.map { TranscriptPicture(id: $0.0, state: $0.1) }, viaMCP: false,
+            folded: nil))
+}
+
+private let stages: [(String, PictureState)] = [
+    ("wide", .ready), ("tall", .ready), ("soon", .waiting), ("gone", .failed),
+    // Said to be here, and not: the same as one that never came.
+    ("lost", .ready),
+]
+
+@MainActor private func album() -> [String: NSImage] {
+    ["wide": shot(480, 300, 0x3550b8), "tall": shot(300, 480, 0xb86a00)]
+}
+
 // MARK: - Pictures
 
 @MainActor @Suite(.serialized, .enabled(if: Snapshot.canRender)) struct TranscriptSnapshots {
@@ -330,6 +367,21 @@ private let coloured = """
         let verdict = try Snapshot.verify(
             document(rows([item("a1", .assistantMessage, text: coloured)])),
             named: dark ? "transcript-code-dark" : "transcript-code", size: CGSize(width: 820, height: 1010),
+            dark: dark)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    @Test(arguments: [false, true]) func picturesUnderTheMessageTheyWereSentWith(dark: Bool) throws {
+        let album = album()
+        let rows = [
+            pictured(stages, text: "Что не так с графиком? Вот снимки."),
+            TranscriptRow(
+                id: "a1", content: .assistant(text: "На первом снимке ось подписана не той единицей.", streaming: false)
+            ),
+        ]
+        let verdict = try Snapshot.verify(
+            TranscriptDocument(rows: rows, pictures: { album[$0] }).background(Theme.paper),
+            named: dark ? "transcript-pictures-dark" : "transcript-pictures", size: CGSize(width: 820, height: 300),
             dark: dark)
         #expect(verdict.matched, "\(verdict)")
     }
@@ -449,6 +501,109 @@ private let coloured = """
         #expect(board.string(forType: .string) == reply)
         view.textView.copyOffered(items[0])
         #expect(board.string(forType: .string) == "return nil")
+    }
+
+    /// The pictures drawn in each paragraph that has any.
+    private func shots(in text: NSAttributedString) -> [[RowDecor.Shot]] {
+        var all: [[RowDecor.Shot]] = []
+        text.enumerateAttribute(.rowDecor, in: NSRange(location: 0, length: text.length)) { value, _, _ in
+            if let decor = value as? RowDecor, !decor.shots.isEmpty { all.append(decor.shots) }
+        }
+        return all
+    }
+
+    private func lineHeights(in text: NSAttributedString) -> [CGFloat] {
+        var all: [CGFloat] = []
+        text.enumerateAttribute(.rowDecor, in: NSRange(location: 0, length: text.length)) { value, range, _ in
+            guard let decor = value as? RowDecor, !decor.shots.isEmpty else { return }
+            let style = text.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle
+            all.append(style?.minimumLineHeight ?? -1)
+        }
+        return all
+    }
+
+    @Test func sentPicturesStandInARowUnderTheMessage() {
+        let album = album()
+        let text = TranscriptRenderer().attributed(pictured(stages), first: true, pictures: { album[$0] })
+        // The pictures are drawn: the text has a line for them and no word.
+        #expect(text.string == "Look.\n\n")
+        let rows = shots(in: text)
+        #expect(rows.map { $0.map(\.id) } == [["wide", "tall", "soon", "gone", "lost"]])
+        // Each as wide as it is up to 120, a tall one cut, six apart, from
+        // where the message starts.
+        #expect(
+            rows.first?.map(\.frame) == [
+                CGRect(x: 56, y: 0, width: 120, height: 75), CGRect(x: 182, y: 0, width: 120, height: 120),
+                CGRect(x: 308, y: 0, width: 120, height: 90), CGRect(x: 434, y: 0, width: 120, height: 90),
+                CGRect(x: 560, y: 0, width: 120, height: 90),
+            ])
+        #expect(rows.first?.map { $0.image != nil } == [true, true, false, false, false])
+        #expect(rows.first?.map(\.failed) == [false, false, false, true, true])
+        // The line is as tall as the tallest of them.
+        #expect(lineHeights(in: text) == [120])
+    }
+
+    @Test func picturesThatDoNotFitGoOnTheNextLine() {
+        let album = album()
+        var renderer = TranscriptRenderer()
+        renderer.measure = 300
+        let text = renderer.attributed(pictured(stages), first: true, pictures: { album[$0] })
+        let rows = shots(in: text)
+        #expect(rows.map { $0.map(\.id) } == [["wide", "tall"], ["soon", "gone"], ["lost"]])
+        #expect(rows.map { $0.map(\.frame.minX) } == [[56, 182], [56, 182], [56]])
+        #expect(lineHeights(in: text) == [120, 90, 90])
+        #expect(text.string == "Look.\n\n\n\n")
+    }
+
+    @Test func aMessageWithoutPicturesHasNoLineForThem() {
+        let text = TranscriptRenderer().attributed(pictured([]), first: true)
+        #expect(text.string == "Look.\n")
+        #expect(shots(in: text).isEmpty)
+    }
+
+    @Test func aMessageOfPicturesAloneHasNoLineOfWords() {
+        let text = TranscriptRenderer().attributed(pictured([("soon", .waiting)], text: ""), first: true)
+        #expect(text.string == "\n")
+        let decor = text.attribute(.rowDecor, at: 0, effectiveRange: nil) as? RowDecor
+        #expect(decor?.shots.map(\.id) == ["soon"])
+        // The turn's number stands beside the top of the pictures, where
+        // a line of words would have been.
+        #expect(decor?.margin?.string == "1.")
+        #expect(decor?.marginHeight == 23)
+    }
+
+    @Test func pressingAPictureOpensIt() throws {
+        let album = album()
+        let view = TranscriptDocumentView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        view.layoutSubtreeIfNeeded()
+        view.pictures = { album[$0] }
+        var opened: [String] = []
+        view.onPicture = { opened.append($0) }
+        view.show([pictured(stages)])
+
+        let layout = try #require(view.textView.textLayoutManager)
+        layout.ensureLayout(for: layout.documentRange)
+        // The pictures' line follows the words.
+        let location = try #require(layout.location(layout.documentRange.location, offsetBy: 6))
+        let line = try #require(layout.textLayoutFragment(for: location) as? DecoratedFragment)
+        let tall = try #require(line.shotFrame("tall"))
+        let wide = try #require(line.shotFrame("wide"))
+        #expect(tall.size == CGSize(width: 120, height: 120))
+        #expect(tall.minX - wide.minX == 126)
+        #expect(line.shotFrame("nothing") == nil)
+        let origin = view.textView.textContainerOrigin
+
+        #expect(view.textView.press(at: CGPoint(x: tall.midX + origin.x, y: tall.midY + origin.y)))
+        #expect(opened == ["tall"])
+        // One that is not here yet opens too: whole, it may come.
+        let soon = try #require(line.shotFrame("soon"))
+        #expect(view.textView.press(at: CGPoint(x: soon.midX + origin.x, y: soon.midY + origin.y)))
+        #expect(opened == ["tall", "soon"])
+        // Under a picture shorter than its line, and between two, is paper.
+        #expect(!view.textView.press(at: CGPoint(x: wide.midX + origin.x, y: wide.maxY + 10 + origin.y)))
+        #expect(!view.textView.press(at: CGPoint(x: wide.maxX + 3 + origin.x, y: wide.midY + origin.y)))
+        #expect(!view.textView.press(at: try point(of: "Look.", in: view)))
+        #expect(opened == ["tall", "soon"])
     }
 
     /// Code in a language the client reads is set in the colours of what
