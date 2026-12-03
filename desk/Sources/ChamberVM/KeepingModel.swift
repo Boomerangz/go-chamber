@@ -15,6 +15,9 @@ public protocol SessionKeeper: Sendable {
     func delete(_ session: SessionID) async throws
     /// Stops the turn a session runs.
     func interrupt(_ session: SessionID) async throws
+    /// Starts a separate session from what this one has said, with its own
+    /// agent (nil) or another. Answers with the fork.
+    func fork(_ session: SessionID, as agent: AgentKind?) async throws -> SessionSnapshot
 }
 
 public struct KeepingUnavailable: Error, CustomStringConvertible, Sendable {
@@ -35,6 +38,9 @@ public struct NoKeeper: SessionKeeper {
     public func unarchive(_ session: SessionID) async throws -> SessionSnapshot { throw KeepingUnavailable() }
     public func delete(_ session: SessionID) async throws { throw KeepingUnavailable() }
     public func interrupt(_ session: SessionID) async throws { throw KeepingUnavailable() }
+    public func fork(_ session: SessionID, as agent: AgentKind?) async throws -> SessionSnapshot {
+        throw KeepingUnavailable()
+    }
 }
 
 /// The housekeeping of the list: a session is named, pinned, put away,
@@ -62,6 +68,12 @@ public final class KeepingModel {
     public private(set) var word: Word?
     /// The session whose name is being typed.
     public private(set) var renaming: SessionID?
+    /// Where it is typed: in its row of the list, or in the heading.
+    public private(set) var renamingIn = NamePlace.list
+    /// The question asked before a session is forked.
+    public private(set) var forkForm: ForkForm?
+    /// The session a fork is being made of.
+    public private(set) var forking: SessionID?
     /// The name as typed so far.
     public var name = ""
     /// The session the owner is asked about deleting.
@@ -74,6 +86,10 @@ public final class KeepingModel {
     @ObservationIgnored private let sleep: @MainActor (Duration) async -> Void
     /// Told a session the owner deleted, once the server did it.
     @ObservationIgnored public var gone: @MainActor (SessionID) -> Void
+    /// The agents the server has, as far as the window knows.
+    @ObservationIgnored public var agents: @MainActor () -> [CLIStatus] = { [] }
+    /// Told a fork once it was made.
+    @ObservationIgnored public var forked: @MainActor (SessionSnapshot) -> Void = { _ in }
     /// Counts the words said, so that an earlier word's time does not take
     /// a later one away.
     @ObservationIgnored private var said = 0
@@ -105,10 +121,16 @@ public final class KeepingModel {
     // MARK: - The name
 
     /// Starts typing a session's name, from the one it has.
-    public func beginRename(_ id: SessionID) {
+    public func beginRename(_ id: SessionID, in place: NamePlace = .list) {
         guard let session = sidebar.session(id) else { return }
         renaming = id
+        renamingIn = place
         name = session.title ?? ""
+    }
+
+    /// Whether a session's name is being typed there.
+    public func isNaming(_ id: SessionID, in place: NamePlace) -> Bool {
+        renaming == id && renamingIn == place
     }
 
     /// Gives the session the name typed. The one it has is not sent again.
@@ -191,10 +213,47 @@ public final class KeepingModel {
         }
     }
 
+    // MARK: - A fork
+
+    /// Asks which agent a fork of the session goes on with. One fork is
+    /// made at a time.
+    public func askFork(_ id: SessionID) {
+        guard forking == nil, let session = sidebar.session(id), SessionList.canFork(session) else { return }
+        forkForm = ForkForm(session: session, agents: agents())
+    }
+
+    public func pickFork(_ agent: AgentKind) {
+        forkForm?.picked = agent
+    }
+
+    public func cancelFork() {
+        forkForm = nil
+    }
+
+    /// Makes the fork asked about. The list has it once the server made
+    /// it, and whoever listens is handed it.
+    public func fork() {
+        guard forking == nil, let form = forkForm, form.blocked == nil else { return }
+        forkForm = nil
+        let id = form.session.id
+        forking = id
+        Task { [keeper] in
+            defer { forking = nil }
+            do {
+                let fork = try await keeper.fork(id, as: form.sends)
+                sidebar.learn(fork)
+                forked(fork)
+            } catch {
+                say(Word(text: "Couldn't fork the session: \(error)", failed: true))
+            }
+        }
+    }
+
     /// A session is gone from the server: what was being asked about it
     /// has nothing to be about.
     public func forget(_ id: SessionID) {
         if renaming == id { renaming = nil }
+        if forkForm?.session.id == id { forkForm = nil }
         if doomed?.id == id { doomed = nil }
         if word?.undo == id { word = nil }
     }

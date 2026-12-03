@@ -427,3 +427,18 @@ private func client(_ transport: Canned, base: String = "http://chamber.test:777
     #expect(try WireCoding.decoder.decode(MarkSeen.self, from: try #require(sent[0].httpBody)) == MarkSeen(item: "i7"))
     #expect(try WireCoding.decoder.decode(MarkSeen.self, from: try #require(sent[1].httpBody)) == MarkSeen(item: ""))
 }
+
+@Test func aSessionIsForkedWithItsOwnAgentOrAnother() async throws {
+    let transport = Canned(body: #"{"id":"s2","agent":"codex","cwd":"/p","status":"idle","forkOf":"s1"}"#)
+    let api = client(transport)
+    #expect(try await api.fork("s1", as: nil).forkOf == "s1")
+    #expect(try await api.fork("s1", as: .codex).id == "s2")
+    let sent = transport.requests
+    #expect(
+        sent.map { "\($0.httpMethod ?? "") \($0.url?.path ?? "")" } == [
+            "POST /api/sessions/s1/fork", "POST /api/sessions/s1/fork",
+        ])
+    // Its own agent is not named: the server forks with it.
+    #expect(sent[0].httpBody == nil)
+    #expect(try WireCoding.decoder.decode(Fork.self, from: try #require(sent[1].httpBody)) == Fork(agent: .codex))
+}

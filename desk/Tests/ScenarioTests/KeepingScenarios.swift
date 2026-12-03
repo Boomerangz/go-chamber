@@ -160,3 +160,57 @@ private func title(_ model: WorkspaceModel, _ id: SessionID) -> String? {
         }
     }
 }
+
+@MainActor @Test func aSessionIsNamedFromItsHeading() async throws {
+    try await withServer { server in
+        try await desk(on: server) { model, id, client in
+            model.open(id)
+            model.keeping.beginRename(id, in: .heading)
+            #expect(model.keeping.isNaming(id, in: .heading))
+            model.keeping.name = "The plan"
+            model.keeping.commitRename()
+            try await eventually("the name") { model.sidebar.open.map(SessionList.title(of:)) == "The plan" }
+            #expect(try await client.sessions().first?.title == "The plan")
+        }
+    }
+}
+
+@MainActor @Test func aSessionIsForkedAndTheForkOpens() async throws {
+    try await withServer { server in
+        try await desk(on: server) { model, id, client in
+            model.open(id)
+            try await eventually("the agents") { !model.start.form.agents.isEmpty }
+            model.keeping.askFork(id)
+            let form = try #require(model.keeping.forkForm)
+            #expect(form.picked == .claude)
+            #expect(form.blocked == nil)
+            model.keeping.fork()
+            try await eventually("the fork opens") { model.sidebar.activeID != nil && model.sidebar.activeID != id }
+            let fork = try #require(model.sidebar.open)
+            #expect(fork.forkOf == id)
+            #expect(fork.agent == .claude)
+            #expect(SessionList.title(of: fork) == "first words (fork)")
+            try await eventually("its transcript") { model.transcript?.phase == .ready }
+            #expect(model.keeping.word == nil)
+            // Another client lists both.
+            #expect(Set(try await client.sessions().map(\.id)) == [id, fork.id])
+        }
+    }
+}
+
+@MainActor @Test func aForkGoesOnWithAnotherAgent() async throws {
+    try await withServer { server in
+        try await desk(on: server) { model, id, client in
+            model.open(id)
+            try await eventually("the agents") { !model.start.form.agents.isEmpty }
+            model.keeping.askFork(id)
+            model.keeping.pickFork(.codex)
+            #expect(model.keeping.forkForm?.note != nil)
+            model.keeping.fork()
+            try await eventually("the fork opens") { model.sidebar.activeID != nil && model.sidebar.activeID != id }
+            let fork = try #require(model.sidebar.open)
+            #expect(fork.forkOf == id)
+            #expect(fork.agent == .codex)
+        }
+    }
+}

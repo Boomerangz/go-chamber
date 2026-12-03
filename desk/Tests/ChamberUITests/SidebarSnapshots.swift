@@ -138,6 +138,9 @@ struct CannedKeeper: SessionKeeper {
     }
     func delete(_ session: SessionID) async throws { _ = try changed(session) { _ in } }
     func interrupt(_ session: SessionID) async throws { _ = try changed(session) { _ in } }
+    func fork(_ session: SessionID, as agent: AgentKind?) async throws -> SessionSnapshot {
+        try changed(session) { $0.id += "-fork" }
+    }
 }
 
 struct CannedRefusal: Error, CustomStringConvertible {
@@ -169,9 +172,9 @@ let asking = [
         ]), state: .pending)
 ]
 
-private func cli(_ agent: AgentKind, found: Bool = true, hint: String? = nil) -> CLIStatus {
+private func cli(_ agent: AgentKind, found: Bool = true, hint: String? = nil, forks: Bool = false) -> CLIStatus {
     let none = AgentCapabilities(
-        steer: false, images: false, fork: false, subagents: false, permissionModes: false, approvalReviewer: false,
+        steer: false, images: false, fork: forks, subagents: false, permissionModes: false, approvalReviewer: false,
         login: false, quotas: false, historyImport: false)
     return CLIStatus(agent: agent, capabilities: none, found: found, hint: hint)
 }
@@ -409,7 +412,7 @@ let filling = [
         let staged = try await Staged(sessions, waiting: waiting)
         let model = WorkspaceModel(
             sidebar: staged.model, history: history, actions: actions, answers: actions, starter: actions,
-            settings: actions, completions: actions, files: files,
+            settings: actions, completions: actions, files: files, keeper: CannedKeeper(sessions: sessions),
             sleep: { _ in try? await Task.sleep(for: pauses) })
         guard let id else { return (model, staged) }
         model.open(id)
@@ -472,6 +475,49 @@ let filling = [
         let verdict = try Snapshot.verify(
             workspace(model), named: "workspace-file-beside", size: CGSize(width: 1600, height: 560))
         #expect(verdict.matched, "\(verdict)")
+    }
+
+    /// The heading of a session put away, its name being typed there.
+    @Test func aHeadingBeingNamedOfASessionPutAway() async throws {
+        let sessions = day("ask") { $0.archivedAt = noon.addingTimeInterval(-86_400) }
+        let room = try await room(open: "ask", history: CannedHistory(events: shortTalk), sessions: sessions)
+        room.model.keeping.beginRename("ask", in: .heading)
+        room.model.keeping.name = "Гонка в закрытии pty"
+        let named = try Snapshot.verify(workspace(room.model), named: "workspace-heading-naming", size: size)
+        #expect(named.matched, "\(named)")
+        room.model.keeping.cancelRename()
+        let archived = try Snapshot.verify(workspace(room.model), named: "workspace-heading-archived", size: size)
+        #expect(archived.matched, "\(archived)")
+    }
+
+    private func forkQuestion(_ change: (inout ForkForm) -> Void = { _ in }) -> some View {
+        var form = ForkForm(
+            session: busyDay.first { $0.id == "ask" } ?? busyDay[0],
+            agents: [
+                cli(.claude, forks: true), cli(.codex, forks: true),
+                cli(.opencode, found: false, hint: "brew install opencode"), cli(.native, forks: true),
+            ])
+        change(&form)
+        return menu(ForkMenu(form: form, pick: { _ in }, cancel: {}, create: {}))
+    }
+
+    @Test(arguments: [false, true]) func theQuestionBeforeAFork(dark: Bool) throws {
+        let verdict = try Snapshot.verify(
+            forkQuestion(), named: dark ? "fork-menu-dark" : "fork-menu", size: CGSize(width: 300, height: 330),
+            dark: dark)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    @Test func aForkForAnotherAgentAndOneThatCannotBeMade() throws {
+        let other = try Snapshot.verify(
+            forkQuestion { $0.picked = $0.session.agent == .codex ? .claude : .codex }, named: "fork-menu-other",
+            size: CGSize(width: 300, height: 330))
+        #expect(other.matched, "\(other)")
+        let blocked = try Snapshot.verify(
+            forkQuestion { form in
+                form.agents = form.agents.map { cli($0.agent, found: $0.found, hint: $0.hint, forks: false) }
+            }, named: "fork-menu-blocked", size: CGSize(width: 300, height: 330))
+        #expect(blocked.matched, "\(blocked)")
     }
 
     @Test func aSessionWithNothingSaid() async throws {

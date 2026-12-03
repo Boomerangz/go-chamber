@@ -205,6 +205,13 @@ public struct APIClient: Sendable {
         try await decode(post("api/sessions/\(session)/seen", MarkSeen(item: item ?? "")))
     }
 
+    /// Starts a separate session from what this one has said, with its own
+    /// agent (nil) or another.
+    public func fork(_ session: SessionID, as agent: AgentKind?) async throws -> SessionSnapshot {
+        guard let agent else { return try await call("POST", "api/sessions/\(session)/fork") }
+        return try await decode(post("api/sessions/\(session)/fork", Fork(agent: agent)))
+    }
+
     /// Puts a session away from the list.
     public func archive(_ session: SessionID) async throws -> SessionSnapshot {
         try await call("POST", "api/sessions/\(session)/archive")

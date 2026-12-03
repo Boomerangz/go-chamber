@@ -289,7 +289,7 @@ struct SessionRowView: View {
 
     var body: some View {
         Group {
-            if let keeping, keeping.renaming == line.id {
+            if let keeping, keeping.isNaming(line.id, in: .list) {
                 naming(keeping)
             } else {
                 row

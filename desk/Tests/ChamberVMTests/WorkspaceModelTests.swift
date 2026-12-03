@@ -903,3 +903,20 @@ extension [RecordedNotifier.Told] {
         try await eventually("no news") { room.model.transcript?.firstNew == nil }
     }
 }
+
+@MainActor @Suite struct ForkingTheOpenSession {
+    @Test func theForkOpensOnceItIsMade() async throws {
+        var source = listed("s1")
+        source.nativeId = "n1"
+        let room = try await Room.online(listed: [source])
+        defer { room.stop() }
+        room.keeper.known["s1"] = source
+        try await room.open("s1", with: [said(1, "a")])
+        room.model.keeping.askFork("s1")
+        #expect(room.model.keeping.forkForm?.session.id == "s1")
+        room.model.keeping.fork()
+        try await eventually("the fork is open") { room.model.sidebar.activeID == "s1-fork" }
+        #expect(room.model.transcript?.sessionID == "s1-fork")
+        #expect(room.keeper.calls == [.fork("s1", nil)])
+    }
+}

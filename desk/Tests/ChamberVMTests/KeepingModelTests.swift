@@ -15,6 +15,7 @@ final class ScriptedKeeper: SessionKeeper {
         case unarchive(SessionID)
         case delete(SessionID)
         case stop(SessionID)
+        case fork(SessionID, AgentKind?)
     }
 
     private(set) var calls: [Call] = []
@@ -43,7 +44,7 @@ final class ScriptedKeeper: SessionKeeper {
         let id: SessionID =
             switch call {
             case .rename(let id, _), .pin(let id, _), .archive(let id), .unarchive(let id), .delete(let id),
-                .stop(let id):
+                .stop(let id), .fork(let id, _):
                 id
             }
         var session = known[id] ?? SessionSnapshot(id: id, agent: .claude, cwd: "/p/alpha", status: .idle)
@@ -78,6 +79,17 @@ final class ScriptedKeeper: SessionKeeper {
     func interrupt(_ session: SessionID) async throws {
         _ = try await answer(.stop(session))
     }
+
+    func fork(_ session: SessionID, as agent: AgentKind?) async throws -> SessionSnapshot {
+        let source = try await answer(.fork(session, agent))
+        var fork = source
+        fork.id = session + "-fork"
+        fork.forkOf = session
+        fork.agent = agent ?? source.agent
+        fork.title = (source.title ?? "Session") + " (fork)"
+        known[fork.id] = fork
+        return fork
+    }
 }
 
 @MainActor
@@ -90,6 +102,7 @@ private struct Shelf {
 
     @MainActor final class Gone {
         var ids: [SessionID] = []
+        var forks: [SessionSnapshot] = []
     }
 
     init(_ listed: [SessionSnapshot]) async throws {
@@ -99,6 +112,7 @@ private struct Shelf {
         for session in listed { keeper.known[session.id] = session }
         model = KeepingModel(
             keeper: keeper, sidebar: bench.model, sleep: { await sleep.sleep($0) }, gone: { gone.ids.append($0) })
+        model.forked = { gone.forks.append($0) }
         try await eventually("a connection") { bench.events.connections == 1 }
         bench.events.hello()
         try await eventually("the list") { bench.model.isLoaded }
@@ -110,9 +124,21 @@ private struct Shelf {
 }
 
 private func s(
-    _ id: String, status: SessionStatus = .idle, title: String? = nil, parentId: String? = nil
+    _ id: String, status: SessionStatus = .idle, title: String? = nil, parentId: String? = nil,
+    nativeId: String? = nil
 ) -> SessionSnapshot {
-    SessionSnapshot(id: id, agent: .claude, cwd: "/p/alpha", parentId: parentId, status: status, title: title)
+    SessionSnapshot(
+        id: id, agent: .claude, cwd: "/p/alpha", nativeId: nativeId, parentId: parentId, status: status,
+        title: title)
+}
+
+private func has(_ agent: AgentKind, found: Bool = true, forks: Bool = true) -> CLIStatus {
+    CLIStatus(
+        agent: agent,
+        capabilities: AgentCapabilities(
+            steer: true, images: true, fork: forks, subagents: true, permissionModes: true, approvalReviewer: false,
+            login: false, quotas: false, historyImport: false),
+        found: found)
 }
 
 @MainActor @Suite struct NamingASession {
@@ -442,5 +468,119 @@ private func s(
         model.pin("a", true)
         try await eventually("the refusal") { model.word != nil }
         #expect(model.word?.text == "Couldn't pin the session: this window changes no sessions")
+    }
+}
+
+@MainActor @Suite struct NamingASessionFromItsHeading {
+    @Test func theNameIsTypedWhereItWasAskedFor() async throws {
+        let shelf = try await Shelf([s("a", title: "Old name")])
+        defer { shelf.stop() }
+        shelf.model.beginRename("a", in: .heading)
+        #expect(shelf.model.isNaming("a", in: .heading))
+        // The row of the list keeps its title meanwhile.
+        #expect(!shelf.model.isNaming("a", in: .list))
+        shelf.model.name = "New name"
+        shelf.model.commitRename()
+        #expect(!shelf.model.isNaming("a", in: .heading))
+        try await eventually("named") { shelf.title("a") == "New name" }
+        // Asked for from the list, it is typed in the list.
+        shelf.model.beginRename("a")
+        #expect(shelf.model.isNaming("a", in: .list))
+        #expect(!shelf.model.isNaming("a", in: .heading))
+    }
+}
+
+@MainActor @Suite struct ForkingFromTheHeading {
+    @Test func theQuestionIsAskedWithTheAgentsTheWindowKnows() async throws {
+        let shelf = try await Shelf([s("a", title: "The plan", nativeId: "n1"), s("b")])
+        defer { shelf.stop() }
+        shelf.model.agents = { [has(.claude), has(.codex)] }
+        shelf.model.askFork("a")
+        let form = try #require(shelf.model.forkForm)
+        #expect(form.session.id == "a")
+        #expect(form.choices.map(\.agent) == [.claude, .codex])
+        shelf.model.cancelFork()
+        #expect(shelf.model.forkForm == nil)
+        // A session the agent keeps nothing of has nothing to fork from.
+        shelf.model.askFork("b")
+        #expect(shelf.model.forkForm == nil)
+        shelf.model.askFork("nobody")
+        #expect(shelf.model.forkForm == nil)
+    }
+
+    @Test func theForkIsMadeListedAndHandedOver() async throws {
+        let shelf = try await Shelf([s("a", title: "The plan", nativeId: "n1")])
+        defer { shelf.stop() }
+        shelf.keeper.holdNext = true
+        shelf.model.askFork("a")
+        shelf.model.fork()
+        #expect(shelf.model.forkForm == nil)
+        #expect(shelf.model.forking == "a")
+        try await eventually("asked") { shelf.keeper.calls == [.fork("a", nil)] }
+        // One fork at a time: asking again waits for this one.
+        shelf.model.askFork("a")
+        #expect(shelf.model.forkForm == nil)
+        shelf.keeper.release()
+        try await eventually("forked") { shelf.model.forking == nil }
+        #expect(shelf.bench.model.session("a-fork")?.forkOf == "a")
+        #expect(shelf.gone.forks.map(\.id) == ["a-fork"])
+        #expect(shelf.model.word == nil)
+    }
+
+    @Test func anotherAgentPickedIsTheOneSent() async throws {
+        let shelf = try await Shelf([s("a", nativeId: "n1")])
+        defer { shelf.stop() }
+        shelf.model.agents = { [has(.claude), has(.codex)] }
+        shelf.model.askFork("a")
+        shelf.model.pickFork(.codex)
+        #expect(shelf.model.forkForm?.picked == .codex)
+        shelf.model.fork()
+        try await eventually("forked") { shelf.gone.forks.count == 1 }
+        #expect(shelf.keeper.calls == [.fork("a", .codex)])
+        #expect(shelf.gone.forks.first?.agent == .codex)
+    }
+
+    @Test func aForkThatCannotBeMadeIsNotAskedFor() async throws {
+        let shelf = try await Shelf([s("a", nativeId: "n1")])
+        defer { shelf.stop() }
+        shelf.model.agents = { [has(.claude, forks: false), has(.codex)] }
+        shelf.model.askFork("a")
+        #expect(shelf.model.forkForm?.blocked != nil)
+        shelf.model.fork()
+        for _ in 0..<50 { await Task.yield() }
+        #expect(shelf.keeper.calls.isEmpty)
+        // The question stays, for another agent to be picked.
+        #expect(shelf.model.forkForm != nil)
+        // With nothing asked there is nothing to make.
+        shelf.model.cancelFork()
+        shelf.model.fork()
+        for _ in 0..<50 { await Task.yield() }
+        #expect(shelf.keeper.calls.isEmpty)
+    }
+
+    @Test func aRefusedForkIsSaid() async throws {
+        let shelf = try await Shelf([s("a", nativeId: "n1")])
+        defer { shelf.stop() }
+        shelf.keeper.refusal = "the agent has no such session"
+        shelf.model.askFork("a")
+        shelf.model.fork()
+        try await eventually("said") { shelf.model.word != nil }
+        #expect(
+            shelf.model.word
+                == .init(text: "Couldn't fork the session: the agent has no such session", failed: true))
+        #expect(shelf.model.forking == nil)
+        #expect(shelf.gone.forks.isEmpty)
+    }
+
+    @Test func aSessionThatWentTakesItsQuestionAlong() async throws {
+        let shelf = try await Shelf([s("a", nativeId: "n1")])
+        defer { shelf.stop() }
+        shelf.model.askFork("a")
+        shelf.model.forget("a")
+        #expect(shelf.model.forkForm == nil)
+    }
+
+    @Test func aWindowThatKeepsNothingForksNothing() async {
+        await #expect(throws: KeepingUnavailable.self) { _ = try await NoKeeper().fork("a", as: nil) }
     }
 }

@@ -71,7 +71,9 @@ private struct OpenTranscript: View {
         let session = sidebar.open
         VStack(spacing: 0) {
             if let session {
-                SessionHeading(session: session, status: sidebar.status(of: session), settings: workspace.settings)
+                SessionHeading(
+                    session: session, status: sidebar.status(of: session), settings: workspace.settings,
+                    keeping: workspace.keeping)
                 Hairline()
             }
             if let failure = workspace.settings?.failure {
@@ -149,26 +151,41 @@ private struct OpenTranscript: View {
     }
 }
 
-/// Which session this is and what it is doing.
+/// Which session this is and what it is doing. Its name is typed here
+/// after two presses on it or one on the pencil beside it; one put away is
+/// brought back from here, and a fork of it is made.
 private struct SessionHeading: View {
     let session: SessionSnapshot
     let status: ShownStatus
     let settings: SettingsModel?
+    let keeping: KeepingModel
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(SessionList.title(of: session))
-                .font(Theme.sans(Theme.Size.body, .semibold))
-                .foregroundStyle(Theme.ink)
-                .lineLimit(1)
+            if keeping.isNaming(session.id, in: .heading) {
+                naming
+            } else {
+                title
+            }
             HStack(spacing: 6) {
                 StateMark(status: status)
                 Text(status.word).font(Theme.sans(Theme.Size.meta)).foregroundStyle(Theme.ink2)
             }
             .fixedSize()
+            // One put away says so by the way back it offers.
+            if session.archivedAt != nil {
+                Button("Unarchive") { keeping.unarchive(session.id) }
+                    .buttonStyle(QuietLink())
+                    .disabled(keeping.busy.contains(session.id))
+                    .fixedSize()
+                    .help("This session is archived")
+            }
             Spacer(minLength: 12)
             if let settings {
                 SettingsPickers(settings: settings)
+            }
+            if SessionList.canFork(session) {
+                fork
             }
             // The folder gives way first: whole, then by its name alone,
             // then not at all. The sidebar says it too.
@@ -181,6 +198,73 @@ private struct SessionHeading: View {
         }
         .padding(.horizontal, 20)
         .frame(height: 40)
+        // In a window too narrow for all of it the heading loses its right
+        // end, and does not spill over the list.
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .clipped()
+    }
+
+    private var title: some View {
+        Hovering { hovered in
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                Text(SessionList.title(of: session))
+                    .font(Theme.sans(Theme.Size.body, .semibold))
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+                    .onTapGesture(count: 2) { keeping.beginRename(session.id, in: .heading) }
+                Button {
+                    keeping.beginRename(session.id, in: .heading)
+                } label: {
+                    Image(systemName: "pencil").font(.system(size: 11))
+                        .foregroundStyle(Theme.ink3)
+                        .frame(width: 20, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .opacity(hovered ? 1 : 0)
+                .help("Rename session")
+                .accessibilityLabel("Rename session")
+            }
+        }
+    }
+
+    /// A field where the title stood. Return gives the name, and so does
+    /// going elsewhere; Escape keeps the old one.
+    private var naming: some View {
+        LineField(
+            label: "Session name",
+            text: Binding(get: { keeping.name }, set: { keeping.name = $0 }),
+            prompt: SessionList.title(of: session),
+            font: Theme.Paint.sans(Theme.Size.body, .semibold),
+            focusOnAppear: true,
+            submit: { keeping.commitRename() },
+            focus: { if !$0 { keeping.commitRename() } },
+            cancel: { keeping.cancelRename() }
+        )
+        .padding(.horizontal, 6)
+        .frame(minWidth: 80, maxWidth: 360, minHeight: 26)
+        .background(RoundedRectangle(cornerRadius: Theme.corner).fill(Theme.paper))
+        .overlay(RoundedRectangle(cornerRadius: Theme.corner).strokeBorder(Theme.ink, lineWidth: 1))
+    }
+
+    private var fork: some View {
+        let forking = keeping.forking == session.id
+        let asked = keeping.forkForm?.session.id == session.id
+        return HeadingPicker(
+            name: "Fork session", label: forking ? "Forking…" : "Fork", unsettled: forking, open: asked
+        ) {
+            if asked { keeping.cancelFork() } else { keeping.askFork(session.id) }
+        }
+        .disabled(forking)
+        .popover(
+            isPresented: Binding(get: { asked }, set: { if !$0 { keeping.cancelFork() } }), arrowEdge: .bottom
+        ) {
+            if let form = keeping.forkForm {
+                ForkMenu(
+                    form: form, pick: { keeping.pickFork($0) }, cancel: { keeping.cancelFork() },
+                    create: { keeping.fork() })
+            }
+        }
     }
 
     private func folder(_ path: String) -> some View {
@@ -191,6 +275,68 @@ private struct SessionHeading: View {
             .fixedSize()
             .textSelection(.enabled)
             .help(session.cwd)
+    }
+}
+
+/// The question before a fork: which agent goes on with the session.
+struct ForkMenu: View {
+    let form: ForkForm
+    let pick: (AgentKind) -> Void
+    let cancel: () -> Void
+    let create: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(ForkForm.title).font(Theme.sans(Theme.Size.small, .semibold)).foregroundStyle(Theme.ink)
+                Text(ForkForm.explains)
+                    .font(Theme.sans(Theme.Size.label))
+                    .foregroundStyle(Theme.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(12)
+            Hairline()
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(form.choices, id: \.agent) { choice in
+                    ChoiceRow(name: choice.name, note: choice.missing, checked: form.picked == choice.agent) {
+                        pick(choice.agent)
+                    }
+                    // An agent that is not there takes nothing over.
+                    .disabled(choice.missing != nil && form.picked != choice.agent)
+                    .opacity(choice.missing == nil ? 1 : 0.55)
+                }
+            }
+            .padding(.vertical, 4)
+            Hairline()
+            VStack(alignment: .leading, spacing: 10) {
+                if let words {
+                    Text(words)
+                        .font(Theme.sans(Theme.Size.label))
+                        .foregroundStyle(form.blocked == nil ? Theme.ink2 : Theme.bad)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                HStack(spacing: 8) {
+                    Button("Create fork", action: create)
+                        .buttonStyle(ChamberButton(.primary))
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(form.blocked != nil)
+                    Button("Cancel", action: cancel)
+                        .buttonStyle(ChamberButton(.plain))
+                        .keyboardShortcut(.cancelAction)
+                }
+            }
+            .padding(12)
+        }
+        .frame(width: 300)
+        .background(Theme.paper)
+    }
+
+    /// What stands over the buttons: why not, or what another agent gets.
+    /// A missing CLI is said at its own row already.
+    private var words: String? {
+        let atItsRow = form.choices.first { $0.agent == form.picked }?.missing
+        guard let blocked = form.blocked else { return form.note }
+        return blocked == atItsRow ? nil : blocked
     }
 }
 

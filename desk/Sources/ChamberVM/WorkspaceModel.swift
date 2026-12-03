@@ -108,6 +108,9 @@ public final class WorkspaceModel {
         start = StartModel(starter: starter, keeper: startKeeper, sidebar: sidebar)
         keeping = KeepingModel(keeper: keeper, sidebar: sidebar, sleep: sleep)
         keeping.gone = { [weak self] _ in self?.leaveIfGone() }
+        keeping.agents = { [weak self] in self?.start.form.agents ?? [] }
+        // A fork is made to go on in.
+        keeping.forked = { [weak self] in self?.open($0.id) }
         // A session says nothing until its first turn: the list is asked,
         // and the new one is opened.
         start.started = { [weak self] session in
