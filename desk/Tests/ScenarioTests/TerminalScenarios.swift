@@ -61,4 +61,49 @@ import Testing
             }
         }
     }
+
+    @Test func secondClientTakesControlOfAResumableTerminal() async throws {
+        try await withServer(terminalV2: true) { server in
+            let api = APIClient(address: server.address)
+            let list = try await api.terminals()
+            #expect(list.protocolVersion == 2)
+            let shell = try await api.openTerminal(in: try server.folder("resume"), cols: 80, rows: 24)
+            let socket = TerminalSocket(address: server.address)
+            let first = socket.connectV2(to: shell.id, client: UUID())
+            defer { first.close() }
+            let firstHello = try await first.receive()
+            guard case .control(let hello) = firstHello else {
+                Issue.record("expected a hello before output")
+                return
+            }
+            #expect(hello.type == "hello")
+            #expect(hello.owner == true)
+            #expect(hello.run == list.run)
+            let second = socket.connectV2(to: shell.id, client: UUID())
+            defer { second.close() }
+            guard case .control(let watching) = try await second.receive() else {
+                Issue.record("expected a second hello")
+                return
+            }
+            #expect(watching.owner == false)
+            try await second.takeControl()
+            var acknowledged: UInt64 = 0
+            while true {
+                switch try await second.receive() {
+                case .output(_, _, let bytes):
+                    acknowledged += UInt64(bytes.count)
+                    try await second.acknowledge(acknowledged)
+                case .control(let message) where message.type == "control" && message.owner == true:
+                    let epoch = try #require(message.epoch)
+                    #expect(epoch > (hello.epoch ?? 0))
+                    let offset = try #require(message.written)
+                    try await second.write(Data("exit 13\n".utf8), epoch: epoch, offset: offset)
+                case .control(let message) where message.type == "exit":
+                    #expect(message.code == 13)
+                    return
+                default: break
+                }
+            }
+        }
+    }
 }

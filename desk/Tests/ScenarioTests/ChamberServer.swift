@@ -62,7 +62,7 @@ final class ChamberServer: Sendable {
         return .success(out)
     }()
 
-    static func start() async throws -> ChamberServer {
+    static func start(terminalV2: Bool = false) async throws -> ChamberServer {
         let bin = try binaries.get()
         let scratch = FileManager.default.temporaryDirectory.appending(path: "chamber-desk-\(UUID().uuidString)")
         let data = scratch.appending(path: "data")
@@ -73,6 +73,7 @@ final class ChamberServer: Sendable {
         let process = Process()
         process.executableURL = bin.appending(path: "go-chamber")
         process.arguments = ["-addr", "127.0.0.1:0", "-data", data.path(), "-tmux=false", "-rtc-ice", "[]"]
+        if terminalV2 { process.arguments?.append("-terminal-v2") }
         var environment = ProcessInfo.processInfo.environment
         environment["PATH"] = bin.appending(path: "fakes").path() + ":" + (environment["PATH"] ?? "/usr/bin:/bin")
         environment["CLAUDE_CONFIG_DIR"] = scratch.appending(path: "claude").path()
@@ -119,9 +120,9 @@ final class ChamberServer: Sendable {
 /// Runs body against a fresh server and stops it afterwards, pass or fail.
 /// The body runs where the test does, on the main actor for a view model's.
 func withServer<T: Sendable>(
-    isolation: isolated (any Actor)? = #isolation, _ body: (ChamberServer) async throws -> T
+    terminalV2: Bool = false, isolation: isolated (any Actor)? = #isolation, _ body: (ChamberServer) async throws -> T
 ) async throws -> T {
-    let server = try await ChamberServer.start()
+    let server = try await ChamberServer.start(terminalV2: terminalV2)
     do {
         let result = try await body(server)
         server.stop()

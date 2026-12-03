@@ -12,15 +12,29 @@ public struct TerminalSocket: Sendable {
     }
 
     public func connectV1(to id: TerminalID) -> TerminalV1Connection {
+        TerminalV1Connection(task: connect(to: id))
+    }
+
+    public func connectV2(to id: TerminalID, client: UUID) -> TerminalV2Connection {
+        TerminalV2Connection(
+            task: connect(
+                to: id,
+                query: [
+                    URLQueryItem(name: "v", value: "2"), URLQueryItem(name: "client", value: client.uuidString),
+                ]))
+    }
+
+    private func connect(to id: TerminalID, query: [URLQueryItem] = []) -> URLSessionWebSocketTask {
         let url = address.baseURL.appending(path: "api/terminals").appending(component: id).appending(path: "pty")
         var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
         parts?.scheme = url.scheme == "https" ? "wss" : "ws"
+        if !query.isEmpty { parts?.queryItems = query }
         var request = URLRequest(url: parts?.url ?? url)
         request.setValue("Bearer \(address.token)", forHTTPHeaderField: "Authorization")
         let task = session.webSocketTask(with: request)
         task.maximumMessageSize = 16 << 20
         task.resume()
-        return TerminalV1Connection(task: task)
+        return task
     }
 }
 
