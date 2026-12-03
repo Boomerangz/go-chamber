@@ -736,6 +736,15 @@ let filling = [
         #expect(verdict.matched, "\(verdict)")
     }
 
+    @Test func theOverviewShowsAResultUntilItIsSeen() async throws {
+        let done = SessionSnapshot(
+            id: "done", agent: .claude, cwd: "/work/example", status: .idle, title: "Проверка сборки", endedAt: noon)
+        let room = try await room(sessions: [done], waiting: [])
+        let result = try Snapshot.verify(
+            OverviewWindow(workspace: room.model), named: "session-overview", size: CGSize(width: 460, height: 340))
+        #expect(result.matched, "\(result)")
+    }
+
     @Test func aFormToFill() async throws {
         let room = try await room(open: "ask", history: CannedHistory(events: shortTalk), waiting: filling)
         room.model.requests.first?.values.set("igorzygin/go-chamber", for: "repo")

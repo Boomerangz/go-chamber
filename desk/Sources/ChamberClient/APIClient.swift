@@ -55,6 +55,54 @@ public struct APIClient: Sendable {
         try await call("GET", "api/health")
     }
 
+    public func diagnostics() async throws -> Diagnostics {
+        try await call("GET", "api/diagnostics")
+    }
+
+    public func serverMetrics() async throws -> ServerMetrics {
+        try await call("GET", "api/server")
+    }
+
+    public func diagnosticsRoundTrip() async throws -> Duration {
+        var request = URLRequest(url: EventSocket.url(for: address, path: "api/diagnostics/ws"))
+        request.setValue("Bearer \(address.token)", forHTTPHeaderField: "Authorization")
+        let socket = URLSession.shared.webSocketTask(with: request)
+        socket.resume()
+        // A receive can outlast the upgrade timeout. Closing the task also
+        // releases it immediately when the diagnostics panel is dismissed.
+        let deadline = Task {
+            try await Task.sleep(for: .seconds(5))
+            socket.cancel(with: .goingAway, reason: nil)
+        }
+        defer {
+            deadline.cancel()
+            socket.cancel(with: .normalClosure, reason: nil)
+        }
+        return try await withTaskCancellationHandler {
+            func echo(_ text: String) async throws {
+                try await socket.send(.string(text))
+                guard case .string(let reply) = try await socket.receive(), reply == text else {
+                    throw APIError.malformed("unexpected diagnostic echo")
+                }
+            }
+            try await echo("ready")
+            let start = ContinuousClock.now
+            try await echo("sample")
+            return start.duration(to: .now)
+        } onCancel: {
+            socket.cancel(with: .goingAway, reason: nil)
+        }
+    }
+
+    public func externalSessions() async throws -> [ExternalSession] {
+        try await call("GET", "api/history")
+    }
+
+    public func importSession(_ candidate: ExternalSession) async throws -> SessionSnapshot {
+        try await decode(
+            post("api/history/import", ImportHistory(agent: candidate.agent, nativeId: candidate.nativeId)))
+    }
+
     public func sessions() async throws -> [SessionSnapshot] {
         try await call("GET", "api/sessions")
     }

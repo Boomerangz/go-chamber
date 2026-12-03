@@ -12,8 +12,8 @@ public struct EventSocket: Sendable {
         self.session = session
     }
 
-    static func url(for address: ServerAddress) -> URL {
-        let http = address.baseURL.appending(path: "api/ws")
+    static func url(for address: ServerAddress, path: String = "api/ws") -> URL {
+        let http = address.baseURL.appending(path: path)
         var parts = URLComponents(url: http, resolvingAgainstBaseURL: false)
         parts?.scheme = http.scheme == "https" ? "wss" : "ws"
         return parts?.url ?? http

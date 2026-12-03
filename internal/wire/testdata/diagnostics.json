@@ -1,0 +1,60 @@
+{
+  "uptimeSeconds": 25.5,
+  "goroutines": 22,
+  "heapBytes": 21,
+  "events": {
+    "published": 28,
+    "persistCalls": 31,
+    "persistErrors": 32,
+    "persistMeanMs": 32.5,
+    "persistMaxMs": 31.5,
+    "lockWaitMeanMs": 33.5,
+    "lockWaitMaxMs": 32.5
+  },
+  "terminals": [
+    {
+      "unackedOutputBytes": 43,
+      "id": "diagnostics.Terminals[0].ID",
+      "clients": 32,
+      "queuedBytes": 36,
+      "outputBytes": 36,
+      "laggedClients": 38
+    }
+  ],
+  "clis": [
+    {
+      "agent": "diagnostics.CLIs[0].Agent",
+      "name": "diagnostics.CLIs[0].Name",
+      "capabilities": {
+        "steer": true,
+        "images": true,
+        "fork": true,
+        "subagents": true,
+        "permissionModes": true,
+        "approvalReviewer": true,
+        "login": true,
+        "quotas": true,
+        "historyImport": true
+      },
+      "found": true,
+      "path": "diagnostics.CLIs[0].Path",
+      "hint": "diagnostics.CLIs[0].Hint"
+    }
+  ],
+  "rtc": [
+    {
+      "id": "diagnostics.RTC[0].ID",
+      "active": true,
+      "connectionState": "diagnostics.RTC[0].Connection",
+      "iceState": "diagnostics.RTC[0].ICE",
+      "candidatePairs": {
+        "total": 39,
+        "succeeded": 43,
+        "requestsSent": 46,
+        "responsesReceived": 51,
+        "requestsReceived": 50,
+        "responsesSent": 47
+      }
+    }
+  ]
+}

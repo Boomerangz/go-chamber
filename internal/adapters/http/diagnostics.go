@@ -9,6 +9,7 @@ import (
 
 	"github.com/igorzygin/go-chamber/internal/adapters/hub"
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/wire"
 )
 
 func (s *server) diagnosticsRoutes() {
@@ -49,15 +50,7 @@ func (s *server) diagnostics(w http.ResponseWriter, _ *http.Request) {
 		terminals = provider.Diagnostics()
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, struct {
-		UptimeSeconds float64                  `json:"uptimeSeconds"`
-		Goroutines    int                      `json:"goroutines"`
-		HeapBytes     uint64                   `json:"heapBytes"`
-		Events        hub.Stats                `json:"events"`
-		Terminals     []app.TerminalDiagnostic `json:"terminals"`
-		CLIs          []app.CLIStatus          `json:"clis"`
-		RTC           []rtcDiagnostic          `json:"rtc,omitempty"`
-	}{time.Since(s.started).Seconds(), runtime.NumGoroutine(), memory.HeapAlloc, events, terminals, s.clis(), s.rtcStats.snapshot()})
+	writeJSON(w, http.StatusOK, wire.Diagnostics{UptimeSeconds: time.Since(s.started).Seconds(), Goroutines: runtime.NumGoroutine(), HeapBytes: memory.HeapAlloc, Events: events, Terminals: terminals, CLIs: s.clis(), RTC: s.rtcStats.snapshot()})
 }
 
 // A separate bounded echo channel measures round trips with the browser's

@@ -237,6 +237,7 @@ extension FocusedValues {
 /// The Go menu, and the View menu's line for the list: the ways about the
 /// window in front by the keyboard.
 public struct GoCommands: Commands {
+    @Environment(\.openWindow) private var openWindow
     @FocusedValue(\.workspace) private var workspace
 
     public init() {}
@@ -249,6 +250,18 @@ public struct GoCommands: Commands {
             .keyboardShortcut("s", modifiers: [.command, .control])
             .disabled(workspace == nil)
         }
+        CommandMenu("Server") {
+            Toggle(
+                "Session Sounds",
+                isOn: Binding(get: { workspace?.chimes?.enabled ?? false }, set: { workspace?.chimes?.enabled = $0 })
+            )
+            .disabled(workspace?.chimes == nil)
+            Divider()
+            Button("Diagnostics…") { workspace?.reports?.presented = .diagnostics }
+                .disabled(workspace?.reports == nil)
+            Button("Server Monitor…") { workspace?.reports?.presented = .monitor }
+                .disabled(workspace?.reports == nil)
+        }
         CommandMenu("Terminal") {
             Button("Show Terminal Panel") { workspace?.terminals?.place = .dock }
                 .keyboardShortcut("`", modifiers: .control)
@@ -260,8 +273,11 @@ public struct GoCommands: Commands {
         }
         CommandMenu("Go") {
             Group {
+                Button("Session Overview") { openWindow(id: "overview") }
                 Button("Go to Session…") { workspace?.switcher.toggle() }
                     .keyboardShortcut("k", modifiers: .command)
+                Button("Import CLI History…") { workspace?.showsImports = true }
+                    .disabled(workspace?.imports == nil)
                 Button("Search Sessions") { workspace?.searchSessions() }
                     .keyboardShortcut("f", modifiers: [.command, .shift])
                 Divider()

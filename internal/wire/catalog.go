@@ -7,6 +7,11 @@ import "github.com/igorzygin/go-chamber/internal/domain"
 func Published() map[string]any {
 	return map[string]any{
 		// Responses.
+		"delivery_stats":       DeliveryStats{},
+		"ice_check_counters":   ICECheckCounters{},
+		"rtc_diagnostic":       RTCDiagnostic{},
+		"diagnostics":          Diagnostics{},
+		"server_metrics":       domain.ServerMetrics{},
 		"session":              domain.SessionSnapshot{},
 		"event":                domain.Event{},
 		"request":              domain.Request{},

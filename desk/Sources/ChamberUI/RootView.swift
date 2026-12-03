@@ -76,6 +76,7 @@ struct Workspace: View {
     @State private var finds = FindTargets()
 
     var body: some View {
+        @Bindable var model = model
         HStack(spacing: 0) {
             if model.showsSidebar {
                 SidebarView(
@@ -113,6 +114,15 @@ struct Workspace: View {
         .overlay {
             if model.switcher.isOpen { SwitcherOverlay(model: model.switcher, now: now) }
         }
+        .sheet(isPresented: $model.showsImports) {
+            if let imports = model.imports {
+                ImportHistoryPanel(model: imports) { session in
+                    model.sidebar.learn(session)
+                    model.open(session.id)
+                }.task { await imports.load() }
+            }
+        }
+        .background { if let reports = model.reports { ServerReportsPresenter(model: reports) } }
         .background(WindowAttention { model.attend($0) })
         .focusedSceneValue(\.startSession, model.start)
         .focusedSceneValue(\.workspace, model)

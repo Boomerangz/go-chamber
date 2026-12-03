@@ -1,3 +1,4 @@
+import AppKit
 import ChamberClient
 import ChamberPlatform
 import ChamberUI
@@ -8,10 +9,16 @@ import SwiftUI
 /// views meet.
 @main
 struct ChamberDeskApp: App {
+    private static let badge = DockBadge()
     private static let store = ConnectionStore()
+    private static let chimes = SessionChimes(
+        enabled: UserDefaults.standard.bool(forKey: "sessionChimes"),
+        save: { UserDefaults.standard.set($0, forKey: "sessionChimes") },
+        play: { chime in NSSound(named: chime == .request ? "Glass" : "Pop")?.play() })
     private static let notifier = SystemNotifier()
     /// The reading setup, one for every window.
     private static let look = AppearanceModel(keeper: AppearanceStore())
+    @State private var activeWorkspace: WorkspaceModel?
     @State private var connect = ConnectModel(keeper: store, probe: HealthProbe())
 
     init() {
@@ -25,6 +32,13 @@ struct ChamberDeskApp: App {
             Dressed(by: Self.look) {
                 rootView
             }
+            .onChange(of: activeWorkspace?.sidebar.waitingCount, initial: true) { _, waiting in
+                Self.badge.show(waiting: waiting ?? 0)
+            }
+            .onChange(of: connect.state) { _, state in
+                if case .connected = state {} else { activeWorkspace = nil }
+            }
+            .onDisappear { activeWorkspace = nil }
         }
         .defaultSize(width: 1100, height: 720)
         .commands {
@@ -36,6 +50,15 @@ struct ChamberDeskApp: App {
                     .keyboardShortcut(",", modifiers: [.command, .shift])
             }
         }
+        Window("Session Overview", id: "overview") {
+            Dressed(by: Self.look) {
+                if case .connected = connect.state {
+                    OverviewWindow(workspace: activeWorkspace)
+                } else {
+                    OverviewWindow(workspace: nil)
+                }
+            }
+        }.defaultSize(width: 460, height: 560)
         Settings {
             Dressed(by: Self.look, titleBar: false) {
                 SettingsView(model: Self.look)
@@ -54,15 +77,17 @@ struct ChamberDeskApp: App {
                 terminals: TerminalWorkspaceModel(server: client) { id, version in
                     TerminalPaneConnection(address: address, terminal: id, version: version)
                 },
-                changesSource: client, quotas: client, accounts: client,
+                changesSource: client, externalHistory: client, reportsSource: client, quotas: client, accounts: client,
                 completions: client, files: client, pictures: client,
                 shrink: { Thumbnail.shrink($0) }, keeper: client, seen: client, notifier: Self.notifier,
+                chimes: Self.chimes,
                 startKeeper: StartStore(server: server),
                 drafts: DraftStore(server: server),
                 lastOpen: Self.store.lastSession(on: server),
                 remember: { Self.store.saveLastSession($0, on: server) })
             // A notice the owner chose leads to its session.
             Self.notifier.opened = { [weak model] in model?.open($0) }
+            activeWorkspace = model
             return model
         }
     }

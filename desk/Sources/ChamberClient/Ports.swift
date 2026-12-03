@@ -135,3 +135,7 @@ extension APIClient: ChangesSource {
         }
     }
 }
+
+extension APIClient: ExternalHistorySource {}
+
+extension APIClient: ServerReportsSource {}

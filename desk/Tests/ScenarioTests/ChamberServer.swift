@@ -39,6 +39,7 @@ final class ChamberServer: Sendable {
             ("go-chamber", "./cmd/go-chamber"),
             ("fakes/claude", "./testutil/fakeclaude"),
             ("fakes/codex", "./testutil/fakecodex"),
+            ("fakes/opencode", "./testutil/fakeopencode"),
         ]
         for (name, package) in targets {
             let build = Process()

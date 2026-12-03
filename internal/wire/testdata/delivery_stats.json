@@ -1,0 +1,9 @@
+{
+  "published": 24,
+  "persistCalls": 27,
+  "persistErrors": 28,
+  "persistMeanMs": 28.5,
+  "persistMaxMs": 27.5,
+  "lockWaitMeanMs": 29.5,
+  "lockWaitMaxMs": 28.5
+}

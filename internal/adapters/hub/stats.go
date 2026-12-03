@@ -1,18 +1,14 @@
 package hub
 
-import "time"
+import (
+	"time"
+
+	"github.com/igorzygin/go-chamber/internal/wire"
+)
 
 // Stats describes delivery work since server startup. Timings cover the hub's
 // lock wait and persistent Append calls, rather than agent/model execution.
-type Stats struct {
-	Published      uint64  `json:"published"`
-	PersistCalls   uint64  `json:"persistCalls"`
-	PersistErrors  uint64  `json:"persistErrors"`
-	PersistMeanMs  float64 `json:"persistMeanMs"`
-	PersistMaxMs   float64 `json:"persistMaxMs"`
-	LockWaitMeanMs float64 `json:"lockWaitMeanMs"`
-	LockWaitMaxMs  float64 `json:"lockWaitMaxMs"`
-}
+type Stats = wire.DeliveryStats
 
 type timings struct {
 	published, calls, errors uint64

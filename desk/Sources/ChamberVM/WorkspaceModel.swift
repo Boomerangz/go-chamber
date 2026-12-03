@@ -30,6 +30,13 @@ public final class WorkspaceModel {
     @ObservationIgnored private let changesSource: (any ChangesSource)?
     public private(set) var changes: ChangesModel?
     public var showsChanges = false
+    public private(set) var overviewFailure: String?
+    @ObservationIgnored private let seenReporter: any SeenReporter
+    @ObservationIgnored private var overviewFeeds: [SessionID: TranscriptModel] = [:]
+    public let chimes: SessionChimes?
+    public let reports: ServerReportsModel?
+    public let imports: ImportHistoryModel?
+    public var showsImports = false
     public let terminals: TerminalWorkspaceModel?
     public let sidebar: SidebarModel
     /// The form a new session starts from.
@@ -92,17 +99,20 @@ public final class WorkspaceModel {
         sidebar: SidebarModel, history: any HistorySource, actions: any SessionActions,
         answers: any RequestAnswers, starter: any SessionStarter, settings: any SessionSettings,
         terminals: TerminalWorkspaceModel? = nil, changesSource: (any ChangesSource)? = nil,
+        externalHistory: (any ExternalHistorySource)? = nil, reportsSource: (any ServerReportsSource)? = nil,
         quotas: any QuotaSource = NoQuotas(), accounts: any AccountSource = NoAccounts(),
         completions: any CompletionSource = NoCompletions(), files: any FileSource = NoFiles(),
         pictures: any PictureSource = NoPictures(),
         shrink: @escaping @Sendable (Data) -> Data? = { $0 },
         keeper: any SessionKeeper = NoKeeper(), seen: any SeenReporter = NoSeen(),
-        notifier: any OwnerNotifier = NoNotices(),
+        notifier: any OwnerNotifier = NoNotices(), chimes: SessionChimes? = nil,
         startKeeper: any StartKeeper = MemoryStart(),
         drafts: any DraftKeeper = MemoryDrafts(), lastOpen: SessionID? = nil,
         remember: @escaping @MainActor (SessionID?) -> Void = { _ in },
         sleep: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
     ) {
+        reports = reportsSource.map { ServerReportsModel(source: $0) }
+        imports = externalHistory.map { ImportHistoryModel(source: $0) }
         self.changesSource = changesSource
         self.terminals = terminals
         self.sidebar = sidebar
@@ -112,6 +122,8 @@ public final class WorkspaceModel {
         settingsServer = settings
         catalog = ModelCatalog(settings: settings)
         self.notifier = notifier
+        self.chimes = chimes
+        seenReporter = seen
         self.completions = completions
         self.files = files
         pictureSource = pictures
@@ -154,6 +166,52 @@ public final class WorkspaceModel {
     public func run() async {
         Task { await start.load() }
         await sidebar.run()
+    }
+
+    public var overviewSessions: [SessionSnapshot] {
+        let listed = sidebar.listed.filter { session in
+            guard session.archivedAt == nil else { return false }
+            if sidebar.waiting(in: session.id) > 0 { return true }
+            return session.parentId == nil && (session.status == .running || SessionList.isUnseen(session))
+        }
+        func priority(_ session: SessionSnapshot) -> Int {
+            if sidebar.waiting(in: session.id) > 0 { return 0 }
+            return session.status == .running ? 1 : 2
+        }
+        return listed.sorted { lhs, rhs in
+            if priority(lhs) != priority(rhs) { return priority(lhs) < priority(rhs) }
+            return (lhs.activeAt ?? .distantPast) > (rhs.activeAt ?? .distantPast)
+        }
+    }
+
+    public func overviewFeed(for id: SessionID) -> TranscriptModel {
+        if let existing = overviewFeeds[id] { return existing }
+        let feed = TranscriptModel(session: id, history: history, sleep: sleep)
+        overviewFeeds[id] = feed
+        return feed
+    }
+
+    public func closeOverviewFeed(_ id: SessionID) {
+        overviewFeeds.removeValue(forKey: id)?.close()
+    }
+
+    public func dismissResult(_ id: SessionID) async {
+        do {
+            sidebar.learn(try await seenReporter.markSeen(id, upTo: nil))
+            overviewFailure = nil
+        } catch { overviewFailure = String(describing: error) }
+    }
+
+    public func overviewRequests(for id: SessionID) -> [RequestModel] {
+        sidebar.requests(of: id).map { card(for: $0) }
+    }
+
+    private func card(for request: Request) -> RequestModel {
+        if let stored = cards[request.id] { return stored }
+        let card = RequestModel(
+            RequestCard(request, agent: sidebar.session(request.sessionId)?.agent), answers: answers, sleep: sleep)
+        cards[request.id] = card
+        return card
     }
 
     /// Goes a session down (1) or up (-1) the list as it stands: what a
@@ -320,6 +378,7 @@ public final class WorkspaceModel {
         case .serverVersion:
             // A socket hears only what happens from now on: what was said
             // before it connected is in history.
+            for feed in overviewFeeds.values { Task { await feed.resync() } }
             pictures.tryAgain()
             if let transcript { catchUp(transcript) }
             Task { await greet() }
@@ -328,6 +387,7 @@ public final class WorkspaceModel {
                 Task { await changes.refresh() }
             }
             quotas.hear(event)
+            overviewFeeds[event.sessionId]?.receive(event)
             transcript?.receive(event)
             // Where the owner stopped may have moved on another device.
             if event.session != nil, event.sessionId == sidebar.activeID { read() }
@@ -358,8 +418,9 @@ public final class WorkspaceModel {
     private func tell(_ event: Event) {
         let id = event.sessionId
         let watching = sidebar.presence.isWatching(id)
+        chimes?.hear(event.type, audibleHere: watching || sidebar.presence.isOwnersLast)
         switch notices.move(for: event, in: sidebar.session(id), watching: watching) {
-        case .show(let notice): notifier.show(notice, aloud: sidebar.presence.isOwnersLast)
+        case .show(let notice): notifier.show(notice, aloud: chimes == nil && sidebar.presence.isOwnersLast)
         case .withdraw(let tag): notifier.withdraw(tag: tag)
         case nil: break
         }
@@ -438,11 +499,7 @@ public final class WorkspaceModel {
     /// A card is made once per request and dropped when the request is.
     private func followRequests() {
         let waiting = sidebar.activeID.map(sidebar.requests(of:)) ?? []
-        let agent = sidebar.open?.agent
-        let shown = waiting.map { request in
-            cards[request.id] ?? RequestModel(RequestCard(request, agent: agent), answers: answers, sleep: sleep)
-        }
-        for card in shown { cards[card.id] = card }
+        let shown = waiting.map { card(for: $0) }
         let open = sidebar.openRequests
         cards = cards.filter { open.contains($0.key) }
         if shown.map(\.id) != requests.map(\.id) || zip(shown, requests).contains(where: { $0 !== $1 }) {

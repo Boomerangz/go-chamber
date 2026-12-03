@@ -6,17 +6,11 @@ import (
 	"sync"
 
 	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/go-chamber/internal/wire"
 	"github.com/pion/webrtc/v4"
 )
 
-type iceCheckCounters struct {
-	Total             int    `json:"total"`
-	Succeeded         int    `json:"succeeded"`
-	RequestsSent      uint64 `json:"requestsSent"`
-	ResponsesReceived uint64 `json:"responsesReceived"`
-	RequestsReceived  uint64 `json:"requestsReceived"`
-	ResponsesSent     uint64 `json:"responsesSent"`
-}
+type iceCheckCounters = wire.ICECheckCounters
 
 func rtcCheckCounters(stats webrtc.StatsReport) iceCheckCounters {
 	var out iceCheckCounters
@@ -37,13 +31,7 @@ func rtcCheckCounters(stats webrtc.StatsReport) iceCheckCounters {
 	return out
 }
 
-type rtcDiagnostic struct {
-	ID             domain.TerminalID `json:"id"`
-	Active         bool              `json:"active"`
-	Connection     string            `json:"connectionState"`
-	ICE            string            `json:"iceState"`
-	CandidatePairs iceCheckCounters  `json:"candidatePairs"`
-}
+type rtcDiagnostic = wire.RTCDiagnostic
 
 func rtcDiagnosticFor(id domain.TerminalID, pc *webrtc.PeerConnection, active bool) rtcDiagnostic {
 	return rtcDiagnostic{ID: id, Active: active, Connection: pc.ConnectionState().String(), ICE: pc.ICEConnectionState().String(), CandidatePairs: rtcCheckCounters(pc.GetStats())}

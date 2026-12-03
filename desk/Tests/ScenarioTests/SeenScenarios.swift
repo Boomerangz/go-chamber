@@ -27,12 +27,13 @@ private let away = Attention(visible: false, focused: false)
 /// had, so that nobody has read it.
 @MainActor
 private func desk(
-    on server: ChamberServer, _ body: @MainActor (WorkspaceModel, SessionID, APIClient) async throws -> Void
+    on server: ChamberServer, chimes: SessionChimes? = nil,
+    _ body: @MainActor (WorkspaceModel, SessionID, APIClient) async throws -> Void
 ) async throws {
     let client = APIClient(address: server.address)
     let model = WorkspaceModel(
         sidebar: SidebarModel(sessions: client, events: EventSocket(address: server.address)), history: client,
-        actions: client, answers: client, starter: client, settings: client, seen: client)
+        actions: client, answers: client, starter: client, settings: client, seen: client, chimes: chimes)
     let running = Task { await model.run() }
     defer { running.cancel() }
     try await eventually("online") { model.sidebar.connection == .online && model.sidebar.isLoaded }
@@ -94,6 +95,22 @@ private func desk(
             // news starts at the reply to it.
             model.attend(here)
             try await eventually("the mark") { model.transcript?.firstNew == reply }
+        }
+    }
+}
+
+@MainActor @Test func aFinishedTurnIsAnnouncedAndDismissedInTheOverview() async throws {
+    try await withServer { server in
+        var played: [SessionChime] = []
+        let chimes = SessionChimes(enabled: true, save: { _ in }, play: { played.append($0) })
+        try await desk(on: server, chimes: chimes) { model, id, client in
+            #expect(played == [.done])
+            #expect(model.overviewSessions.map(\.id) == [id])
+            await model.dismissResult(id)
+            #expect(model.overviewSessions.isEmpty)
+            #expect(model.sidebar.activeID == nil)
+            let elsewhere = try #require(try await client.sessions().first { $0.id == id })
+            #expect(!SessionList.isUnseen(elsewhere))
         }
     }
 }

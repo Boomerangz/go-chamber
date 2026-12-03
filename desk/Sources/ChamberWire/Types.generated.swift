@@ -244,6 +244,26 @@ public enum Decision: RawRepresentable, Codable, Sendable, Hashable {
     }
 }
 
+public struct DeliveryStats: Codable, Sendable, Equatable {
+    public var published: UInt64
+    public var persistCalls: UInt64
+    public var persistErrors: UInt64
+    public var persistMeanMs: Double
+    public var persistMaxMs: Double
+    public var lockWaitMeanMs: Double
+    public var lockWaitMaxMs: Double
+
+    public init(published: UInt64, persistCalls: UInt64, persistErrors: UInt64, persistMeanMs: Double, persistMaxMs: Double, lockWaitMeanMs: Double, lockWaitMaxMs: Double) {
+        self.published = published
+        self.persistCalls = persistCalls
+        self.persistErrors = persistErrors
+        self.persistMeanMs = persistMeanMs
+        self.persistMaxMs = persistMaxMs
+        self.lockWaitMeanMs = lockWaitMeanMs
+        self.lockWaitMaxMs = lockWaitMaxMs
+    }
+}
+
 public struct Delta: Codable, Sendable, Equatable {
     public var itemId: ItemID
     public var text: String
@@ -251,6 +271,26 @@ public struct Delta: Codable, Sendable, Equatable {
     public init(itemId: ItemID, text: String) {
         self.itemId = itemId
         self.text = text
+    }
+}
+
+public struct Diagnostics: Codable, Sendable, Equatable {
+    public var uptimeSeconds: Double
+    public var goroutines: Int
+    public var heapBytes: UInt64
+    public var events: DeliveryStats
+    public var terminals: [TerminalDiagnostic]?
+    public var clis: [CLIStatus]?
+    public var rtc: [RTCDiagnostic]?
+
+    public init(uptimeSeconds: Double, goroutines: Int, heapBytes: UInt64, events: DeliveryStats, terminals: [TerminalDiagnostic]? = nil, clis: [CLIStatus]? = nil, rtc: [RTCDiagnostic]? = nil) {
+        self.uptimeSeconds = uptimeSeconds
+        self.goroutines = goroutines
+        self.heapBytes = heapBytes
+        self.events = events
+        self.terminals = terminals
+        self.clis = clis
+        self.rtc = rtc
     }
 }
 
@@ -615,6 +655,24 @@ public enum HookOutcome: RawRepresentable, Codable, Sendable, Hashable {
     }
 }
 
+public struct ICECheckCounters: Codable, Sendable, Equatable {
+    public var total: Int
+    public var succeeded: Int
+    public var requestsSent: UInt64
+    public var responsesReceived: UInt64
+    public var requestsReceived: UInt64
+    public var responsesSent: UInt64
+
+    public init(total: Int, succeeded: Int, requestsSent: UInt64, responsesReceived: UInt64, requestsReceived: UInt64, responsesSent: UInt64) {
+        self.total = total
+        self.succeeded = succeeded
+        self.requestsSent = requestsSent
+        self.responsesReceived = responsesReceived
+        self.requestsReceived = requestsReceived
+        self.responsesSent = responsesSent
+    }
+}
+
 public struct ImageUpload: Codable, Sendable, Equatable {
     public var id: String
     public var mimeType: String
@@ -902,6 +960,20 @@ public struct PresenceFrame: Codable, Sendable, Equatable {
     }
 }
 
+public struct ProcessMetrics: Codable, Sendable, Equatable {
+    public var pid: Int32
+    public var name: String
+    public var cpuPercent: Double?
+    public var memoryBytes: UInt64
+
+    public init(pid: Int32, name: String, cpuPercent: Double? = nil, memoryBytes: UInt64) {
+        self.pid = pid
+        self.name = name
+        self.cpuPercent = cpuPercent
+        self.memoryBytes = memoryBytes
+    }
+}
+
 public struct PushKey: Codable, Sendable, Equatable {
     public var key: String
 
@@ -945,6 +1017,22 @@ public struct QuotaWindow: Codable, Sendable, Equatable {
         self.usedPct = usedPct
         self.resetsAt = resetsAt
         self.status = status
+    }
+}
+
+public struct RTCDiagnostic: Codable, Sendable, Equatable {
+    public var id: TerminalID
+    public var active: Bool
+    public var connectionState: String
+    public var iceState: String
+    public var candidatePairs: ICECheckCounters
+
+    public init(id: TerminalID, active: Bool, connectionState: String, iceState: String, candidatePairs: ICECheckCounters) {
+        self.id = id
+        self.active = active
+        self.connectionState = connectionState
+        self.iceState = iceState
+        self.candidatePairs = candidatePairs
     }
 }
 
@@ -1095,6 +1183,28 @@ public struct SendMessage: Codable, Sendable, Equatable {
     public init(text: String, images: [String]? = nil) {
         self.text = text
         self.images = images
+    }
+}
+
+public struct ServerMetrics: Codable, Sendable, Equatable {
+    public var sampledAt: Date
+    public var cores: Int
+    public var cpuPercent: Double?
+    public var memoryTotal: UInt64
+    public var memoryUsed: UInt64
+    public var load: [Double]
+    public var processes: [ProcessMetrics]?
+    public var processesPartial: Bool
+
+    public init(sampledAt: Date, cores: Int, cpuPercent: Double? = nil, memoryTotal: UInt64, memoryUsed: UInt64, load: [Double], processes: [ProcessMetrics]? = nil, processesPartial: Bool) {
+        self.sampledAt = sampledAt
+        self.cores = cores
+        self.cpuPercent = cpuPercent
+        self.memoryTotal = memoryTotal
+        self.memoryUsed = memoryUsed
+        self.load = load
+        self.processes = processes
+        self.processesPartial = processesPartial
     }
 }
 
@@ -1305,6 +1415,24 @@ public struct TerminalControl: Codable, Sendable, Equatable {
         self.type = type
         self.cols = cols
         self.rows = rows
+    }
+}
+
+public struct TerminalDiagnostic: Codable, Sendable, Equatable {
+    public var unackedOutputBytes: Int?
+    public var id: TerminalID
+    public var clients: Int
+    public var queuedBytes: Int
+    public var outputBytes: UInt64
+    public var laggedClients: UInt64
+
+    public init(unackedOutputBytes: Int? = nil, id: TerminalID, clients: Int, queuedBytes: Int, outputBytes: UInt64, laggedClients: UInt64) {
+        self.unackedOutputBytes = unackedOutputBytes
+        self.id = id
+        self.clients = clients
+        self.queuedBytes = queuedBytes
+        self.outputBytes = outputBytes
+        self.laggedClients = laggedClients
     }
 }
 

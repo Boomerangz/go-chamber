@@ -1,0 +1,14 @@
+{
+  "id": "rtc_diagnostic.ID",
+  "active": true,
+  "connectionState": "rtc_diagnostic.Connection",
+  "iceState": "rtc_diagnostic.ICE",
+  "candidatePairs": {
+    "total": 35,
+    "succeeded": 39,
+    "requestsSent": 42,
+    "responsesReceived": 47,
+    "requestsReceived": 46,
+    "responsesSent": 43
+  }
+}

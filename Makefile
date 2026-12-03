@@ -10,7 +10,7 @@ DESK_SWIFT = $(shell find desk/Sources desk/Tests desk/Package.swift -name '*.sw
 # plugin off the compiler's path, so @Test does not expand; pass it.
 SWIFT_TESTING_PLUGINS = $(shell dirname "$$(xcrun --find swift)")/../lib/swift/host/plugins/testing
 
-.PHONY: all dev build web test test-web test-protocol-tools cover-gate cover-gate-go mutate mutate-go mutate-web lint lint-go lint-web lint-desk test-desk cover-gate-desk desk-app e2e check check-go check-desk check-web check-all web-stamp-verify web-stamp-write clean restart
+.PHONY: wire-verify all dev build web test test-web test-protocol-tools cover-gate cover-gate-go mutate mutate-go mutate-web lint lint-go lint-web lint-desk test-desk cover-gate-desk desk-app e2e check check-go check-desk check-web check-all web-stamp-verify web-stamp-write clean restart
 
 all: check
 
@@ -84,7 +84,10 @@ e2e/.installed: e2e/package.json
 # suites it exhausted the machine's memory. `make mutate` still runs it.
 check: check-go check-desk web-stamp-verify
 
-check-go: lint-go cover-gate-go test-protocol-tools
+check-go: lint-go cover-gate-go test-protocol-tools wire-verify
+
+wire-verify:
+	go test ./internal/wire ./internal/tools/swiftwire
 
 # Shipped code keeps Swift 6's data-race checks whole: no opting out of them.
 lint-desk:

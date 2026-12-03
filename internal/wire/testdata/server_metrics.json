@@ -1,0 +1,21 @@
+{
+  "sampledAt": "2026-01-02T03:04:05.123456789Z",
+  "cores": 20,
+  "cpuPercent": 25.5,
+  "memoryTotal": 26,
+  "memoryUsed": 25,
+  "load": [
+    19.5,
+    19.5,
+    19.5
+  ],
+  "processes": [
+    {
+      "pid": 31,
+      "name": "server_metrics.Processes[0].Name",
+      "cpuPercent": 38.5,
+      "memoryBytes": 39
+    }
+  ],
+  "processesPartial": true
+}
