@@ -8,6 +8,7 @@ import SwiftUI
 /// connection they come over.
 public struct SidebarView: View {
     private let model: SidebarModel
+    private let start: StartModel?
     private let now: Date?
     private let open: (SessionID) -> Void
     private let changeServer: () -> Void
@@ -16,10 +17,11 @@ public struct SidebarView: View {
     /// now fixes the time the ages are counted from; without it they follow
     /// the clock. open is called with the session a pressed row stands for.
     public init(
-        model: SidebarModel, now: Date? = nil, open: @escaping (SessionID) -> Void,
+        model: SidebarModel, start: StartModel? = nil, now: Date? = nil, open: @escaping (SessionID) -> Void,
         changeServer: @escaping () -> Void
     ) {
         self.model = model
+        self.start = start
         self.now = now
         self.open = open
         self.changeServer = changeServer
@@ -29,6 +31,10 @@ public struct SidebarView: View {
         VStack(spacing: 0) {
             if let mismatch = model.versionMismatch {
                 VersionNotice(mismatch: mismatch)
+                Hairline()
+            }
+            if let start {
+                StartPanel(model: start)
                 Hairline()
             }
             ScrollView {
@@ -73,7 +79,7 @@ public struct SidebarView: View {
             Text("Pinned").font(Theme.sans(Theme.Size.meta)).foregroundStyle(Theme.ink)
                 .frame(height: 26).padding(.leading, 23)
         case .project(let project):
-            ProjectHeading(project: project) { model.fold(project.cwd) }
+            ProjectHeading(project: project, start: start) { model.fold(project.cwd) }
                 .padding(.top, first ? 0 : 12)
         case .bucket(_, let bucket):
             Outlined {
@@ -110,9 +116,42 @@ private struct Outlined<Content: View>: View {
 
 private struct ProjectHeading: View {
     let project: ProjectLine
+    let start: StartModel?
     let fold: () -> Void
 
     var body: some View {
+        Hovering { hovered in
+            HStack(spacing: 0) {
+                heading
+                if let start {
+                    let starting = start.startingIn == project.cwd
+                    // One more session here with the agent chosen last;
+                    // it shows when pointed at, and while it starts.
+                    Button {
+                        start.start(in: project.cwd)
+                    } label: {
+                        Group {
+                            if starting {
+                                BusyRing()
+                            } else {
+                                Image(systemName: "plus").font(.system(size: 10, weight: .medium))
+                            }
+                        }
+                        .foregroundStyle(Theme.ink2)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(start.isStarting)
+                    .opacity(hovered || starting ? 1 : 0)
+                    .help("New \(SessionList.agentName(start.agent)) session in \(project.cwd)")
+                    .accessibilityLabel("New session in \(project.name)")
+                }
+            }
+        }
+    }
+
+    private var heading: some View {
         Button(action: fold) {
             HStack(spacing: 7) {
                 Image(systemName: "chevron.down")

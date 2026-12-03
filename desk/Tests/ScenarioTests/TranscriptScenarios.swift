@@ -26,7 +26,7 @@ private func workspace(of address: ServerAddress) -> WorkspaceModel {
     return WorkspaceModel(
         sidebar: SidebarModel(sessions: client, events: EventSocket(address: address)), history: client,
         actions: client,
-        answers: client
+        answers: client, starter: client, settings: client
     )
 }
 

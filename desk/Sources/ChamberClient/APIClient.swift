@@ -84,6 +84,38 @@ public struct APIClient: Sendable {
         return try await decode(post("api/sessions", body))
     }
 
+    /// The agents the server has and whether their CLI is installed.
+    public func agents() async throws -> [CLIStatus] {
+        try await call("GET", "api/agents")
+    }
+
+    /// The folders under a path of the server's disk; "" is its home.
+    public func folders(under path: String, hidden: Bool = false) async throws -> FolderListing {
+        var query = [URLQueryItem(name: "path", value: path)]
+        if hidden { query.append(URLQueryItem(name: "hidden", value: "1")) }
+        return try await call("GET", "api/folders", query)
+    }
+
+    /// The models an agent offers. The folder is for an agent whose list
+    /// depends on one; anew has the server ask the provider again.
+    public func models(of agent: AgentKind, in folder: String? = nil, anew: Bool = false) async throws -> [ModelInfo] {
+        var query: [URLQueryItem] = []
+        if let folder { query.append(URLQueryItem(name: "cwd", value: folder)) }
+        if anew { query.append(URLQueryItem(name: "refresh", value: "true")) }
+        return try await call("GET", "api/agents/\(agent.rawValue)/models", query)
+    }
+
+    /// Sets a session's model and effort, "" for the agent's default; the
+    /// session as it is afterwards.
+    public func setModel(_ model: String, effort: String, of session: SessionID) async throws -> SessionSnapshot {
+        try await decode(post("api/sessions/\(session)/model", SetModel(model: model, effort: effort)))
+    }
+
+    /// Sets how a session's agent asks before acting.
+    public func setPermissionMode(_ mode: String, of session: SessionID) async throws -> SessionSnapshot {
+        try await decode(post("api/sessions/\(session)/permission-mode", SetPermissionMode(mode: mode)))
+    }
+
     /// Starts a turn with the message; what the agent does with it arrives
     /// on the event socket.
     public func sendMessage(_ text: String, images: [String]? = nil, to session: SessionID) async throws {

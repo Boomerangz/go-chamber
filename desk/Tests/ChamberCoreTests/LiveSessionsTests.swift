@@ -78,6 +78,27 @@ private func request(_ id: String, in session: String) -> Request {
     }
 }
 
+@Suite struct ServerAnswers {
+    @Test func aSessionTheServerAnsweredWithIsTakenLikeASnapshot() {
+        var live = LiveSessions()
+        live.finishLoad([s("a", title: "Old"), s("b")])
+        live.learn(s("a", title: "New"))
+        #expect(live.sessions == [s("a", title: "New"), s("b")])
+        // It numbers nothing: the next event is no hole.
+        let missed = live.apply(state(7, s("a", title: "Newer")))
+        #expect(!missed)
+    }
+
+    @Test func anAnswerThatCameWhileTheListWasOnItsWayWinsOverTheList() {
+        var live = LiveSessions()
+        live.finishLoad([s("a", title: "Old")])
+        live.beginLoad()
+        live.learn(s("a", title: "New"))
+        live.finishLoad([s("a", title: "Old")])
+        #expect(live.sessions == [s("a", title: "New")])
+    }
+}
+
 @Suite struct Removal {
     @Test func aRemovedSessionTakesItsSubagentsAndTheirRequests() {
         var live = LiveSessions()

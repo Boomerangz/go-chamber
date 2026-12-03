@@ -27,7 +27,7 @@ private func desk(
     let client = APIClient(address: server.address)
     let model = WorkspaceModel(
         sidebar: SidebarModel(sessions: client, events: EventSocket(address: server.address)), history: client,
-        actions: client, answers: client)
+        actions: client, answers: client, starter: client, settings: client)
     let running = Task { await model.run() }
     defer { running.cancel() }
     try await eventually("online") { model.sidebar.connection == .online && model.sidebar.isLoaded }

@@ -135,6 +135,15 @@ public final class SidebarModel {
     }
 
     /// A session as the list knows it.
+    /// Takes a session as the server answered a call with it.
+    public func learn(_ session: SessionSnapshot) {
+        live.learn(session)
+        refresh()
+    }
+
+    /// Every session the server listed, archived ones too.
+    public var listed: [SessionSnapshot] { live.sessions }
+
     public func session(_ id: SessionID) -> SessionSnapshot? {
         live.sessions.first { $0.id == id }
     }

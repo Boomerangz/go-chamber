@@ -147,7 +147,7 @@ struct CannedHistory: HistorySource {
 
 /// A server that takes every word and does nothing with it; one that
 /// never answers; one that refuses.
-struct NoActions: SessionActions, RequestAnswers {
+struct NoActions: SessionActions, RequestAnswers, SessionStarter, SessionSettings {
     enum Manner {
         case taken, silent
         case refusing(String)
@@ -158,6 +158,35 @@ struct NoActions: SessionActions, RequestAnswers {
     }
 
     var manner = Manner.taken
+    /// What the server says of its agents and of the folder it is asked for.
+    var clis: [CLIStatus] = []
+    var listing: FolderListing?
+    /// The models every agent offers; nil when the list cannot be had.
+    var models: [ModelInfo]? = []
+
+    func models(of agent: AgentKind, in folder: String?, anew: Bool) async throws -> [ModelInfo] {
+        guard let models else { throw Refusal(description: "the CLI is not installed") }
+        return models
+    }
+    func choose(_ choice: ModelChoice, for session: SessionID) async throws -> SessionSnapshot {
+        try await answer()
+        return SessionSnapshot(id: session, agent: .claude, cwd: "/", status: .idle)
+    }
+    func setMode(_ mode: String, of session: SessionID) async throws -> SessionSnapshot {
+        try await answer()
+        return SessionSnapshot(id: session, agent: .claude, cwd: "/", status: .idle)
+    }
+
+    func agents() async throws -> [CLIStatus] { clis }
+    func start(_ agent: AgentKind, in folder: String) async throws -> SessionSnapshot {
+        if case .refusing(let why) = manner { throw StartRefusal.folder(why) }
+        try await answer()
+        return SessionSnapshot(id: "started", agent: agent, cwd: folder, status: .detached)
+    }
+    func folders(at path: String, hidden: Bool) async throws -> FolderListing {
+        guard let listing else { throw StartRefusal.other("no such folder: \(path)") }
+        return listing
+    }
 
     func send(_ text: String, images: [String], to session: SessionID) async throws { try await answer() }
     func steer(_ text: String, in session: SessionID) async throws { try await answer() }
@@ -220,6 +249,34 @@ struct NoActions: SessionActions, RequestAnswers {
         view.layoutSubtreeIfNeeded()
         view.show(rows)
         return view
+    }
+
+    /// Equal paragraphs share their attributes in Foundation: the gap under
+    /// a row must be the last paragraph's alone, and wholly its own.
+    @Test func theGapUnderARowBelongsToItsLastParagraphOnly() throws {
+        let text = TranscriptRenderer().attributed(rows(talk)[0], first: true, gap: 14)
+        let string = text.string as NSString
+        let first = string.paragraphRange(for: NSRange(location: 0, length: 0))
+        let second = string.paragraphRange(for: NSRange(location: first.upperBound, length: 0))
+        #expect(second.upperBound == text.length)
+        func spacing(at index: Int) -> CGFloat? {
+            (text.attribute(.paragraphStyle, at: index, effectiveRange: nil) as? NSParagraphStyle)?.paragraphSpacing
+        }
+        #expect(spacing(at: first.location) == 0)
+        #expect(spacing(at: first.upperBound - 1) == 0)
+        #expect(spacing(at: second.location) == 14)
+        #expect(spacing(at: second.upperBound - 1) == 14)
+
+        // And so it is laid out, whatever else the process has rendered.
+        let view = view(rows(talk))
+        let layout = try #require(view.textView.textLayoutManager)
+        layout.ensureLayout(for: layout.documentRange)
+        var heights: [CGFloat] = []
+        layout.enumerateTextLayoutFragments(from: layout.documentRange.location, options: []) { fragment in
+            heights.append(fragment.layoutFragmentFrame.height)
+            return heights.count < 2
+        }
+        #expect(heights == [21, 35])
     }
 
     @Test func saysWhatTheRowsSay() {

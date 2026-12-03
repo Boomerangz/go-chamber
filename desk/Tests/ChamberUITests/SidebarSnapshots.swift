@@ -121,6 +121,27 @@ let asking = [
         ]), state: .pending)
 ]
 
+private func cli(_ agent: AgentKind, found: Bool = true, hint: String? = nil) -> CLIStatus {
+    let none = AgentCapabilities(
+        steer: false, images: false, fork: false, subagents: false, permissionModes: false, approvalReviewer: false,
+        login: false, quotas: false, historyImport: false)
+    return CLIStatus(agent: agent, capabilities: none, found: found, hint: hint)
+}
+
+/// A server with every agent but Codex installed.
+let withoutCodex = [
+    cli(.claude), cli(.codex, found: false, hint: "npm i -g @openai/codex"), cli(.opencode), cli(.native),
+]
+
+let develop = FolderListing(
+    path: "/Users/me/Develop", parent: "/Users/me", home: "/Users/me",
+    folders: [
+        Folder(name: "agent-reflection", path: "/Users/me/Develop/agent-reflection", repo: true),
+        Folder(name: "go-chamber", path: "/Users/me/Develop/go-chamber", repo: true),
+        Folder(name: "notes", path: "/Users/me/Develop/notes"),
+        Folder(name: "scratch", path: "/Users/me/Develop/scratch"),
+    ])
+
 private func option(_ label: String, _ description: String? = nil) -> JSONValue {
     var fields: [String: JSONValue] = ["label": .string(label)]
     if let description { fields["description"] = .string(description) }
@@ -267,7 +288,8 @@ let filling = [
     ) async throws -> (model: WorkspaceModel, staged: Staged) {
         let staged = try await Staged(sessions, waiting: waiting)
         let model = WorkspaceModel(
-            sidebar: staged.model, history: history, actions: actions, answers: actions,
+            sidebar: staged.model, history: history, actions: actions, answers: actions, starter: actions,
+            settings: actions,
             sleep: { _ in try? await Task.sleep(for: .seconds(3600)) })
         guard let id else { return (model, staged) }
         model.open(id)
@@ -368,6 +390,49 @@ let filling = [
         room.model.requests.first?.values.set(true, for: "draft")
         let verdict = try Snapshot.verify(
             workspace(room.model), named: "workspace-form", size: CGSize(width: 1000, height: 760))
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    @Test(arguments: [false, true]) func theStartFormUnfolded(dark: Bool) async throws {
+        let room = try await room(
+            open: "ask", history: CannedHistory(events: shortTalk), actions: NoActions(clis: withoutCodex))
+        await room.model.start.load()
+        room.model.start.isOpen = true
+        let verdict = try Snapshot.verify(
+            workspace(room.model), named: dark ? "workspace-start-dark" : "workspace-start", size: size, dark: dark)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    @Test func aStartInAFolderThatIsNotThere() async throws {
+        let room = try await room(actions: NoActions(manner: .refusing("folder not found: /Users/me/Develop/gone")))
+        room.model.start.isOpen = true
+        room.model.start.pick(.codex)
+        room.model.start.folder = "/Users/me/Develop/gone"
+        room.model.start.submit()
+        for _ in 0..<2000 where room.model.start.folderProblem == nil { try await Task.sleep(for: .milliseconds(1)) }
+        let verdict = try Snapshot.verify(workspace(room.model), named: "workspace-start-refused", size: size)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    @Test(arguments: [false, true]) func theServersFolders(dark: Bool) async throws {
+        let room = try await room(actions: NoActions(listing: develop))
+        let browser = room.model.start.browser
+        browser.home()
+        for _ in 0..<2000 where browser.listing == nil { try await Task.sleep(for: .milliseconds(1)) }
+        let view = FolderBrowserView(browser: browser) {}.environment(\.marksHoldStill, true)
+        let verdict = try Snapshot.verify(
+            view, named: dark ? "start-folders-dark" : "start-folders", size: CGSize(width: 340, height: 380),
+            dark: dark)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    @Test func aFolderThatCouldNotBeListed() async throws {
+        let room = try await room()
+        let browser = room.model.start.browser
+        browser.open(at: "/Users/me/Secret")
+        for _ in 0..<2000 where browser.failure == nil { try await Task.sleep(for: .milliseconds(1)) }
+        let view = FolderBrowserView(browser: browser) {}.environment(\.marksHoldStill, true)
+        let verdict = try Snapshot.verify(view, named: "start-folders-failed", size: CGSize(width: 340, height: 380))
         #expect(verdict.matched, "\(verdict)")
     }
 

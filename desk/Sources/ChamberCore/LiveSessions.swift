@@ -36,6 +36,12 @@ public struct LiveSessions: Equatable, Sendable {
         return missed
     }
 
+    /// Takes a session as the server answered a call with it. The socket
+    /// says the same, by its own road and a moment later.
+    public mutating func learn(_ session: SessionSnapshot) {
+        replace(session)
+    }
+
     /// A new connection numbers nothing in common with the last one: its
     /// first event per session is not a hole.
     public mutating func connected() {

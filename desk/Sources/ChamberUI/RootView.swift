@@ -69,8 +69,11 @@ struct Workspace: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            SidebarView(model: model.sidebar, now: now, open: { model.open($0) }, changeServer: changeServer)
-                .frame(width: 300)
+            SidebarView(
+                model: model.sidebar, start: model.start, now: now, open: { model.open($0) },
+                changeServer: changeServer
+            )
+            .frame(width: 300)
             Rectangle().fill(Theme.rule).frame(width: 1)
             VStack(spacing: 0) {
                 if let notice {
@@ -86,5 +89,6 @@ struct Workspace: View {
             }
         }
         .background(Theme.paper)
+        .focusedSceneValue(\.startSession, model.start)
     }
 }

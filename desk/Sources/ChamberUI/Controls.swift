@@ -75,25 +75,44 @@ struct BareField: View {
     let label: String
     @Binding var text: String
     var prompt = ""
+    var mono = false
+    /// What it holds was refused: the edge says so until it is edited.
+    var invalid = false
+    /// Takes the keyboard when it comes on screen.
+    var focusOnAppear = false
     var submit: () -> Void = {}
     @FocusState private var focused: Bool
+    @Environment(\.marksHoldStill) private var still
 
     var body: some View {
         TextField(label, text: $text, prompt: Text(prompt))
             .textFieldStyle(.plain)
             .labelsHidden()
-            .font(Theme.sans(Theme.Size.small))
+            .font(mono ? Theme.mono() : Theme.sans(Theme.Size.small))
             .foregroundStyle(Theme.ink)
             .focused($focused)
             .onSubmit(submit)
+            .heldLine(mono ? Theme.Paint.mono() : Theme.Paint.sans(Theme.Size.small))
             .padding(.horizontal, 10)
             .frame(height: 30)
             .background(RoundedRectangle(cornerRadius: Theme.corner).fill(Theme.paper))
             .overlay(
                 RoundedRectangle(cornerRadius: Theme.corner)
-                    .strokeBorder(focused ? Theme.act : Theme.ruleStrong, lineWidth: focused ? 2 : 1)
+                    .strokeBorder(
+                        invalid ? Theme.bad : focused ? Theme.act : Theme.ruleStrong, lineWidth: focused ? 2 : 1)
             )
             .accessibilityLabel(label)
+            .onAppear { if focusOnAppear, !still { focused = true } }
+    }
+}
+
+extension View {
+    /// Holds a one-line field at the height of its font's line, hung from
+    /// the top. SwiftUI now and then measures a text field before the font
+    /// has reached it, as 16pt of the system face, and a field centred by
+    /// that measure sits a point off; hung from the top it cannot.
+    func heldLine(_ font: NSFont) -> some View {
+        frame(height: ceil(NSLayoutManager().defaultLineHeight(for: font)), alignment: .top)
     }
 }
 
@@ -121,6 +140,7 @@ struct ChamberField: View {
             .font(mono ? Theme.mono(13) : Theme.sans(Theme.Size.small))
             .foregroundStyle(Theme.ink)
             .focused($focused)
+            .heldLine(mono ? Theme.Paint.mono(13) : Theme.Paint.sans(Theme.Size.small))
             .padding(.horizontal, 10)
             .frame(height: 32)
             .background(RoundedRectangle(cornerRadius: Theme.corner).fill(Theme.paper))

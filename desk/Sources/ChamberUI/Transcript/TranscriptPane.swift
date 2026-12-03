@@ -24,7 +24,8 @@ private struct NothingOpen: View {
             Text("No session open")
                 .font(Theme.sans(Theme.Size.display, .semibold))
                 .foregroundStyle(Theme.ink)
-            Text("Pick one on the left.").font(Theme.sans(Theme.Size.body)).foregroundStyle(Theme.ink3)
+            Text("Pick one on the left, or start one with ⌘N.").font(Theme.sans(Theme.Size.body)).foregroundStyle(
+                Theme.ink3)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.paper)

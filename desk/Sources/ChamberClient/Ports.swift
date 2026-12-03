@@ -41,6 +41,36 @@ extension APIClient: SessionActions {
 
 extension APIClient: RequestAnswers {}
 
+extension APIClient: SessionStarter {
+    public func start(_ agent: AgentKind, in folder: String) async throws -> SessionSnapshot {
+        do {
+            return try await createSession(agent: agent, cwd: folder)
+        } catch APIError.refused(_, let message, Wire.codeFolderGone) {
+            throw StartRefusal.folder(message)
+        } catch let error as APIError {
+            throw StartRefusal.other(error.description)
+        }
+    }
+
+    public func folders(at path: String, hidden: Bool) async throws -> FolderListing {
+        do {
+            return try await folders(under: path, hidden: hidden)
+        } catch let error as APIError {
+            throw StartRefusal.other(error.description)
+        }
+    }
+}
+
+extension APIClient: SessionSettings {
+    public func choose(_ choice: ModelChoice, for session: SessionID) async throws -> SessionSnapshot {
+        try await setModel(choice.model, effort: choice.effort, of: session)
+    }
+
+    public func setMode(_ mode: String, of session: SessionID) async throws -> SessionSnapshot {
+        try await setPermissionMode(mode, of: session)
+    }
+}
+
 extension EventSocket: EventsSource {
     public func open() -> AsyncThrowingStream<SocketFrame, any Error> {
         connect().frames

@@ -12,16 +12,22 @@ public final class WorkspaceModel {
     public static let keptTranscripts = 5
 
     public let sidebar: SidebarModel
+    /// The form a new session starts from.
+    public let start: StartModel
     /// The open session's transcript.
     public private(set) var transcript: TranscriptModel?
     /// The open session's composer.
     public private(set) var composer: ComposerModel?
+    /// The open session's model, effort and mode.
+    public private(set) var settings: SettingsModel?
     /// What waits for the owner in the open session, oldest first.
     public private(set) var requests: [RequestModel] = []
 
     @ObservationIgnored private let history: any HistorySource
     @ObservationIgnored private let actions: any SessionActions
     @ObservationIgnored private let answers: any RequestAnswers
+    @ObservationIgnored private let settingsServer: any SessionSettings
+    @ObservationIgnored private let catalog: ModelCatalog
     /// The cards of the requests still open, the half-made answers in
     /// them included.
     @ObservationIgnored private var cards: [RequestID: RequestModel] = [:]
@@ -41,7 +47,9 @@ public final class WorkspaceModel {
     /// back to next time.
     public init(
         sidebar: SidebarModel, history: any HistorySource, actions: any SessionActions,
-        answers: any RequestAnswers, drafts: any DraftKeeper = MemoryDrafts(), lastOpen: SessionID? = nil,
+        answers: any RequestAnswers, starter: any SessionStarter, settings: any SessionSettings,
+        startKeeper: any StartKeeper = MemoryStart(),
+        drafts: any DraftKeeper = MemoryDrafts(), lastOpen: SessionID? = nil,
         remember: @escaping @MainActor (SessionID?) -> Void = { _ in },
         sleep: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
     ) {
@@ -49,10 +57,19 @@ public final class WorkspaceModel {
         self.history = history
         self.actions = actions
         self.answers = answers
+        settingsServer = settings
+        catalog = ModelCatalog(settings: settings)
         self.drafts = drafts
         self.lastOpen = lastOpen
         self.remember = remember
         self.sleep = sleep
+        start = StartModel(starter: starter, keeper: startKeeper, sidebar: sidebar)
+        // A session says nothing until its first turn: the list is asked,
+        // and the new one is opened.
+        start.started = { [weak self] session in
+            await self?.sidebar.reload()
+            self?.open(session.id)
+        }
         sidebar.listener = { [weak self] in self?.take($0) }
         sidebar.loaded = { [weak self] in
             self?.followSessions()
@@ -64,6 +81,7 @@ public final class WorkspaceModel {
 
     /// Keeps the window connected until cancelled or refused.
     public func run() async {
+        Task { await start.load() }
         await sidebar.run()
     }
 
@@ -79,6 +97,10 @@ public final class WorkspaceModel {
         transcript = opened
         composer = composer(of: id)
         sidebar.activeID = id
+        let settings = SettingsModel(session: id, settings: settingsServer, catalog: catalog, sidebar: sidebar)
+        self.settings = settings
+        // The model goes by its name once the agent's list is here.
+        Task { await settings.loadModels() }
         followRequests()
         catchUp(opened)
     }
@@ -101,6 +123,7 @@ public final class WorkspaceModel {
         leave()
         transcript = nil
         composer = nil
+        settings = nil
         sidebar.activeID = nil
         followRequests()
         lastOpen = nil

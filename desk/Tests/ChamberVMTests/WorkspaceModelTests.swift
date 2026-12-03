@@ -18,6 +18,9 @@ struct Room {
     let history = ScriptedHistory()
     let actions = ScriptedActions()
     let answers = ScriptedAnswers()
+    let starter = ScriptedStarter()
+    let settings = ScriptedSettings()
+    let startMemory = MemoryStart()
     let drafts = Drafts()
     let sleep = ManualSleep()
     let memory = Memory()
@@ -37,7 +40,8 @@ struct Room {
         server.waiting = waiting
         let sidebar = SidebarModel(sessions: server, events: events) { await sleep.sleep($0) }
         let model = WorkspaceModel(
-            sidebar: sidebar, history: history, actions: actions, answers: answers, drafts: drafts,
+            sidebar: sidebar, history: history, actions: actions, answers: answers, starter: starter,
+            settings: settings, startKeeper: startMemory, drafts: drafts,
             lastOpen: lastOpen,
             remember: { memory.kept.append($0) },
             sleep: { await sleep.sleep($0) })
@@ -453,6 +457,32 @@ private func asks(_ seq: Int, _ request: Request, _ type: EventType = .requestOp
         room.events.send(.event(asks(2, permission("r1"))))
         try await eventually("it is asked anew") { room.model.requests.count == 1 }
         #expect(room.model.requests.first !== first)
+    }
+
+    @Test func theOpenSessionHasItsSettings() async throws {
+        var chosen = listed("s1")
+        chosen.model = "opus"
+        let room = try await Room.online(listed: [chosen, listed("s2")])
+        defer { room.stop() }
+        #expect(room.model.settings == nil)
+        try await room.open("s1", with: [])
+        let settings = try #require(room.model.settings)
+        #expect(settings.sessionID == "s1")
+        #expect(settings.choice.model == "opus")
+        // Its agent's models are asked for, to call the model by its name.
+        try await eventually("the models are asked for") { room.settings.listsAsked == 1 }
+        #expect(room.settings.calls == [.models(.claude, nil, anew: false)])
+        room.settings.list([ModelInfo(id: "opus", name: "Opus")])
+        try await eventually("the name is known") { settings.modelLabel == "Opus" }
+
+        // Another session of the agent reads the same list.
+        try await room.open("s2", with: [])
+        #expect(room.model.settings?.sessionID == "s2")
+        #expect(room.model.settings?.modelLabel == "Default model")
+        #expect(room.model.settings?.options.map(\.id) == ["opus"])
+        #expect(room.settings.calls.count == 1)
+        room.model.close()
+        #expect(room.model.settings == nil)
     }
 
     @Test func theSessionsAgentDecidesWhatCanBeAllowed() async throws {

@@ -398,7 +398,14 @@ final class Sheet {
     /// next row.
     func finish(gap: CGFloat) -> NSAttributedString {
         if let last {
-            last.style.paragraphSpacing += gap
+            // A style is never changed once it is in the text: equal
+            // paragraphs share their attributes, so a change would reach
+            // another paragraph, or none. The last one gets a style of its
+            // own, over all of it.
+            let style = NSMutableParagraphStyle()
+            style.setParagraphStyle(last.style)
+            style.paragraphSpacing += gap
+            out.addAttribute(.paragraphStyle, value: style, range: last.range)
             last.decor?.clearBelow += gap
             last.decor?.rowGap = gap
         }
