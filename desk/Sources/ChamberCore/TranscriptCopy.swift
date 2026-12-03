@@ -38,7 +38,7 @@ extension TranscriptRow {
         case .block(let label, let text, let earlier):
             // Cut to its end, a block gives only the lines it shows.
             offer((earlier ?? 0) > 0 ? "Copy Shown Lines" : "Copy \(label ?? "Text")", text)
-        case .thought, .decision, .foot:
+        case .thought, .decision, .foot, .newMark:
             nil
         }
     }

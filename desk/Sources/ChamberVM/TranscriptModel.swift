@@ -53,10 +53,17 @@ public final class TranscriptModel {
     /// The items older pages brought, as opposed to what was just said.
     public private(set) var historical: Set<ItemID>
     public private(set) var olderLoading = false
+    /// The first item that came while the owner was away: the "new since
+    /// you left" mark stands before it.
+    public private(set) var firstNew: ItemID?
     /// Why the last older page did not come, until the next try.
     public private(set) var olderFailure: String?
 
+    /// Told each time the transcript has something else to show.
+    @ObservationIgnored public var changed: (@MainActor () -> Void)?
+
     @ObservationIgnored private var feed: TranscriptFeed
+    @ObservationIgnored private var reading: Reading
     @ObservationIgnored private let history: any HistorySource
     /// Where the pictures of what is shown are fetched to.
     @ObservationIgnored private let pictures: PictureShelf?
@@ -69,11 +76,14 @@ public final class TranscriptModel {
     @ObservationIgnored private var retrying: Task<Void, Never>?
     @ObservationIgnored private var flushing: Task<Void, Never>?
 
+    /// seen is where the owner stopped reading the session, on any device.
     public init(
         session: SessionID, history: any HistorySource, kept: Kept? = nil, pictures: PictureShelf? = nil,
+        seen: ItemID? = nil,
         sleep: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
     ) {
         sessionID = session
+        reading = Reading(seen: seen)
         self.history = history
         self.pictures = pictures
         self.sleep = sleep
@@ -147,6 +157,14 @@ public final class TranscriptModel {
         }
     }
 
+    /// Takes where the server says the owner stopped reading and whether
+    /// the window is in sight: what is new is found when they come to a
+    /// transcript that is whole.
+    public func look(seen: ItemID?, visible: Bool) {
+        reading.look(seen: seen, visible: visible, ready: phase == .ready, chat: chat)
+        if firstNew != reading.mark { firstNew = reading.mark }
+    }
+
     /// Loads the page before the oldest one loaded.
     public func loadOlder() async {
         guard !closed, !olderLoading, phase == .ready, let before = feed.olderBefore else { return }
@@ -215,5 +233,6 @@ public final class TranscriptModel {
         let older = feed.olderBefore != nil
         if hasOlder != older { hasOlder = older }
         if historical != feed.historical { historical = feed.historical }
+        changed?()
     }
 }

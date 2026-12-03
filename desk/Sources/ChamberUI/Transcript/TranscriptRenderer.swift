@@ -76,6 +76,10 @@ struct TranscriptRenderer: Equatable {
             sheet.paragraph(words, lineHeight: 20)
         case .decision(let keyword, let name, let denied, let viaMCP, let text):
             decision(keyword, name: name, denied: denied, viaMCP: viaMCP, text: text, on: sheet)
+        case .newMark:
+            let words = run("new since you left", Paint.sans(Theme.Size.label), Paint.ink)
+            let from = sheet.base + words.size().width.rounded(.up) + 10
+            sheet.paragraph(words, lineHeight: 17) { $0.tail = RowDecor.Tail(x: from, color: Paint.ink) }
         case .foot(let keyword, let text):
             let words = NSMutableAttributedString()
             if let keyword { words.append(run(keyword, Paint.sans(Theme.Size.label), Paint.ink)) }

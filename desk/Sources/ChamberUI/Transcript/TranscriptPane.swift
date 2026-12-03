@@ -90,7 +90,8 @@ private struct OpenTranscript: View {
     private func rows(folder: String?) -> [TranscriptRow] {
         TranscriptRows.rows(
             of: model.chat,
-            options: .init(folder: folder, toggled: toggled, pictures: workspace.pictures.states))
+            options: .init(
+                folder: folder, toggled: toggled, pictures: workspace.pictures.states, firstNew: model.firstNew))
             + TranscriptRows.outgoing(workspace.pending, offline: sidebar.connection != .online)
     }
 
@@ -114,7 +115,10 @@ private struct OpenTranscript: View {
                     },
                     link: { workspace.go($0) },
                     pictures: { workspace.pictures.thumb($0).flatMap { NSImage(data: $0) } },
-                    picture: { workspace.openPicture($0) })
+                    picture: { workspace.openPicture($0) },
+                    // Told after the view is set: what the owner has read
+                    // is not found out in the middle of drawing it.
+                    end: { inView in Task { @MainActor in workspace.reachedEnd(inView) } })
             }
         } else {
             switch model.phase {
@@ -236,6 +240,8 @@ struct TranscriptDocument: NSViewRepresentable {
     var pictures: (String) -> NSImage? = { _ in nil }
     /// A picture of a message was pressed.
     var picture: (String) -> Void = { _ in }
+    /// The end of what is said came on screen, or left it.
+    var end: (Bool) -> Void = { _ in }
 
     func makeCoordinator() -> FindHold { FindHold() }
 
@@ -257,6 +263,7 @@ struct TranscriptDocument: NSViewRepresentable {
         view.onLink = link
         view.pictures = pictures
         view.onPicture = picture
+        view.onEnd = end
         view.show(rows)
     }
 }

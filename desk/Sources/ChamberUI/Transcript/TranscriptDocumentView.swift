@@ -13,6 +13,9 @@ final class TranscriptDocumentView: NSView {
     static let near: CGFloat = 24
     /// Older history is asked for this far from the top.
     static let reach: CGFloat = 600
+    /// The space left above the mark of what is new when the view opens
+    /// at it.
+    static let markRoom: CGFloat = 12
 
     let scrollView = NSScrollView()
     let textView = TranscriptTextView(usingTextLayoutManager: true)
@@ -33,6 +36,12 @@ final class TranscriptDocumentView: NSView {
     }
     /// Scrolling of our own is not the reader's.
     private var adjusting = false
+    /// The mark of what is new came while the reader was at the end, and
+    /// the view has not been taken to it yet: it had no size.
+    private var landing = false
+    /// The end of what is said came on screen, or left it.
+    var onEnd: ((Bool) -> Void)?
+    private var endTold: Bool?
     private var laidOut: NSSize = .zero
 
     /// A row was pressed that folds or unfolds.
@@ -102,7 +111,12 @@ final class TranscriptDocumentView: NSView {
         laidOut = bounds.size
         // What was cut to the old width (a table) is set again.
         if measure != renderer.measure, !rows.isEmpty { show(rows, renderer: renderer) }
-        if follows, !rows.isEmpty { scrollToEnd() }
+        if landing {
+            land()
+        } else if follows, !rows.isEmpty {
+            settleAtEnd()
+        }
+        tellEnd()
     }
 
     /// How wide a line of the column is in this view: all of it, or what a
@@ -125,6 +139,7 @@ final class TranscriptDocumentView: NSView {
     /// of the document is left alone, the rest is set again.
     func show(_ next: [TranscriptRow], renderer: TranscriptRenderer = TranscriptRenderer()) {
         guard let storage = textView.textStorage else { return }
+        let hadMark = rows.contains { $0.content == .newMark }
         var renderer = renderer
         renderer.measure = measure
         if renderer != self.renderer {
@@ -170,13 +185,18 @@ final class TranscriptDocumentView: NSView {
         storage.endEditing()
         rows = next
         lengths.replaceSubrange(head..<old.count - tail, with: freshLengths)
-        if follows {
-            scrollToEnd()
+        // News that came to a reader at the end is read from its start.
+        if follows, keepsToEnd, !hadMark, next.contains(where: { $0.content == .newMark }) { landing = true }
+        if landing, clip.bounds.height > 0 {
+            land()
+        } else if follows {
+            settleAtEnd()
         } else if let anchor {
             restore(anchor, shiftedBy: fresh.length - replaced)
         }
         adjusting = false
         reachForOlder()
+        tellEnd()
     }
 
     /// What the document says, for tests and for looking at it.
@@ -190,7 +210,56 @@ final class TranscriptDocumentView: NSView {
         textView.frame.height - clip.bounds.maxY
     }
 
+    /// Takes the reader to the end of what is said.
     func scrollToEnd() {
+        settleAtEnd()
+        tellEnd()
+    }
+
+    /// Says whether the end is on screen, when that changed. A view with
+    /// nothing in it, or with no size, shows no end.
+    private func tellEnd() {
+        let inView = follows && !rows.isEmpty && clip.bounds.height > 0
+        guard inView != endTold, inView || endTold != nil else { return }
+        endTold = inView
+        onEnd?(inView)
+    }
+
+    /// Shows the mark of what is new at the top of the view, when what is
+    /// new takes more than the view holds; news that fits leaves the end
+    /// in view.
+    private func land() {
+        guard clip.bounds.height > 0 else { return }
+        landing = false
+        settleAtEnd()
+        guard let index = rows.firstIndex(where: { $0.content == .newMark }),
+            let layout = textView.textLayoutManager,
+            let location = layout.location(layout.documentRange.location, offsetBy: lengths[..<index].reduce(0, +))
+        else { return }
+        let was = adjusting
+        adjusting = true
+        defer { adjusting = was }
+        // What comes into view is measured only then, and the mark moves
+        // with it: another pass settles it.
+        for _ in 0..<3 {
+            layout.ensureLayout(for: NSTextRange(location: location))
+            guard let fragment = layout.textLayoutFragment(for: location) else { return }
+            let top = fragment.layoutFragmentFrame.minY + textView.textContainerOrigin.y - Self.markRoom
+            let end = textView.frame.height - clip.bounds.height
+            guard top < end - Self.near else {
+                if !follows { settleAtEnd() }
+                return
+            }
+            follows = false
+            if abs(clip.bounds.minY - top) < 1 { break }
+            clip.scroll(to: CGPoint(x: clip.bounds.minX, y: max(0, top)))
+            scrollView.reflectScrolledClipView(clip)
+            layout.textViewportLayoutController.layoutViewport()
+            textView.sizeToFit()
+        }
+    }
+
+    private func settleAtEnd() {
         guard let layout = textView.textLayoutManager else { return }
         let was = adjusting
         adjusting = true
@@ -217,6 +286,7 @@ final class TranscriptDocumentView: NSView {
         guard !adjusting else { return }
         follows = keepsToEnd && distanceFromEnd <= Self.near
         reachForOlder()
+        tellEnd()
     }
 
     private func reachForOlder() {

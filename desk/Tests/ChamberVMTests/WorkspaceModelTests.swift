@@ -24,6 +24,7 @@ struct Room {
     let files = ScriptedFiles()
     let pictures = ScriptedPictures()
     let keeper = ScriptedKeeper()
+    let seen = ScriptedSeen()
     let startMemory = MemoryStart()
     let drafts = Drafts()
     let sleep = ManualSleep()
@@ -49,7 +50,7 @@ struct Room {
         let model = WorkspaceModel(
             sidebar: sidebar, history: history, actions: actions, answers: answers, starter: starter,
             settings: settings, completions: completions, files: files, pictures: pictures, keeper: keeper,
-            notifier: notifier,
+            seen: seen, notifier: notifier,
             startKeeper: startMemory,
             drafts: drafts,
             lastOpen: lastOpen,
@@ -749,5 +750,156 @@ extension [RecordedNotifier.Told] {
         try await eventually("put away") { room.model.sidebar.archived.map(\.session.id) == ["s1"] }
         #expect(room.model.transcript?.sessionID == "s1")
         #expect(room.model.sidebar.archivedOpen)
+    }
+}
+
+@MainActor @Suite struct TellingTheServerWhatWasRead {
+    private let here = Attention(visible: true, focused: true)
+
+    private func read(upTo item: ItemID?, at: Double, ended: Double?) -> SessionSnapshot {
+        var session = listed("s1")
+        session.seen = Seen(item: item, at: Date(timeIntervalSince1970: 1_700_000_000 + at))
+        session.endedAt = ended.map { Date(timeIntervalSince1970: 1_700_000_000 + $0) }
+        return session
+    }
+
+    private func settled(_ room: Room, times: Int = 1) -> Bool {
+        room.sleep.asked.filter { $0 == Visits.settle }.count >= times
+    }
+
+    @Test func theEndInViewIsToldOnceTheOwnerSettles() async throws {
+        let room = try await Room.online(listed: [listed("s1")])
+        defer { room.stop() }
+        room.model.attend(here)
+        try await room.open("s1", with: [said(1, "a"), said(2, "b")])
+        #expect(!settled(room))
+        // The view says the end of what was said is on screen.
+        room.model.reachedEnd(true)
+        try await eventually("it waits for the owner to settle") { settled(room) }
+        #expect(room.seen.told.isEmpty)
+        room.sleep.wake()
+        try await eventually("told") { room.seen.told == [.init(session: "s1", item: "b")] }
+        // And the list knows what the server answered.
+        try await eventually("learned") { room.model.sidebar.session("s1")?.seen?.item == "b" }
+    }
+
+    @Test func scrolledAwayALookIsToldWithoutAPlace() async throws {
+        let room = try await Room.online(listed: [read(upTo: "a", at: 500, ended: 560)])
+        defer { room.stop() }
+        room.model.attend(here)
+        try await room.open("s1", with: [said(1, "a"), said(2, "b")])
+        try await eventually("it waits") { settled(room) }
+        room.sleep.wake()
+        try await eventually("told") { room.seen.told == [.init(session: "s1", item: nil)] }
+    }
+
+    @Test func nothingIsToldThatTheServerKnows() async throws {
+        let room = try await Room.online(listed: [read(upTo: "b", at: 560, ended: 560)])
+        defer { room.stop() }
+        room.model.attend(here)
+        try await room.open("s1", with: [said(1, "a"), said(2, "b")])
+        room.model.reachedEnd(true)
+        for _ in 0..<50 { await Task.yield() }
+        #expect(!settled(room))
+        #expect(room.seen.told.isEmpty)
+    }
+
+    @Test func aWindowOutOfSightTellsNothing() async throws {
+        let room = try await Room.online(listed: [listed("s1")])
+        defer { room.stop() }
+        try await room.open("s1", with: [said(1, "a")])
+        room.model.reachedEnd(true)
+        for _ in 0..<50 { await Task.yield() }
+        #expect(!settled(room))
+    }
+
+    @Test func whatWaitedIsSaidAtOnceWhenTheWindowGoesOutOfSight() async throws {
+        let room = try await Room.online(listed: [listed("s1")])
+        defer { room.stop() }
+        room.model.attend(here)
+        try await room.open("s1", with: [said(1, "a")])
+        room.model.reachedEnd(true)
+        try await eventually("it waits") { settled(room) }
+        room.model.attend(Attention(visible: false, focused: false))
+        try await eventually("told") { room.seen.told == [.init(session: "s1", item: "a")] }
+    }
+
+    @Test func whatWaitedIsSaidAtOnceWhenTheSessionIsLeft() async throws {
+        let room = try await Room.online(listed: [listed("s1"), listed("s2")])
+        defer { room.stop() }
+        room.model.attend(here)
+        try await room.open("s1", with: [said(1, "a")])
+        room.model.reachedEnd(true)
+        try await eventually("it waits") { settled(room) }
+        room.model.open("s2")
+        try await eventually("told") { room.seen.told == [.init(session: "s1", item: "a")] }
+        // The next session starts with its end not known to be in view.
+        try await eventually("the other history is asked for") { room.history.pending == 1 }
+        room.history.answer([said(1, "x", session: "s2")])
+        try await eventually("ready") { room.model.transcript?.phase == .ready }
+        for _ in 0..<50 { await Task.yield() }
+        #expect(room.seen.told.count == 1)
+    }
+
+    @Test func whatIsSaidInFrontOfTheOwnerIsReadAsItComes() async throws {
+        let room = try await Room.online(listed: [listed("s1")])
+        defer { room.stop() }
+        room.model.attend(here)
+        try await room.open("s1", with: [said(1, "a")])
+        room.model.reachedEnd(true)
+        try await eventually("it waits") { settled(room) }
+        room.events.send(.event(said(2, "b")))
+        try await eventually("the event") { room.model.transcript?.chat.order == ["a", "b"] }
+        try await eventually("the later look waits in its turn") { settled(room, times: 2) }
+        room.sleep.wake()
+        try await eventually("told") { room.seen.told.last == .init(session: "s1", item: "b") }
+        #expect(room.seen.told.count == 1)
+        #expect(room.model.transcript?.firstNew == nil)
+    }
+
+    @Test func whatCameWhileTheOwnerWasAwayIsMarked() async throws {
+        let room = try await Room.online(listed: [read(upTo: "a", at: 500, ended: 560)])
+        defer { room.stop() }
+        room.model.attend(here)
+        try await room.open("s1", with: [said(1, "a"), said(2, "b"), said(3, "c")])
+        #expect(room.model.transcript?.firstNew == "b")
+        // The server's echo of this very look does not move the mark.
+        room.model.reachedEnd(true)
+        try await eventually("it waits") { settled(room) }
+        room.sleep.wake()
+        try await eventually("learned") { room.model.sidebar.session("s1")?.seen?.item == "c" }
+        let echo = read(upTo: "c", at: 600, ended: 560)
+        room.events.send(.event(Event(seq: 4, sessionId: "s1", type: .sessionState, session: echo)))
+        try await eventually("the echo") { room.model.sidebar.session("s1")?.seen?.at == echo.seen?.at }
+        #expect(room.model.transcript?.firstNew == "b")
+    }
+
+    @Test func whatComesWhileTheWindowIsOutOfSightIsMarkedWhenItIsBack() async throws {
+        let room = try await Room.online(listed: [read(upTo: "a", at: 560, ended: 560)])
+        defer { room.stop() }
+        room.model.attend(here)
+        try await room.open("s1", with: [said(1, "a")])
+        #expect(room.model.transcript?.firstNew == nil)
+        room.model.attend(Attention(visible: false, focused: false))
+        room.events.send(.event(said(2, "b")))
+        try await eventually("the event") { room.model.transcript?.chat.order == ["a", "b"] }
+        room.model.attend(here)
+        #expect(room.model.transcript?.firstNew == "b")
+    }
+
+    /// The phone read on: the session's snapshot says so, with no word in
+    /// the transcript.
+    @Test func whatWasReadElsewhereWhileThisWindowWasOutOfSightIsNoNews() async throws {
+        let room = try await Room.online(listed: [read(upTo: "a", at: 560, ended: 560)])
+        defer { room.stop() }
+        room.model.attend(here)
+        try await room.open("s1", with: [said(1, "a")])
+        room.model.attend(Attention(visible: false, focused: false))
+        room.events.send(.event(said(2, "b")))
+        try await eventually("the event") { room.model.transcript?.chat.order == ["a", "b"] }
+        #expect(room.model.transcript?.firstNew == "b")
+        let elsewhere = read(upTo: "b", at: 600, ended: 560)
+        room.events.send(.event(Event(seq: 3, sessionId: "s1", type: .sessionState, session: elsewhere)))
+        try await eventually("no news") { room.model.transcript?.firstNew == nil }
     }
 }

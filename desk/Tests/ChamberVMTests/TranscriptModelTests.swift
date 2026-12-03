@@ -459,3 +459,40 @@ final class Flag: @unchecked Sendable {
     var isRaised: Bool { lock.withLock { raised } }
     func raise() { lock.withLock { raised = true } }
 }
+
+@MainActor @Suite struct WhatIsNewInATranscript {
+    private func said(_ seq: Int, _ id: String) -> Event {
+        Event(
+            seq: seq, sessionId: "s1", type: .itemUpdated,
+            item: Item(id: id, sessionId: "s1", kind: .assistantMessage, status: .completed, text: id))
+    }
+
+    @Test func whatCameSinceTheOwnerLastLookedIsFoundOnceTheTranscriptIsWhole() async throws {
+        let history = ScriptedHistory()
+        let model = TranscriptModel(session: "s1", history: history, seen: "a")
+        var changes = 0
+        model.changed = { changes += 1 }
+        let loading = Task { await model.resync() }
+        try await eventually("asked") { history.pending == 1 }
+        model.look(seen: "a", visible: true)
+        #expect(model.firstNew == nil)
+        let before = changes
+        history.answer([said(1, "a"), said(2, "b"), said(3, "c")])
+        await loading.value
+        // Whoever keeps the model is told that it has more to show.
+        #expect(changes > before)
+        model.look(seen: "a", visible: true)
+        #expect(model.firstNew == "b")
+    }
+
+    @Test func aTranscriptNeverLookedAtHasNothingNew() async throws {
+        let history = ScriptedHistory()
+        let model = TranscriptModel(session: "s1", history: history)
+        let loading = Task { await model.resync() }
+        try await eventually("asked") { history.pending == 1 }
+        history.answer([said(1, "a"), said(2, "b")])
+        await loading.value
+        model.look(seen: nil, visible: true)
+        #expect(model.firstNew == nil)
+    }
+}

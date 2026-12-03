@@ -28,11 +28,26 @@ private func events(_ items: [Item], ending result: TurnResult? = nil) -> [Event
     return all
 }
 
-private func rows(_ items: [Item], ending result: TurnResult? = nil, toggled: Set<String> = []) -> [TranscriptRow] {
+private func rows(
+    _ items: [Item], ending result: TurnResult? = nil, toggled: Set<String> = [], firstNew: ItemID? = nil
+) -> [TranscriptRow] {
     var chat = ChatState()
     for event in events(items, ending: result) { chat.apply(event) }
     return TranscriptRows.rows(
-        of: chat, options: .init(folder: "/Users/me/Develop/go-chamber", toggled: toggled))
+        of: chat, options: .init(folder: "/Users/me/Develop/go-chamber", toggled: toggled, firstNew: firstNew))
+}
+
+/// A talk of many turns: more than a view shows at once.
+private func longTalk(turns: Int) -> [Item] {
+    (1...turns).flatMap { turn in
+        [
+            item("u\(turn)", .userMessage, text: "Вопрос \(turn)?", turn: "t\(turn)"),
+            item(
+                "a\(turn)", .assistantMessage,
+                text: (1...4).map { "Ответ \(turn), абзац \($0): сигнал уходит раньше, чем ребёнок сменил группу." }
+                    .joined(separator: "\n\n"), turn: "t\(turn)"),
+        ]
+    }
 }
 
 private func command(_ id: String, _ line: String, exit: Int = 0, output: String? = nil, parent: String? = nil) -> Item
@@ -383,6 +398,19 @@ private let stages: [(String, PictureState)] = [
             TranscriptDocument(rows: rows, pictures: { album[$0] }).background(Theme.paper),
             named: dark ? "transcript-pictures-dark" : "transcript-pictures", size: CGSize(width: 820, height: 300),
             dark: dark)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    @Test(arguments: [false, true]) func whatCameWhileTheOwnerWasAway(dark: Bool) throws {
+        let verdict = try Snapshot.verify(
+            document(rows(talk, firstNew: "a2")), named: dark ? "transcript-new-dark" : "transcript-new",
+            size: CGSize(width: 820, height: 900), dark: dark)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    @Test func aTurnThatCameWhileTheOwnerWasAway() throws {
+        let verdict = try Snapshot.verify(
+            document(rows(talk, firstNew: "u2")), named: "transcript-new-turn", size: CGSize(width: 820, height: 900))
         #expect(verdict.matched, "\(verdict)")
     }
 
@@ -803,6 +831,85 @@ private let stages: [(String, PictureState)] = [
         resize(to: 400)
         #expect(view.follows)
         #expect(hidden() < 1)
+    }
+
+    /// What stands at the top of what the view shows, a little way in.
+    private func atTheTop(of view: TranscriptDocumentView) throws -> String {
+        let layout = try #require(view.textView.textLayoutManager)
+        let top = view.scrollView.contentView.bounds.minY - view.textView.textContainerOrigin.y
+        let fragment = try #require(
+            layout.textLayoutFragment(for: CGPoint(x: 0, y: top + TranscriptDocumentView.markRoom + 4)))
+        return try #require(fragment.textElement as? NSTextParagraph).attributedString.string
+    }
+
+    @Test func theViewSaysWhetherTheEndOfTheTalkIsOnScreen() {
+        let view = TranscriptDocumentView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        var told: [Bool] = []
+        view.onEnd = { told.append($0) }
+        view.layoutSubtreeIfNeeded()
+        // Nothing is shown: there is no end to see.
+        #expect(told.isEmpty)
+        view.show(rows(longTalk(turns: 12)))
+        #expect(told == [true])
+        // The reader goes back to the start.
+        view.scrollView.contentView.scroll(to: .zero)
+        #expect(told == [true, false])
+        // What comes meanwhile does not bring the end into view.
+        view.show(rows(longTalk(turns: 13)))
+        #expect(told == [true, false])
+        view.scrollToEnd()
+        #expect(told == [true, false, true])
+    }
+
+    @Test func aTalkWithMoreNewsThanFitsOpensAtTheMark() throws {
+        let view = TranscriptDocumentView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        var told: [Bool] = []
+        view.onEnd = { told.append($0) }
+        view.layoutSubtreeIfNeeded()
+        view.show(rows(longTalk(turns: 12), firstNew: "a6"))
+        #expect(!view.follows)
+        // The end was never on screen: there is nothing to take back.
+        #expect(told.isEmpty)
+        #expect(try atTheTop(of: view) == "new since you left\n")
+        // What comes next leaves the reader there.
+        view.show(rows(longTalk(turns: 13), firstNew: "a6"))
+        #expect(try atTheTop(of: view) == "new since you left\n")
+        // At the end they have read it all.
+        view.scrollToEnd()
+        #expect(told == [true])
+    }
+
+    @Test func aViewSizedAfterItsRowsStillOpensAtTheMark() throws {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.borderless], backing: .buffered,
+            defer: true)
+        window.isReleasedWhenClosed = false
+        let view = TranscriptDocumentView(frame: .zero)
+        view.show(rows(longTalk(turns: 12), firstNew: "a6"))
+        window.contentView = view
+        view.layoutSubtreeIfNeeded()
+        #expect(!view.follows)
+        #expect(try atTheTop(of: view) == "new since you left\n")
+    }
+
+    @Test func newsThatFitsLeavesTheEndInView() {
+        let view = TranscriptDocumentView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        var told: [Bool] = []
+        view.onEnd = { told.append($0) }
+        view.layoutSubtreeIfNeeded()
+        view.show(rows(longTalk(turns: 12), firstNew: "a12"))
+        #expect(view.follows)
+        #expect(told == [true])
+        #expect(view.string.contains("new since you left"))
+    }
+
+    @Test func aMarkThatComesWhileTheReaderIsElsewhereMovesNothing() throws {
+        let view = TranscriptDocumentView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        view.layoutSubtreeIfNeeded()
+        view.show(rows(longTalk(turns: 12)))
+        view.scrollView.contentView.scroll(to: .zero)
+        view.show(rows(longTalk(turns: 12), firstNew: "a6"))
+        #expect(view.scrollView.contentView.bounds.minY == 0)
     }
 
     @Test func saysWhatTheRowsSay() {

@@ -82,6 +82,8 @@ public struct TranscriptRow: Equatable, Identifiable, Sendable {
         case decision(keyword: String, name: String?, denied: Bool, viaMCP: Bool, text: String?)
         /// What a finished turn cost, or how it was cut short.
         case foot(keyword: String?, text: String)
+        /// What follows came while the owner was away.
+        case newMark
     }
 
     public var id: String
@@ -124,15 +126,18 @@ public enum TranscriptRows {
         /// How far the pictures of the owner's messages got. One nobody
         /// has asked for yet is on its way.
         public var pictures: [String: PictureState]
+        /// The first item that came while the owner was away.
+        public var firstNew: ItemID?
 
         public init(
             hooks: HookVisibility = .objected, folder: String? = nil, toggled: Set<String> = [],
-            pictures: [String: PictureState] = [:]
+            pictures: [String: PictureState] = [:], firstNew: ItemID? = nil
         ) {
             self.hooks = hooks
             self.folder = folder
             self.toggled = toggled
             self.pictures = pictures
+            self.firstNew = firstNew
         }
     }
 
@@ -157,7 +162,12 @@ public enum TranscriptRows {
         }
         var builder = Builder(options: options)
         var turn = 0
-        for node in ToolGroups.fold(ItemTree.withoutAnsweredQuestions(shown)) {
+        let listed = ItemTree.withoutAnsweredQuestions(shown)
+        // The mark stands before a row: the first one shown from the item
+        // that is new, which starts a run of tool lines of its own.
+        let new = firstShown(from: options.firstNew, in: chat.order, among: listed)
+        for node in ToolGroups.fold(listed, split: new) {
+            if node.item.id == new { builder.rows.append(TranscriptRow(id: "new", content: .newMark)) }
             let first = builder.rows.count
             if let run = node.group {
                 builder.run(run, id: node.item.id)
@@ -173,6 +183,14 @@ public enum TranscriptRows {
             }
         }
         return builder.rows
+    }
+
+    /// The first item at or after id, in the transcript's order, that has
+    /// a row of its own.
+    static func firstShown(from id: ItemID?, in order: [ItemID], among rows: [ItemNode]) -> ItemID? {
+        guard let id, let start = order.firstIndex(of: id) else { return nil }
+        let shown = Set(rows.map(\.item.id))
+        return order[start...].first(where: shown.contains)
     }
 
     /// The messages the transcript does not have yet, as the rows that

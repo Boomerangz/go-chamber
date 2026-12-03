@@ -53,6 +53,14 @@ final class RowDecor: NSObject {
     /// paragraph's own space (the spacing before it included).
     var ruleTop: CGFloat?
     var ruleX: CGFloat = 0
+    /// A dashed rule from x to the column's right edge, through the
+    /// middle of the first line: what follows the words of a mark.
+    struct Tail {
+        var x: CGFloat
+        var color: NSColor
+    }
+
+    var tail: Tail?
     /// Hung in the margin beside the first line, ending at marginRight.
     var margin: NSAttributedString?
     var marginRight: CGFloat = 0
@@ -216,6 +224,17 @@ final class DecoratedFragment: NSTextLayoutFragment {
             context.fill(CGRect(x: left + decor.ruleX, y: band.minY + top, width: band.width - decor.ruleX, height: 1))
         }
         let firstLine = firstLine
+        if let tail = decor.tail, left + tail.x < band.maxX {
+            context.setStrokeColor(tail.color.cgColor)
+            context.setLineWidth(1)
+            context.setLineDash(phase: 0, lengths: [3, 3])
+            // Through the middle of small letters, not of the line.
+            let y = firstLine.midY.rounded(.down) + 1.5
+            context.move(to: CGPoint(x: (left + tail.x).rounded(), y: y))
+            context.addLine(to: CGPoint(x: band.maxX, y: y))
+            context.strokePath()
+            context.setLineDash(phase: 0, lengths: [])
+        }
         for shot in decor.shots {
             draw(shot, in: shot.frame.offsetBy(dx: left, dy: firstLine.minY), context: context)
         }

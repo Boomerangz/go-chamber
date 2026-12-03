@@ -480,3 +480,57 @@ private func line(_ row: TranscriptRow?) -> TranscriptLine? {
         #expect(all.map(\.id) == ["u", "d"])
     }
 }
+
+@Suite struct TheMarkOfWhatIsNew {
+    private func rows(_ items: [Item], firstNew: ItemID?, hooks: HookVisibility = .objected) -> [TranscriptRow] {
+        var state = ChatState()
+        for (index, item) in items.enumerated() {
+            state.apply(Event(seq: index + 1, sessionId: "s1", type: .itemUpdated, item: item))
+        }
+        return TranscriptRows.rows(of: state, options: .init(hooks: hooks, firstNew: firstNew))
+    }
+
+    private let talk = [
+        item("u1", .userMessage, text: "one"), item("a1", .assistantMessage, text: "first"),
+        item("a2", .assistantMessage, text: "second"),
+    ]
+
+    @Test func itStandsBeforeTheFirstItemThatCameSince() {
+        let all = rows(talk, firstNew: "a2")
+        #expect(all.map(\.id) == ["u1", "a1", "new", "a2"])
+        #expect(all[2].content == .newMark)
+        #expect(all[2].toggles == nil)
+    }
+
+    @Test func withNothingNewThereIsNone() {
+        #expect(rows(talk, firstNew: nil).map(\.id) == ["u1", "a1", "a2"])
+        #expect(rows(talk, firstNew: "nobody").map(\.id) == ["u1", "a1", "a2"])
+    }
+
+    /// A hook that is not shown, a blank item: the mark stands before what
+    /// is shown next.
+    @Test func beforeAnItemThatIsNotShownItStandsBeforeTheNextThatIs() {
+        let withHook = [
+            talk[0], talk[1], item("h1", .hook, name: "PreToolUse", outcome: .success), talk[2],
+        ]
+        #expect(rows(withHook, firstNew: "h1").map(\.id) == ["u1", "a1", "new", "a2"])
+        // With nothing shown after it, there is nothing to stand before.
+        #expect(rows(Array(withHook.prefix(3)), firstNew: "h1").map(\.id) == ["u1", "a1"])
+    }
+
+    /// A run of tool lines folds into one row: the one that is new starts
+    /// a run of its own, and the mark stands between the two.
+    @Test func itSplitsARunOfToolLines() {
+        let tools = (1...8).map {
+            item("t\($0)", .toolCall, name: "Read", input: .object(["file_path": .string("/f\($0)")]))
+        }
+        let all = rows([talk[0]] + tools, firstNew: "t5")
+        #expect(all.map(\.id) == ["u1", "run:t1", "new", "run:t5"])
+    }
+
+    @Test func itIsNotCountedAsTheStartOfATurn() {
+        let all = rows([talk[0], talk[1], item("u2", .userMessage, text: "two")], firstNew: "u2")
+        #expect(all.map(\.id) == ["u1", "a1", "new", "u2"])
+        #expect(all.map(\.turn) == [1, nil, nil, 2])
+    }
+}

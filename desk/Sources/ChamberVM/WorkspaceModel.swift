@@ -54,6 +54,10 @@ public final class WorkspaceModel {
     @ObservationIgnored private let completions: any CompletionSource
     @ObservationIgnored private let files: any FileSource
     @ObservationIgnored private let pictureSource: any PictureSource
+    /// Tells the server where the owner looks.
+    @ObservationIgnored private var visits: Visits
+    /// The end of the open transcript is on screen: the view says.
+    @ObservationIgnored private var endInView = false
     @ObservationIgnored private var notices = Notices()
     /// The cards of the requests still open, the half-made answers in
     /// them included.
@@ -78,7 +82,7 @@ public final class WorkspaceModel {
         completions: any CompletionSource = NoCompletions(), files: any FileSource = NoFiles(),
         pictures: any PictureSource = NoPictures(),
         shrink: @escaping @Sendable (Data) -> Data? = { $0 },
-        keeper: any SessionKeeper = NoKeeper(),
+        keeper: any SessionKeeper = NoKeeper(), seen: any SeenReporter = NoSeen(),
         notifier: any OwnerNotifier = NoNotices(),
         startKeeper: any StartKeeper = MemoryStart(),
         drafts: any DraftKeeper = MemoryDrafts(), lastOpen: SessionID? = nil,
@@ -96,6 +100,7 @@ public final class WorkspaceModel {
         self.files = files
         pictureSource = pictures
         self.pictures = PictureShelf(source: pictures, shrink: shrink)
+        visits = Visits(reporter: seen, sleep: sleep) { [sidebar] in sidebar.learn($0) }
         self.drafts = drafts
         self.lastOpen = lastOpen
         self.remember = remember
@@ -114,6 +119,7 @@ public final class WorkspaceModel {
             self?.followSessions()
             self?.followRequests()
             self?.comeBack()
+            self?.read()
         }
         sidebar.connectionChanged = { [weak self] in self?.followConnection() }
     }
@@ -132,7 +138,11 @@ public final class WorkspaceModel {
         lastOpen = nil
         if sidebar.activeID != id { remember(id) }
         leave()
-        let opened = TranscriptModel(session: id, history: history, kept: kept[id], pictures: pictures, sleep: sleep)
+        let opened = TranscriptModel(
+            session: id, history: history, kept: kept[id], pictures: pictures,
+            seen: sidebar.session(id)?.seen?.item, sleep: sleep)
+        opened.changed = { [weak self] in self?.read() }
+        endInView = false
         transcript = opened
         composer = composer(of: id)
         sidebar.activeID = id
@@ -149,6 +159,15 @@ public final class WorkspaceModel {
     public func attend(_ attention: Attention) {
         sidebar.attention = attention
         look()
+        read()
+    }
+
+    /// The view says whether the end of the open transcript is on screen:
+    /// only then has the owner read up to it.
+    public func reachedEnd(_ inView: Bool) {
+        guard endInView != inView else { return }
+        endInView = inView
+        read()
     }
 
     /// The messages of the open session that are on their way: sent, and
@@ -234,6 +253,8 @@ public final class WorkspaceModel {
         // A file belongs to the session it was mentioned in.
         viewer = nil
         guard let transcript else { return }
+        // A look that waited to be told is told now.
+        visits.flush(transcript.sessionID)
         if let whole = transcript.kept { kept.put(whole, for: transcript.sessionID) }
         transcript.close()
     }
@@ -247,6 +268,8 @@ public final class WorkspaceModel {
             if let transcript { catchUp(transcript) }
         case .event(let event):
             transcript?.receive(event)
+            // Where the owner stopped may have moved on another device.
+            if event.session != nil, event.sessionId == sidebar.activeID { read() }
             follow(event)
             tell(event)
             if event.type == .sessionRemoved {
@@ -275,6 +298,27 @@ public final class WorkspaceModel {
     private func look() {
         guard let id = sidebar.activeID, sidebar.presence.isWatching(id) else { return }
         notifier.withdraw(tag: Notices.turnTag(of: id))
+    }
+
+    /// Finds what is new in the open transcript, and tells the server
+    /// where the owner looks: at the session, and, with its end on screen,
+    /// at the last thing said.
+    private func read() {
+        guard let transcript else { return }
+        let id = transcript.sessionID
+        let session = sidebar.session(id)
+        let visible = sidebar.attention.visible
+        transcript.look(seen: session?.seen?.item, visible: visible)
+        guard let session else { return }
+        guard visible else {
+            visits.flush(id)
+            return
+        }
+        guard transcript.phase == .ready else { return }
+        let read = endInView ? transcript.chat.order.last : nil
+        if SessionList.needsReport(session, item: read) {
+            visits.report(id, item: read, endedAt: session.endedAt)
+        }
     }
 
     private func catchUp(_ transcript: TranscriptModel) {

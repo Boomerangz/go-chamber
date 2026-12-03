@@ -199,6 +199,12 @@ public struct APIClient: Sendable {
         try await decode(post("api/sessions/\(session)/pin", SetPinned(pinned: on)))
     }
 
+    /// Says that the owner looks at a session, having read up to item;
+    /// nil when its end is not what they look at.
+    public func markSeen(_ session: SessionID, upTo item: ItemID?) async throws -> SessionSnapshot {
+        try await decode(post("api/sessions/\(session)/seen", MarkSeen(item: item ?? "")))
+    }
+
     /// Puts a session away from the list.
     public func archive(_ session: SessionID) async throws -> SessionSnapshot {
         try await call("POST", "api/sessions/\(session)/archive")

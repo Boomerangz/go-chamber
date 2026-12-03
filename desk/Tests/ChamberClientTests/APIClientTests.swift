@@ -412,3 +412,18 @@ private func client(_ transport: Canned, base: String = "http://chamber.test:777
         try await client(transport).delete("s1")
     }
 }
+
+@Test func theServerIsToldWhereTheOwnerLooks() async throws {
+    let transport = Canned(body: #"{"id":"s1","agent":"claude","cwd":"/p","status":"idle","seen":{"item":"i7"}}"#)
+    let api = client(transport)
+    #expect(try await api.markSeen("s1", upTo: "i7").seen?.item == "i7")
+    // A look that is not at the end names no item: the server keeps the one it has.
+    _ = try await api.markSeen("s1", upTo: nil)
+    let sent = transport.requests
+    #expect(
+        sent.map { "\($0.httpMethod ?? "") \($0.url?.path ?? "")" } == [
+            "POST /api/sessions/s1/seen", "POST /api/sessions/s1/seen",
+        ])
+    #expect(try WireCoding.decoder.decode(MarkSeen.self, from: try #require(sent[0].httpBody)) == MarkSeen(item: "i7"))
+    #expect(try WireCoding.decoder.decode(MarkSeen.self, from: try #require(sent[1].httpBody)) == MarkSeen(item: ""))
+}
