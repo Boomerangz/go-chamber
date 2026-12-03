@@ -147,7 +147,7 @@ struct CannedHistory: HistorySource {
 
 /// A server that takes every word and does nothing with it; one that
 /// never answers; one that refuses.
-struct NoActions: SessionActions, RequestAnswers, SessionStarter, SessionSettings {
+struct NoActions: SessionActions, RequestAnswers, SessionStarter, SessionSettings, CompletionSource {
     enum Manner {
         case taken, silent
         case refusing(String)
@@ -163,6 +163,12 @@ struct NoActions: SessionActions, RequestAnswers, SessionStarter, SessionSetting
     var listing: FolderListing?
     /// The models every agent offers; nil when the list cannot be had.
     var models: [ModelInfo]? = []
+    /// What a mention finds and what the agent's commands are.
+    var files: [FileMatch] = []
+    var commands: [Command] = []
+
+    func files(matching query: String, in session: SessionID) async throws -> [FileMatch] { files }
+    func commands(of session: SessionID) async throws -> [Command] { commands }
 
     func models(of agent: AgentKind, in folder: String?, anew: Bool) async throws -> [ModelInfo] {
         guard let models else { throw Refusal(description: "the CLI is not installed") }

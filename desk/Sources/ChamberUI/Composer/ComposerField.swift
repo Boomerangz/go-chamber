@@ -1,4 +1,5 @@
 import AppKit
+import ChamberVM
 import SwiftUI
 
 /// The composer's text: a field that grows with what is typed, up to
@@ -15,7 +16,12 @@ struct ComposerField: NSViewRepresentable {
     var focusOnAppear = false
     /// Called with a key the field does not use itself while the list of
     /// completions is up; true when the list took it.
-    var steer: (ComposerTextView.Steering) -> Bool = { _ in false }
+    var steer: (CompletionKey) -> Bool = { _ in false }
+    /// Told where the caret is and in what text, whenever either changes.
+    var caret: (Int, String) -> Void = { _, _ in }
+    /// Where the caret is to go, once: after a completion was taken.
+    var place: Int?
+    var placed: () -> Void = {}
 
     static let font = Theme.Paint.sans(Theme.Size.body)
     /// One line of text with the space above and below it.
@@ -59,7 +65,7 @@ struct ComposerField: NSViewRepresentable {
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.documentView = view
-        apply(to: view, in: scroll)
+        apply(to: view, in: scroll, by: context.coordinator)
         return scroll
     }
 
@@ -74,10 +80,13 @@ struct ComposerField: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let view = scroll.documentView as? ComposerTextView else { return }
         context.coordinator.field = self
-        apply(to: view, in: scroll)
+        apply(to: view, in: scroll, by: context.coordinator)
     }
 
-    private func apply(to view: ComposerTextView, in scroll: NSScrollView) {
+    private func apply(to view: ComposerTextView, in scroll: NSScrollView, by coordinator: Coordinator) {
+        // What changes here is told once the views are done updating.
+        coordinator.applying = true
+        defer { coordinator.applying = false }
         view.onSubmit = submit
         view.onEscape = escape
         view.onSteer = steer
@@ -94,11 +103,20 @@ struct ComposerField: NSViewRepresentable {
             view.needsDisplay = true
             scroll.invalidateIntrinsicContentSize()
         }
+        if let place {
+            let end = (view.string as NSString).length
+            view.setSelectedRange(NSRange(location: min(max(place, 0), end), length: 0))
+            view.scrollRangeToVisible(view.selectedRange())
+            let placed = placed
+            Task { @MainActor in placed() }
+        }
     }
 
     @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
         var field: ComposerField
+        /// The field is being brought in line with the model.
+        var applying = false
 
         init(_ field: ComposerField) { self.field = field }
 
@@ -107,20 +125,35 @@ struct ComposerField: NSViewRepresentable {
             if field.text != view.string { field.text = view.string }
             view.needsDisplay = true
             view.enclosingScrollView?.invalidateIntrinsicContentSize()
+            report(view)
+        }
+
+        func textViewDidChangeSelection(_ notification: Notification) {
+            guard let view = notification.object as? ComposerTextView else { return }
+            report(view)
+        }
+
+        /// Says where the caret is. A word an input method is still
+        /// composing is not a word yet.
+        private func report(_ view: ComposerTextView) {
+            guard !view.hasMarkedText() else { return }
+            let caret = view.selectedRange().location
+            let text = view.string
+            if applying {
+                Task { @MainActor [weak self] in self?.field.caret(caret, text) }
+            } else {
+                field.caret(caret, text)
+            }
         }
     }
 }
 
 /// The text view under the composer.
 final class ComposerTextView: NSTextView {
-    /// The keys the completion list takes while it is up.
-    enum Steering {
-        case up, down, accept, dismiss
-    }
-
     var onSubmit: () -> Void = {}
     var onEscape: () -> Void = {}
-    var onSteer: (Steering) -> Bool = { _ in false }
+    /// The keys the completion list takes while it is up.
+    var onSteer: (CompletionKey) -> Bool = { _ in false }
     var onFocus: (Bool) -> Void = { _ in }
     var wantsFocus = false
     var placeholder = ""

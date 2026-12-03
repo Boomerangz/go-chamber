@@ -116,6 +116,19 @@ public struct APIClient: Sendable {
         try await decode(post("api/sessions/\(session)/permission-mode", SetPermissionMode(mode: mode)))
     }
 
+    /// The files and folders of a session's folder that a query finds.
+    public func files(matching query: String, in session: SessionID) async throws -> [FileMatch] {
+        let found: [FileMatch]? = try await call(
+            "GET", "api/sessions/\(session)/complete/files", [URLQueryItem(name: "q", value: query)])
+        return found ?? []
+    }
+
+    /// The commands and skills a session's agent takes.
+    public func commands(of session: SessionID) async throws -> [Command] {
+        let listed: [Command]? = try await call("GET", "api/sessions/\(session)/commands")
+        return listed ?? []
+    }
+
     /// Starts a turn with the message; what the agent does with it arrives
     /// on the event socket.
     public func sendMessage(_ text: String, images: [String]? = nil, to session: SessionID) async throws {

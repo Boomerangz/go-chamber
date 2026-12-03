@@ -27,7 +27,7 @@ private func desk(
     let client = APIClient(address: server.address)
     let model = WorkspaceModel(
         sidebar: SidebarModel(sessions: client, events: EventSocket(address: server.address)), history: client,
-        actions: client, answers: client, starter: client, settings: client)
+        actions: client, answers: client, starter: client, settings: client, completions: client)
     let running = Task { await model.run() }
     defer { running.cancel() }
     try await eventually("online") { model.sidebar.connection == .online && model.sidebar.isLoaded }
@@ -244,6 +244,61 @@ private func said(_ model: WorkspaceModel) -> [String] {
             #expect(permission.plan?.hasPrefix("## Plan") == true)
             model.requests.first?.decline()
             try await eventually("the turn ends") { model.requests.isEmpty && composer.status != .running }
+        }
+    }
+}
+
+/// Types as the field does: the text, then where the caret is.
+@MainActor
+private func type(_ text: String, into composer: ComposerModel) {
+    composer.text = text
+    composer.caret(at: text.utf16.count, in: text)
+}
+
+@MainActor @Test func aMentionAndACommandAreCompletedAsTheOwnerTypes() async throws {
+    try await withServer { server in
+        let folder = URL(filePath: try server.folder("alpha"))
+        try FileManager.default.createDirectory(at: folder.appending(path: "docs"), withIntermediateDirectories: true)
+        try Data("package main\n".utf8).write(to: folder.appending(path: "main.go"))
+        try Data("# Notes\n".utf8).write(to: folder.appending(path: "docs/notes.md"))
+
+        try await desk(on: server) { model, composer in
+            // A file of the session's folder, by a piece of its name.
+            type("read @not", into: composer)
+            try await eventually("the files") { composer.completion.isOpen && !composer.completion.isStale }
+            #expect(composer.completion.options.map(\.label) == ["docs/notes.md"])
+            #expect(composer.steer(.accept))
+            #expect(composer.text == "read @docs/notes.md ")
+            #expect(composer.caretAsked == 20)
+            #expect(!composer.completion.isOpen)
+
+            // A folder stays open for what is in it.
+            type("@doc", into: composer)
+            try await eventually("the folder") {
+                !composer.completion.isStale && composer.completion.options.first?.label == "docs/"
+            }
+            #expect(composer.steer(.accept))
+            #expect(composer.text == "@docs/")
+            composer.caret(at: 6, in: composer.text)
+            try await eventually("what is in the folder") {
+                !composer.completion.isStale && composer.completion.options.contains { $0.label == "docs/notes.md" }
+            }
+            #expect(composer.steer(.dismiss))
+
+            // Nothing by that name.
+            type("@zzzz", into: composer)
+            try await eventually("no matches") { composer.completion.note == "no matches" }
+
+            // The agent's own commands, at the start of the message.
+            type("/rev", into: composer)
+            try await eventually("the commands", within: 20) {
+                composer.completion.isOpen && !composer.completion.isStale
+            }
+            #expect(composer.completion.options.map(\.insert) == ["/review-mr"])
+            #expect(composer.completion.options.first?.detail == "Review a merge request (user)")
+            #expect(composer.steer(.accept))
+            #expect(composer.text == "/review-mr ")
+            #expect(model.pending.isEmpty)
         }
     }
 }

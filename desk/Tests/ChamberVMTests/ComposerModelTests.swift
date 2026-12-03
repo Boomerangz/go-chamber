@@ -73,13 +73,16 @@ final class Drafts: DraftKeeper {
 struct Counter {
     let actions = ScriptedActions()
     let drafts = Drafts()
+    let completions = ScriptedCompletions()
     let sleep = ManualSleep()
     let model: ComposerModel
 
     init(draft: String = "", status: SessionStatus = .idle, online: Bool = true) {
         let sleep = sleep
         if !draft.isEmpty { drafts.kept["s1"] = draft }
-        model = ComposerModel(session: "s1", actions: actions, drafts: drafts) { await sleep.sleep($0) }
+        model = ComposerModel(session: "s1", actions: actions, drafts: drafts, completions: completions) {
+            await sleep.sleep($0)
+        }
         model.status = status
         model.online = online
     }
@@ -328,5 +331,98 @@ struct Counter {
     @Test func onlyAnInterruptedSessionGoesOn() {
         #expect(!Counter(status: .idle).model.canContinue)
         #expect(!Counter(status: .running).model.canContinue)
+    }
+}
+
+@MainActor @Suite struct CompletingInTheComposer {
+    /// Types as the field does: the text, then where the caret is.
+    private func type(_ text: String, in counter: Counter) {
+        counter.model.text = text
+        counter.model.caret(at: text.utf16.count, in: text)
+    }
+
+    /// A composer with the files a mention found on offer.
+    private func offered(_ text: String, _ paths: String...) async throws -> Counter {
+        let counter = Counter()
+        type(text, in: counter)
+        try await eventually("the pause") { counter.sleep.asked.count == 1 }
+        counter.sleep.wake()
+        try await eventually("the lookup") { counter.completions.calls.count == 1 }
+        counter.completions.found(paths[0], paths[1])
+        try await eventually("the list") { counter.model.completion.isOpen }
+        return counter
+    }
+
+    @Test func theListTakesTheKeysWhileItIsUp() async throws {
+        let counter = try await offered("look at @s", "src/", "setup.sh")
+        #expect(counter.model.steer(.down))
+        #expect(counter.model.completion.active == 1)
+        #expect(counter.model.steer(.up))
+        #expect(counter.model.steer(.up))
+        #expect(counter.model.completion.active == 1)
+        // Return takes the choice instead of sending.
+        #expect(counter.model.steer(.accept))
+        #expect(counter.model.text == "look at @setup.sh ")
+        #expect(counter.model.caretAsked == 18)
+        #expect(counter.actions.calls.isEmpty)
+        counter.model.caretPlaced()
+        #expect(counter.model.caretAsked == nil)
+        // With the list away the keys are the field's again.
+        #expect(!counter.model.steer(.down))
+        #expect(!counter.model.steer(.up))
+        #expect(!counter.model.steer(.accept))
+        #expect(!counter.model.steer(.dismiss))
+    }
+
+    @Test func returnWaitsForAListOnItsWay() async throws {
+        let counter = Counter()
+        type("/rev", in: counter)
+        #expect(counter.model.completion.isSearching)
+        #expect(counter.model.steer(.accept))
+        #expect(counter.model.text == "/rev")
+        // Up and down have nothing to walk yet.
+        #expect(!counter.model.steer(.down))
+        try await eventually("the commands are asked for") { counter.completions.calls == [.commands] }
+        counter.completions.listed("init")
+        try await eventually("nothing found") { counter.model.completion.note == "no matches" }
+        // Nothing to take: Return sends what is typed.
+        #expect(!counter.model.steer(.accept))
+        // Escape puts the note away, and then is the field's.
+        #expect(counter.model.steer(.dismiss))
+        #expect(counter.model.completion.note == nil)
+        #expect(!counter.model.steer(.dismiss))
+    }
+
+    @Test func anOptionPointedAtIsTaken() async throws {
+        let counter = try await offered("@s", "src/", "setup.sh")
+        counter.model.take(counter.model.completion.options[0])
+        #expect(counter.model.text == "@src/")
+        #expect(counter.model.caretAsked == 5)
+        // A folder keeps its word open.
+        #expect(counter.model.completion.token != nil)
+    }
+
+    @Test func aSentMessageAndALostKeyboardPutTheListAway() async throws {
+        let counter = try await offered("@s", "src/", "setup.sh")
+        counter.model.leftField()
+        #expect(!counter.model.completion.isOpen)
+        type("@s", in: counter)
+        #expect(counter.model.completion.isOpen)
+        counter.model.submit(after: nil)
+        #expect(counter.model.text.isEmpty)
+        #expect(counter.model.completion.token == nil)
+    }
+
+    @Test func aTurnThatMovedMakesTheCommandsBeAskedForAgain() async throws {
+        let counter = Counter()
+        type("/r", in: counter)
+        try await eventually { counter.completions.calls.count == 1 }
+        counter.completions.listed("review")
+        try await eventually("the list") { counter.model.completion.isOpen }
+        counter.model.turnMoved()
+        type("/re", in: counter)
+        try await eventually("asked again") { counter.completions.calls.count == 2 }
+        counter.completions.listed("review")
+        try await eventually("the list again") { !counter.model.completion.isStale }
     }
 }

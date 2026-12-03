@@ -315,13 +315,13 @@ let filling = [
     /// has come.
     private func room(
         open id: SessionID? = nil, history: CannedHistory = CannedHistory(), sessions: [SessionSnapshot] = busyDay,
-        actions: NoActions = NoActions(), waiting: [Request] = asking
+        actions: NoActions = NoActions(), waiting: [Request] = asking, pauses: Duration = .seconds(3600)
     ) async throws -> (model: WorkspaceModel, staged: Staged) {
         let staged = try await Staged(sessions, waiting: waiting)
         let model = WorkspaceModel(
             sidebar: staged.model, history: history, actions: actions, answers: actions, starter: actions,
-            settings: actions,
-            sleep: { _ in try? await Task.sleep(for: .seconds(3600)) })
+            settings: actions, completions: actions,
+            sleep: { _ in try? await Task.sleep(for: pauses) })
         guard let id else { return (model, staged) }
         model.open(id)
         for _ in 0..<5000 where model.transcript?.phase == .loading { try await Task.sleep(for: .milliseconds(1)) }
@@ -502,6 +502,68 @@ let filling = [
         let verdict = try Snapshot.verify(
             workspace(room.model), named: dark ? "workspace-settings-dark" : "workspace-settings", size: size,
             dark: dark)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    /// Types into the open session's composer as its field does.
+    private func type(_ text: String, in model: WorkspaceModel) throws -> ComposerModel {
+        let composer = try #require(model.composer)
+        composer.text = text
+        composer.caret(at: text.utf16.count, in: text)
+        return composer
+    }
+
+    @Test(arguments: [false, true]) func theAgentsCommandsOverTheComposer(dark: Bool) async throws {
+        let commands = [
+            Command(
+                name: "review", description: "Review a pull request", argumentHint: "[pr-number]", insert: "/review"),
+            Command(
+                name: "release-notes", description: "Draft the notes of the next release", insert: "/release-notes"),
+            Command(name: "rebase", insert: "/rebase"),
+            Command(
+                name: "security-review",
+                description: "Complete a security review of the pending changes on the current branch",
+                insert: "/security-review"),
+            Command(name: "init", description: "Initialize CLAUDE.md", insert: "/init"),
+        ]
+        let room = try await room(
+            open: "run", history: CannedHistory(events: shortTalk), actions: NoActions(commands: commands))
+        let composer = try type("/re", in: room.model)
+        for _ in 0..<2000 where !composer.completion.isOpen { try await Task.sleep(for: .milliseconds(1)) }
+        _ = composer.steer(.down)
+        let verdict = try Snapshot.verify(
+            workspace(room.model), named: dark ? "workspace-completing-commands-dark" : "workspace-completing-commands",
+            size: size, dark: dark)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    @Test func theFilesAMentionFindsOverTheComposer() async throws {
+        let files = [
+            FileMatch(path: "desk/Sources/", dir: true),
+            FileMatch(path: "desk/Sources/ChamberCore/SessionList.swift"),
+            FileMatch(path: "desk/Sources/ChamberCore/SessionSettings.swift"),
+            FileMatch(path: "internal/adapters/sqlite/sessions.go"),
+            FileMatch(path: "internal/adapters/http/sessions.go"),
+            FileMatch(path: "web/src/lib/sessions.ts"),
+            FileMatch(path: "web/src/lib/sessions.test.ts"),
+            FileMatch(
+                path: "docs/a/very/deep/folder/of/notes/about/the/way/sessions/are/kept/between/runs/sessions.md"),
+            FileMatch(path: "e2e/tests/sessions.spec.ts"),
+            FileMatch(path: "e2e/tests/sessions-archive.spec.ts"),
+        ]
+        let room = try await room(
+            open: "run", history: CannedHistory(events: shortTalk), actions: NoActions(files: files),
+            pauses: .zero)
+        let composer = try type("look at @sess", in: room.model)
+        for _ in 0..<2000 where !composer.completion.isOpen { try await Task.sleep(for: .milliseconds(1)) }
+        let verdict = try Snapshot.verify(workspace(room.model), named: "workspace-completing-files", size: size)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    @Test func aLookupOnItsWayOverTheComposer() async throws {
+        let room = try await room(open: "run", history: CannedHistory(events: shortTalk))
+        _ = try type("look at @sess", in: room.model)
+        let verdict = try Snapshot.verify(workspace(room.model), named: "workspace-completing-searching", size: size)
         #expect(verdict.matched, "\(verdict)")
     }
 

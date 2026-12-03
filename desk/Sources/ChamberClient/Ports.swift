@@ -71,6 +71,8 @@ extension APIClient: SessionSettings {
     }
 }
 
+extension APIClient: CompletionSource {}
+
 extension EventSocket: EventsSource {
     public func open() -> EventLine {
         let connection = connect()

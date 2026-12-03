@@ -89,7 +89,12 @@ struct ComposerTray: View {
                     text: $composer.text, placeholder: composer.placeholder,
                     submit: { if composer.canSubmit { submit() } },
                     escape: { if composer.text.isEmpty, composer.isBusy { composer.stop() } },
-                    focus: { focused = $0 }, focusOnAppear: takesFocus)
+                    focus: {
+                        focused = $0
+                        if !$0 { composer.leftField() }
+                    }, focusOnAppear: takesFocus, steer: { composer.steer($0) },
+                    caret: { composer.caret(at: $0, in: $1) }, place: composer.caretAsked,
+                    placed: { composer.caretPlaced() })
                 actions
             }
             .padding(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 4))
@@ -98,6 +103,11 @@ struct ComposerTray: View {
                 RoundedRectangle(cornerRadius: 12)
                     .strokeBorder(focused || hovered ? Theme.ruleStrong : Theme.rule, lineWidth: 1)
             )
+        }
+        // The list stands over the transcript, its foot just above the tray.
+        .overlay(alignment: .top) {
+            CompletionList(completion: composer.completion) { composer.take($0) }
+                .alignmentGuide(.top) { $0[.bottom] + 8 }
         }
     }
 

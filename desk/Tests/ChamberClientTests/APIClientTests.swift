@@ -241,3 +241,39 @@ private func client(_ transport: Canned, base: String = "http://chamber.test:777
     let transport = Canned(failure: CancellationError())
     await #expect(throws: CancellationError.self) { try await client(transport).health() }
 }
+
+@Test func theFilesAMentionFindsAreAskedByWhatIsTyped() async throws {
+    let transport = Canned(body: #"[{"path":"src/","dir":true},{"path":"src/main.go"}]"#)
+    let source: any CompletionSource = client(transport)
+    let files = try await source.files(matching: "src/m a", in: "s1")
+    #expect(files == [FileMatch(path: "src/", dir: true), FileMatch(path: "src/main.go")])
+    #expect(
+        transport.requests.first?.url?.absoluteString
+            == "http://chamber.test:7777/api/sessions/s1/complete/files?q=src/m%20a")
+}
+
+@Test func theCommandsOfASessionsAgentComeAsAList() async throws {
+    let transport = Canned(
+        body: #"[{"name":"review","description":"Review a PR","argumentHint":"[pr]","insert":"/review"}]"#)
+    let source: any CompletionSource = client(transport)
+    let commands = try await source.commands(of: "s1")
+    #expect(
+        commands == [Command(name: "review", description: "Review a PR", argumentHint: "[pr]", insert: "/review")])
+    #expect(transport.requests.first?.url?.absoluteString == "http://chamber.test:7777/api/sessions/s1/commands")
+}
+
+@Test func aServerWithNothingToOfferAnswersNull() async throws {
+    let source: any CompletionSource = client(Canned(body: "null"))
+    #expect(try await source.files(matching: "zz", in: "s1").isEmpty)
+    #expect(try await source.commands(of: "s1").isEmpty)
+}
+
+@Test func aRefusedCompletionSaysWhyInWords() async {
+    let source: any CompletionSource = client(Canned(status: 404, body: #"{"error":"session not found"}"#))
+    do {
+        _ = try await source.files(matching: "a", in: "gone")
+        Issue.record("the lookup went through")
+    } catch {
+        #expect("\(error)" == "session not found")
+    }
+}

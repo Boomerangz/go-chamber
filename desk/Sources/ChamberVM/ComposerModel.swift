@@ -16,6 +16,11 @@ public protocol SessionActions: Sendable {
     func resume(_ session: SessionID) async throws
 }
 
+/// A key the list of completions takes from the field while it is up.
+public enum CompletionKey: Equatable, Sendable {
+    case up, down, accept, dismiss
+}
+
 /// Where what was typed and not sent waits for the next launch.
 @MainActor
 public protocol DraftKeeper: AnyObject {
@@ -56,8 +61,17 @@ public final class ComposerModel {
     public let sessionID: SessionID
     /// What is typed and not sent.
     public var text: String {
-        didSet { if text != oldValue { drafts.keep(text, of: sessionID) } }
+        didSet {
+            guard text != oldValue else { return }
+            drafts.keep(text, of: sessionID)
+            // A cleared composer has nothing to complete.
+            if text.isEmpty { completion.dismiss() }
+        }
     }
+    /// What is offered for the word under the caret.
+    public let completion: CompletionModel
+    /// Where the field is to put its caret: after a completion was taken.
+    public private(set) var caretAsked: Int?
     public private(set) var outbox = Outbox()
     /// Why the owner's last word did not get through, until the next one.
     public private(set) var failure: String?
@@ -87,12 +101,14 @@ public final class ComposerModel {
 
     public init(
         session: SessionID, actions: any SessionActions, drafts: any DraftKeeper,
+        completions: any CompletionSource = NoCompletions(),
         sleep: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
     ) {
         sessionID = session
         self.actions = actions
         self.drafts = drafts
         self.sleep = sleep
+        completion = CompletionModel(session: session, source: completions, sleep: sleep)
         text = drafts.draft(of: session)
     }
 
@@ -108,11 +124,55 @@ public final class ComposerModel {
     /// The turn was cut short and can go on.
     public var canContinue: Bool { status == .interrupted }
 
+    /// The field says what it holds and where its caret is.
+    public func caret(at offset: Int, in text: String) {
+        completion.track(text, caret: offset)
+    }
+
+    /// The field put its caret where it was asked to.
+    public func caretPlaced() {
+        caretAsked = nil
+    }
+
+    /// The field lost the keyboard: nothing is being typed.
+    public func leftField() {
+        completion.dismiss()
+    }
+
+    /// A key the list of completions may take; false leaves it to the field.
+    public func steer(_ key: CompletionKey) -> Bool {
+        switch key {
+        case .up, .down:
+            guard completion.isOpen else { return false }
+            completion.move(by: key == .up ? -1 : 1)
+            return true
+        case .accept:
+            if completion.isOpen {
+                take()
+                return true
+            }
+            // A list on its way: Return waits for it, not sends.
+            return completion.isSearching
+        case .dismiss:
+            guard completion.token != nil else { return false }
+            completion.dismiss()
+            return true
+        }
+    }
+
+    /// Puts the chosen completion, or the given one, in place of the word.
+    public func take(_ option: Completion.Option? = nil) {
+        guard let edit = completion.take(option, in: text) else { return }
+        text = edit.text
+        caretAsked = edit.caret
+    }
+
     /// Sends what is typed. after is the owner's last message in the
     /// transcript: the echo of this one comes later than that.
     public func submit(after: ItemID?) {
         guard outbox.enqueue(text, after: after) != nil else { return }
         text = ""
+        caretAsked = nil
         failure = nil
         pump()
     }
@@ -161,6 +221,8 @@ public final class ComposerModel {
         awaitsTurn = false
         isStopping = false
         isContinuing = false
+        // A turn may have written a command or installed a plugin.
+        completion.forgetCommands()
         pump()
     }
 

@@ -45,6 +45,7 @@ public final class WorkspaceModel {
     @ObservationIgnored private let settingsServer: any SessionSettings
     @ObservationIgnored private let catalog: ModelCatalog
     @ObservationIgnored private let notifier: any OwnerNotifier
+    @ObservationIgnored private let completions: any CompletionSource
     @ObservationIgnored private var notices = Notices()
     /// The cards of the requests still open, the half-made answers in
     /// them included.
@@ -66,7 +67,8 @@ public final class WorkspaceModel {
     public init(
         sidebar: SidebarModel, history: any HistorySource, actions: any SessionActions,
         answers: any RequestAnswers, starter: any SessionStarter, settings: any SessionSettings,
-        notifier: any OwnerNotifier = NoNotices(), startKeeper: any StartKeeper = MemoryStart(),
+        completions: any CompletionSource = NoCompletions(), notifier: any OwnerNotifier = NoNotices(),
+        startKeeper: any StartKeeper = MemoryStart(),
         drafts: any DraftKeeper = MemoryDrafts(), lastOpen: SessionID? = nil,
         remember: @escaping @MainActor (SessionID?) -> Void = { _ in },
         sleep: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
@@ -78,6 +80,7 @@ public final class WorkspaceModel {
         settingsServer = settings
         catalog = ModelCatalog(settings: settings)
         self.notifier = notifier
+        self.completions = completions
         self.drafts = drafts
         self.lastOpen = lastOpen
         self.remember = remember
@@ -217,8 +220,14 @@ public final class WorkspaceModel {
     /// The composer of a session: the one from an earlier visit, or a new
     /// one that knows what the session is doing.
     private func composer(of id: SessionID) -> ComposerModel {
-        if let known = composers[id] { return known }
-        let made = ComposerModel(session: id, actions: actions, drafts: drafts, sleep: sleep)
+        if let known = composers[id] {
+            // The list may have learnt the session's agent since.
+            if let agent = sidebar.session(id)?.agent { known.completion.agent = agent }
+            return known
+        }
+        let made = ComposerModel(
+            session: id, actions: actions, drafts: drafts, completions: completions, sleep: sleep)
+        made.completion.agent = sidebar.session(id)?.agent
         made.status = sidebar.session(id)?.status ?? .detached
         made.online = sidebar.connection == .online
         composers[id] = made

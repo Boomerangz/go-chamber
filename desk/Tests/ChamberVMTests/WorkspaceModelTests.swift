@@ -20,6 +20,7 @@ struct Room {
     let answers = ScriptedAnswers()
     let starter = ScriptedStarter()
     let settings = ScriptedSettings()
+    let completions = ScriptedCompletions()
     let startMemory = MemoryStart()
     let drafts = Drafts()
     let sleep = ManualSleep()
@@ -44,7 +45,8 @@ struct Room {
         }
         let model = WorkspaceModel(
             sidebar: sidebar, history: history, actions: actions, answers: answers, starter: starter,
-            settings: settings, notifier: notifier, startKeeper: startMemory, drafts: drafts,
+            settings: settings, completions: completions, notifier: notifier, startKeeper: startMemory,
+            drafts: drafts,
             lastOpen: lastOpen,
             remember: { memory.kept.append($0) },
             sleep: { await sleep.sleep($0) })
@@ -514,6 +516,30 @@ private func asks(_ seq: Int, _ request: Request, _ type: EventType = .requestOp
             return
         }
         #expect(permission.perSession)
+    }
+}
+
+@MainActor @Suite struct CompletingInTheWorkspace {
+    @Test func theOpenSessionsComposerCompletesAsItsAgentDoes() async throws {
+        let codex = SessionSnapshot(id: "s1", agent: .codex, cwd: "/p/alpha", status: .idle)
+        let room = try await Room.online(listed: [codex, listed("s2")])
+        defer { room.stop() }
+        try await room.open("s1", with: [])
+        let composer = try #require(room.model.composer)
+        composer.text = "use $re"
+        composer.caret(at: 7, in: composer.text)
+        // Codex calls its skills with a dollar, and the list is the server's.
+        #expect(composer.completion.token?.kind == .command)
+        try await eventually("the commands are asked for") { room.completions.calls == [.commands] }
+        room.completions.listed("review")
+        try await eventually("the list") { composer.completion.isOpen }
+
+        // Claude takes a dollar for money.
+        try await room.open("s2", with: [])
+        let other = try #require(room.model.composer)
+        other.text = "costs $5"
+        other.caret(at: 8, in: other.text)
+        #expect(other.completion.token == nil)
     }
 }
 
