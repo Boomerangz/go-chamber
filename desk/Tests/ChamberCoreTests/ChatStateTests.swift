@@ -101,11 +101,24 @@ private func chat(_ status: SessionStatus = .detached, _ events: Event...) -> Ch
         #expect(state.status == .detached)
     }
 
-    @Test func anEventOfAKindFromANewerServerOnlyMovesTheSequence() {
+    @Test func anEventOfAKindFromANewerServerKeepsTheSessionStatus() {
         let state = chat(.idle, ev(1, .unknown("session.teleported")))
         #expect(state.lastSeq == 1)
         #expect(state.status == .idle)
     }
+    @Test func anUnknownEventKeepsItsPlaceAcrossHistoryPagesWithoutBecomingAReadReceipt() {
+        let older = chat(.idle, ev(1, item("before", text: "one")))
+        var state = chat(.idle, ev(2, .unknown("session.changed")), ev(3, item("after", text: "two")))
+        state.prepend(older)
+        state.apply(ev(4, .unknown("session.moved")))
+        state.apply(ev(4, .unknown("session.moved")))
+        state.apply(ended(5, TurnResult(inputTokens: 3)))
+        #expect(state.order == ["before", "after"])
+        #expect(state.turnResults["after"]?.inputTokens == 3)
+        let rows = TranscriptRows.rows(of: state)
+        #expect(rows.map(\.id) == ["before", "server-event-2", "after", "after#foot", "server-event-4"])
+    }
+
 }
 
 @Suite struct RequestEvents {

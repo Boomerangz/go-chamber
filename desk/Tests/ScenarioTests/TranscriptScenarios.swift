@@ -156,3 +156,36 @@ private func lines(_ transcript: TranscriptModel?) -> [String] {
         #expect(feed.chat.lastSeq == model.transcript?.chat.lastSeq)
     }
 }
+
+@MainActor @Test func aSessionFromANewerServerShowsUnknownEventsInOrder() async throws {
+    try await withServer { server in
+        let client = APIClient(address: server.address)
+        let session = try await client.createSession(agent: .claude, cwd: try server.folder("future"))
+        // This server cannot emit a future event. Seed its throwaway history,
+        // then read it through the ordinary paged API and workspace model.
+        let seed = Process()
+        seed.executableURL = URL(filePath: "/usr/bin/sqlite3")
+        seed.arguments = [
+            server.data.appending(path: "go-chamber.db").path(),
+            """
+            INSERT INTO events(session_id,seq,type,body)
+            SELECT '\(session.id)',coalesce(max(seq),0)+1,'session.teleported',
+                json_object('sessionId','\(session.id)','seq',coalesce(max(seq),0)+1,'type','session.teleported')
+            FROM events WHERE session_id='\(session.id)';
+            """,
+        ]
+        try seed.run()
+        seed.waitUntilExit()
+        try #require(seed.terminationStatus == 0)
+        let model = workspace(of: server.address)
+        model.open(session.id)
+        try await eventually("future session history loaded") { model.transcript?.phase == .ready }
+        let chat = try #require(model.transcript?.chat)
+        let rows = TranscriptRows.rows(of: chat)
+        #expect(
+            rows.contains { row in
+                guard case .line(let line) = row.content else { return false }
+                return line.code == "session.teleported"
+            })
+    }
+}

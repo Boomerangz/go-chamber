@@ -8,6 +8,15 @@ import Foundation
 /// stretch after a reconnect changes nothing.
 public struct ChatState: Equatable, Sendable {
     public private(set) var items: [ItemID: Item] = [:]
+    // These are displayed in the transcript but have no item ID on the
+    // server. Keep them out of read receipts, turn footers and the outbox.
+    struct UnknownEvent: Equatable, Sendable {
+        let seq: Int
+        let name: String
+        var after: ItemID?
+    }
+
+    private(set) var unknownEvents: [UnknownEvent] = []
     public private(set) var order: [ItemID] = []
     public private(set) var status: SessionStatus
     public private(set) var lastSeq = 0
@@ -57,6 +66,8 @@ public struct ChatState: Equatable, Sendable {
             if let request = event.request { requests[request.id] = request }
         case .requestResolved:
             if let request = event.request { requests[request.id] = nil }
+        case .unknown(let name):
+            unknownEvents.append(UnknownEvent(seq: event.seq, name: name, after: order.last))
         default:
             break
         }
@@ -74,6 +85,15 @@ public struct ChatState: Equatable, Sendable {
     @discardableResult
     public mutating func prepend(_ older: ChatState) -> Set<ItemID> {
         let brought = Set(older.order.filter { items[$0] == nil })
+        if !unknownEvents.isEmpty || !older.unknownEvents.isEmpty {
+            let seen = Set(older.unknownEvents.map(\.seq))
+            let later = unknownEvents.filter { !seen.contains($0.seq) }.map { event in
+                var event = event
+                if event.after == nil { event.after = older.order.last }
+                return event
+            }
+            unknownEvents = older.unknownEvents + later
+        }
         let known = Set(older.order)
         items.merge(older.items) { mine, _ in mine }
         order = older.order + order.filter { !known.contains($0) }

@@ -157,7 +157,26 @@ public enum TranscriptRows {
 
     /// The transcript as rows.
     public static func rows(of chat: ChatState, options: Options = Options()) -> [TranscriptRow] {
-        let shown = ItemTree.prune(ItemTree.nodes(order: chat.order, items: chat.items)) {
+        var order = chat.order
+        var items = chat.items
+        if !chat.unknownEvents.isEmpty {
+            let events = Dictionary(grouping: chat.unknownEvents, by: \.after)
+            order = []
+            func appendEvents(after item: ItemID?) {
+                for event in events[item] ?? [] {
+                    let id = "server-event-\(event.seq)"
+                    items[id] = Item(
+                        id: id, sessionId: "", kind: .unknown(event.name), status: .completed, name: event.name)
+                    order.append(id)
+                }
+            }
+            appendEvents(after: nil)
+            for id in chat.order {
+                order.append(id)
+                appendEvents(after: id)
+            }
+        }
+        let shown = ItemTree.prune(ItemTree.nodes(order: order, items: items)) {
             ItemTree.shows($0, hooks: options.hooks)
         }
         var builder = Builder(options: options)
