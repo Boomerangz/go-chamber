@@ -1,10 +1,17 @@
 import AppKit
+import ChamberCore
 
 extension NSAttributedString.Key {
     /// What is drawn around a paragraph besides its text: a RowDecor.
     static let rowDecor = NSAttributedString.Key("chamber.rowDecor")
     /// The id the transcript toggles when the text is pressed.
     static let rowToggle = NSAttributedString.Key("chamber.rowToggle")
+    /// What the row gives whole to the pasteboard: a CopyOffer, over all
+    /// of the row.
+    static let rowCopy = NSAttributedString.Key("chamber.rowCopy")
+    /// The code of the block a paragraph is part of: a String, over all of
+    /// the block.
+    static let codeCopy = NSAttributedString.Key("chamber.codeCopy")
 }
 
 /// What a paragraph of the transcript carries besides its text: the paper
@@ -58,6 +65,26 @@ final class RowDecor: NSObject {
     /// offset in the text makes the line shorter instead of moving them:
     /// the lift is in the drawing alone.
     var lift: CGFloat = 0
+    /// A word at the right end of the first line that a press acts on:
+    /// "Copy" over a block of code. It is drawn, not set, so a selection
+    /// does not take it along.
+    var action: String?
+    /// What the word says for a moment once it was pressed.
+    var actionDone = "Copied"
+    var acted = false
+    /// How far the word ends before the column's right edge.
+    static let actionInset: CGFloat = 12
+
+    var actionWords: NSAttributedString? {
+        action.map {
+            NSAttributedString(
+                string: acted ? actionDone : $0,
+                attributes: [
+                    .font: Theme.Paint.sans(Theme.Size.label),
+                    .foregroundColor: acted ? Theme.Paint.ink : Theme.Paint.ink3,
+                ])
+        }
+    }
 }
 
 /// Draws a paragraph's decor under its text.
@@ -96,6 +123,32 @@ final class DecoratedFragment: NSTextLayoutFragment {
         super.renderingSurfaceBounds.union(band)
     }
 
+    private var firstLine: CGRect {
+        textLineFragments.first?.typographicBounds ?? CGRect(origin: .zero, size: layoutFragmentFrame.size)
+    }
+
+    /// Where the paragraph's action word stands, in the fragment's own
+    /// coordinates.
+    private var actionBox: CGRect? {
+        guard let words = decor.actionWords else { return nil }
+        let size = words.size()
+        let band = band
+        return CGRect(
+            x: band.maxX - RowDecor.actionInset - size.width, y: firstLine.midY - size.height / 2, width: size.width,
+            height: size.height)
+    }
+
+    /// What a press on the action word must hit, as the text container
+    /// counts: the word with some room around it, over the whole height of
+    /// its line.
+    var actionFrame: CGRect? {
+        guard let box = actionBox else { return nil }
+        let frame = layoutFragmentFrame
+        return CGRect(
+            x: frame.minX + box.minX - 6, y: frame.minY + firstLine.minY, width: box.width + 12,
+            height: firstLine.height)
+    }
+
     override func draw(at point: CGPoint, in context: CGContext) {
         context.saveGState()
         // Fragment coordinates, x from the left of the column.
@@ -130,8 +183,13 @@ final class DecoratedFragment: NSTextLayoutFragment {
             context.setFillColor(Theme.Paint.rule.cgColor)
             context.fill(CGRect(x: left + decor.ruleX, y: band.minY + top, width: band.width - decor.ruleX, height: 1))
         }
-        let firstLine =
-            textLineFragments.first?.typographicBounds ?? CGRect(origin: .zero, size: layoutFragmentFrame.size)
+        let firstLine = firstLine
+        if let words = decor.actionWords, let box = actionBox {
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+            words.draw(at: box.origin)
+            NSGraphicsContext.restoreGraphicsState()
+        }
         if let icon = decor.icon {
             let size = icon.size
             let rect = CGRect(

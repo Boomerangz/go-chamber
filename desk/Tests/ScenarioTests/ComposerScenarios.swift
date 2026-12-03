@@ -79,6 +79,25 @@ private func said(_ model: WorkspaceModel) -> [String] {
     }
 }
 
+/// What was said is taken whole to the pasteboard as it was written: the
+/// owner's message and the agent's reply, markdown and all.
+@MainActor @Test func whatWasSaidIsCopiedAsItWasWritten() async throws {
+    try await withServer { server in
+        try await desk(on: server) { model, composer in
+            composer.text = "list **two** things"
+            model.submit()
+            try await eventually("the turn") { said(model).count == 2 && model.transcript?.chat.status == .idle }
+            let chat = try #require(model.transcript?.chat)
+            let offers = TranscriptRows.rows(of: chat, options: .init()).compactMap(\.copy)
+            #expect(
+                offers == [
+                    CopyOffer(title: "Copy Message", text: "list **two** things"),
+                    CopyOffer(title: "Copy Reply", text: "echo: list **two** things"),
+                ])
+        }
+    }
+}
+
 @MainActor @Test func aWordToARunningTurnIsSteered() async throws {
     try await withServer { server in
         try await desk(on: server) { model, composer in

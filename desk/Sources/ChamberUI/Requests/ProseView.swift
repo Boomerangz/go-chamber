@@ -26,7 +26,8 @@ struct ProseView: NSViewRepresentable {
 /// margin the transcript keeps for turn numbers.
 @MainActor
 final class ProseHolder: NSView {
-    let textView = NSTextView(usingTextLayoutManager: true)
+    /// The transcript's own: what it draws over code is pressed the same way.
+    let textView = TranscriptTextView(usingTextLayoutManager: true)
     private let decor = DecorLayout()
     private let links = LinkFollower()
     private var shown: String?

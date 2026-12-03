@@ -253,8 +253,14 @@ final class TranscriptTextView: NSTextView {
     /// Called with the id a pressed paragraph toggles.
     var pressed: ((String) -> Void)?
 
-    /// The id toggled by a press at this point of the view, if any.
-    func toggle(at point: CGPoint) -> String? {
+    /// Where what is copied goes: the system's pasteboard, or a test's own.
+    var pasteboard = NSPasteboard.general
+    /// How long a pressed "Copy" says that it did.
+    static let saysCopied: Duration = .milliseconds(1500)
+
+    /// The paragraph under a point of the view: its fragment, where it
+    /// starts in the text, and the point as the text container counts.
+    private func paragraph(at point: CGPoint) -> (fragment: NSTextLayoutFragment, offset: Int, inside: CGPoint)? {
         guard let layout = textLayoutManager, let storage = textStorage else { return nil }
         let origin = textContainerOrigin
         let inside = CGPoint(x: point.x - origin.x, y: point.y - origin.y)
@@ -262,12 +268,123 @@ final class TranscriptTextView: NSTextView {
             fragment.layoutFragmentFrame.minY <= inside.y, inside.y < fragment.layoutFragmentFrame.maxY
         else { return nil }
         let offset = layout.offset(from: layout.documentRange.location, to: fragment.rangeInElement.location)
-        guard offset < storage.length else { return nil }
-        return storage.attribute(.rowToggle, at: offset, effectiveRange: nil) as? String
+        return offset < storage.length ? (fragment, offset, inside) : nil
+    }
+
+    /// The id toggled by a press at this point of the view, if any.
+    func toggle(at point: CGPoint) -> String? {
+        guard let found = paragraph(at: point) else { return nil }
+        return textStorage?.attribute(.rowToggle, at: found.offset, effectiveRange: nil) as? String
+    }
+
+    /// The "Copy" of a block of code under a point: the decor that draws
+    /// it and the code it takes.
+    private func action(at point: CGPoint) -> (decor: RowDecor, code: String)? {
+        guard let found = paragraph(at: point), let storage = textStorage,
+            (found.fragment as? DecoratedFragment)?.actionFrame?.contains(found.inside) == true,
+            let decor = storage.attribute(.rowDecor, at: found.offset, effectiveRange: nil) as? RowDecor,
+            let code = storage.attribute(.codeCopy, at: found.offset, effectiveRange: nil) as? String
+        else { return nil }
+        return (decor, code)
+    }
+
+    /// Presses what a point holds besides text. True when it held something.
+    @discardableResult func press(at point: CGPoint) -> Bool {
+        guard let (decor, code) = action(at: point) else { return false }
+        take(code)
+        decor.acted = true
+        redraw(decor)
+        Task { [weak self, weak decor] in
+            try? await Task.sleep(for: Self.saysCopied)
+            if let decor { self?.settle(decor) }
+        }
+        return true
+    }
+
+    /// Puts the word of a pressed action back.
+    func settle(_ decor: RowDecor) {
+        guard decor.acted else { return }
+        decor.acted = false
+        redraw(decor)
+    }
+
+    /// Has the paragraph of a decor drawn again: what it draws is not text,
+    /// so nothing tells the layout that it changed.
+    private func redraw(_ decor: RowDecor) {
+        guard let layout = textLayoutManager, let storage = textStorage else { return }
+        storage.enumerateAttribute(.rowDecor, in: NSRange(location: 0, length: storage.length)) { value, range, stop in
+            guard value as? RowDecor === decor else { return }
+            if let start = layout.location(layout.documentRange.location, offsetBy: range.location),
+                let end = layout.location(start, offsetBy: range.length),
+                let whole = NSTextRange(location: start, end: end)
+            {
+                layout.invalidateLayout(for: whole)
+            }
+            stop.pointee = true
+        }
+        needsDisplay = true
+    }
+
+    private func take(_ text: String) {
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+    }
+
+    // MARK: - The menu
+
+    /// What can be taken whole at a point: the block of code under it, then
+    /// the row it is part of.
+    func offers(at point: CGPoint) -> [CopyOffer] {
+        guard let found = paragraph(at: point), let storage = textStorage else { return [] }
+        var all: [CopyOffer] = []
+        if let code = storage.attribute(.codeCopy, at: found.offset, effectiveRange: nil) as? String {
+            all.append(CopyOffer(title: "Copy Code", text: code))
+        }
+        if let row = storage.attribute(.rowCopy, at: found.offset, effectiveRange: nil) as? CopyOffer {
+            all.append(row)
+        }
+        return all
+    }
+
+    func copyItems(at point: CGPoint) -> [NSMenuItem] {
+        offers(at: point).map { offer in
+            let item = NSMenuItem(title: offer.title, action: #selector(copyOffered(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = offer.text
+            return item
+        }
+    }
+
+    @objc func copyOffered(_ sender: NSMenuItem) {
+        if let text = sender.representedObject as? String { take(text) }
+    }
+
+    override func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        menuItem.action == #selector(copyOffered(_:)) || super.validateMenuItem(menuItem)
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = super.menu(for: event) ?? NSMenu()
+        let items = copyItems(at: convert(event.locationInWindow, from: nil))
+        guard !items.isEmpty else { return menu }
+        for (index, item) in (items + [NSMenuItem.separator()]).enumerated() { menu.insertItem(item, at: index) }
+        return menu
+    }
+
+    // MARK: - The mouse
+
+    override func mouseMoved(with event: NSEvent) {
+        // The word is drawn, not text: the text view knows no cursor for it.
+        if action(at: convert(event.locationInWindow, from: nil)) != nil {
+            NSCursor.pointingHand.set()
+        } else {
+            super.mouseMoved(with: event)
+        }
     }
 
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
+        if press(at: point) { return }
         // Tracks the mouse until it is let go.
         super.mouseDown(with: event)
         // A drag selected text: that was not a press.

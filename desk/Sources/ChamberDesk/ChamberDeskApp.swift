@@ -33,6 +33,7 @@ struct ChamberDeskApp: App {
         .defaultSize(width: 1100, height: 720)
         .commands {
             StartCommands()
+            FindCommands()
             CommandGroup(after: .appSettings) {
                 Button("Change Server…") { connect.disconnect() }
                     .keyboardShortcut(",", modifiers: [.command, .shift])

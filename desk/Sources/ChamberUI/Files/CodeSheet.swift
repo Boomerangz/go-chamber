@@ -216,10 +216,17 @@ struct CodeSheet: NSViewRepresentable {
     var language: String?
     var takesFocus = false
 
+    func makeCoordinator() -> FindHold { FindHold() }
+
     func makeNSView(context: Context) -> CodeSheetView {
         let view = CodeSheetView(frame: .zero)
         view.takesFocus = takesFocus
+        context.coordinator.hold(view.textView, in: context.environment.findTargets, asFile: true)
         return view
+    }
+
+    static func dismantleNSView(_ view: CodeSheetView, coordinator: FindHold) {
+        coordinator.letGo()
     }
 
     func updateNSView(_ view: CodeSheetView, context: Context) {

@@ -66,6 +66,7 @@ struct Workspace: View {
     var notice: String?
     var now: Date?
     let changeServer: () -> Void
+    @State private var finds = FindTargets()
 
     var body: some View {
         HStack(spacing: 0) {
@@ -91,5 +92,7 @@ struct Workspace: View {
         .background(Theme.paper)
         .background(WindowAttention { model.attend($0) })
         .focusedSceneValue(\.startSession, model.start)
+        .environment(\.findTargets, finds)
+        .focusedSceneValue(\.findTargets, finds)
     }
 }

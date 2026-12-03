@@ -229,10 +229,18 @@ struct TranscriptDocument: NSViewRepresentable {
     /// A link was pressed.
     var link: (String) -> Void = { _ in }
 
+    func makeCoordinator() -> FindHold { FindHold() }
+
     func makeNSView(context: Context) -> TranscriptDocumentView {
         let view = TranscriptDocumentView(frame: .zero)
         view.keepsToEnd = !fromStart
+        // What is read from its start is a file.
+        context.coordinator.hold(view.textView, in: context.environment.findTargets, asFile: fromStart)
         return view
+    }
+
+    static func dismantleNSView(_ view: TranscriptDocumentView, coordinator: FindHold) {
+        coordinator.letGo()
     }
 
     func updateNSView(_ view: TranscriptDocumentView, context: Context) {

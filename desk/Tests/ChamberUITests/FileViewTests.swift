@@ -67,6 +67,29 @@ struct CannedFiles: FileSource {
         #expect(followed == ["transcript a.md", "plan a.md"])
     }
 
+    /// A plan says "Copy" over its code as the transcript does: the word
+    /// has to work there too.
+    @Test func aPlanGivesItsCodeAsTheTranscriptDoes() throws {
+        let plan = ProseHolder(frame: NSRect(x: 0, y: 0, width: 600, height: 300))
+        plan.show("First:\n\n```go\nreturn nil\n```")
+        plan.layoutSubtreeIfNeeded()
+        let board = NSPasteboard(name: NSPasteboard.Name("chamber.test.\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        plan.textView.pasteboard = board
+
+        let layout = try #require(plan.textView.textLayoutManager)
+        layout.ensureLayout(for: layout.documentRange)
+        let at = (plan.textView.string as NSString).range(of: "go\n").location
+        let location = try #require(layout.location(layout.documentRange.location, offsetBy: at))
+        let bar = try #require(layout.textLayoutFragment(for: location) as? DecoratedFragment)
+        let word = try #require(bar.actionFrame)
+        let origin = plan.textView.textContainerOrigin
+        let point = CGPoint(x: word.midX + origin.x, y: word.midY + origin.y)
+        #expect(plan.textView.press(at: point))
+        #expect(board.string(forType: .string) == "return nil")
+        #expect(plan.textView.offers(at: point).map(\.title) == ["Copy Code", "Copy Plan"])
+    }
+
     @Test func aFileReadFromItsStartStaysThere() {
         let long = (1...200).map { "Paragraph \($0) of a long file." }.joined(separator: "\n\n")
         let view = TranscriptDocumentView(frame: NSRect(x: 0, y: 0, width: 800, height: 300))

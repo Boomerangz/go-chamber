@@ -396,6 +396,15 @@ final class Sheet {
         last = (range, style, decor, padBelow)
     }
 
+    /// How much of the row is set so far.
+    var length: Int { out.length }
+
+    /// Lays an attribute over everything set since a point: what a press
+    /// or a menu anywhere in a block acts on.
+    func mark(_ key: NSAttributedString.Key, _ value: Any, from start: Int) {
+        out.addAttribute(key, value: value, range: NSRange(location: start, length: out.length - start))
+    }
+
     /// Makes the last paragraph a thing to press: it toggles the row.
     func toggleLast() {
         guard let last else { return }
@@ -418,6 +427,7 @@ final class Sheet {
             last.decor?.clearBelow += gap
             last.decor?.rowGap = gap
         }
+        if let copy = row.copy { mark(.rowCopy, copy, from: 0) }
         return out
     }
 }
@@ -573,12 +583,14 @@ struct Prose {
         // the colours were counted in.
         let code = written.replacingOccurrences(of: "\r\n", with: "\n")
         let tones = language.flatMap { CodePaint.spans(of: code, in: $0) }.map { CodePaint.lines($0, of: code) }
-        var lines: [NSAttributedString] = []
-        if let language {
-            lines.append(
-                NSAttributedString(
-                    string: language, attributes: [.font: Paint.sans(Theme.Size.label), .foregroundColor: Paint.ink3]))
-        }
+        // The bar of the block: what it is written in and, at its other
+        // end, the word that takes it. A block in no language says "text",
+        // as the web client does.
+        var lines: [NSAttributedString] = [
+            NSAttributedString(
+                string: language ?? "text",
+                attributes: [.font: Paint.sans(Theme.Size.label), .foregroundColor: Paint.ink3])
+        ]
         for (index, line) in code.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
             let set = NSMutableAttributedString(
                 string: String(line), attributes: [.font: mono, .foregroundColor: Paint.ink])
@@ -586,6 +598,8 @@ struct Prose {
             lines.append(set)
         }
         let left = sheet.base + indent
+        let start = sheet.length
+        defer { sheet.mark(.codeCopy, code, from: start) }
         for (index, line) in lines.enumerated() {
             let bottom = index == lines.count - 1
             sheet.paragraph(
@@ -596,6 +610,7 @@ struct Prose {
                 decor.fill = Paint.paper2
                 decor.fillX = left
                 decor.edges.append(RowDecor.Edge(x: left, color: Paint.ruleStrong))
+                if index == 0 { decor.action = "Copy" }
             }
         }
     }

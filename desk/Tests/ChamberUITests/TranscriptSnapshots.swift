@@ -351,6 +351,106 @@ private let coloured = """
         return view
     }
 
+    /// The paragraph that holds a piece of the text.
+    private func fragment(of piece: String, in view: TranscriptDocumentView) throws -> NSTextLayoutFragment {
+        let layout = try #require(view.textView.textLayoutManager)
+        let at = (view.string as NSString).range(of: piece).location
+        try #require(at != NSNotFound, "no \(piece.debugDescription) in the document")
+        layout.ensureLayout(for: layout.documentRange)
+        let location = try #require(layout.location(layout.documentRange.location, offsetBy: at))
+        return try #require(layout.textLayoutFragment(for: location))
+    }
+
+    /// A point inside that paragraph, as the text view counts.
+    private func point(of piece: String, in view: TranscriptDocumentView) throws -> CGPoint {
+        let frame = try fragment(of: piece, in: view).layoutFragmentFrame
+        let origin = view.textView.textContainerOrigin
+        return CGPoint(x: frame.minX + 4 + origin.x, y: frame.midY + origin.y)
+    }
+
+    private func decor(of piece: String, in view: TranscriptDocumentView) throws -> RowDecor {
+        let at = (view.string as NSString).range(of: piece).location
+        return try #require(view.textView.textStorage?.attribute(.rowDecor, at: at, effectiveRange: nil) as? RowDecor)
+    }
+
+    /// A pasteboard of the test's own: the system's is the owner's.
+    private func board() -> NSPasteboard {
+        NSPasteboard(name: NSPasteboard.Name("chamber.test.\(UUID().uuidString)"))
+    }
+
+    @Test func aBlockOfCodeHasABarWithItsLanguageAndCopy() throws {
+        let view = view(rows([item("a1", .assistantMessage, text: "```go\nreturn nil\r\n}\n```\n\n```\nplain\n```")]))
+        #expect(view.string.contains("go\nreturn nil\n}\n"))
+        // A block in no language says so, as the web client does.
+        #expect(view.string.contains("text\nplain\n"))
+        let storage = try #require(view.textView.textStorage)
+        let string = view.string as NSString
+        #expect(try decor(of: "go\n", in: view).action == "Copy")
+        #expect(try decor(of: "return nil", in: view).action == nil)
+        #expect(try decor(of: "text\n", in: view).action == "Copy")
+        // Every line of the block knows the whole of it.
+        for piece in ["go\n", "return nil", "}\n"] {
+            let at = string.range(of: piece).location
+            #expect(storage.attribute(.codeCopy, at: at, effectiveRange: nil) as? String == "return nil\n}", "\(piece)")
+        }
+        #expect(
+            storage.attribute(.codeCopy, at: string.range(of: "plain").location, effectiveRange: nil) as? String
+                == "plain")
+    }
+
+    @Test func pressingCopyTakesTheCodeAndSaysSo() throws {
+        let view = view(rows([item("a1", .assistantMessage, text: "Before.\n\n```go\nreturn nil\n```")]))
+        let board = board()
+        defer { board.releaseGlobally() }
+        view.textView.pasteboard = board
+        // The language is not the button, and prose has none.
+        #expect(!view.textView.press(at: try point(of: "go\n", in: view)))
+        #expect(!view.textView.press(at: try point(of: "Before.", in: view)))
+        #expect(board.string(forType: .string) == nil)
+
+        let bar = try #require(try fragment(of: "go\n", in: view) as? DecoratedFragment)
+        let frame = try #require(bar.actionFrame)
+        let origin = view.textView.textContainerOrigin
+        // The word stands at the right end of the block's first line.
+        #expect(frame.maxX > 600)
+        #expect(view.textView.press(at: CGPoint(x: frame.midX + origin.x, y: frame.midY + origin.y)))
+        #expect(board.string(forType: .string) == "return nil")
+        let decor = try decor(of: "go\n", in: view)
+        #expect(decor.acted)
+        view.textView.settle(decor)
+        #expect(!decor.acted)
+        #expect(try fragment(of: "return nil", in: view) is DecoratedFragment)
+        #expect((try fragment(of: "return nil", in: view) as? DecoratedFragment)?.actionFrame == nil)
+    }
+
+    @Test func theMenuOffersWhatLiesUnderThePointer() throws {
+        let reply = "Done:\n\n```go\nreturn nil\n```"
+        let view = view(
+            rows([item("u1", .userMessage, text: "Do it."), item("a1", .assistantMessage, text: reply)]))
+        let board = board()
+        defer { board.releaseGlobally() }
+        view.textView.pasteboard = board
+        #expect(
+            view.textView.offers(at: try point(of: "Do it.", in: view))
+                == [CopyOffer(title: "Copy Message", text: "Do it.")])
+        #expect(
+            view.textView.offers(at: try point(of: "Done:", in: view)) == [CopyOffer(title: "Copy Reply", text: reply)])
+        let code = try point(of: "return nil", in: view)
+        #expect(
+            view.textView.offers(at: code) == [
+                CopyOffer(title: "Copy Code", text: "return nil"), CopyOffer(title: "Copy Reply", text: reply),
+            ])
+        #expect(view.textView.offers(at: CGPoint(x: 40, y: 90_000)).isEmpty)
+
+        let items = view.textView.copyItems(at: code)
+        #expect(items.map(\.title) == ["Copy Code", "Copy Reply"])
+        #expect(items.allSatisfy { view.textView.validateMenuItem($0) })
+        view.textView.copyOffered(items[1])
+        #expect(board.string(forType: .string) == reply)
+        view.textView.copyOffered(items[0])
+        #expect(board.string(forType: .string) == "return nil")
+    }
+
     /// Code in a language the client reads is set in the colours of what
     /// it is; in any other it stays ink.
     @Test func aCodeBlockInAKnownLanguageIsColoured() throws {
