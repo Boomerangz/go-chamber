@@ -111,7 +111,79 @@ let busyDay: [SessionSnapshot] = [
     session("docs", "Smoke checklist", agent: .native, cwd: "/Users/me/Develop/notes", minutesAgo: 60 * 50),
 ]
 
-let asking = [Request(id: "r1", sessionId: "ask", kind: .permission, state: .pending)]
+let asking = [
+    Request(
+        id: "r1", sessionId: "ask", kind: .permission, title: "Run command",
+        prompt: "Codex wants to run: go test ./internal/adapters/pty -race -count=20",
+        payload: .object([
+            "toolName": .string("command"),
+            "input": .object(["command": .string("go test ./internal/adapters/pty -race -count=20")]),
+        ]), state: .pending)
+]
+
+private func option(_ label: String, _ description: String? = nil) -> JSONValue {
+    var fields: [String: JSONValue] = ["label": .string(label)]
+    if let description { fields["description"] = .string(description) }
+    return .object(fields)
+}
+
+/// A question with one answer and one with several, half answered.
+let wondering = [
+    Request(
+        id: "q1", sessionId: "ask", kind: .question, title: "Question", prompt: "Claude has a question",
+        payload: .object([
+            "toolName": .string("AskUserQuestion"),
+            "input": .object([
+                "questions": .array([
+                    .object([
+                        "question": .string("Где чинить порядок закрытия?"), "header": .string("Подход"),
+                        "options": .array([
+                            option("В Close", "дождаться ребёнка, потом закрыть pty"),
+                            option("В reaper", "общий сборщик для всех сессий"),
+                        ]),
+                    ]),
+                    .object([
+                        "question": .string("Which checks should run after the fix?"), "multiSelect": .bool(true),
+                        "custom": .bool(false),
+                        "options": .array([option("go vet"), option("race, 20 runs"), option("the whole suite")]),
+                    ]),
+                ])
+            ]),
+        ]), state: .pending),
+    Request(id: "q2", sessionId: "ask", kind: .permission, state: .pending),
+]
+
+let planning = [
+    Request(
+        id: "p1", sessionId: "ask", kind: .permission, title: "Ready to code?",
+        payload: .object([
+            "toolName": .string("ExitPlanMode"),
+            "input": .object([
+                "plan": .string(
+                    "## Порядок закрытия\n\n1. Дождаться ребёнка в `Close`.\n2. Закрыть pty.\n3. Прогнать "
+                        + "тест **20 раз** с `-race`.\n\n```go\n_ = cmd.Wait()\nreturn pty.Close()\n```\n")
+            ]),
+            "suggestions": .array([.object(["type": .string("setMode"), "mode": .string("acceptEdits")])]),
+        ]), state: .pending)
+]
+
+let filling = [
+    Request(
+        id: "e1", sessionId: "ask", kind: .elicitation, title: "github",
+        payload: .object([
+            "message": .string("Which repository should the issue go to?"),
+            "requestedSchema": .object([
+                "required": .array([.string("repo")]),
+                "properties": .object([
+                    "repo": .object(["type": .string("string"), "title": .string("Repository")]),
+                    "draft": .object([
+                        "type": .string("boolean"), "title": .string("Open as a draft"),
+                        "description": .string("Nobody is notified until it is published."),
+                    ]),
+                ]),
+            ]),
+        ]), state: .pending)
+]
 
 @MainActor @Suite(.serialized, .enabled(if: Snapshot.canRender)) struct SidebarSnapshots {
     private let size = CGSize(width: 300, height: 520)
@@ -191,11 +263,11 @@ let asking = [Request(id: "r1", sessionId: "ask", kind: .permission, state: .pen
     /// has come.
     private func room(
         open id: SessionID? = nil, history: CannedHistory = CannedHistory(), sessions: [SessionSnapshot] = busyDay,
-        actions: NoActions = NoActions()
+        actions: NoActions = NoActions(), waiting: [Request] = asking
     ) async throws -> (model: WorkspaceModel, staged: Staged) {
-        let staged = try await Staged(sessions, waiting: asking)
+        let staged = try await Staged(sessions, waiting: waiting)
         let model = WorkspaceModel(
-            sidebar: staged.model, history: history, actions: actions,
+            sidebar: staged.model, history: history, actions: actions, answers: actions,
             sleep: { _ in try? await Task.sleep(for: .seconds(3600)) })
         guard let id else { return (model, staged) }
         model.open(id)
@@ -253,6 +325,49 @@ let asking = [Request(id: "r1", sessionId: "ask", kind: .permission, state: .pen
         composer.resume()
         for _ in 0..<2000 where composer.failure == nil { try await Task.sleep(for: .milliseconds(1)) }
         let verdict = try Snapshot.verify(workspace(room.model), named: "workspace-interrupted", size: size)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    @Test(arguments: [false, true]) func aQuestionHalfAnswered(dark: Bool) async throws {
+        let room = try await room(open: "ask", history: CannedHistory(events: shortTalk), waiting: wondering)
+        let request = try #require(room.model.requests.first)
+        guard case .questions(let questions) = request.card.body else { return }
+        request.answers.toggle("В Close", in: questions[0])
+        request.answers.toggle("race, 20 runs", in: questions[1])
+        request.answers.toggle("go vet", in: questions[1])
+        let verdict = try Snapshot.verify(
+            workspace(room.model), named: dark ? "workspace-question-dark" : "workspace-question",
+            size: CGSize(width: 1000, height: 760), dark: dark)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    @Test func aPlanToApprove() async throws {
+        let room = try await room(open: "ask", history: CannedHistory(events: shortTalk), waiting: planning)
+        let verdict = try Snapshot.verify(
+            workspace(room.model), named: "workspace-plan", size: CGSize(width: 1000, height: 760))
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    @Test func aPermissionBeingDenied() async throws {
+        let room = try await room(
+            open: "ask", history: CannedHistory(events: shortTalk),
+            actions: NoActions(manner: .refusing("the request is gone")))
+        let request = try #require(room.model.requests.first)
+        request.denying = true
+        request.reason = "не на main"
+        request.deny()
+        for _ in 0..<2000 where request.failure == nil { try await Task.sleep(for: .milliseconds(1)) }
+        let verdict = try Snapshot.verify(
+            workspace(room.model), named: "workspace-denying", size: CGSize(width: 1000, height: 760))
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    @Test func aFormToFill() async throws {
+        let room = try await room(open: "ask", history: CannedHistory(events: shortTalk), waiting: filling)
+        room.model.requests.first?.values.set("igorzygin/go-chamber", for: "repo")
+        room.model.requests.first?.values.set(true, for: "draft")
+        let verdict = try Snapshot.verify(
+            workspace(room.model), named: "workspace-form", size: CGSize(width: 1000, height: 760))
         #expect(verdict.matched, "\(verdict)")
     }
 

@@ -16,9 +16,15 @@ public final class WorkspaceModel {
     public private(set) var transcript: TranscriptModel?
     /// The open session's composer.
     public private(set) var composer: ComposerModel?
+    /// What waits for the owner in the open session, oldest first.
+    public private(set) var requests: [RequestModel] = []
 
     @ObservationIgnored private let history: any HistorySource
     @ObservationIgnored private let actions: any SessionActions
+    @ObservationIgnored private let answers: any RequestAnswers
+    /// The cards of the requests still open, the half-made answers in
+    /// them included.
+    @ObservationIgnored private var cards: [RequestID: RequestModel] = [:]
     @ObservationIgnored private let drafts: any DraftKeeper
     /// The composers of the sessions visited: a queue keeps going after
     /// the owner looks elsewhere.
@@ -35,13 +41,14 @@ public final class WorkspaceModel {
     /// back to next time.
     public init(
         sidebar: SidebarModel, history: any HistorySource, actions: any SessionActions,
-        drafts: any DraftKeeper = MemoryDrafts(), lastOpen: SessionID? = nil,
+        answers: any RequestAnswers, drafts: any DraftKeeper = MemoryDrafts(), lastOpen: SessionID? = nil,
         remember: @escaping @MainActor (SessionID?) -> Void = { _ in },
         sleep: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
     ) {
         self.sidebar = sidebar
         self.history = history
         self.actions = actions
+        self.answers = answers
         self.drafts = drafts
         self.lastOpen = lastOpen
         self.remember = remember
@@ -49,6 +56,7 @@ public final class WorkspaceModel {
         sidebar.listener = { [weak self] in self?.take($0) }
         sidebar.loaded = { [weak self] in
             self?.followSessions()
+            self?.followRequests()
             self?.comeBack()
         }
         sidebar.connectionChanged = { [weak self] in self?.followConnection() }
@@ -71,6 +79,7 @@ public final class WorkspaceModel {
         transcript = opened
         composer = composer(of: id)
         sidebar.activeID = id
+        followRequests()
         catchUp(opened)
     }
 
@@ -93,6 +102,7 @@ public final class WorkspaceModel {
         transcript = nil
         composer = nil
         sidebar.activeID = nil
+        followRequests()
         lastOpen = nil
         remember(nil)
     }
@@ -126,6 +136,7 @@ public final class WorkspaceModel {
         case .event(let event):
             transcript?.receive(event)
             follow(event)
+            if event.request != nil || event.type == .sessionRemoved { followRequests() }
         case .presence:
             break
         }
@@ -163,6 +174,22 @@ public final class WorkspaceModel {
     private func followSessions() {
         for (id, composer) in composers {
             if let status = sidebar.session(id)?.status { composer.status = status }
+        }
+    }
+
+    /// Brings the open session's cards in line with what waits there.
+    /// A card is made once per request and dropped when the request is.
+    private func followRequests() {
+        let waiting = sidebar.activeID.map(sidebar.requests(of:)) ?? []
+        let agent = sidebar.open?.agent
+        let shown = waiting.map { request in
+            cards[request.id] ?? RequestModel(RequestCard(request, agent: agent), answers: answers, sleep: sleep)
+        }
+        for card in shown { cards[card.id] = card }
+        let open = sidebar.openRequests
+        cards = cards.filter { open.contains($0.key) }
+        if shown.map(\.id) != requests.map(\.id) || zip(shown, requests).contains(where: { $0 !== $1 }) {
+            requests = shown
         }
     }
 

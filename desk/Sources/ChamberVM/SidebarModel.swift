@@ -139,6 +139,16 @@ public final class SidebarModel {
         live.sessions.first { $0.id == id }
     }
 
+    /// What waits for the owner in a session, in the order it was asked.
+    public func requests(of id: SessionID) -> [Request] {
+        RequestCard.inOrder(live.requests.filter { $0.sessionId == id })
+    }
+
+    /// Every request that waits, in any session.
+    public var openRequests: Set<RequestID> {
+        Set(live.requests.map(\.id))
+    }
+
     /// The session the window shows.
     public var open: SessionSnapshot? {
         activeID.flatMap(session)

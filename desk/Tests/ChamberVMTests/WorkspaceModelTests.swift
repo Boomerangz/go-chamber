@@ -17,6 +17,7 @@ struct Room {
     let server = FakeServer()
     let history = ScriptedHistory()
     let actions = ScriptedActions()
+    let answers = ScriptedAnswers()
     let drafts = Drafts()
     let sleep = ManualSleep()
     let memory = Memory()
@@ -29,13 +30,15 @@ struct Room {
         var kept: [SessionID?] = []
     }
 
-    init(lastOpen: SessionID? = nil, listed: [SessionSnapshot] = []) {
+    init(lastOpen: SessionID? = nil, listed: [SessionSnapshot] = [], waiting: [Request] = []) {
         let sleep = sleep
         let memory = memory
         server.listed = listed
+        server.waiting = waiting
         let sidebar = SidebarModel(sessions: server, events: events) { await sleep.sleep($0) }
         let model = WorkspaceModel(
-            sidebar: sidebar, history: history, actions: actions, drafts: drafts, lastOpen: lastOpen,
+            sidebar: sidebar, history: history, actions: actions, answers: answers, drafts: drafts,
+            lastOpen: lastOpen,
             remember: { memory.kept.append($0) },
             sleep: { await sleep.sleep($0) })
         self.model = model
@@ -45,8 +48,10 @@ struct Room {
     func stop() { running.cancel() }
 
     /// A window online, with nothing open.
-    static func online(lastOpen: SessionID? = nil, listed: [SessionSnapshot] = []) async throws -> Room {
-        let room = Room(lastOpen: lastOpen, listed: listed)
+    static func online(
+        lastOpen: SessionID? = nil, listed: [SessionSnapshot] = [], waiting: [Request] = []
+    ) async throws -> Room {
+        let room = Room(lastOpen: lastOpen, listed: listed, waiting: waiting)
         try await eventually("a connection opens") { room.events.connections == 1 }
         room.events.hello()
         try await eventually("the window is online") { room.model.sidebar.connection == .online }
@@ -382,5 +387,85 @@ private func turn(_ seq: Int, _ type: EventType, _ status: SessionStatus, sessio
         try await eventually("the draft is forgotten") { room.drafts.kept.isEmpty }
         room.model.open("s2")
         #expect(room.model.composer !== left)
+    }
+}
+
+private func asks(_ seq: Int, _ request: Request, _ type: EventType = .requestOpened) -> Event {
+    Event(seq: seq, sessionId: request.sessionId, type: type, request: request)
+}
+
+@MainActor @Suite struct RequestsInTheWorkspace {
+    @Test func theOpenSessionsRequestsWaitInTheOrderTheyCame() async throws {
+        let room = try await Room.online(listed: [listed("s1"), listed("s2")])
+        defer { room.stop() }
+        #expect(room.model.requests.isEmpty)
+        try await room.open("s1", with: [])
+        var late = question("q1")
+        late.openedAt = Date(timeIntervalSince1970: 200)
+        var early = permission("r1")
+        early.openedAt = Date(timeIntervalSince1970: 100)
+        room.events.send(.event(asks(1, late)))
+        room.events.send(.event(asks(1, permission("x", session: "s2"))))
+        room.events.send(.event(asks(2, early)))
+        try await eventually("both wait") { room.model.requests.map(\.id) == ["r1", "q1"] }
+        #expect(room.model.requests.first?.card.title == "Run command")
+        // An answered request leaves; the other one stays as it was.
+        let kept = room.model.requests[1]
+        room.events.send(.event(asks(3, early, .requestResolved)))
+        try await eventually("the first left") { room.model.requests.map(\.id) == ["q1"] }
+        #expect(room.model.requests.first === kept)
+    }
+
+    @Test func whatWaitedBeforeTheWindowOpenedShowsToo() async throws {
+        let room = try await Room.online(listed: [listed("s1")], waiting: [permission("r1")])
+        defer { room.stop() }
+        try await room.open("s1", with: [])
+        #expect(room.model.requests.map(\.id) == ["r1"])
+        room.model.close()
+        #expect(room.model.requests.isEmpty)
+    }
+
+    @Test func anAnswerGoesToTheServer() async throws {
+        let room = try await Room.online(listed: [listed("s1")], waiting: [permission("r1")])
+        defer { room.stop() }
+        try await room.open("s1", with: [])
+        room.model.requests.first?.allowForSession()
+        try await eventually("the answer goes out") { room.answers.pending == 1 }
+        #expect(room.answers.sent == [.init(answer: .allowForSession, request: "r1", session: "s1")])
+    }
+
+    @Test func aHalfMadeAnswerSurvivesALookElsewhere() async throws {
+        let room = try await Room.online(
+            listed: [listed("s1"), listed("s2")], waiting: [permission("r1"), permission("r2", session: "s2")])
+        defer { room.stop() }
+        try await room.open("s1", with: [])
+        let first = try #require(room.model.requests.first)
+        first.denying = true
+        first.reason = "not yet"
+        try await room.open("s2", with: [])
+        #expect(room.model.requests.map(\.id) == ["r2"])
+        room.model.open("s1")
+        #expect(room.model.requests.first === first)
+        #expect(room.model.requests.first?.reason == "not yet")
+        // Once the request is gone, so is what was typed for it.
+        room.events.send(.event(asks(1, permission("r1"), .requestResolved)))
+        try await eventually("the request left") { room.model.requests.isEmpty }
+        room.events.send(.event(asks(2, permission("r1"))))
+        try await eventually("it is asked anew") { room.model.requests.count == 1 }
+        #expect(room.model.requests.first !== first)
+    }
+
+    @Test func theSessionsAgentDecidesWhatCanBeAllowed() async throws {
+        let codex = SessionSnapshot(id: "s1", agent: .codex, cwd: "/p/alpha", status: .running)
+        var bare = permission("r1")
+        bare.payload = .object(["toolName": .string("command")])
+        let room = try await Room.online(listed: [codex], waiting: [bare])
+        defer { room.stop() }
+        try await room.open("s1", with: [])
+        guard case .permission(let permission)? = room.model.requests.first?.card.body else {
+            Issue.record("no permission")
+            return
+        }
+        #expect(permission.perSession)
     }
 }

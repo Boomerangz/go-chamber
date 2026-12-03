@@ -5,6 +5,10 @@ import SwiftUI
 struct ChamberButton: ButtonStyle {
     enum Kind {
         case plain, primary
+        /// The answer inside a request: solid ink, so the block holds one hue.
+        case answer
+        /// Refusal and destruction: red edge and words.
+        case danger
     }
 
     private let kind: Kind
@@ -18,15 +22,15 @@ struct ChamberButton: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         Hovering { hovered in
-            let filled = kind == .primary && enabled
+            let filled = (kind == .primary || kind == .answer) && enabled
             configuration.label
                 .font(Theme.sans(Theme.Size.small))
-                .foregroundStyle(!enabled ? Theme.ink3 : filled ? Theme.actInk : Theme.ink)
+                .foregroundStyle(words(filled: filled))
                 .padding(.horizontal, small ? 8 : 12)
                 .frame(height: small ? 24 : 30)
                 .background(
                     RoundedRectangle(cornerRadius: Theme.corner)
-                        .fill(filled ? Theme.act : hovered || configuration.isPressed ? Theme.paper2 : Theme.paper)
+                        .fill(fill(filled: filled, hovered: (hovered || configuration.isPressed) && enabled))
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: Theme.corner)
@@ -36,9 +40,60 @@ struct ChamberButton: ButtonStyle {
         }
     }
 
+    private func words(filled: Bool) -> Color {
+        if !enabled { return Theme.ink3 }
+        switch kind {
+        case .primary: return Theme.actInk
+        case .answer: return Theme.paper
+        case .danger: return Theme.bad
+        case .plain: return Theme.ink
+        }
+    }
+
+    private func fill(filled: Bool, hovered: Bool) -> Color {
+        switch kind {
+        case .primary where filled: Theme.act
+        case .answer where filled: hovered ? Theme.ink2 : Theme.ink
+        case .danger: hovered ? Theme.badWash : Theme.paper
+        default: hovered ? Theme.paper2 : Theme.paper
+        }
+    }
+
     private func border(filled: Bool, hovered: Bool) -> Color {
-        if filled { return hovered ? Theme.ink : Theme.act }
-        return hovered ? Theme.ruleStrong : Theme.rule
+        switch kind {
+        case .primary where filled: hovered ? Theme.ink : Theme.act
+        case .answer where filled: hovered ? Theme.ink2 : Theme.ink
+        case .danger where enabled: Theme.bad
+        default: hovered ? Theme.ruleStrong : Theme.rule
+        }
+    }
+}
+
+/// A field without a label above it: the same edge, for a line inside a
+/// block that already says what is asked.
+struct BareField: View {
+    let label: String
+    @Binding var text: String
+    var prompt = ""
+    var submit: () -> Void = {}
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField(label, text: $text, prompt: Text(prompt))
+            .textFieldStyle(.plain)
+            .labelsHidden()
+            .font(Theme.sans(Theme.Size.small))
+            .foregroundStyle(Theme.ink)
+            .focused($focused)
+            .onSubmit(submit)
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            .background(RoundedRectangle(cornerRadius: Theme.corner).fill(Theme.paper))
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.corner)
+                    .strokeBorder(focused ? Theme.act : Theme.ruleStrong, lineWidth: focused ? 2 : 1)
+            )
+            .accessibilityLabel(label)
     }
 }
 

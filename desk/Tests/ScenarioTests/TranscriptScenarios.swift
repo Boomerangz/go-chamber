@@ -24,7 +24,9 @@ private func eventually(_ what: String, within seconds: Double = 10, _ condition
 private func workspace(of address: ServerAddress) -> WorkspaceModel {
     let client = APIClient(address: address)
     return WorkspaceModel(
-        sidebar: SidebarModel(sessions: client, events: EventSocket(address: address)), history: client, actions: client
+        sidebar: SidebarModel(sessions: client, events: EventSocket(address: address)), history: client,
+        actions: client,
+        answers: client
     )
 }
 

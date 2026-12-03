@@ -3,9 +3,9 @@ import ChamberVM
 import ChamberWire
 import SwiftUI
 
-/// What stands under the open transcript, in its column: why the owner's
-/// last word did not get through, a turn that was cut short, and the
-/// composer.
+/// What stands under the open transcript, in its column: what the agent
+/// waits on the owner for, why the owner's last word did not get through,
+/// a turn that was cut short, and the composer.
 struct ComposerDock: View {
     let workspace: WorkspaceModel
     let composer: ComposerModel
@@ -14,6 +14,13 @@ struct ComposerDock: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            // One at a time, the oldest first: the next shows once this
+            // one is answered.
+            if let request = workspace.requests.first {
+                RequestBlock(model: request, position: (1, workspace.requests.count))
+                    .id(request.id)
+                    .padding(.bottom, 4)
+            }
             if let failure = composer.failure {
                 Text(failure)
                     .font(Theme.sans(Theme.Size.meta))

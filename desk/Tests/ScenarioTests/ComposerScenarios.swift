@@ -27,7 +27,7 @@ private func desk(
     let client = APIClient(address: server.address)
     let model = WorkspaceModel(
         sidebar: SidebarModel(sessions: client, events: EventSocket(address: server.address)), history: client,
-        actions: client)
+        actions: client, answers: client)
     let running = Task { await model.run() }
     defer { running.cancel() }
     try await eventually("online") { model.sidebar.connection == .online && model.sidebar.isLoaded }
@@ -153,6 +153,97 @@ private func said(_ model: WorkspaceModel) -> [String] {
             #expect(composer.text == "anyone there?")
             #expect(composer.outbox.entries.isEmpty)
             #expect(model.pending.isEmpty)
+        }
+    }
+}
+
+// MARK: - Requests
+
+@MainActor @Test func aPermissionIsAllowedAndTheTurnGoesOn() async throws {
+    try await withServer { server in
+        try await desk(on: server) { model, composer in
+            composer.text = "permission to list files"
+            model.submit()
+            try await eventually("the request waits") { model.requests.count == 1 }
+            let request = try #require(model.requests.first)
+            #expect(request.card.keyword == "Requires approval")
+            #expect(request.card.title == "Run command")
+            guard case .permission(let permission) = request.card.body else {
+                Issue.record("not a permission")
+                return
+            }
+            #expect(permission.tool == "Bash")
+            #expect(permission.command == "permission to list files")
+            #expect(permission.perSession)
+            #expect(model.sidebar.waitingCount == 1)
+
+            request.allow()
+            #expect(request.acting == .allow)
+            try await eventually("the turn goes on to its end") {
+                model.requests.isEmpty && composer.status == .idle
+            }
+            #expect(request.failure == nil)
+            #expect(model.sidebar.waitingCount == 0)
+        }
+    }
+}
+
+@MainActor @Test func aPermissionIsDeniedWithAReason() async throws {
+    try await withServer { server in
+        try await desk(on: server) { model, composer in
+            composer.text = "permission to drop the table"
+            model.submit()
+            try await eventually("the request waits") { model.requests.count == 1 }
+            let request = try #require(model.requests.first)
+            request.denying = true
+            request.reason = "not in production"
+            request.deny()
+            try await eventually("the turn ends") { model.requests.isEmpty && composer.status == .idle }
+            #expect(request.failure == nil)
+            // What was decided is in the transcript.
+            let decided = model.transcript?.chat.items.values.contains { $0.decision != nil }
+            #expect(decided == true)
+        }
+    }
+}
+
+@MainActor @Test func aQuestionIsAnsweredWithAnOption() async throws {
+    try await withServer { server in
+        try await desk(on: server) { model, composer in
+            composer.text = "ask me which one"
+            model.submit()
+            try await eventually("the question waits") { model.requests.count == 1 }
+            let request = try #require(model.requests.first)
+            #expect(request.card.keyword == "Requires answer")
+            guard case .questions(let questions) = request.card.body else {
+                Issue.record("not a question")
+                return
+            }
+            #expect(questions.map(\.text) == ["Which option should we use?"])
+            #expect(questions.first?.options.map(\.label) == ["Alpha", "Beta"])
+            #expect(!request.canSubmit)
+            request.answers.toggle("Beta", in: questions[0])
+            request.submit()
+            try await eventually("the turn ends") { model.requests.isEmpty && composer.status == .idle }
+            #expect(request.failure == nil)
+        }
+    }
+}
+
+@MainActor @Test func aPlanWaitsForApproval() async throws {
+    try await withServer { server in
+        try await desk(on: server) { model, composer in
+            composer.text = "make a plan"
+            model.submit()
+            try await eventually("the plan waits") { model.requests.count == 1 }
+            guard case .permission(let permission)? = model.requests.first?.card.body else {
+                Issue.record("not a permission")
+                return
+            }
+            #expect(permission.tool == "ExitPlanMode")
+            #expect(permission.plan?.hasPrefix("## Plan") == true)
+            model.requests.first?.decline()
+            try await eventually("the turn ends") { model.requests.isEmpty && composer.status != .running }
         }
     }
 }

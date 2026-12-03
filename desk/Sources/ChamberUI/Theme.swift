@@ -27,6 +27,8 @@ enum Theme {
     static let reqWash = reqMark.opacity(0.1)
     /// Under a chosen option.
     static let actWash = act.opacity(0.1)
+    /// Under a destructive button the pointer is on.
+    static let badWash = bad.opacity(0.08)
     /// Failure and destruction only.
     static let bad = Color(light: 0xb3261e, dark: 0xf07a6a)
 

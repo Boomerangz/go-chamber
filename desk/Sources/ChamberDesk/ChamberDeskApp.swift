@@ -18,7 +18,7 @@ struct ChamberDeskApp: App {
                 let server = address.baseURL
                 return WorkspaceModel(
                     sidebar: SidebarModel(sessions: client, events: EventSocket(address: address)), history: client,
-                    actions: client, drafts: DraftStore(server: server),
+                    actions: client, answers: client, drafts: DraftStore(server: server),
                     lastOpen: Self.store.lastSession(on: server),
                     remember: { Self.store.saveLastSession($0, on: server) })
             }

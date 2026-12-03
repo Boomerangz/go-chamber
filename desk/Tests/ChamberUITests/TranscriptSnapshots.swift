@@ -147,7 +147,7 @@ struct CannedHistory: HistorySource {
 
 /// A server that takes every word and does nothing with it; one that
 /// never answers; one that refuses.
-struct NoActions: SessionActions {
+struct NoActions: SessionActions, RequestAnswers {
     enum Manner {
         case taken, silent
         case refusing(String)
@@ -163,6 +163,9 @@ struct NoActions: SessionActions {
     func steer(_ text: String, in session: SessionID) async throws { try await answer() }
     func interrupt(_ session: SessionID) async throws { try await answer() }
     func resume(_ session: SessionID) async throws { try await answer() }
+    func respond(_ answer: RespondRequest, to request: RequestID, in session: SessionID) async throws {
+        try await self.answer()
+    }
 
     private func answer() async throws {
         switch manner {

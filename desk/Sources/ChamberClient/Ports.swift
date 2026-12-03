@@ -39,6 +39,8 @@ extension APIClient: SessionActions {
     }
 }
 
+extension APIClient: RequestAnswers {}
+
 extension EventSocket: EventsSource {
     public func open() -> AsyncThrowingStream<SocketFrame, any Error> {
         connect().frames
