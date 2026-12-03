@@ -149,6 +149,85 @@ final class TranscriptDocumentView: NSView {
 
     // MARK: - Rows
 
+    private var revealTask: Task<Void, Never>?
+    private var revealTarget: [TranscriptRow]?
+    private var revealRenderer: TranscriptRenderer?
+
+    func waitForReveal() async { await revealTask?.value }
+
+    func stopRevealing() {
+        revealTask?.cancel()
+        revealTask = nil
+        revealTarget = nil
+        revealRenderer = nil
+    }
+
+    /// Pace only newly appended text. History, corrections and the final
+    /// reply are immediately available to selection, search and copy.
+    func present(_ next: [TranscriptRow], renderer: TranscriptRenderer, animate: Bool) {
+        if animate, revealTarget == next, revealRenderer == renderer { return }
+        stopRevealing()
+        guard animate, !rows.isEmpty,
+            let index = next.lastIndex(where: {
+                if case .assistant(_, true) = $0.content { return true }
+                return false
+            }),
+            case .assistant(let target, _) = next[index].content
+        else {
+            show(next, renderer: renderer)
+            return
+        }
+
+        let visible: String
+        if let old = rows.last(where: { $0.id == next[index].id }) {
+            guard case .assistant(let text, true) = old.content, target.utf8.starts(with: text.utf8) else {
+                show(next, renderer: renderer)
+                return
+            }
+            visible = text
+        } else {
+            visible = ""
+        }
+
+        let byte = target.utf8.index(target.utf8.startIndex, offsetBy: visible.utf8.count)
+        guard var cursor = byte.samePosition(in: target) else {
+            show(next, renderer: renderer)
+            return
+        }
+        let remaining = target[cursor...].count
+        guard remaining > 1 else {
+            show(next, renderer: renderer)
+            return
+        }
+        // A burst catches up in at most eight frames. Advance in whole
+        // grapheme clusters so accents and joined emoji never come apart.
+        let step = (remaining + 7) / 8
+        var frame = next
+        func advance(frames: Int = 1) {
+            cursor = target.index(cursor, offsetBy: step * frames, limitedBy: target.endIndex) ?? target.endIndex
+            frame[index].content = .assistant(text: String(target[..<cursor]), streaming: true)
+        }
+        advance()
+        show(frame, renderer: renderer)
+        revealTarget = next
+        revealRenderer = renderer
+        let cadence = Duration.milliseconds(16)
+        let start = ContinuousClock.now
+        revealTask = Task { [weak self] in
+            var frameNumber = 1
+            while cursor < target.endIndex {
+                let deadline = start + cadence * frameNumber
+                do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
+                guard let self, !Task.isCancelled else { return }
+                let due = min(8, max(frameNumber, Int((ContinuousClock.now - start) / cadence)))
+                advance(frames: due - frameNumber + 1)
+                frameNumber = due + 1
+                show(frame, renderer: renderer)
+            }
+            self?.stopRevealing()
+        }
+    }
+
     /// Shows these rows: what stayed the same at the start and at the end
     /// of the document is left alone, the rest is set again.
     func show(_ next: [TranscriptRow], renderer: TranscriptRenderer = TranscriptRenderer()) {

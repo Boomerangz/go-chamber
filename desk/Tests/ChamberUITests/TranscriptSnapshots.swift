@@ -676,6 +676,42 @@ private let stages: [(String, PictureState)] = [
         #expect(opened == ["tall", "soon"])
     }
 
+    @Test func aWordReceivedTogetherAppearsInSeveralSteps() async throws {
+        func answer(_ text: String, live: Bool = true) -> TranscriptRow {
+            TranscriptRow(id: "answer", content: .assistant(text: text, streaming: live))
+        }
+        let original = "Ответ "
+        let word = "появляется"
+        let view = view([answer(original)])
+        view.present([answer(original + word)], renderer: TranscriptRenderer(), animate: true)
+        #expect(view.string.contains(original + "п"))
+        #expect(!view.string.contains(word))
+        await view.waitForReveal()
+        #expect(view.string.contains(original + word))
+        view.present([answer(original + word + " целиком")], renderer: TranscriptRenderer(), animate: true)
+        view.present([answer("Готово", live: false)], renderer: TranscriptRenderer(), animate: true)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(view.string.trimmingCharacters(in: .whitespacesAndNewlines) == "Готово")
+    }
+
+    @Test func revealingPreservesGraphemesAndBypassesHistoryAndReducedMotion() async throws {
+        func answer(_ text: String) -> TranscriptRow {
+            TranscriptRow(id: "answer", content: .assistant(text: text, streaming: true))
+        }
+        let view = view([])
+        view.present([answer("История")], renderer: TranscriptRenderer(), animate: true)
+        #expect(view.string.contains("История"))
+        view.present([answer("История👩🏽‍💻текст")], renderer: TranscriptRenderer(), animate: true)
+        #expect(view.string.contains("История👩🏽‍💻"))
+        #expect(!view.string.contains("текст"))
+        view.present([answer("История👩🏽‍💻текст")], renderer: TranscriptRenderer(), animate: false)
+        #expect(view.string.contains("История👩🏽‍💻текст"))
+        view.present([answer("Замена")], renderer: TranscriptRenderer(), animate: true)
+        try await Task.sleep(for: .milliseconds(40))
+        #expect(view.string.contains("Замена"))
+        #expect(!view.string.contains("История"))
+    }
+
     @Test func streamingTheLastParagraphPreservesEarlierTextKitParagraphs() throws {
         func answer(_ text: String) -> TranscriptRow {
             TranscriptRow(id: "answer", content: .assistant(text: text, streaming: true))

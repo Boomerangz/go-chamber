@@ -410,6 +410,7 @@ struct TranscriptDocument: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ view: TranscriptDocumentView, coordinator: FindHold) {
+        view.stopRevealing()
         coordinator.letGo()
     }
 
@@ -421,6 +422,9 @@ struct TranscriptDocument: NSViewRepresentable {
         view.onPicture = picture
         view.onEnd = end
         let look = context.environment.look
-        view.show(rows, renderer: TranscriptRenderer(readSize: look.readSize, wide: look.wide))
+        view.present(
+            rows, renderer: TranscriptRenderer(readSize: look.readSize, wide: look.wide),
+            animate: !fromStart && !context.environment.accessibilityReduceMotion && !context.environment.marksHoldStill
+        )
     }
 }
