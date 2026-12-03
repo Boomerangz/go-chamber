@@ -151,3 +151,52 @@ struct ChamberField: View {
         }
     }
 }
+
+/// One of the choices in a row of segments.
+struct Segment<ID: Hashable> {
+    var id: ID
+    var label: String
+    /// Why it cannot be taken, when it cannot.
+    var missing: String?
+}
+
+/// One choice of a few, as joined segments: the taken one is pressed into
+/// the paper, one that cannot be taken says why.
+struct Segments<ID: Hashable>: View {
+    /// What is being chosen, for those who cannot see the row.
+    let name: String
+    let segments: [Segment<ID>]
+    let chosen: ID
+    let pick: (ID) -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(segments.enumerated()), id: \.offset) { index, segment in
+                if index > 0 { Rectangle().fill(Theme.rule).frame(width: 1) }
+                Button {
+                    pick(segment.id)
+                } label: {
+                    Text(segment.label)
+                        .font(Theme.sans(Theme.Size.meta, segment.id == chosen ? .semibold : .regular))
+                        .foregroundStyle(
+                            segment.missing != nil ? Theme.ink3 : segment.id == chosen ? Theme.ink : Theme.ink2
+                        )
+                        .fixedSize()
+                        .padding(.horizontal, 7)
+                        .frame(maxWidth: .infinity, minHeight: 26)
+                        .background(segment.id == chosen ? Theme.paper3 : Theme.paper)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(segment.missing != nil)
+                .help(segment.missing ?? "")
+                .accessibilityAddTraits(segment.id == chosen ? .isSelected : [])
+            }
+        }
+        .frame(height: 26)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.corner))
+        .overlay(RoundedRectangle(cornerRadius: Theme.corner).strokeBorder(Theme.ruleStrong, lineWidth: 1))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(name)
+    }
+}

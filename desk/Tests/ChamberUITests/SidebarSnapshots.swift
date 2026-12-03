@@ -128,6 +128,33 @@ private func cli(_ agent: AgentKind, found: Bool = true, hint: String? = nil) ->
     return CLIStatus(agent: agent, capabilities: none, found: found, hint: hint)
 }
 
+private let claudeEfforts = ["low", "medium", "high", "xhigh", "max"]
+
+/// What the Claude CLI offers.
+let claudeModels = [
+    ModelInfo(
+        id: "fable", name: "Fable", description: "Most capable, for the hardest long-running work",
+        efforts: claudeEfforts),
+    ModelInfo(id: "opus", name: "Opus", description: "Deep reasoning for complex tasks", efforts: claudeEfforts),
+    ModelInfo(
+        id: "sonnet", name: "Sonnet", description: "Fast and capable for everyday coding", efforts: claudeEfforts),
+    ModelInfo(id: "haiku", name: "Haiku", description: "Fastest, for quick and simple tasks"),
+]
+
+/// A list through several providers, kept from before, with a default named.
+let routedModels = [
+    ModelInfo(
+        stale: true, id: "anthropic/claude-opus", name: "Claude Opus", provider: "Anthropic",
+        efforts: ["high", "max"]),
+    ModelInfo(
+        id: "anthropic/claude-haiku", name: "Claude Haiku", description: "small and quick", provider: "Anthropic"),
+    ModelInfo(
+        id: "openai/gpt-5.1-codex", name: "GPT-5.1 Codex", provider: "OpenAI", efforts: ["minimal", "low", "high"],
+        default: true),
+    ModelInfo(id: "openai/gpt-5.1-mini", name: "GPT-5.1 mini", provider: "OpenAI"),
+    ModelInfo(id: "openrouter/qwen3-coder", name: "Qwen3 Coder", description: "262k context", provider: "OpenRouter"),
+]
+
 /// A server with every agent but Codex installed.
 let withoutCodex = [
     cli(.claude), cli(.codex, found: false, hint: "npm i -g @openai/codex"), cli(.opencode), cli(.native),
@@ -294,7 +321,27 @@ let filling = [
         guard let id else { return (model, staged) }
         model.open(id)
         for _ in 0..<5000 where model.transcript?.phase == .loading { try await Task.sleep(for: .milliseconds(1)) }
+        // The heading names the model once its agent's list is here.
+        for _ in 0..<5000 where model.settings.map({ $0.shelf.models == nil && $0.shelf.failure == nil }) == true {
+            try await Task.sleep(for: .milliseconds(1))
+        }
         return (model, staged)
+    }
+
+    /// The busy day with one session set up another way.
+    private func day(_ id: SessionID, _ change: (inout SessionSnapshot) -> Void) -> [SessionSnapshot] {
+        busyDay.map { session in
+            var session = session
+            if session.id == id { change(&session) }
+            return session
+        }
+    }
+
+    /// A menu as its popover shows it, from the top of the picture.
+    private func menu(_ view: some View) -> some View {
+        view.frame(maxHeight: .infinity, alignment: .top)
+            .background(Theme.paper)
+            .environment(\.marksHoldStill, true)
     }
 
     @Test func nothingOpenYet() async throws {
@@ -433,6 +480,85 @@ let filling = [
         for _ in 0..<2000 where browser.failure == nil { try await Task.sleep(for: .milliseconds(1)) }
         let view = FolderBrowserView(browser: browser) {}.environment(\.marksHoldStill, true)
         let verdict = try Snapshot.verify(view, named: "start-folders-failed", size: CGSize(width: 340, height: 380))
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    @Test(arguments: [false, true]) func aSessionThatNeverAsksAndAModelOnItsWay(dark: Bool) async throws {
+        let sessions = day("run") {
+            $0.model = "opus"
+            $0.effort = "high"
+            $0.permissionMode = "bypassPermissions"
+        }
+        let room = try await room(
+            open: "run", history: CannedHistory(events: shortTalk), sessions: sessions,
+            actions: NoActions(manner: .silent, models: claudeModels))
+        let settings = try #require(room.model.settings)
+        // The server has not answered yet: the choice shows, unsettled.
+        settings.choose(model: "sonnet")
+        let verdict = try Snapshot.verify(
+            workspace(room.model), named: dark ? "workspace-settings-dark" : "workspace-settings", size: size,
+            dark: dark)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    @Test func aChoiceTheServerRefused() async throws {
+        let room = try await room(
+            open: "run", history: CannedHistory(events: shortTalk),
+            actions: NoActions(manner: .refusing("model not available"), models: claudeModels))
+        let settings = try #require(room.model.settings)
+        settings.choose(model: "opus")
+        for _ in 0..<2000 where settings.failure == nil { try await Task.sleep(for: .milliseconds(1)) }
+        let verdict = try Snapshot.verify(workspace(room.model), named: "workspace-settings-refused", size: size)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    @Test(arguments: [false, true]) func theModelsOfAnAgent(dark: Bool) async throws {
+        let sessions = day("run") {
+            $0.model = "opus"
+            $0.effort = "high"
+        }
+        let room = try await room(open: "run", sessions: sessions, actions: NoActions(models: claudeModels))
+        let settings = try #require(room.model.settings)
+        let verdict = try Snapshot.verify(
+            menu(ModelMenu(settings: settings)), named: dark ? "settings-models-dark" : "settings-models",
+            size: CGSize(width: 340, height: 380), dark: dark)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    @Test func modelsOfManyProviders() async throws {
+        let room = try await room(open: "old", actions: NoActions(models: routedModels))
+        let settings = try #require(room.model.settings)
+        let verdict = try Snapshot.verify(
+            menu(ModelMenu(settings: settings)), named: "settings-models-providers",
+            size: CGSize(width: 340, height: 520))
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    @Test func modelsThatCouldNotBeListed() async throws {
+        let room = try await room(open: "run", actions: NoActions(models: nil))
+        let settings = try #require(room.model.settings)
+        let verdict = try Snapshot.verify(
+            menu(ModelMenu(settings: settings)), named: "settings-models-failed",
+            size: CGSize(width: 340, height: 200))
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    @Test(arguments: [false, true]) func theModesOfAnAgent(dark: Bool) async throws {
+        let room = try await room(open: "run", sessions: day("run") { $0.permissionMode = "plan" })
+        let settings = try #require(room.model.settings)
+        let verdict = try Snapshot.verify(
+            menu(ModeMenu(settings: settings) {}), named: dark ? "settings-modes-dark" : "settings-modes",
+            size: CGSize(width: 280, height: 230), dark: dark)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    @Test func aModeThatNeverAsksIsAskedAbout() async throws {
+        let room = try await room(open: "run")
+        let settings = try #require(room.model.settings)
+        settings.pick(mode: "bypassPermissions")
+        let verdict = try Snapshot.verify(
+            menu(ModeMenu(settings: settings) {}), named: "settings-mode-confirm",
+            size: CGSize(width: 280, height: 130))
         #expect(verdict.matched, "\(verdict)")
     }
 

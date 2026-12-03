@@ -34,7 +34,12 @@ struct StartPanel: View {
             .accessibilityValue(model.isOpen ? "expanded" : "collapsed")
 
             if model.isOpen {
-                AgentPicker(choices: model.form.choices, chosen: model.agent) { model.pick($0) }
+                // An agent without its CLI cannot be taken, and says why.
+                Segments(
+                    name: "Agent",
+                    segments: model.form.choices.map { Segment(id: $0.agent, label: $0.name, missing: $0.missing) },
+                    chosen: model.agent
+                ) { model.pick($0) }
                 HStack(spacing: 6) {
                     BareField(
                         label: "Working directory", text: $model.folder, prompt: "Project folder", mono: true,
@@ -82,45 +87,6 @@ struct StartPanel: View {
         .padding(.top, 6)
         .padding(.bottom, model.isOpen || model.failure != nil ? 12 : 6)
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// One agent of several, as joined segments: the taken one is pressed
-/// into the paper, one without its CLI cannot be taken and says why.
-private struct AgentPicker: View {
-    let choices: [StartForm.Choice]
-    let chosen: AgentKind
-    let pick: (AgentKind) -> Void
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(Array(choices.enumerated()), id: \.offset) { index, choice in
-                if index > 0 { Rectangle().fill(Theme.rule).frame(width: 1) }
-                Button {
-                    pick(choice.agent)
-                } label: {
-                    Text(choice.name)
-                        .font(Theme.sans(Theme.Size.meta, choice.agent == chosen ? .semibold : .regular))
-                        .foregroundStyle(
-                            choice.missing != nil ? Theme.ink3 : choice.agent == chosen ? Theme.ink : Theme.ink2
-                        )
-                        .fixedSize()
-                        .padding(.horizontal, 7)
-                        .frame(maxWidth: .infinity, minHeight: 26)
-                        .background(choice.agent == chosen ? Theme.paper3 : Theme.paper)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(choice.missing != nil)
-                .help(choice.missing ?? "")
-                .accessibilityAddTraits(choice.agent == chosen ? .isSelected : [])
-            }
-        }
-        .frame(height: 26)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.corner))
-        .overlay(RoundedRectangle(cornerRadius: Theme.corner).strokeBorder(Theme.ruleStrong, lineWidth: 1))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Agent")
     }
 }
 

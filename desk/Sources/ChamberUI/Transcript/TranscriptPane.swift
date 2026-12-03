@@ -44,8 +44,11 @@ private struct OpenTranscript: View {
         let session = sidebar.open
         VStack(spacing: 0) {
             if let session {
-                SessionHeading(session: session, status: sidebar.status(of: session))
+                SessionHeading(session: session, status: sidebar.status(of: session), settings: workspace.settings)
                 Hairline()
+            }
+            if let failure = workspace.settings?.failure {
+                Notice(text: failure, bad: true)
             }
             content(folder: session?.cwd)
             if let composer = workspace.composer {
@@ -113,6 +116,7 @@ private struct OpenTranscript: View {
 private struct SessionHeading: View {
     let session: SessionSnapshot
     let status: ShownStatus
+    let settings: SettingsModel?
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -126,15 +130,30 @@ private struct SessionHeading: View {
             }
             .fixedSize()
             Spacer(minLength: 12)
-            Text(session.cwd)
-                .font(Theme.mono())
-                .foregroundStyle(Theme.ink3)
-                .lineLimit(1)
-                .truncationMode(.head)
-                .textSelection(.enabled)
+            if let settings {
+                SettingsPickers(settings: settings)
+            }
+            // The folder gives way first: whole, then by its name alone,
+            // then not at all. The sidebar says it too.
+            ViewThatFits(in: .horizontal) {
+                folder(session.cwd)
+                folder((session.cwd as NSString).lastPathComponent + "/")
+                Color.clear.frame(width: 0, height: 0)
+            }
+            .layoutPriority(-1)
         }
         .padding(.horizontal, 20)
         .frame(height: 40)
+    }
+
+    private func folder(_ path: String) -> some View {
+        Text(path)
+            .font(Theme.mono())
+            .foregroundStyle(Theme.ink3)
+            .lineLimit(1)
+            .fixedSize()
+            .textSelection(.enabled)
+            .help(session.cwd)
     }
 }
 
