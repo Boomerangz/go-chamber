@@ -27,7 +27,7 @@ final class TranscriptDocumentView: NSView {
     private(set) var follows = true
     /// Scrolling of our own is not the reader's.
     private var adjusting = false
-    private var laidOutWidth: CGFloat = 0
+    private var laidOut: NSSize = .zero
 
     /// A row was pressed that folds or unfolds.
     var onToggle: ((String) -> Void)?
@@ -77,9 +77,10 @@ final class TranscriptDocumentView: NSView {
     override func layout() {
         super.layout()
         centre()
-        // A new width moves every line: stay at the end if the reader was.
-        guard bounds.width != laidOutWidth else { return }
-        laidOutWidth = bounds.width
+        // A new width moves every line, and a new height shows more or
+        // less of them: stay at the end if the reader was.
+        guard bounds.size != laidOut else { return }
+        laidOut = bounds.size
         if follows, !rows.isEmpty { scrollToEnd() }
     }
 
@@ -162,9 +163,21 @@ final class TranscriptDocumentView: NSView {
         guard let layout = textView.textLayoutManager else { return }
         let was = adjusting
         adjusting = true
-        // Only the end of the document is laid out, then shown.
-        layout.ensureLayout(for: NSTextRange(location: layout.documentRange.endLocation))
-        textView.scrollToEndOfDocument(nil)
+        // Only the end of the document is laid out, then shown: the foot of
+        // the sheet itself, which the text view's own scrolling to the end
+        // stops short of. Lines that come into view are measured only
+        // then, and the end moves with them: another pass settles it.
+        for _ in 0..<3 {
+            layout.ensureLayout(for: NSTextRange(location: layout.documentRange.endLocation))
+            textView.sizeToFit()
+            clip.scroll(to: CGPoint(x: clip.bounds.minX, y: max(0, textView.frame.height - clip.bounds.height)))
+            scrollView.reflectScrolledClipView(clip)
+            layout.textViewportLayoutController.layoutViewport()
+            textView.sizeToFit()
+            if distanceFromEnd < 1 { break }
+        }
+        // The scroller's knob stands where the sheet ended up.
+        scrollView.reflectScrolledClipView(clip)
         adjusting = was
         follows = true
     }

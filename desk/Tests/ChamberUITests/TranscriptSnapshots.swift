@@ -302,6 +302,44 @@ struct NoActions: SessionActions, RequestAnswers, SessionStarter, SessionSetting
         #expect(view.scrollView.contentSize.width == 800)
     }
 
+    // A request's block rises over the composer and the transcript gets
+    // shorter: that is not the reader scrolling away from the end.
+    @Test func aShorterViewStillFollowsTheEnd() {
+        // In a window nobody sees: there a view learns of its size the
+        // way it does in the app.
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 800, height: 900), styleMask: [.borderless], backing: .buffered,
+            defer: true)
+        window.isReleasedWhenClosed = false
+        let view = TranscriptDocumentView(frame: NSRect(x: 0, y: 0, width: 800, height: 900))
+        window.contentView = view
+        func resize(to height: CGFloat) {
+            window.setContentSize(NSSize(width: 800, height: height))
+            view.layoutSubtreeIfNeeded()
+        }
+        func hidden() -> CGFloat { view.textView.frame.height - view.scrollView.contentView.bounds.maxY }
+        // A talk that fits: nothing is hidden.
+        view.layoutSubtreeIfNeeded()
+        view.show(rows(talk))
+        #expect(view.follows)
+        #expect(hidden() < 1)
+
+        resize(to: 300)
+        #expect(view.follows)
+        #expect(hidden() < 1)
+        // And what comes next is seen.
+        view.show(rows(talk + [item("u9", .userMessage, text: "Ещё вопрос.", turn: "t9")]))
+        #expect(hidden() < 1)
+
+        // Shorter and taller again, the end stays in view.
+        resize(to: 200)
+        #expect(view.follows)
+        #expect(hidden() < 1)
+        resize(to: 400)
+        #expect(view.follows)
+        #expect(hidden() < 1)
+    }
+
     @Test func saysWhatTheRowsSay() {
         let view = view(rows(talk))
         #expect(view.string.contains("Почему падает TestSessionClose?"))
