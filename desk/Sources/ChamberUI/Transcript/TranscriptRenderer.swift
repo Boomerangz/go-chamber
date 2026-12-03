@@ -567,16 +567,23 @@ struct Prose {
     }
 
     /// A fenced block: mono on pressed paper, its language named above it.
-    private func code(_ language: String?, _ code: String, after: CGFloat) {
+    private func code(_ language: String?, _ written: String, after: CGFloat) {
         let mono = Paint.mono(Theme.Size.small)
+        // A line end is one letter, so the lines counted here are the ones
+        // the colours were counted in.
+        let code = written.replacingOccurrences(of: "\r\n", with: "\n")
+        let tones = language.flatMap { CodePaint.spans(of: code, in: $0) }.map { CodePaint.lines($0, of: code) }
         var lines: [NSAttributedString] = []
         if let language {
             lines.append(
                 NSAttributedString(
                     string: language, attributes: [.font: Paint.sans(Theme.Size.label), .foregroundColor: Paint.ink3]))
         }
-        lines += code.split(separator: "\n", omittingEmptySubsequences: false).map {
-            NSAttributedString(string: String($0), attributes: [.font: mono, .foregroundColor: Paint.ink])
+        for (index, line) in code.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+            let set = NSMutableAttributedString(
+                string: String(line), attributes: [.font: mono, .foregroundColor: Paint.ink])
+            if let tones, tones.indices.contains(index) { Paint.colour(set, by: tones[index]) }
+            lines.append(set)
         }
         let left = sheet.base + indent
         for (index, line) in lines.enumerated() {

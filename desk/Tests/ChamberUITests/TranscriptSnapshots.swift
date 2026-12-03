@@ -230,6 +230,58 @@ struct NoActions: SessionActions, RequestAnswers, SessionStarter, SessionSetting
     }
 }
 
+/// Code in several languages, one of every tone among them.
+private let coloured = """
+    ```ts
+    // Reads a session.
+    @Injectable()
+    export class Reader<T> extends Base {
+      async read(id: string): Promise<T | null> {
+        return this.cache.get(`session:${id}`) ?? null
+      }
+    }
+    ```
+
+    ```bash
+    #!/bin/sh
+    if [ -z "$HOME" ]; then echo "no home" >&2; exit 1; fi
+    cat <<EOF > "${OUT:-out}.txt"
+    It's $(date)
+    EOF
+    ```
+
+    ```yaml
+    name: desk # the client
+    on: [push]
+    steps:
+      - run: |
+          make check
+        timeout: 30
+    ```
+
+    ```diff
+    --- a/session.go
+    +++ b/session.go
+    @@ -12,3 +12,4 @@ func (s *Session) Close() error {
+    -	return s.pty.Close()
+    +	_ = s.cmd.Wait()
+    +	return s.pty.Close()
+    ```
+
+    ```html
+    <!-- the page -->
+    <a class="link" href="/x">T&amp;C</a>
+    ```
+
+    ```css
+    a.link:hover { color: #3550b8; margin: 0 4px; --gap: 2px }
+    ```
+
+    ```klingon
+    nuqneH: "plain" // in no language we read
+    ```
+    """
+
 // MARK: - Pictures
 
 @MainActor @Suite(.serialized, .enabled(if: Snapshot.canRender)) struct TranscriptSnapshots {
@@ -274,6 +326,14 @@ struct NoActions: SessionActions, RequestAnswers, SessionStarter, SessionSetting
         #expect(verdict.matched, "\(verdict)")
     }
 
+    @Test(arguments: [false, true]) func codeInItsColours(dark: Bool) throws {
+        let verdict = try Snapshot.verify(
+            document(rows([item("a1", .assistantMessage, text: coloured)])),
+            named: dark ? "transcript-code-dark" : "transcript-code", size: CGSize(width: 820, height: 1010),
+            dark: dark)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
     @Test func aNarrowWindowKeepsTheColumn() throws {
         let verdict = try Snapshot.verify(
             document(rows(talk)), named: "transcript-narrow", size: CGSize(width: 420, height: 1100))
@@ -289,6 +349,25 @@ struct NoActions: SessionActions, RequestAnswers, SessionStarter, SessionSetting
         view.layoutSubtreeIfNeeded()
         view.show(rows)
         return view
+    }
+
+    /// Code in a language the client reads is set in the colours of what
+    /// it is; in any other it stays ink.
+    @Test func aCodeBlockInAKnownLanguageIsColoured() throws {
+        let said = "```go\n// note\r\nreturn nil\n```\n\n```klingon\nreturn nil\n```"
+        let view = view(rows([item("a1", .assistantMessage, text: said)]))
+        let storage = try #require(view.textView.textStorage)
+        let string = storage.string as NSString
+        func colour(_ range: NSRange) -> NSColor? {
+            storage.attribute(.foregroundColor, at: range.location, effectiveRange: nil) as? NSColor
+        }
+        let first = string.range(of: "return")
+        let second = string.range(of: "return", range: NSRange(first.upperBound..<string.length))
+        #expect(colour(string.range(of: "// note")) == Theme.Paint.colour(of: .comment))
+        #expect(colour(first) == Theme.Paint.colour(of: .keyword))
+        #expect(colour(string.range(of: "nil")) == Theme.Paint.colour(of: .constant))
+        #expect(colour(second) == Theme.Paint.ink)
+        #expect(second.location != NSNotFound)
     }
 
     /// Equal paragraphs share their attributes in Foundation: the gap under

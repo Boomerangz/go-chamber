@@ -121,6 +121,35 @@ struct CannedFiles: FileSource {
         #expect(decors(view).allSatisfy { $0?.fill == nil })
     }
 
+    @Test func aFileInAKnownLanguageIsColoured() throws {
+        let view = CodeSheetView(frame: NSRect(x: 0, y: 0, width: 600, height: 300))
+        let text = "// note\r\nfunc main() {}\n"
+        view.show(text, marked: nil, language: "go")
+        let storage = try #require(view.textView.textStorage)
+        func colour(_ at: Int) -> NSColor? {
+            storage.attribute(.foregroundColor, at: at, effectiveRange: nil) as? NSColor
+        }
+        #expect(colour(0) == Theme.Paint.colour(of: .comment))
+        #expect(colour(8) == Theme.Paint.colour(of: .keyword))
+        #expect(colour(13) == Theme.Paint.colour(of: .entity))
+        #expect(colour(17) == Theme.Paint.ink)
+        // The same text read as no language is all ink.
+        view.show(text, marked: nil, language: nil)
+        #expect(colour(0) == Theme.Paint.ink)
+        #expect(colour(8) == Theme.Paint.ink)
+    }
+
+    @Test func aHeadingOfMarkdownSourceIsSetBold() throws {
+        let set = NSMutableAttributedString(
+            string: "# Title", attributes: [.font: Theme.Paint.mono(), .foregroundColor: Theme.Paint.ink])
+        Theme.Paint.colour(set, by: [CodeSpan(range: 0..<7, tone: .heading), CodeSpan(range: 5..<90, tone: .tag)])
+        let font = try #require(set.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)
+        #expect(font.fontDescriptor.symbolicTraits.contains(.bold))
+        // A run that leaves the text is cut to it.
+        #expect(set.attribute(.foregroundColor, at: 6, effectiveRange: nil) as? NSColor == Theme.Paint.colour(of: .tag))
+        #expect(set.length == 7)
+    }
+
     @Test func aLineEndOfAnotherSystemIsNotALetter() {
         let view = sheet("one\r\ntwo\r\n")
         #expect(view.string == "one\ntwo")

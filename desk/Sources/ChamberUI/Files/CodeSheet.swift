@@ -1,4 +1,5 @@
 import AppKit
+import ChamberCore
 import SwiftUI
 
 /// A text file as a sheet of numbered lines. A line too long for the sheet
@@ -15,6 +16,7 @@ final class CodeSheetView: NSView {
     private let decor = DecorLayout()
 
     private var text: String?
+    private var language: String?
     private var marked: Int?
     /// Where each line starts in the text.
     private var starts: [Int] = []
@@ -72,12 +74,14 @@ final class CodeSheetView: NSView {
     }
 
     /// Shows a file's text, with the line a link pointed at marked and in
-    /// the middle of the sheet.
-    func show(_ text: String, marked: Int?) {
-        guard text != self.text || marked != self.marked else { return }
+    /// the middle of the sheet. language: what the file is written in, for
+    /// its colours.
+    func show(_ text: String, marked: Int?, language: String? = nil) {
+        guard text != self.text || marked != self.marked || language != self.language else { return }
         self.text = text
         self.marked = marked
-        let set = Self.set(text, marked: marked)
+        self.language = language
+        let set = Self.set(text, marked: marked, language: language)
         starts = set.starts
         textView.textStorage?.setAttributedString(set.text)
         scrollView.contentView.scroll(to: .zero)
@@ -99,7 +103,9 @@ final class CodeSheetView: NSView {
 
     /// The text with every line's number hung beside it, and where each
     /// line starts.
-    static func set(_ text: String, marked: Int?) -> (text: NSAttributedString, starts: [Int]) {
+    static func set(
+        _ text: String, marked: Int?, language: String? = nil
+    ) -> (text: NSAttributedString, starts: [Int]) {
         // A line end is one letter, whatever system wrote the file; the one
         // that ends the file opens no line.
         var body = text.replacingOccurrences(of: "\r\n", with: "\n")
@@ -125,6 +131,7 @@ final class CodeSheetView: NSView {
         style.defaultTabInterval = 4 * advance
         let out = NSMutableAttributedString(
             string: body, attributes: [.font: font, .foregroundColor: Theme.Paint.ink, .paragraphStyle: style])
+        if let spans = language.flatMap({ CodePaint.spans(of: body, in: $0) }) { Theme.Paint.colour(out, by: spans) }
         // Letters are drawn in the middle of a line taller than they are.
         let lift = max(0, ((lineHeight - (font.ascender - font.descender + font.leading)) / 2).rounded(.down))
 
@@ -206,6 +213,7 @@ final class CodeSheetView: NSView {
 struct CodeSheet: NSViewRepresentable {
     let text: String
     var line: Int?
+    var language: String?
     var takesFocus = false
 
     func makeNSView(context: Context) -> CodeSheetView {
@@ -215,6 +223,6 @@ struct CodeSheet: NSViewRepresentable {
     }
 
     func updateNSView(_ view: CodeSheetView, context: Context) {
-        view.show(text, marked: line)
+        view.show(text, marked: line, language: language)
     }
 }

@@ -105,7 +105,7 @@ struct FileViewer: View {
                 TranscriptDocument(
                     rows: [TranscriptRow(id: "file", content: .plan(text: text))], fromStart: true, link: follow)
             } else {
-                CodeSheet(text: text, line: model.line, takesFocus: !still)
+                CodeSheet(text: text, line: model.line, language: model.language, takesFocus: !still)
             }
         }
     }

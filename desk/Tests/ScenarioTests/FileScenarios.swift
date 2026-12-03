@@ -74,3 +74,36 @@ private let pixel = Data(
         #expect(viewer.phase == .failed("there is no such file"))
     }
 }
+
+/// A file read from the server is coloured in the language its name gives,
+/// and a file in no language is left as it is.
+@MainActor @Test func aSourceFileFromTheServerIsColouredByItsLanguage() async throws {
+    try await withServer { server in
+        let folder = try server.folder("alpha")
+        let root = URL(filePath: folder)
+        try Data("// Run starts it.\r\nfunc Run() error { return nil }\n".utf8).write(
+            to: root.appending(path: "run.go"))
+        try Data("func Run() error".utf8).write(to: root.appending(path: "notes.txt"))
+
+        let client = APIClient(address: server.address)
+        let session = try await client.createSession(agent: .claude, cwd: folder)
+        @MainActor func read(_ href: String) async throws -> (text: String, language: String?) {
+            let viewer = try #require(FileViewerModel(link: href, session: session.id, folder: folder, files: client))
+            await viewer.load()
+            guard case .text(let text, _, _) = viewer.phase else {
+                Issue.record("\(href): \(viewer.phase)")
+                return ("", nil)
+            }
+            return (text, viewer.language)
+        }
+
+        let source = try await read("run.go")
+        let language = try #require(source.language)
+        let spans = try #require(CodePaint.spans(of: source.text, in: language))
+        #expect(spans.map(\.tone) == [.comment, .keyword, .entity, .keyword, .keyword, .constant])
+
+        let notes = try await read("notes.txt")
+        #expect(notes.text == "func Run() error")
+        #expect(notes.language == nil)
+    }
+}
