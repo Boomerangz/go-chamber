@@ -20,6 +20,8 @@ struct Room {
     let answers = ScriptedAnswers()
     let starter = ScriptedStarter()
     let settings = ScriptedSettings()
+    let limits = ScriptedQuotas()
+    let logins = ScriptedAccounts()
     let completions = ScriptedCompletions()
     let files = ScriptedFiles()
     let pictures = ScriptedPictures()
@@ -49,7 +51,8 @@ struct Room {
         }
         let model = WorkspaceModel(
             sidebar: sidebar, history: history, actions: actions, answers: answers, starter: starter,
-            settings: settings, completions: completions, files: files, pictures: pictures, keeper: keeper,
+            settings: settings, quotas: limits, accounts: logins, completions: completions, files: files,
+            pictures: pictures, keeper: keeper,
             seen: seen, notifier: notifier,
             startKeeper: startMemory,
             drafts: drafts,
@@ -1021,6 +1024,70 @@ extension [RecordedNotifier.Told] {
         #expect(room.model.start.startingIn == "/p/alpha")
         // The form's own agent is left as it was.
         #expect(room.model.start.agent == .claude)
+    }
+}
+
+@MainActor @Suite struct TheFootOfTheListInTheWorkspace {
+    private func cli(_ agent: AgentKind) -> CLIStatus {
+        CLIStatus(
+            agent: agent,
+            capabilities: AgentCapabilities(
+                steer: false, images: false, fork: false, subagents: false, permissionModes: false,
+                approvalReviewer: false, login: false, quotas: false, historyImport: false), found: true)
+    }
+
+    @Test func aConnectionReadsTheQuotasAndShowsTheAccounts() async throws {
+        let room = Room()
+        defer { room.stop() }
+        room.limits.listed = [QuotaSnapshot(agent: .codex, plan: "plus")]
+        room.starter.clis = [cli(.claude), cli(.codex), cli(.opencode)]
+        // Nothing is asked before the server is there.
+        try await eventually("a connection opens") { room.events.connections == 1 }
+        #expect(room.model.quotas.status == .idle)
+        #expect(room.model.accounts.agents.isEmpty)
+
+        room.events.hello()
+        try await eventually("the quotas are read") { room.model.quotas.status == .ready }
+        #expect(room.model.quotas.snapshots == [QuotaSnapshot(agent: .codex, plan: "plus")])
+        try await eventually("the accounts are checked") { room.model.accounts.lines.count == 3 }
+        #expect(room.model.accounts.agents == [.claude, .codex, .opencode])
+        try await eventually("each has answered") { room.model.accounts.lines.allSatisfy { $0.checking == nil } }
+    }
+
+    @Test func aReportOnTheSocketReachesTheQuotas() async throws {
+        let room = try await Room.online()
+        defer { room.stop() }
+        try await eventually("the quotas are read") { room.model.quotas.status == .ready }
+        let report = QuotaSnapshot(agent: .claude, windows: [QuotaWindow(name: "five_hour", usedPct: 12)])
+        room.events.send(.event(Event(seq: 1, sessionId: "s1", type: .quota, quota: report)))
+        try await eventually("the report is shown") { room.model.quotas.snapshots == [report] }
+    }
+
+    @Test func aConnectionMadeAnewReadsTheQuotasAgainAndAsksAboutWhatFailed() async throws {
+        let room = Room()
+        defer { room.stop() }
+        room.logins.failures[.codex] = "codex stopped"
+        try await eventually("a connection opens") { room.events.connections == 1 }
+        room.events.hello()
+        try await eventually("the check failed") {
+            room.model.accounts.failure == "Couldn't check the Codex account: codex stopped"
+        }
+        try await eventually("the quotas are read") { room.limits.listings == 1 }
+        let asked = room.logins.asked.count
+
+        room.logins.failures = [:]
+        room.limits.listed = [QuotaSnapshot(agent: .codex, plan: "pro")]
+        room.events.end(.failed("gone"))
+        try await eventually("the window waits to reconnect") { !room.sleep.asked.isEmpty }
+        room.sleep.wake()
+        try await eventually("a second connection opens") { room.events.connections == 2 }
+        room.events.hello()
+        try await eventually("the account is asked about again") { room.model.accounts.failure == nil }
+        // Only the one that failed.
+        #expect(room.logins.asked.count == asked + 1)
+        try await eventually("the quotas are read again") {
+            room.model.quotas.snapshots == [QuotaSnapshot(agent: .codex, plan: "pro")]
+        }
     }
 }
 

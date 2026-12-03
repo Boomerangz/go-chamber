@@ -101,6 +101,28 @@ public struct APIClient: Sendable {
         try await call("GET", "api/search", [URLQueryItem(name: "q", value: query)])
     }
 
+    /// What every agent last reported of its subscription limits.
+    public func quotas() async throws -> [QuotaSnapshot] {
+        // A server with nothing reported answers null.
+        let list: [QuotaSnapshot]? = try await call("GET", "api/quotas")
+        return list ?? []
+    }
+
+    /// Has an agent report its limits now.
+    public func refreshQuota(of agent: AgentKind) async throws -> QuotaSnapshot {
+        try await call("POST", "api/quotas/\(agent.rawValue)/refresh")
+    }
+
+    /// Who is signed in to an agent.
+    public func account(of agent: AgentKind) async throws -> AccountInfo {
+        try await call("GET", "api/account", [URLQueryItem(name: "agent", value: agent.rawValue)])
+    }
+
+    /// Begins an agent's sign-in by a code.
+    public func startLogin(of agent: AgentKind) async throws -> LoginChallenge {
+        try await call("POST", "api/agents/\(agent.rawValue)/login")
+    }
+
     /// The models an agent offers. The folder is for an agent whose list
     /// depends on one; anew has the server ask the provider again.
     public func models(of agent: AgentKind, in folder: String? = nil, anew: Bool = false) async throws -> [ModelInfo] {

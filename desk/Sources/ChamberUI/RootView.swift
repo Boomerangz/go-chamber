@@ -72,8 +72,8 @@ struct Workspace: View {
         HStack(spacing: 0) {
             if model.showsSidebar {
                 SidebarView(
-                    model: model.sidebar, start: model.start, keeping: model.keeping, now: now,
-                    open: { model.open($0) }, changeServer: changeServer
+                    model: model.sidebar, start: model.start, keeping: model.keeping, quotas: model.quotas,
+                    accounts: model.accounts, now: now, open: { model.open($0) }, changeServer: changeServer
                 )
                 .frame(width: 300)
                 Rectangle().fill(Theme.rule).frame(width: 1)

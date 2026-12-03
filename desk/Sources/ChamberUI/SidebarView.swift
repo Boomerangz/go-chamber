@@ -10,6 +10,8 @@ public struct SidebarView: View {
     private let model: SidebarModel
     private let start: StartModel?
     private let keeping: KeepingModel?
+    private let quotas: QuotasModel?
+    private let accounts: AccountsModel?
     private let now: Date?
     private let pointed: SessionID?
     private let open: (SessionID) -> Void
@@ -19,14 +21,18 @@ public struct SidebarView: View {
     /// now fixes the time the ages are counted from; without it they follow
     /// the clock. open is called with the session a pressed row stands for.
     /// With keeping, a row has its menu; pointed is the row drawn as if the
-    /// pointer were over it.
+    /// pointer were over it. With quotas and accounts, the foot tells of
+    /// the agents' subscriptions.
     public init(
-        model: SidebarModel, start: StartModel? = nil, keeping: KeepingModel? = nil, now: Date? = nil,
-        pointed: SessionID? = nil, open: @escaping (SessionID) -> Void, changeServer: @escaping () -> Void
+        model: SidebarModel, start: StartModel? = nil, keeping: KeepingModel? = nil, quotas: QuotasModel? = nil,
+        accounts: AccountsModel? = nil, now: Date? = nil, pointed: SessionID? = nil,
+        open: @escaping (SessionID) -> Void, changeServer: @escaping () -> Void
     ) {
         self.model = model
         self.start = start
         self.keeping = keeping
+        self.quotas = quotas
+        self.accounts = accounts
         self.now = now
         self.pointed = pointed
         self.open = open
@@ -34,6 +40,23 @@ public struct SidebarView: View {
     }
 
     public var body: some View {
+        GeometryReader { room in
+            column(height: room.size.height)
+        }
+        .background(Theme.paper)
+        .alert(
+            keeping?.doomed.map(SessionList.deleteQuestion) ?? "",
+            isPresented: Binding(get: { keeping?.doomed != nil }, set: { _ in })
+        ) {
+            // Every way out of the question is one of these two.
+            Button("Delete", role: .destructive) { keeping?.delete() }
+            Button("Keep", role: .cancel) { keeping?.keep() }
+        } message: {
+            Text("The agent's transcript on disk stays.")
+        }
+    }
+
+    private func column(height: CGFloat) -> some View {
         VStack(spacing: 0) {
             if let mismatch = model.versionMismatch {
                 VersionNotice(mismatch: mismatch)
@@ -56,19 +79,16 @@ public struct SidebarView: View {
                 Hairline()
                 WordLine(word: word, undo: { keeping.undo() }, dismiss: { keeping.dismiss() })
             }
+            if let quotas, let accounts, ServiceFoot.speaks(accounts, quotas) {
+                Hairline()
+                // The list keeps the larger part of the column: a foot with
+                // more to say than its share scrolls.
+                UpTo(height: max(150, (height * 0.45).rounded())) {
+                    ServiceFoot(accounts: accounts, quotas: quotas, now: now)
+                }
+            }
             Hairline()
             ConnectionLine(model: model, changeServer: changeServer)
-        }
-        .background(Theme.paper)
-        .alert(
-            keeping?.doomed.map(SessionList.deleteQuestion) ?? "",
-            isPresented: Binding(get: { keeping?.doomed != nil }, set: { _ in })
-        ) {
-            // Every way out of the question is one of these two.
-            Button("Delete", role: .destructive) { keeping?.delete() }
-            Button("Keep", role: .cancel) { keeping?.keep() }
-        } message: {
-            Text("The agent's transcript on disk stays.")
         }
     }
 

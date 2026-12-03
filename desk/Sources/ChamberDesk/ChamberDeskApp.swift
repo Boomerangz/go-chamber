@@ -21,6 +21,7 @@ struct ChamberDeskApp: App {
                     sidebar: SidebarModel(sessions: client, events: EventSocket(address: address), search: client),
                     history: client,
                     actions: client, answers: client, starter: client, settings: client,
+                    quotas: client, accounts: client,
                     completions: client, files: client, pictures: client,
                     shrink: { Thumbnail.shrink($0) }, keeper: client, seen: client, notifier: Self.notifier,
                     startKeeper: StartStore(server: server),

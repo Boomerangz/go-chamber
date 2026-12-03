@@ -324,6 +324,47 @@ private func client(_ transport: Canned, base: String = "http://chamber.test:777
     #expect(request.url?.absoluteString == "http://chamber.test:7777/api/search?q=heron%20%26%20c%2B%2B")
 }
 
+@Test func theQuotasAreReadAndAnAgentIsAskedForFreshOnes() async throws {
+    let listed = Canned(
+        body: #"[{"agent":"codex","windows":[{"name":"primary","usedPct":25,"status":"300m"}],"plan":"plus"}]"#)
+    var quotas: any QuotaSource = client(listed)
+    #expect(
+        try await quotas.quotas() == [
+            QuotaSnapshot(
+                agent: .codex, windows: [QuotaWindow(name: "primary", usedPct: 25, status: "300m")], plan: "plus")
+        ])
+    #expect(listed.requests.first?.httpMethod == "GET")
+    #expect(listed.requests.first?.url?.absoluteString == "http://chamber.test:7777/api/quotas")
+
+    // A server with nothing reported answers null.
+    quotas = client(Canned(body: "null"))
+    #expect(try await quotas.quotas().isEmpty)
+
+    let asked = Canned(body: #"{"agent":"codex","plan":"plus"}"#)
+    quotas = client(asked)
+    #expect(try await quotas.refreshQuota(of: .codex) == QuotaSnapshot(agent: .codex, plan: "plus"))
+    #expect(asked.requests.first?.httpMethod == "POST")
+    #expect(asked.requests.first?.url?.absoluteString == "http://chamber.test:7777/api/quotas/codex/refresh")
+}
+
+@Test func anAccountIsReadAndASignInIsStarted() async throws {
+    let read = Canned(body: #"{"agent":"codex","loggedIn":true,"email":"dev@example.com","plan":"plus"}"#)
+    var accounts: any AccountSource = client(read)
+    #expect(
+        try await accounts.account(of: .codex)
+            == AccountInfo(agent: .codex, loggedIn: true, email: "dev@example.com", plan: "plus"))
+    #expect(read.requests.first?.httpMethod == "GET")
+    #expect(read.requests.first?.url?.absoluteString == "http://chamber.test:7777/api/account?agent=codex")
+
+    let started = Canned(body: #"{"loginId":"l1","userCode":"ABCD","url":"https://example.com/device"}"#)
+    accounts = client(started)
+    #expect(
+        try await accounts.startLogin(of: .codex)
+            == LoginChallenge(loginId: "l1", userCode: "ABCD", url: "https://example.com/device"))
+    #expect(started.requests.first?.httpMethod == "POST")
+    #expect(started.requests.first?.url?.absoluteString == "http://chamber.test:7777/api/agents/codex/login")
+}
+
 @Test func theHeadOfAFileIsAskedByItsPathAndARange() async throws {
     let transport = Canned(status: 206, body: "package", headers: ["Content-Range": "bytes 0-6/9000"])
     let files: any FileSource = client(transport)

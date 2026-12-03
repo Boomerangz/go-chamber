@@ -46,6 +46,10 @@ public final class WorkspaceModel {
     public let keeping: KeepingModel
     /// The quick switcher over the list.
     public let switcher: SwitcherModel
+    /// The agents' subscription limits.
+    public let quotas: QuotasModel
+    /// The agents' accounts.
+    public let accounts: AccountsModel
     /// The list of sessions stands beside the open one.
     public private(set) var showsSidebar = true
 
@@ -83,6 +87,7 @@ public final class WorkspaceModel {
     public init(
         sidebar: SidebarModel, history: any HistorySource, actions: any SessionActions,
         answers: any RequestAnswers, starter: any SessionStarter, settings: any SessionSettings,
+        quotas: any QuotaSource = NoQuotas(), accounts: any AccountSource = NoAccounts(),
         completions: any CompletionSource = NoCompletions(), files: any FileSource = NoFiles(),
         pictures: any PictureSource = NoPictures(),
         shrink: @escaping @Sendable (Data) -> Data? = { $0 },
@@ -112,6 +117,9 @@ public final class WorkspaceModel {
         start = StartModel(starter: starter, keeper: startKeeper, sidebar: sidebar)
         keeping = KeepingModel(keeper: keeper, sidebar: sidebar, sleep: sleep)
         switcher = SwitcherModel(sidebar: sidebar)
+        let limits = QuotasModel(source: quotas)
+        self.quotas = limits
+        self.accounts = AccountsModel(source: accounts, quotas: limits, sleep: sleep)
         switcher.agents = { [weak self] in self?.start.form.agents ?? [] }
         switcher.go = { [weak self] in self?.open($0) }
         switcher.start = { [weak self] agent, folder in self?.start.start(agent, in: folder) }
@@ -304,7 +312,9 @@ public final class WorkspaceModel {
             // before it connected is in history.
             pictures.tryAgain()
             if let transcript { catchUp(transcript) }
+            Task { await greet() }
         case .event(let event):
+            quotas.hear(event)
             transcript?.receive(event)
             // Where the owner stopped may have moved on another device.
             if event.session != nil, event.sessionId == sidebar.activeID { read() }
@@ -318,6 +328,17 @@ public final class WorkspaceModel {
         case .presence:
             break
         }
+    }
+
+    /// A connection is made: what the foot of the list tells is read anew.
+    /// The quotas may have changed unheard; an account is asked about when
+    /// it is first shown, and again when its check failed.
+    private func greet() async {
+        async let limits: Void = quotas.load()
+        if start.form.agents.isEmpty { await start.load() }
+        await accounts.show(start.form.agents)
+        await accounts.connected()
+        await limits
     }
 
     /// Says outside the window what the owner is not looking at.
