@@ -16,6 +16,26 @@ func newTestSession(t *testing.T) *Session {
 	return s
 }
 
+func TestChatWorkspaceRejectsWorktreesInBothOrders(t *testing.T) {
+	session := newTestSession(t)
+	worktree := &Worktree{Repo: "/repo", Path: session.Cwd(), Branch: "chamber/chat", Base: "base"}
+	if err := session.SetWorktree(worktree); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.SetChatWorkspace("chat"); !errors.Is(err, ErrInvalidSession) {
+		t.Fatalf("added chat to worktree: %v", err)
+	}
+	if err := session.SetWorktree(nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.SetChatWorkspace("chat"); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.SetWorktree(worktree); !errors.Is(err, ErrInvalidSession) || session.ChatWorkspace() != "chat" {
+		t.Fatalf("added worktree to chat: %v", err)
+	}
+}
+
 func TestNewSessionValidates(t *testing.T) {
 	cases := []struct {
 		name  string

@@ -61,6 +61,8 @@ const notificationBodyLimit = 140
 // For returns the notification an event deserves, or nil.
 func (n *Notifications) For(ctx context.Context, ev domain.Event) *Notification {
 	switch ev.Type {
+	case domain.EventAutoReviewFinished:
+		return n.autoReviewNotification(ev)
 	case domain.EventRequestOpened, domain.EventTurnEnded:
 		if n.watchers != nil && n.watchers.Watching(ev.SessionID) {
 			return nil // the owner sees it happen
@@ -70,6 +72,9 @@ func (n *Notifications) For(ctx context.Context, ev domain.Event) *Notification 
 			return nil
 		}
 	default:
+		return nil
+	}
+	if ev.Type == domain.EventTurnEnded && ev.Result != nil && ev.Result.AutoReview {
 		return nil
 	}
 	snap, err := n.sessions.Get(ctx, ev.SessionID)
@@ -110,9 +115,48 @@ func (n *Notifications) For(ctx context.Context, ev domain.Event) *Notification 
 			out.Title, out.Body = name+" was interrupted", "the agent exited"
 		case r.IsError:
 			out.Title, out.Body = name+" failed", clip(r.Error)
+		case r.Goal != nil && r.InterruptionReason == "":
+			title := goalNotificationTitle(r.Goal.Status)
+			if title == "" || r.Stopped {
+				return nil
+			}
+			body := r.Goal.Note
+			if strings.TrimSpace(body) == "" {
+				body = r.Goal.Objective
+			}
+			out.Title, out.Body, out.Tag = name+": "+title, clip(body), "goal-"+string(ev.SessionID)
 		}
 	}
 	return out
+}
+
+func (n *Notifications) autoReviewNotification(ev domain.Event) *Notification {
+	if ev.Review == nil || (n.watchers != nil && (n.watchers.Watching(ev.SessionID) || n.watchers.Watching(ev.Review.SourceID))) {
+		return nil
+	}
+	title := map[AutoReviewStatus]string{
+		AutoReviewApproved: "Auto-review approved", AutoReviewDisputed: "Auto-review disputed",
+		AutoReviewLimitReached: "Auto-review reached the round limit", AutoReviewStopped: "Auto-review stopped", AutoReviewFailed: "Auto-review failed",
+	}[AutoReviewStatus(ev.Review.Status)]
+	if title == "" {
+		return nil
+	}
+	return &Notification{Title: title, URL: "/s/" + string(ev.SessionID), Tag: "review-" + string(ev.SessionID)}
+}
+
+func goalNotificationTitle(status domain.GoalStatus) string {
+	switch status {
+	case domain.GoalComplete:
+		return "goal complete"
+	case domain.GoalBlocked:
+		return "goal blocked"
+	case domain.GoalBudgetLimited:
+		return "goal budget reached"
+	case domain.GoalUsageLimited:
+		return "goal usage limit reached"
+	default:
+		return ""
+	}
 }
 
 // answered forgets a pushed request, telling whether it was one.
@@ -172,6 +216,8 @@ func agentName(a domain.AgentKind) string {
 		return "Codex"
 	case domain.AgentOpenCode:
 		return "OpenCode"
+	case domain.AgentNative:
+		return "Native"
 	}
 	return "Claude"
 }

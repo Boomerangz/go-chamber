@@ -1,4 +1,4 @@
-import { CROWDED, sidebarShown, useLayoutStore, visibleDock } from '../../stores/layout'
+import { CROWDED, hasNativeSession, hasProjectSession, sidebarShown, useLayoutStore, visibleDock } from '../../stores/layout'
 import { useSessionStore } from '../../stores/session'
 import { useMedia } from '../chat/useMedia'
 import { useWaitingCount } from '../../lib/waiting'
@@ -12,6 +12,7 @@ export function useSidebarShown(): boolean {
   const dock = useLayoutStore((s) => s.dock)
   const layout = { sidebar, focus, dock }
   const pending = useWaitingCount()
-  const hasSession = useSessionStore((s) => Boolean(s.activeId))
-  return sidebarShown(layout, visibleDock(layout, pending, hasSession), crowded)
+  const hasProject = useSessionStore(hasProjectSession)
+  const hasNative = useSessionStore(hasNativeSession)
+  return sidebarShown(layout, visibleDock(layout, pending, hasProject, hasNative), crowded)
 }

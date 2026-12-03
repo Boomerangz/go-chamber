@@ -1,5 +1,5 @@
 import AgentAvatar from '../AgentAvatar'
-import { ChevronDown, Plus, Search, X } from 'lucide-react'
+import { ChevronDown, GitCompareArrows, Plus, Search, Target, X } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
 import { icon } from '../icon'
 import { Fragment, useEffect, useMemo, useRef } from 'react'
@@ -7,6 +7,8 @@ import type { AgentKind, SearchHit, Session } from '../../lib/api'
 import {
   bucketOf,
   archivedSessions,
+  CHATS_GROUP,
+  containsSession,
   goneFolders,
   groupSessions,
   matchesQuery,
@@ -16,6 +18,7 @@ import {
   snippetParts,
   visibleInGroup,
   type GroupMode,
+  type ProjectSessionNode,
   type SessionGroup,
 } from '../../lib/sessions'
 import type { SessionNode } from '../../lib/tree'
@@ -24,17 +27,22 @@ import { useJustFinished } from '../../lib/finished'
 import { owesAnswer, shownStatus } from '../../lib/status'
 import StatusMark from './StatusMark'
 import { useNow } from '../../lib/now'
+import { usePending } from '../../lib/pending'
 import { isUnseen } from '../../lib/visits'
 import { useSessionStore } from '../../stores/session'
 import { LoadFailed, LoadingLine, Skeleton } from '../ui/Loading'
 import SessionMenu from './SessionMenu'
+import SessionGitContext from './SessionGitContext'
 import { failedTo } from '../../lib/failed'
 import { stableOrder } from '../../lib/stable-order'
+import { openMultiRunGroup, useOverlay } from '../shell/overlay'
 
 // RECENT is how many sessions an expanded project shows before "older".
 const RECENT = 5
 
 const agentName: Record<AgentKind, string> = { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode', native: 'Native' }
+const rowPinned = (node: ProjectSessionNode) => node.multiRun?.pinned ?? !!node.session.pinned
+const rowKey = (node: ProjectSessionNode) => node.multiRun ? `run:${node.multiRun.id}` : node.session.id
 
 export interface SessionListProps {
   onCreateIn: (cwd: string) => void
@@ -57,6 +65,8 @@ export default function SessionList({ onCreateIn, agent = 'claude', creating = f
   const setGroupMode = useSessionStore((s) => s.setGroupMode)
   const pending = useSessionStore((s) => s.pendingRequests)
   const selectSession = useSessionStore((s) => s.selectSession)
+  const createChat = useSessionStore((s) => s.createChat)
+  const [startChat, startingChat] = usePending(createChat)
   const searchHits = useSessionStore((s) => s.searchHits)
   const searchMessages = useSessionStore((s) => s.searchMessages)
   const status = useSessionStore((s) => s.sessionsStatus)
@@ -79,7 +89,7 @@ export default function SessionList({ onCreateIn, agent = 'claude', creating = f
   // on top, the others stay where the owner last saw them.
   const groups = useMemo(() => {
     const stable = (gs: ReturnType<typeof groupSessions>) => stableOrder.by('groups', gs, (g) => g.cwd)
-    if (!searching) return stable(groupSessions(sessions))
+    if (!searching) return stable(groupSessions(sessions, true))
     // Keep parents of matching children so the tree stays intact.
     const ids = new Set<string>()
     for (const session of sessions) {
@@ -91,12 +101,12 @@ export default function SessionList({ onCreateIn, agent = 'claude', creating = f
     return stable(groupSessions(withParents))
   }, [sessions, query, searching])
 
-  const pinned = groups.flatMap((g) => g.nodes.filter((n) => n.session.pinned))
-  const projects = groups.map((g) => {
-    const nodes = g.nodes.filter((n) => !n.session.pinned)
-    const running = nodes.some(function isRunning(node: SessionNode): boolean {
-      return node.session.status === 'running' || node.children.some(isRunning)
-    })
+  const chatGroup = groups.find((group) => group.cwd === CHATS_GROUP)
+  const projectsOnly = groups.filter((group) => group.cwd !== CHATS_GROUP)
+  const pinned = projectsOnly.flatMap((g) => g.nodes.filter(rowPinned))
+  const projects = projectsOnly.map((g) => {
+    const nodes = g.nodes.filter((n) => !rowPinned(n))
+    const running = nodes.some((node) => node.multiRun ? workingIn(node) : runningIn(node))
     return { ...g, nodes, count: nodes.length, running }
   }).filter((g) => g.nodes.length > 0)
 
@@ -163,12 +173,27 @@ export default function SessionList({ onCreateIn, agent = 'claude', creating = f
         {status === 'error' && (
           <LoadFailed onRetry={() => void loadSessions()}>{failedTo('load sessions', loadError)}</LoadFailed>
         )}
+        {(!searching || chatGroup) && <Group
+          group={chatGroup ?? { cwd: CHATS_GROUP, name: 'Chats', nodes: [], count: 0, running: false, activeAt: 0 }}
+          mode={searching ? 'all' : groupModes[CHATS_GROUP] ?? 'recent'}
+          searching={searching}
+          activeId={activeId}
+          pendingBySession={pendingBySession}
+          onMode={(mode) => setGroupMode(CHATS_GROUP, mode)}
+          onSelect={(id) => void selectSession(id)}
+          onCreateIn={() => void startChat()}
+          gone={false}
+          agent="native"
+          creating={startingChat}
+          creatingIn={CHATS_GROUP}
+          now={now}
+        />}
         {pinned.length > 0 && (
           <section className="group" aria-label="Pinned sessions">
             <header className="group-header"><span className="group-name">Pinned</span></header>
             <ul className="sessions">
               {pinned.map((node, i) => (
-                <SessionRow key={node.session.id} node={node} depth={0} place={i} activeId={activeId}
+                <ProjectRow key={rowKey(node)} node={node} place={i} activeId={activeId}
                   pendingBySession={pendingBySession} onSelect={(id) => void selectSession(id)} now={now} />
               ))}
             </ul>
@@ -229,31 +254,34 @@ function Group(props: {
   now: number
 }) {
   const { mode, activeId } = props
+  const chat = props.group.cwd === CHATS_GROUP
+  const recent = chat ? 3 : RECENT
   // What waits for the owner leads its group, then the most recent.
   const group = useMemo(() => {
     const waits = (n: SessionNode) => (pendingIn(n, props.pendingBySession) > 0 ? 0 : 1)
-    return { ...props.group, nodes: [...props.group.nodes].sort((a, b) => waits(a) - waits(b)) }
-  }, [props.group, props.pendingBySession])
-  const { shown, hidden } = visibleInGroup(group, mode, RECENT, activeId)
+    return { ...props.group, nodes: [...props.group.nodes].sort((a, b) => chat ? Number(rowPinned(b)) - Number(rowPinned(a)) : waits(a) - waits(b)) }
+  }, [chat, props.group, props.pendingBySession])
+  const { shown, hidden } = visibleInGroup(group, mode, recent, activeId)
   const waiting = group.nodes.reduce((n, node) => n + pendingIn(node, props.pendingBySession), 0)
   const unseen = group.nodes.reduce((n, node) => n + unseenIn(node, activeId), 0)
   const open = mode !== 'collapsed'
   const buckets = shown.map((n) => bucketOf(n.session.activeAt ?? n.session.createdAt))
-  const dividers = mode === 'all' && !props.searching && group.count > RECENT
+  const dividers = mode === 'all' && !props.searching && group.count > recent
+  const createLabel = chat ? 'New chat' : `New ${agentName[props.agent]} session in ${group.cwd}`
 
   return (
-    <section className="group" data-mode={mode} aria-label={`Project ${group.name}`}>
-      <header className="group-header">
+    <section className={chat ? 'group group-chats' : 'group'} data-mode={mode} aria-label={chat ? 'Chats' : `Project ${group.name}`}>
+      <div className="group-header">
         <button
           className="group-toggle"
           aria-expanded={open}
-          title={group.cwd}
+          title={chat ? undefined : group.cwd}
           onClick={() => props.onMode(open ? 'collapsed' : 'recent')}
           disabled={props.searching}
         >
           <ChevronDown {...icon(14)} className="icon chevron" />
           <span className="group-name">{group.name}</span>
-          <span className="sr-only"> {group.cwd}</span>
+          {!chat && <span className="sr-only"> {group.cwd}</span>}
           <span className="group-count">{group.count}</span>
           {group.running && <span className="live-dot" title="A session is running" />}
           {unseen > 0 && (
@@ -270,8 +298,8 @@ function Group(props: {
         {!props.gone && (
           <button
             className="btn btn-ghost btn-icon group-new"
-            aria-label={`New ${agentName[props.agent]} session in ${group.cwd}`}
-            title={`New ${agentName[props.agent]} session in ${group.cwd}`}
+            aria-label={createLabel}
+            title={createLabel}
             disabled={props.creating}
             aria-busy={(props.creating && props.creatingIn === group.cwd) || undefined}
             onClick={() => props.onCreateIn(group.cwd)}
@@ -279,25 +307,25 @@ function Group(props: {
             <Plus {...icon(16)} />
           </button>
         )}
-      </header>
+      </div>
       {shown.length > 0 && (
         <ul className="sessions">
           {shown.map((node, i) => {
             const divider = dividers && buckets[i] !== buckets[i - 1]
             return (
-              <Fragment key={node.session.id}>
+              <Fragment key={rowKey(node)}>
                 {divider && (
                   <li className="bucket" aria-hidden="true">
                     {buckets[i]}
                   </li>
                 )}
-                <SessionRow node={node} depth={0} place={i} {...props} />
+                <ProjectRow node={node} place={i} {...props} />
               </Fragment>
             )
           })}
         </ul>
       )}
-      {!props.searching && open && (hidden > 0 || (mode === 'all' && group.count > RECENT)) && (
+      {!props.searching && open && (hidden > 0 || (mode === 'all' && group.count > recent)) && (
         <button className="group-more" onClick={() => props.onMode(hidden > 0 ? 'all' : 'recent')}>
           {hidden > 0 ? `Show ${hidden} older` : 'Show less'}
         </button>
@@ -308,6 +336,16 @@ function Group(props: {
 
 function pendingIn(node: SessionNode, bySession: Map<string, number>): number {
   return (bySession.get(node.session.id) ?? 0) + node.children.reduce((n, c) => n + pendingIn(c, bySession), 0)
+}
+
+function runningIn(node: SessionNode): boolean {
+  return node.session.status === 'running' || node.children.some(runningIn)
+}
+
+function workingIn(node: SessionNode): boolean {
+  const session = node.session
+  return session.status === 'running' || !!session.backgroundTasks || session.goal?.status === 'active' ||
+    node.children.some(workingIn)
 }
 
 function unseenIn(node: SessionNode, activeId: string | null): number {
@@ -377,16 +415,61 @@ function scrollParent(el: HTMLElement): HTMLElement | null {
   return null
 }
 
-function SessionRow(props: {
-  node: SessionNode
-  depth: number
+type RowProps = {
   // place is the row's index among its siblings.
   place: number
   activeId: string | null
   pendingBySession: Map<string, number>
   onSelect: (id: string) => void
   now: number
+}
+
+function ProjectRow(props: RowProps & { node: ProjectSessionNode }) {
+  const run = props.node.multiRun
+  return run ? <MultiRunRow {...props} run={run} /> : <SessionRow {...props} depth={0} />
+}
+
+function MultiRunRow({ node, run, activeId, pendingBySession, place, now }: RowProps & {
+  node: ProjectSessionNode
+  run: NonNullable<ProjectSessionNode['multiRun']>
 }) {
+  const comparing = useOverlay((s) => s.overlay === 'multi-run' && s.multiRunGroup === run.id)
+  const active = comparing || (activeId !== null && containsSession(node, activeId))
+  const ref = useScrolledIntoView(active)
+  const reduced = useReducedMotion() ?? false
+  const waiting = pendingIn(node, pendingBySession)
+  const unseen = unseenIn(node, activeId)
+  const status = shownStatus({ status: workingIn(node) ? 'running' : 'idle', waiting, started: true })
+  const count = `${run.members} runs`
+  const description = `run-activity-${run.id}`
+  return (
+    <motion.li layout={active ? false : 'position'} layoutDependency={place} transition={settle(reduced)}>
+      <button
+        ref={ref}
+        className={active ? 'session active' : 'session'}
+        aria-current={active ? 'true' : undefined}
+        aria-label={`${run.name} · ${count}`}
+        aria-describedby={description}
+        data-run-group={run.id}
+        onClick={() => openMultiRunGroup(run.cwd, run.id)}
+      >
+        <GitCompareArrows {...icon(16)} />
+        <span className="session-text">
+          <span className="session-title" title={run.name}>{run.name}</span>
+          <span className="session-meta" id={description}>
+            <StatusMark shown={status} />
+            {waiting > 0 && <span className="badge" title="Requests waiting for you">{waiting}</span>}
+            {unseen > 0 && <span className="session-unseen" title="Changed since you last opened it">new</span>}
+            <span className="session-branch">{count}</span>
+            <span className="session-time">{relativeTime(node.session.activeAt ?? node.session.createdAt, new Date(now))}</span>
+          </span>
+        </span>
+      </button>
+    </motion.li>
+  )
+}
+
+function SessionRow(props: RowProps & { node: SessionNode; depth: number }) {
   const s = props.node.session
   const waiting = props.pendingBySession.get(s.id) ?? 0
   const reduced = useReducedMotion() ?? false
@@ -452,11 +535,16 @@ function SessionRow(props: {
                 fork
               </span>
             )}
+            {s.goal && <span className="session-goal" data-goal={s.goal.status} title={s.goal.objective}
+              role="img" aria-label={`Goal ${s.goal.status === 'budgetLimited' ? 'budget reached' : s.goal.status}`}>
+              <Target {...icon(13)} />
+            </span>}
             <span className="session-time">{relativeTime(s.activeAt ?? s.createdAt, new Date(props.now))}</span>
           </span>
         </span>
       </button>
       <SessionMenu session={s} />
+      {s.hasGitContextSources && <SessionGitContext session={s} />}
       {props.node.children.length > 0 && (
         <ul className="sessions">
           {props.node.children.map((child, i) => (

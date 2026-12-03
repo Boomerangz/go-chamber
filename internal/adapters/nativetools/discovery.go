@@ -146,6 +146,14 @@ func InstructionsWithSkills(cwd string, extraRoots []string) (string, error) {
 			break
 		}
 	}
+	return workspaceInstructions(cwd, ancestors, extraRoots)
+}
+
+func ChatInstructionsWithSkills(cwd string, extraRoots []string) (string, error) {
+	return workspaceInstructions(cwd, []string{cwd}, extraRoots)
+}
+
+func workspaceInstructions(cwd string, ancestors, extraRoots []string) (string, error) {
 	var out strings.Builder
 	for i := len(ancestors) - 1; i >= 0; i-- {
 		path := filepath.Join(ancestors[i], "AGENTS.md")
@@ -194,7 +202,7 @@ type discoveredSkill struct {
 
 func discoverSkills(cwd string, extraRoots []string) ([]discoveredSkill, error) {
 	roots := append([]string{filepath.Join(cwd, ".agents/skills"), filepath.Join(cwd, ".claude/skills"), filepath.Join(cwd, ".codex/skills")}, extraRoots...)
-	seen := map[string]bool{"compact": true}
+	seen := map[string]bool{"compact": true, "handoff-review": true}
 	var skills []discoveredSkill
 	for _, dir := range roots {
 		paths, err := filepath.Glob(filepath.Join(dir, "*", "SKILL.md"))

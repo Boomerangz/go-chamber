@@ -1,0 +1,13 @@
+.git-reference-picker:not([open]) { display: none; }
+.git-reference-picker[open] { width: min(640px, calc(100vw - 24px)); display: grid; gap: 12px; max-height: calc(100dvh - 24px); }
+.git-reference-picker .git-reference-search { gap: 8px; }
+.git-reference-picker-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.git-reference-picker-filters label:has(input) { flex: 1 1 190px; }
+.git-reference-picker-results, .git-reference-selection { margin: 0; padding: 0; list-style: none; }
+.git-reference-picker-results { max-height: min(40dvh, 320px); overflow-y: auto; }
+.git-reference-picker-results li + li { border-top: 1px solid var(--rule); }
+.git-reference-picker-results li label { display: flex; gap: 8px; align-items: flex-start; padding: 8px 4px; overflow-wrap: anywhere; }
+.git-reference-picker-results li input { margin-block-start: 4px; }
+.git-reference-picker-results small { display: block; color: var(--ink-2); }
+.git-reference-selection { display: flex; flex-wrap: wrap; gap: 4px; }
+.git-reference-selection button { white-space: normal; overflow-wrap: anywhere; }

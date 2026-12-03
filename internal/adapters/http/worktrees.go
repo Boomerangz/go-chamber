@@ -15,8 +15,8 @@ type Worktrees interface {
 	// Continue is Create on the branch that is already there.
 	Continue(ctx context.Context, agent domain.AgentKind, dir, name string) (domain.SessionSnapshot, error)
 	Remove(ctx context.Context, id domain.SessionID, force bool) (domain.SessionSnapshot, error)
-	Changes(ctx context.Context, id domain.SessionID) (app.Changes, error)
-	FileDiff(ctx context.Context, id domain.SessionID, path string) (string, error)
+	ChangesInScope(ctx context.Context, id domain.SessionID, scope app.ChangeScope) (app.Changes, error)
+	FileDiffInScope(ctx context.Context, id domain.SessionID, path string, scope app.ChangeScope) (string, error)
 	// Delete removes the session, and with removeFolder its worktree folder.
 	Delete(ctx context.Context, id domain.SessionID, removeFolder bool) error
 	// Unmerged names the branch a fork left behind with commits to merge.
@@ -93,7 +93,12 @@ func (s *server) removeWorktree(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) sessionChanges(w http.ResponseWriter, r *http.Request) {
-	changes, err := s.cfg.Worktrees.Changes(r.Context(), sessionID(r))
+	scope, err := app.ParseChangeScope(r.URL.Query().Get("scope"))
+	if err != nil {
+		s.failWorktree(w, err)
+		return
+	}
+	changes, err := s.cfg.Worktrees.ChangesInScope(r.Context(), sessionID(r), scope)
 	if err != nil {
 		s.failWorktree(w, err)
 		return
@@ -102,7 +107,12 @@ func (s *server) sessionChanges(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) fileDiff(w http.ResponseWriter, r *http.Request) {
-	diff, err := s.cfg.Worktrees.FileDiff(r.Context(), sessionID(r), r.URL.Query().Get("path"))
+	scope, err := app.ParseChangeScope(r.URL.Query().Get("scope"))
+	if err != nil {
+		s.failWorktree(w, err)
+		return
+	}
+	diff, err := s.cfg.Worktrees.FileDiffInScope(r.Context(), sessionID(r), r.URL.Query().Get("path"), scope)
 	if err != nil {
 		s.failWorktree(w, err)
 		return
@@ -114,7 +124,8 @@ func (s *server) fileDiff(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) failWorktree(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, app.ErrNotRepository), errors.Is(err, app.ErrInvalidPath), errors.Is(err, app.ErrInvalidBranch):
+	case errors.Is(err, app.ErrNotRepository), errors.Is(err, app.ErrInvalidPath), errors.Is(err, app.ErrInvalidBranch),
+		errors.Is(err, app.ErrChangeScope), errors.Is(err, app.ErrChangeBase):
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
 	case errors.Is(err, app.ErrBranchExists):
 		// The form offers to continue on it.

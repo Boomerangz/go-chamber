@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ChevronDown, Settings } from 'lucide-react'
+import { CalendarClock, ChevronDown, GitPullRequest, NotebookPen, Settings } from 'lucide-react'
 import { icon } from '../icon'
 import { Accounts } from '../account/AccountPanel'
-import { openSettings } from '../shell/overlay'
+import { openMultiRun, openProjectKnowledge, openScheduledTasks, openSettings } from '../shell/overlay'
 import AgentAvatar from '../AgentAvatar'
 import FolderField from '../folders/FolderField'
 import QuotaWidget from '../quota/QuotaWidget'
@@ -18,6 +18,7 @@ import { usePending } from '../../lib/pending'
 import { radioKey } from '../../lib/radio'
 import { useIsRepo } from '../../lib/useIsRepo'
 import { goneFolders, recentProjects, startFolder } from '../../lib/sessions'
+import { lastAgent, lastFolder, rememberAgent, rememberFolder, sessionAgents } from '../../lib/session-start'
 import { stableOrder } from '../../lib/stable-order'
 import PathText from '../ui/PathText'
 import { lastError } from '../../stores/notices'
@@ -25,43 +26,7 @@ import { useSessionStore } from '../../stores/session'
 import './Sidebar.css'
 import type { AgentKind, Session } from '../../lib/api'
 
-const AGENT_KEY = 'gc.lastAgent'
-const AGENTS = ['claude', 'codex', 'opencode', 'native'] as const
-
-function lastAgent(): AgentKind {
-  try {
-    const v = localStorage.getItem(AGENT_KEY)
-    return v === 'codex' || v === 'claude' || v === 'opencode' ? v : 'claude'
-  } catch {
-    return 'claude'
-  }
-}
-
-function rememberAgent(agent: AgentKind) {
-  try {
-    localStorage.setItem(AGENT_KEY, agent)
-  } catch {
-    // Private mode or blocked storage: the choice just isn't remembered.
-  }
-}
-
-const FOLDER_KEY = 'gc.lastFolder'
-
-function lastFolder(): string {
-  try {
-    return localStorage.getItem(FOLDER_KEY) ?? ''
-  } catch {
-    return ''
-  }
-}
-
-function rememberFolder(cwd: string) {
-  try {
-    localStorage.setItem(FOLDER_KEY, cwd)
-  } catch {
-    // Storage blocked: the next start begins empty.
-  }
-}
+const AGENTS = sessionAgents.map(([agent]) => agent)
 
 // CHIPS is how many recent folders sit under the folder field.
 const CHIPS = 4
@@ -81,7 +46,7 @@ export default function Sidebar(props: SidebarProps) {
   // A folder that is gone is offered from neither.
   const activeCwd = useSessionStore((s) => {
     const active = s.sessions.find((x) => x.id === s.activeId)
-    const dir = active && startFolder(s.sessions)(active)
+    const dir = active && !active.chatWorkspace && startFolder(s.sessions)(active)
     return dir && !goneFolders(s.sessions).has(dir) ? dir : undefined
   })
   const [remembered, setRemembered] = useState(lastFolder)
@@ -201,6 +166,15 @@ export default function Sidebar(props: SidebarProps) {
       <h2 id="sidebar-heading" className="sr-only">
         Sessions
       </h2>
+      <button type="button" className="btn btn-ghost btn-xs issues-board-entry" onClick={() => useSessionStore.getState().setPane('issues')}>
+        <GitPullRequest {...icon(14)} /> Issues &amp; PRs
+      </button>
+      <button type="button" className="btn btn-ghost btn-xs issues-board-entry" onClick={openScheduledTasks}>
+        <CalendarClock {...icon(14)} /> Scheduled tasks
+      </button>
+      <button type="button" className="btn btn-ghost btn-xs issues-board-entry" onClick={() => openProjectKnowledge(cwd)}>
+        <NotebookPen {...icon(14)} /> Project knowledge
+      </button>
       <form
         className="new-session"
         data-folded={!composing || undefined}
@@ -337,6 +311,7 @@ export default function Sidebar(props: SidebarProps) {
         <button type="submit" className="btn btn-primary" title="New session (n)" aria-busy={(creating && !creatingIn) || undefined}>
           {creating && !creatingIn ? 'Starting…' : 'New session'}
         </button>
+        {agent === 'native' && <button type="button" className="btn btn-xs" onClick={() => openMultiRun(cwd)}>Multi-run</button>}
       </form>
       <div className="sidebar-body" ref={body}>
         <SessionList agent={agent} creating={creating} creatingIn={creatingIn} onCreateIn={(dir) => void createIn(dir)} />

@@ -23,17 +23,25 @@ func readResponses(ctx context.Context, r io.Reader, source string, codex bool, 
 			Response struct {
 				Status string            `json:"status"`
 				Output []json.RawMessage `json:"output"`
-				Usage  struct {
-					Input   int64 `json:"input_tokens"`
-					Output  int64 `json:"output_tokens"`
+				Usage  *struct {
+					Input   int64    `json:"input_tokens"`
+					Output  int64    `json:"output_tokens"`
+					Cost    *float64 `json:"cost"`
 					Details struct {
 						Cached int64 `json:"cached_tokens"`
 					} `json:"input_tokens_details"`
+					OutputDetails struct {
+						Reasoning int64 `json:"reasoning_tokens"`
+					} `json:"output_tokens_details"`
 				} `json:"usage"`
 			} `json:"response"`
 		}
 		if json.Unmarshal(data, &event) != nil {
 			return false, errors.New("invalid Responses event")
+		}
+		if usage := event.Response.Usage; usage != nil {
+			result.Usage = domain.ModelUsage{Input: usage.Input, Output: usage.Output,
+				CachedInput: usage.Details.Cached, Reasoning: usage.OutputDetails.Reasoning, CostUSD: usage.Cost}
 		}
 		switch event.Type {
 		case "response.output_text.delta":
@@ -84,7 +92,7 @@ func readResponses(ctx context.Context, r io.Reader, source string, codex bool, 
 				return false, errors.New("invalid Responses output")
 			}
 			msg.Replay = domain.ModelReplay{Format: "responses-v1", Source: source, Data: replay}
-			result = domain.ModelResult{Message: msg, Usage: domain.ModelUsage{Input: event.Response.Usage.Input, Output: event.Response.Usage.Output, CachedInput: event.Response.Usage.Details.Cached}}
+			result.Message = msg
 			return true, nil
 		}
 		return false, nil

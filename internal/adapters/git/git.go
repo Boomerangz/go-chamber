@@ -31,11 +31,44 @@ func (Repo) Toplevel(ctx context.Context, dir string) (string, error) {
 	return strings.TrimSpace(out), nil
 }
 
+// ProjectRoot resolves linked worktrees to the repository's main checkout.
+func (Repo) ProjectRoot(ctx context.Context, dir string) (string, error) {
+	out, err := run(ctx, dir, "worktree", "list", "--porcelain", "-z")
+	if err != nil {
+		return "", err
+	}
+	first, _, _ := strings.Cut(out, "\x00")
+	if root, ok := strings.CutPrefix(first, "worktree "); ok && filepath.IsAbs(root) {
+		return root, nil
+	}
+	return "", app.ErrNotRepository
+}
+
 func (r Repo) AddWorktree(ctx context.Context, repo, path, branch string) (domain.Worktree, error) {
-	base, err := run(ctx, repo, "rev-parse", "--verify", "HEAD^{commit}")
+	base, err := r.ResolveWorktreeBase(ctx, repo, "")
 	if err != nil {
 		return domain.Worktree{}, fmt.Errorf("worktree needs a commit to branch from: %w", err)
 	}
+	return r.AddWorktreeAt(ctx, repo, path, branch, base)
+}
+
+// ResolveWorktreeBase pins the chosen local branch (or current HEAD) before any run starts.
+func (Repo) ResolveWorktreeBase(ctx context.Context, dir, branch string) (string, error) {
+	ref := "HEAD"
+	if branch != "" {
+		ref = "refs/heads/" + branch
+		if _, err := run(ctx, dir, "check-ref-format", ref); err != nil {
+			return "", fmt.Errorf("%w: %q", app.ErrInvalidBranch, branch)
+		}
+	}
+	out, err := run(ctx, dir, "rev-parse", "--verify", "--end-of-options", ref+"^{commit}")
+	if err != nil && branch != "" && !errors.Is(err, app.ErrNotRepository) {
+		return "", fmt.Errorf("%w: %q", app.ErrNoBranch, branch)
+	}
+	return strings.TrimSpace(out), err
+}
+
+func (r Repo) AddWorktreeAt(ctx context.Context, repo, path, branch, base string) (domain.Worktree, error) {
 	if branchExists(ctx, repo, branch) {
 		if err := notCheckedOut(ctx, repo, branch); err != nil {
 			return domain.Worktree{}, err
@@ -45,10 +78,10 @@ func (r Repo) AddWorktree(ctx context.Context, repo, path, branch string) (domai
 	if err := freeFolder(path); err != nil {
 		return domain.Worktree{}, err
 	}
-	if _, err := run(ctx, repo, "worktree", "add", "-b", branch, path, "HEAD"); err != nil {
+	if _, err := run(ctx, repo, "worktree", "add", "-b", branch, "--", path, base); err != nil {
 		return domain.Worktree{}, err
 	}
-	return domain.Worktree{Repo: repo, Path: path, Branch: branch, Base: strings.TrimSpace(base)}, nil
+	return domain.Worktree{Repo: repo, Path: path, Branch: branch, Base: base}, nil
 }
 
 // ContinueWorktree checks out an existing branch in a new worktree. Its
@@ -135,20 +168,24 @@ func (Repo) DeleteBranch(ctx context.Context, repo, branch string) error {
 }
 
 func (r Repo) Changes(ctx context.Context, dir, base string) ([]app.FileChange, error) {
+	return r.ChangesInScope(ctx, dir, base, app.ChangeSession)
+}
+
+func (r Repo) ChangesInScope(ctx context.Context, dir, base string, scope app.ChangeScope) ([]app.FileChange, error) {
 	root, err := r.Toplevel(ctx, dir)
 	if err != nil {
 		return nil, err
 	}
 	dir = root
-	base, err = resolve(ctx, dir, base)
+	compare, err := compareChanges(ctx, dir, base, scope)
 	if err != nil {
 		return nil, err
 	}
-	tracked, err := nameStatus(ctx, dir, base)
+	tracked, err := nameStatus(ctx, dir, compare)
 	if err != nil {
 		return nil, err
 	}
-	numstat, err := run(ctx, dir, "diff", "--numstat", "--find-renames", "-z", base, "--")
+	numstat, err := run(ctx, dir, diffArgs([]string{"--numstat", "--find-renames", "-z"}, compare)...)
 	if err != nil {
 		return nil, err
 	}
@@ -158,6 +195,9 @@ func (r Repo) Changes(ctx context.Context, dir, base string) ([]app.FileChange, 
 		f := counts[t.Path]
 		f.Status, f.Path, f.From = t.Status, t.Path, t.From
 		files = append(files, f)
+	}
+	if !includesUntracked(scope) {
+		return files, nil
 	}
 	untracked, err := untracked(ctx, dir, "")
 	if err != nil {
@@ -179,8 +219,8 @@ func (r Repo) Changes(ctx context.Context, dir, base string) ([]app.FileChange, 
 
 // nameStatus lists the tracked changes against base, renames found: a
 // renamed file is one change with the path it had before.
-func nameStatus(ctx context.Context, dir, base string) ([]app.FileChange, error) {
-	out, err := run(ctx, dir, "diff", "--name-status", "--find-renames", "-z", base, "--")
+func nameStatus(ctx context.Context, dir string, compare []string) ([]app.FileChange, error) {
+	out, err := run(ctx, dir, diffArgs([]string{"--name-status", "--find-renames", "-z"}, compare)...)
 	if err != nil {
 		return nil, err
 	}
@@ -264,27 +304,31 @@ func countFile(path string, budget int64) (app.FileChange, int64) {
 }
 
 func (r Repo) FileDiff(ctx context.Context, dir, base, path string) (string, error) {
+	return r.FileDiffInScope(ctx, dir, base, path, app.ChangeSession)
+}
+
+func (r Repo) FileDiffInScope(ctx context.Context, dir, base, path string, scope app.ChangeScope) (string, error) {
 	root, err := r.Toplevel(ctx, dir)
 	if err != nil {
 		return "", err
 	}
 	dir = root
-	base, err = resolve(ctx, dir, base)
+	compare, err := compareChanges(ctx, dir, base, scope)
 	if err != nil {
 		return "", err
 	}
 	// A renamed file diffs against the path it had, so only its edits show.
-	tracked, err := nameStatus(ctx, dir, base)
+	tracked, err := nameStatus(ctx, dir, compare)
 	if err != nil {
 		return "", err
 	}
 	for _, t := range tracked {
 		if t.Path == path && t.From != "" {
-			return diff(ctx, dir, "diff", "--find-renames", base, "--", t.From, path)
+			return diff(ctx, dir, diffArgs([]string{"--find-renames"}, compare, t.From, path)...)
 		}
 	}
-	out, err := diff(ctx, dir, "diff", "--no-renames", base, "--", path)
-	if err != nil || out != "" {
+	out, err := diff(ctx, dir, diffArgs([]string{"--no-renames"}, compare, path)...)
+	if err != nil || out != "" || !includesUntracked(scope) {
 		return out, err
 	}
 	// Only a file git lists as untracked is diffed against /dev/null, so a
@@ -292,7 +336,7 @@ func (r Repo) FileDiff(ctx context.Context, dir, base, path string) (string, err
 	if files, err := untracked(ctx, dir, path); err != nil || len(files) != 1 || files[0] != path {
 		return "", err
 	}
-	out, err = diff(ctx, dir, "diff", "--no-index", "--", os.DevNull, path)
+	out, err = diff(ctx, dir, "diff", "--no-index", "--no-ext-diff", "--no-textconv", "--no-color", "--", os.DevNull, path)
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && exit.ExitCode() == 1 {
 		// --no-index exits 1 when the files differ.
@@ -341,8 +385,8 @@ func (r Repo) Ahead(ctx context.Context, repo, branch string) (int, string, erro
 }
 
 func resolve(ctx context.Context, dir, base string) (string, error) {
-	if _, err := run(ctx, dir, "rev-parse", "--verify", "-q", base+"^{commit}"); err == nil {
-		return base, nil
+	if out, err := run(ctx, dir, "rev-parse", "--verify", "-q", "--end-of-options", base+"^{commit}"); err == nil {
+		return strings.TrimSpace(out), nil
 	} else if errors.Is(err, app.ErrNotRepository) {
 		return "", err
 	}
@@ -355,7 +399,7 @@ func resolve(ctx context.Context, dir, base string) (string, error) {
 func untracked(ctx context.Context, dir, path string) ([]string, error) {
 	args := []string{"ls-files", "--others", "--exclude-standard", "-z"}
 	if path != "" {
-		args = append(args, "--", path)
+		args = append(args, "--", ":(literal)"+path)
 	}
 	out, err := run(ctx, dir, args...)
 	if err != nil || out == "" {
@@ -416,10 +460,15 @@ func diff(ctx context.Context, dir string, args ...string) (string, error) {
 // runCapped runs git, keeping at most limit bytes of its output; over
 // reports that it printed more.
 func runCapped(ctx context.Context, dir string, limit int, args ...string) (out string, over bool, err error) {
+	return runCappedEnv(ctx, dir, limit, nil, args...)
+}
+
+func runCappedEnv(ctx context.Context, dir string, limit int, env []string, args ...string) (out string, over bool, err error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "core.quotepath=off"}, args...)...)
 	cmd.Dir = dir
+	cmd.Env = env
 	stdout := &capped{limit: limit}
 	stderr := &capped{limit: 64 << 10}
 	cmd.Stdout, cmd.Stderr = stdout, stderr

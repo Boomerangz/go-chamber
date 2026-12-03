@@ -4,9 +4,11 @@ export class LiveList<T> {
   private generation = 0
   private pending = new Set<Map<string, T | null>>()
   private key: (value: T) => string
+  private merge: (snapshot: T | undefined, update: T) => T
 
-  constructor(key: (value: T) => string) {
+  constructor(key: (value: T) => string, merge: (snapshot: T | undefined, update: T) => T = (_, update) => update) {
     this.key = key
+    this.merge = merge
   }
 
   update(id: string, value: T | null): void {
@@ -23,7 +25,7 @@ export class LiveList<T> {
       const merged = new Map(values.map((value) => [this.key(value), value]))
       for (const [id, value] of changes) {
         if (value === null) merged.delete(id)
-        else merged.set(id, value)
+        else merged.set(id, this.merge(merged.get(id), value))
       }
       return [...merged.values()]
     } catch (err) {

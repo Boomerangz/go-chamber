@@ -147,6 +147,11 @@ type Origin string
 // OriginMCP is another agent driving the session through MCP.
 const OriginMCP Origin = "mcp"
 
+// OriginAutoReview identifies input from the user's automated review run.
+const OriginAutoReview Origin = "auto-review"
+
+const OriginScheduled Origin = "scheduled"
+
 // LeftByTurn returns, stopped and sorted by id, the open items a turn left
 // unfinished when it ended; work that outlives the turn keeps running.
 func LeftByTurn(open map[ItemID]Item) []Item {

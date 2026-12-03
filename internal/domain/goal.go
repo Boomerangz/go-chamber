@@ -52,15 +52,44 @@ type Goal struct {
 	BlockedStreak int        `json:"blockedStreak,omitempty"`
 	AuditFailures int        `json:"auditFailures,omitempty"`
 	Note          string     `json:"note,omitempty"`
+	Evaluating    bool       `json:"evaluating,omitempty"` // Set only on a live snapshot.
+}
+
+// GoalTurnResult records the outcome of a turn that managed or pursued a goal.
+type GoalTurnResult struct {
+	Status    GoalStatus `json:"status,omitempty"`
+	Objective string     `json:"objective,omitempty"`
+	Note      string     `json:"note,omitempty"`
 }
 
 func NewGoal(objective string) (*Goal, error) {
+	return newGoal(objective, GoalObjectiveLimit)
+}
+
+// NewSavedPlanGoal allows the whole saved Markdown plan plus its launch prompt.
+func NewSavedPlanGoal(objective string) (*Goal, error) {
+	return newGoal(objective, ProjectEntryMarkdownLimit+1024)
+}
+
+// WithObjective accepts budget-only edits to long plan objectives as well as
+// edits that keep the text within the size of the original plan objective.
+func (g *Goal) WithObjective(objective string) (*Goal, error) {
+	updated, err := newGoal(objective, max(GoalObjectiveLimit, len(g.Objective)))
+	if err != nil {
+		return nil, err
+	}
+	revision := *g
+	revision.Objective = updated.Objective
+	return &revision, nil
+}
+
+func newGoal(objective string, limit int) (*Goal, error) {
 	objective = strings.TrimSpace(objective)
 	if objective == "" {
 		return nil, errors.New("goal objective is empty")
 	}
-	if len(objective) > GoalObjectiveLimit {
-		return nil, fmt.Errorf("goal objective exceeds %d characters", GoalObjectiveLimit)
+	if len(objective) > limit {
+		return nil, fmt.Errorf("goal objective exceeds %d bytes", limit)
 	}
 	return &Goal{Objective: objective, Status: GoalActive}, nil
 }

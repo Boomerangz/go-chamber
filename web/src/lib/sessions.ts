@@ -1,18 +1,23 @@
-import type { AgentKind, Session } from './api'
+import type { AgentKind, MultiRunMembership, Session } from './api'
 import { basename } from './format'
 import { sessionTree, type SessionNode } from './tree'
 
 // GroupMode is how much of a project group the sidebar shows.
 export type GroupMode = 'collapsed' | 'recent' | 'all'
+export const CHATS_GROUP = ':chats'
 
 export interface SessionGroup {
   cwd: string
   name: string
   // nodes are top-level sessions, newest first, with nested children.
-  nodes: SessionNode[]
+  nodes: ProjectSessionNode[]
   count: number
   running: boolean
   activeAt: number
+}
+
+export type ProjectSessionNode = SessionNode & {
+  multiRun?: MultiRunMembership & { members: number; pinned: boolean }
 }
 
 function stamp(iso: string | undefined): number {
@@ -53,7 +58,7 @@ export function archivedSessions(sessions: Session[]): SessionNode[] {
 
 // projectOf finds the project folder a session belongs to: a session in a
 // worktree (and the subagents under it) belongs to the worktree's repository.
-export function projectOf(sessions: Session[]): (s: Session) => string {
+export function projectOf(sessions: Session[], runFolders?: ReadonlyMap<string, string>): (s: Session) => string {
   const byId = new Map(sessions.map((s) => [s.id, s]))
   return (s) => {
     let top = s
@@ -62,7 +67,8 @@ export function projectOf(sessions: Session[]): (s: Session) => string {
       if (!parent) break
       top = parent
     }
-    return top.worktree?.repo ?? s.worktree?.repo ?? s.cwd
+    const comparison = top.multiRun && runFolders?.get(top.multiRun.id)
+    return comparison ?? top.worktree?.repo ?? s.worktree?.repo ?? s.cwd
   }
 }
 
@@ -93,7 +99,7 @@ export function recentProjects(sessions: Session[], limit: number): { cwd: strin
   const folder = startFolder(sessions)
   const gone = goneFolders(sessions)
   for (const s of sessions) {
-    if (s.parentId) continue
+    if (s.parentId || s.chatWorkspace) continue
     const cwd = folder(s)
     if (gone.has(cwd)) continue
     latest.set(cwd, Math.max(latest.get(cwd) ?? 0, activity(s)))
@@ -118,37 +124,81 @@ export function matchingTree(nodes: SessionNode[], query: string): SessionNode[]
 // groupSessions groups the listed (not archived) sessions by working
 // folder. Groups and sessions are ordered by last activity, newest first;
 // subagent sessions stay nested under their parent.
-export function groupSessions(sessions: Session[]): SessionGroup[] {
+export function groupSessions(sessions: Session[], collapseRuns = false): SessionGroup[] {
   const shelved = shelvedIds(sessions)
-  const project = projectOf(sessions)
+  const runFolders = collapseRuns ? comparisonFolders(sessions, shelved) : undefined
+  const project = projectOf(sessions, runFolders)
   const byCwd = new Map<string, Session[]>()
   for (const s of sessions) {
     if (shelved.has(s.id)) continue
-    const key = project(s)
+    const key = s.chatWorkspace ? CHATS_GROUP : project(s)
     const list = byCwd.get(key) ?? []
     list.push(s)
     byCwd.set(key, list)
   }
   const groups: SessionGroup[] = []
   for (const [cwd, list] of byCwd) {
-    const nodes = sessionTree(list).sort((a, b) => activity(b.session) - activity(a.session))
+    const tree = sessionTree(list).sort((a, b) => activity(b.session) - activity(a.session))
+    const nodes = runFolders?.size ? collapseComparisons(tree, runFolders) : tree
     groups.push({
       cwd,
-      name: basename(cwd),
+      name: cwd === CHATS_GROUP ? 'Chats' : basename(cwd),
       nodes,
       count: nodes.length,
       running: list.some((s) => s.status === 'running'),
       activeAt: Math.max(...list.map(activity)),
     })
   }
-  return disambiguate(groups).sort((a, b) => b.activeAt - a.activeAt)
+  return disambiguate(groups).sort((a, b) => Number(b.cwd === CHATS_GROUP) - Number(a.cwd === CHATS_GROUP) || b.activeAt - a.activeAt)
+}
+
+function comparisonFolders(sessions: Session[], shelved: Set<string>): Map<string, string> {
+  const counts = new Map<string, { folder: string; count: number; priority: number }>()
+  for (const s of sessions) {
+    if (!s.multiRun || s.agent !== 'native' || s.parentId || shelved.has(s.id)) continue
+    const folder = s.worktree?.repo ?? s.cwd
+    const priority = s.worktree?.path === s.multiRun.cwd ? 2 : folder === s.multiRun.cwd ? 1 : 0
+    const prior = counts.get(s.multiRun.id)
+    if (!prior) counts.set(s.multiRun.id, { folder, count: 1, priority })
+    else {
+      prior.count++
+      if (priority > prior.priority) {
+        prior.folder = folder
+        prior.priority = priority
+      }
+    }
+  }
+  return new Map([...counts].filter(([, row]) => row.count >= 2).map(([id, row]) => [id, row.folder]))
+}
+
+function collapseComparisons(nodes: SessionNode[], runFolders: ReadonlyMap<string, string>): ProjectSessionNode[] {
+  const members = new Map<string, SessionNode[]>()
+  for (const node of nodes) {
+    const run = node.session.multiRun
+    if (!run || node.session.agent !== 'native' || node.session.parentId || !runFolders.has(run.id)) continue
+    const known = members.get(run.id)
+    if (known) known.push(node)
+    else members.set(run.id, [node])
+  }
+  return nodes.flatMap((node): ProjectSessionNode[] => {
+    const run = node.session.multiRun
+    const lanes = run && members.get(run.id)
+    if (!run || !lanes) return [node]
+    if (!lanes.includes(node)) return [node]
+    if (lanes[0] !== node) return []
+    return [{
+      session: node.session,
+      children: [...node.children, ...lanes.slice(1)],
+      multiRun: { ...run, members: lanes.length, pinned: lanes.some((lane) => lane.session.pinned) },
+    }]
+  })
 }
 
 // disambiguate names groups that share a folder name by their parent too
 // ("app/web", "site/web"), so two projects never look the same.
 function disambiguate(groups: SessionGroup[]): SessionGroup[] {
   const names = folderNames(groups.map((g) => g.cwd))
-  for (const g of groups) g.name = names.get(g.cwd) ?? g.name
+  for (const g of groups) if (g.cwd !== CHATS_GROUP) g.name = names.get(g.cwd) ?? g.name
   return groups
 }
 
@@ -167,8 +217,8 @@ export function folderNames(cwds: string[]): Map<string, string> {
   return names
 }
 
-function contains(node: SessionNode, id: string): boolean {
-  return node.session.id === id || node.children.some((c) => contains(c, id))
+export function containsSession(node: SessionNode, id: string): boolean {
+  return node.session.id === id || node.children.some((c) => containsSession(c, id))
 }
 
 // visibleInGroup picks the sessions shown for a group mode. The open
@@ -178,10 +228,10 @@ export function visibleInGroup(
   mode: GroupMode,
   recent: number,
   activeId: string | null,
-): { shown: SessionNode[]; hidden: number } {
+): { shown: ProjectSessionNode[]; hidden: number } {
   if (mode === 'all') return { shown: group.nodes, hidden: 0 }
   const limit = mode === 'collapsed' ? 0 : recent
-  const shown = group.nodes.filter((n, i) => i < limit || (activeId !== null && contains(n, activeId)))
+  const shown = group.nodes.filter((n, i) => i < limit || (activeId !== null && containsSession(n, activeId)))
   return { shown, hidden: group.nodes.length - shown.length }
 }
 

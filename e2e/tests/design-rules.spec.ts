@@ -109,10 +109,8 @@ test('a gone folder reads as a label, the path in mono on its own line, then why
   const cwd = path.join(realpathSync(mkdtempSync(path.join(tmpdir(), 'gc-e2e-'))), `gone-rules-${info.project.name}`)
   mkdirSync(cwd)
   const made = (await (await page.request.post('/api/sessions', { headers, data: { agent: 'claude', cwd } })).json()) as { id: string }
-  await page.goto(`/s/${made.id}?token=${token}`)
-  await expect(page.getByLabel('Message')).toBeVisible()
   rmSync(cwd, { recursive: true, force: true })
-  await say(page, 'hello?')
+  await page.goto(`/s/${made.id}?token=${token}`)
   const gone = page.getByRole('group', { name: 'Folder gone' })
   await expect(gone).toBeVisible()
   // no separator left hanging at a line's end

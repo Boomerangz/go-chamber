@@ -8,19 +8,15 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
-	"strings"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
-const maxImageBytes = 10 << 20
+const maxImageBytes = app.MaxImageBytes
 
 // imageTypes are the pictures agents take, by sniffed type.
 var imageTypes = map[string]string{"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp"}
-
-// imageName is the name an upload is stored and served under.
-var imageName = regexp.MustCompile(`^[0-9a-f]{32}\.(png|jpg|gif|webp)$`)
 
 var errUnknownImage = errors.New("unknown image")
 
@@ -29,6 +25,9 @@ func (s *server) imageRoutes() {
 		return
 	}
 	s.mux.HandleFunc("POST /api/sessions/{id}/images", s.uploadImage)
+	if s.cfg.ReadWorkspaceAttachment != nil {
+		s.mux.HandleFunc("POST /api/sessions/{id}/images/from-workspace", s.importWorkspaceImage)
+	}
 	s.mux.HandleFunc("GET /api/sessions/{id}/images/{image}", s.serveImage)
 }
 
@@ -46,6 +45,44 @@ func (s *server) uploadImage(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusRequestEntityTooLarge, errorBody{Error: "image is larger than 10 MB"})
 		return
 	}
+	s.storeImage(w, id, data)
+}
+
+func (s *server) importWorkspaceImage(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Path string `json:"path"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	if body.Path == "" {
+		writeJSON(w, http.StatusBadRequest, errorBody{Error: "workspace path is required"})
+		return
+	}
+	id := sessionID(r)
+	session, err := s.cfg.Sessions.GetSession(r.Context(), id)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	data, err := s.cfg.ReadWorkspaceAttachment(r.Context(), session.Cwd, body.Path, maxImageBytes)
+	switch {
+	case errors.Is(err, app.ErrFileOutsideSession):
+		writeJSON(w, http.StatusForbidden, errorBody{Error: err.Error()})
+	case errors.Is(err, app.ErrFileNotFound):
+		writeJSON(w, http.StatusNotFound, errorBody{Error: err.Error()})
+	case errors.Is(err, app.ErrFileNotRegular):
+		writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: err.Error()})
+	case errors.Is(err, app.ErrWorkspaceFileTooLarge):
+		writeJSON(w, http.StatusRequestEntityTooLarge, errorBody{Error: "image is larger than 10 MB"})
+	case err != nil:
+		s.fail(w, err)
+	default:
+		s.storeImage(w, id, data)
+	}
+}
+
+func (s *server) storeImage(w http.ResponseWriter, id domain.SessionID, data []byte) {
 	mime := http.DetectContentType(data)
 	ext, ok := imageTypes[mime]
 	if !ok {
@@ -86,7 +123,8 @@ func (s *server) resolveImages(r *http.Request, ids []string) ([]app.Image, erro
 	}
 	out := make([]app.Image, 0, len(ids))
 	for _, name := range ids {
-		if !imageName.MatchString(name) {
+		mime := app.UploadedImageMIME(name)
+		if mime == "" {
 			return nil, errUnknownImage
 		}
 		path, err := filepath.Abs(filepath.Join(s.cfg.ImagesDir, string(id), name))
@@ -95,10 +133,6 @@ func (s *server) resolveImages(r *http.Request, ids []string) ([]app.Image, erro
 		}
 		if _, err := os.Stat(path); err != nil {
 			return nil, errUnknownImage
-		}
-		mime := "image/" + strings.TrimPrefix(filepath.Ext(name), ".")
-		if mime == "image/jpg" {
-			mime = "image/jpeg"
 		}
 		out = append(out, app.Image{ID: name, Path: path, MimeType: mime})
 	}

@@ -40,3 +40,23 @@ func TestNativeConversationJournalKeepsReplayAndPendingOutcomes(t *testing.T) {
 		t.Fatal("conversation survived deletion", err)
 	}
 }
+
+func TestNativeGoalReaderUsesTheDurableConversation(t *testing.T) {
+	ctx := context.Background()
+	store := openTest(t)
+	repo := store.Conversations()
+	goal := domain.Goal{Objective: "verified", Status: domain.GoalComplete, TokensUsed: 12}
+	for _, conv := range []domain.Conversation{{ID: "none"}, {ID: "goal", Goal: &goal}} {
+		if err := repo.SaveConversation(ctx, conv); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range []string{"none", "missing"} {
+		if loaded, err := store.NativeGoals().LoadGoal(ctx, id); err != nil || loaded != nil {
+			t.Fatalf("goal for %s: %+v, %v", id, loaded, err)
+		}
+	}
+	if loaded, err := store.NativeGoals().LoadGoal(ctx, "goal"); err != nil || loaded == nil || *loaded != goal {
+		t.Fatalf("stored goal %+v, %v", loaded, err)
+	}
+}

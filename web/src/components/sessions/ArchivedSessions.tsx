@@ -7,6 +7,7 @@ import { useNow } from '../../lib/now'
 import { useSessionStore } from '../../stores/session'
 import { icon } from '../icon'
 import SessionMenu from './SessionMenu'
+import SessionGitContext from './SessionGitContext'
 import StatusMark from './StatusMark'
 import { owesAnswer, shownStatus } from '../../lib/status'
 import './HistoryPanel.css'
@@ -121,6 +122,7 @@ function ArchivedRow(props: {
         </span>
       </button>
       <SessionMenu session={s} />
+      {s.hasGitContextSources && <SessionGitContext session={s} />}
       {props.node.children.length > 0 && (
         <ul className="sessions">
           {props.node.children.map((child) => (

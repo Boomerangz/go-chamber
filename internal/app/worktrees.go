@@ -58,14 +58,40 @@ type FileChange struct {
 	Binary  bool   `json:"binary,omitempty"`
 }
 
+type ChangeScope string
+
+const (
+	ChangeSession     ChangeScope = ""
+	ChangeUncommitted ChangeScope = "uncommitted"
+	ChangeStaged      ChangeScope = "staged"
+	ChangeUnstaged    ChangeScope = "unstaged"
+	ChangeBranch      ChangeScope = "branch"
+)
+
+var (
+	ErrChangeScope = errors.New("unknown change scope")
+	ErrChangeBase  = errors.New("could not resolve the base for this branch")
+)
+
+func ParseChangeScope(value string) (ChangeScope, error) {
+	scope := ChangeScope(value)
+	switch scope {
+	case ChangeSession, ChangeUncommitted, ChangeStaged, ChangeUnstaged, ChangeBranch:
+		return scope, nil
+	default:
+		return "", fmt.Errorf("%w: %q", ErrChangeScope, value)
+	}
+}
+
 // Changes is what the session's folder changed against Base.
 type Changes struct {
 	// Repository is false when the folder is not in a git repository.
 	Repository bool `json:"repository"`
 	// Root is the repository's top folder; file paths are relative to it.
-	Root  string       `json:"root,omitempty"`
-	Base  string       `json:"base,omitempty"`
-	Files []FileChange `json:"files"`
+	Root     string          `json:"root,omitempty"`
+	Base     string          `json:"base,omitempty"`
+	Files    []FileChange    `json:"files"`
+	Location *ChangeLocation `json:"location,omitempty"`
 	// Commits counts a worktree branch's commits since Base: until there is
 	// one, the branch has nothing to merge.
 	Commits int `json:"commits"`
@@ -73,6 +99,12 @@ type Changes struct {
 	// the branch it kept.
 	Removed bool   `json:"removed,omitempty"`
 	Branch  string `json:"branch,omitempty"`
+}
+
+// ChangeLocation identifies the checked-out side of a Git diff.
+type ChangeLocation struct {
+	Branch string `json:"branch,omitempty"`
+	Commit string `json:"commit,omitempty"`
 }
 
 // GitRepo is the git operations worktree sessions and the diff panel need.
@@ -90,10 +122,9 @@ type GitRepo interface {
 	RemoveWorktree(ctx context.Context, wt domain.Worktree, force bool) error
 	// DeleteBranch deletes a branch no worktree has checked out, merged or not.
 	DeleteBranch(ctx context.Context, repo, branch string) error
-	// Changes lists files in dir that differ from base (a commit-ish).
-	Changes(ctx context.Context, dir, base string) ([]FileChange, error)
-	// FileDiff is the unified diff of one file in dir against base.
-	FileDiff(ctx context.Context, dir, base, path string) (string, error)
+	ChangesInScope(ctx context.Context, dir, base string, scope ChangeScope) ([]FileChange, error)
+	FileDiffInScope(ctx context.Context, dir, base, path string, scope ChangeScope) (string, error)
+	ChangeLocation(ctx context.Context, dir string) ChangeLocation
 	// Commits counts the commits on dir's HEAD since base.
 	Commits(ctx context.Context, dir, base string) (int, error)
 	// Ahead counts the commits on branch that repo's HEAD doesn't have and
@@ -146,6 +177,25 @@ func (w *Worktrees) Create(ctx context.Context, agent domain.AgentKind, dir, nam
 	return w.start(ctx, agent, dir, name, w.cfg.Git.AddWorktree, true)
 }
 
+// CreateFromBranch creates a new worktree from a local base branch, or from HEAD
+// when the caller leaves the base empty.
+func (w *Worktrees) CreateFromBranch(ctx context.Context, agent domain.AgentKind, dir, name, baseBranch string) (domain.SessionSnapshot, error) {
+	if baseBranch == "" {
+		return w.Create(ctx, agent, dir, name)
+	}
+	git, ok := w.cfg.Git.(MultiRunGit)
+	if !ok {
+		return domain.SessionSnapshot{}, fmt.Errorf("%w: branch selection is unavailable", ErrInvalidBranch)
+	}
+	return w.start(ctx, agent, dir, name, func(ctx context.Context, repo, path, branch string) (domain.Worktree, error) {
+		base, err := git.ResolveWorktreeBase(ctx, dir, baseBranch)
+		if err != nil {
+			return domain.Worktree{}, err
+		}
+		return git.AddWorktreeAt(ctx, repo, path, branch, base)
+	}, true)
+}
+
 // Continue is Create on the branch chamber/<slug> that is already there,
 // such as the one a removed worktree kept: its work goes on in a new
 // worktree and a new session.
@@ -158,25 +208,7 @@ func (w *Worktrees) Continue(ctx context.Context, agent domain.AgentKind, dir, n
 func (w *Worktrees) start(ctx context.Context, agent domain.AgentKind, dir, name string,
 	add func(ctx context.Context, repo, path, branch string) (domain.Worktree, error), newBranch bool,
 ) (domain.SessionSnapshot, error) {
-	slug := slugify(name)
-	if slug == "" {
-		return domain.SessionSnapshot{}, fmt.Errorf("%w: use latin letters or digits", ErrInvalidBranch)
-	}
-	if w.cfg.Folders != nil {
-		ok, err := w.cfg.Folders.FolderExists(dir)
-		if err != nil {
-			return domain.SessionSnapshot{}, err
-		}
-		if !ok {
-			return domain.SessionSnapshot{}, domain.NoFolder(dir)
-		}
-	}
-	repo, err := w.cfg.Git.Toplevel(ctx, dir)
-	if err != nil {
-		return domain.SessionSnapshot{}, err
-	}
-	path := filepath.Join(w.cfg.Root, filepath.Base(repo), slug)
-	wt, err := add(ctx, repo, path, BranchPrefix+slug)
+	wt, err := w.add(ctx, dir, name, add)
 	if err != nil {
 		return domain.SessionSnapshot{}, err
 	}
@@ -185,13 +217,44 @@ func (w *Worktrees) start(ctx context.Context, agent domain.AgentKind, dir, name
 		snap, err = w.cfg.Sessions.SetWorktree(ctx, snap.ID, &wt)
 	}
 	if err != nil {
-		cleanup := context.WithoutCancel(ctx)
-		if w.cfg.Git.RemoveWorktree(cleanup, wt, true) == nil && newBranch {
-			_ = w.cfg.Git.DeleteBranch(cleanup, wt.Repo, wt.Branch)
-		}
+		_ = w.discard(context.WithoutCancel(ctx), wt, newBranch)
 		return domain.SessionSnapshot{}, err
 	}
 	return snap, nil
+}
+
+func (w *Worktrees) add(ctx context.Context, dir, name string,
+	add func(ctx context.Context, repo, path, branch string) (domain.Worktree, error),
+) (domain.Worktree, error) {
+	slug := slugify(name)
+	if slug == "" {
+		return domain.Worktree{}, fmt.Errorf("%w: use latin letters or digits", ErrInvalidBranch)
+	}
+	if w.cfg.Folders != nil {
+		ok, err := w.cfg.Folders.FolderExists(dir)
+		if err != nil {
+			return domain.Worktree{}, err
+		}
+		if !ok {
+			return domain.Worktree{}, domain.NoFolder(dir)
+		}
+	}
+	repo, err := w.cfg.Git.Toplevel(ctx, dir)
+	if err != nil {
+		return domain.Worktree{}, err
+	}
+	path := filepath.Join(w.cfg.Root, filepath.Base(repo), slug)
+	return add(ctx, repo, path, BranchPrefix+slug)
+}
+
+func (w *Worktrees) discard(ctx context.Context, wt domain.Worktree, deleteBranch bool) error {
+	if err := w.cfg.Git.RemoveWorktree(ctx, wt, true); err != nil {
+		return err
+	}
+	if deleteBranch {
+		return w.cfg.Git.DeleteBranch(ctx, wt.Repo, wt.Branch)
+	}
+	return nil
 }
 
 // Remove deletes the session's worktree folder; its branch stays for
@@ -200,7 +263,16 @@ func (w *Worktrees) start(ctx context.Context, agent domain.AgentKind, dir, name
 // removal is announced, so a client refreshing its terminals on that
 // announcement doesn't find them.
 func (w *Worktrees) Remove(ctx context.Context, id domain.SessionID, force bool) (domain.SessionSnapshot, error) {
+	return w.remove(ctx, id, force, nil)
+}
+
+func (w *Worktrees) remove(ctx context.Context, id domain.SessionID, force bool, prepare func(domain.Worktree) error) (domain.SessionSnapshot, error) {
 	return w.cfg.Sessions.RemoveWorktree(ctx, id, func(wt domain.Worktree) error {
+		if prepare != nil {
+			if err := prepare(wt); err != nil {
+				return err
+			}
+		}
 		if err := w.cfg.Git.RemoveWorktree(ctx, wt, force); err != nil {
 			return err
 		}
@@ -231,6 +303,10 @@ func (w *Worktrees) Delete(ctx context.Context, id domain.SessionID, removeFolde
 // Changes lists what the session folder changed: a worktree against the
 // commit it branched from, any other folder against HEAD.
 func (w *Worktrees) Changes(ctx context.Context, id domain.SessionID) (Changes, error) {
+	return w.ChangesInScope(ctx, id, ChangeSession)
+}
+
+func (w *Worktrees) ChangesInScope(ctx context.Context, id domain.SessionID, scope ChangeScope) (Changes, error) {
 	snap, base, err := w.base(ctx, id)
 	if err != nil {
 		return Changes{}, err
@@ -241,7 +317,7 @@ func (w *Worktrees) Changes(ctx context.Context, id domain.SessionID) (Changes, 
 	if err := w.checkFolder(snap.Cwd); err != nil {
 		return Changes{}, err
 	}
-	files, err := w.cfg.Git.Changes(ctx, snap.Cwd, base)
+	files, err := w.cfg.Git.ChangesInScope(ctx, snap.Cwd, base, scope)
 	if errors.Is(err, ErrNotRepository) {
 		return Changes{Files: []FileChange{}}, nil
 	}
@@ -261,7 +337,11 @@ func (w *Worktrees) Changes(ctx context.Context, id domain.SessionID) (Changes, 
 			return Changes{}, err
 		}
 	}
-	return Changes{Repository: true, Root: root, Base: base, Files: files, Commits: commits}, nil
+	result := Changes{Repository: true, Root: root, Base: base, Files: files, Commits: commits}
+	if location := w.cfg.Git.ChangeLocation(ctx, root); location != (ChangeLocation{}) {
+		result.Location = &location
+	}
+	return result, nil
 }
 
 // Unmerged is a worktree branch that a fork's repository hasn't taken in:
@@ -312,6 +392,10 @@ func mergeCommand(repo, branch string) string {
 
 // FileDiff is the unified diff of one changed file of the session folder.
 func (w *Worktrees) FileDiff(ctx context.Context, id domain.SessionID, path string) (string, error) {
+	return w.FileDiffInScope(ctx, id, path, ChangeSession)
+}
+
+func (w *Worktrees) FileDiffInScope(ctx context.Context, id domain.SessionID, path string, scope ChangeScope) (string, error) {
 	clean := filepath.ToSlash(filepath.Clean(path))
 	if path == "" || filepath.IsAbs(path) || clean == ".." || strings.HasPrefix(clean, "../") {
 		return "", fmt.Errorf("%w: %q", ErrInvalidPath, path)
@@ -326,7 +410,7 @@ func (w *Worktrees) FileDiff(ctx context.Context, id domain.SessionID, path stri
 	if err := w.checkFolder(snap.Cwd); err != nil {
 		return "", err
 	}
-	return w.cfg.Git.FileDiff(ctx, snap.Cwd, base, clean)
+	return w.cfg.Git.FileDiffInScope(ctx, snap.Cwd, base, clean, scope)
 }
 
 // checkFolder refuses to look at changes of a session folder that went away.
@@ -348,6 +432,9 @@ func (w *Worktrees) base(ctx context.Context, id domain.SessionID) (domain.Sessi
 	snap, err := w.cfg.Sessions.GetSession(ctx, id)
 	if err != nil {
 		return domain.SessionSnapshot{}, "", err
+	}
+	if snap.ChatWorkspace != "" {
+		return snap, "", fmt.Errorf("%w: a chat has no project changes", domain.ErrInvalidSession)
 	}
 	if snap.Worktree != nil {
 		return snap, snap.Worktree.Base, nil

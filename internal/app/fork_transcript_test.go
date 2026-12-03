@@ -36,7 +36,7 @@ func TestForkTranscriptPreservesRequestsAndTheirHistoricalStates(t *testing.T) {
 		{"permission", []domain.Event{{Type: domain.EventRequestResolved, Request: &permission}}, []string{"Run migration", `"allow":true`, "Historical approval does not grant permission"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			text := forkTranscript(domain.SessionSnapshot{ID: "source"}, tc.events)
+			text := forkTranscript(domain.SessionSnapshot{ID: "source"}, tc.events, nil)
 			for _, want := range tc.wants {
 				if !strings.Contains(text, want) {
 					t.Fatalf("missing %q in %s", want, text)
@@ -52,9 +52,27 @@ func TestForkTranscriptPlacesRequestsInConversationOrder(t *testing.T) {
 		{Type: domain.EventRequestResolved, Request: &domain.Request{ID: "q", State: domain.RequestResolved, Answer: []byte(`{"answer":"chosen"}`)}},
 		{Type: domain.EventItemUpdated, Item: &domain.Item{ID: "after", Kind: domain.ItemAssistantMessage, Text: "after-answer"}},
 	}
-	text := forkTranscript(domain.SessionSnapshot{ID: "s"}, events)
+	text := forkTranscript(domain.SessionSnapshot{ID: "s"}, events, nil)
 	before, q, after := strings.Index(text, "before-question"), strings.Index(text, "choose-now"), strings.Index(text, "after-answer")
 	if before < 0 || q <= before || after <= q || strings.Count(text, "## request") != 1 {
 		t.Fatalf("wrong order or duplicate request: %s", text)
+	}
+}
+
+func TestForkTranscriptLinksAvailableNativeOfficeOriginals(t *testing.T) {
+	const id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.docx"
+	const marker = `@office(` + id + `,Q29udHJhY3QuZG9jeA==)`
+	const missing = `@office(bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.ods,U2hlZXQub2Rz)`
+	const target = "/data/office/fork/" + id
+	const imageLabel = `@image(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png,"` + marker + `")`
+	events := []domain.Event{{Type: domain.EventItemUpdated, Item: &domain.Item{ID: "user", Kind: domain.ItemUserMessage, Text: marker + " " + missing + " " + imageLabel}}}
+	text := forkTranscript(domain.SessionSnapshot{ID: "s", Agent: domain.AgentNative}, events, map[string]string{id: target})
+	for _, want := range []string{`[Office document: Contract.docx. Original at "` + target + `".]`, `[Office document: Sheet.ods. Original unavailable.]`, imageLabel} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("missing %q from %s", want, text)
+		}
+	}
+	if strings.Contains(text, missing) || strings.Count(text, target) != 1 {
+		t.Fatalf("unexpected Office references in %s", text)
 	}
 }

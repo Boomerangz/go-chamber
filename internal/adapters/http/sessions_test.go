@@ -16,6 +16,58 @@ import (
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
+type sessionMembershipRepo struct {
+	app.MultiRunRepo
+	members map[domain.SessionID]app.MultiRunMembership
+	err     error
+}
+
+func (r sessionMembershipRepo) MultiRunMembership(context.Context) (map[domain.SessionID]app.MultiRunMembership, error) {
+	return r.members, r.err
+}
+
+func TestSessionListProjectsMultiRunMembership(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		code int
+	}{
+		{name: "available", code: http.StatusOK},
+		{name: "failed", err: errors.New("membership read failed"), code: http.StatusInternalServerError},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			membership := app.MultiRunMembership{ID: "comparison", Name: "Compare", Cwd: "/repo"}
+			repo := sessionMembershipRepo{members: map[domain.SessionID]app.MultiRunMembership{"native": membership}, err: tc.err}
+			h := NewServer(Config{
+				Token: testToken, Static: fstest.MapFS{},
+				Sessions: &fakeSessions{sessions: []domain.SessionSnapshot{
+					{ID: "native", Agent: domain.AgentNative}, {ID: "plain", Agent: domain.AgentCodex},
+				}},
+				MultiRuns: app.NewMultiRuns(context.Background(), repo, nil, nil, nil, nil, nil),
+			})
+			req := httptest.NewRequest(http.MethodGet, "/api/sessions", nil)
+			req.Header.Set("Authorization", "Bearer "+testToken)
+			res := httptest.NewRecorder()
+			h.ServeHTTP(res, req)
+			if res.Code != tc.code {
+				t.Fatalf("status %d, response %s", res.Code, res.Body)
+			}
+			if tc.err != nil {
+				return
+			}
+			var entries []struct {
+				domain.SessionSnapshot
+				MultiRun *app.MultiRunMembership
+			}
+			if err := json.Unmarshal(res.Body.Bytes(), &entries); err != nil || len(entries) != 2 ||
+				entries[0].ID != "native" || entries[0].MultiRun == nil || *entries[0].MultiRun != membership ||
+				entries[1].ID != "plain" || entries[1].MultiRun != nil {
+				t.Fatalf("session list %+v, %v", entries, err)
+			}
+		})
+	}
+}
+
 type fakeSessions struct {
 	sessions    []domain.SessionSnapshot
 	createdCwd  string

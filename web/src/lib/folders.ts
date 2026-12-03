@@ -63,7 +63,7 @@ export function recentFolders(sessions: Session[], limit: number): string[] {
     const s = sessions[i]
     // A worktree is offered as its repository: a worktree of a worktree isn't wanted.
     const cwd = folder(s)
-    if (!s.parentId && !gone.has(cwd) && !out.includes(cwd)) out.push(cwd)
+    if (!s.parentId && !s.chatWorkspace && !gone.has(cwd) && !out.includes(cwd)) out.push(cwd)
   }
   return out
 }

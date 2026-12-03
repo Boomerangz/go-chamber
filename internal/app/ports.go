@@ -107,11 +107,17 @@ type StartRequest struct {
 	SessionID domain.SessionID
 	Agent     domain.AgentKind
 	// Cwd is the working directory the agent runs in.
-	Cwd string
+	Cwd           string
+	ChatWorkspace domain.SessionID
+	// WorktreeRepo identifies the repository that owns a managed worktree.
+	WorktreeRepo string
 	// NativeID resumes an existing agent conversation when non-empty.
 	NativeID string
 	// Fork branches off a resumed conversation into a new one.
 	Fork bool
+	// ForkOf identifies the source app session for session-owned files.
+	ForkOf                domain.SessionID
+	ForkOfficeAttachments []string
 	// Model overrides the agent's default model when non-empty.
 	Model string
 	// Effort overrides the agent's reasoning effort when non-empty.
@@ -246,6 +252,8 @@ type ModelInfo struct {
 	Provider         string    `json:"provider,omitempty"`
 	// Images describes image input support when the catalog knows it.
 	Images *bool `json:"images,omitempty"`
+	// StructuredOutput marks models that support a JSON schema for text output.
+	StructuredOutput bool `json:"structuredOutput,omitempty"`
 	// Efforts are the reasoning efforts the model accepts, if any.
 	Efforts       []string `json:"efforts,omitempty"`
 	DefaultEffort string   `json:"defaultEffort,omitempty"`

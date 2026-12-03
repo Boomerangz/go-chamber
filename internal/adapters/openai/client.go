@@ -57,7 +57,7 @@ func (e *HTTPError) Error() string { return fmt.Sprintf("model endpoint returned
 func (c *Client) Stream(ctx context.Context, in domain.ModelRequest, emit func(domain.ModelDelta) error) (domain.ModelResult, error) {
 	result, err := c.stream(ctx, in, emit)
 	if err != nil {
-		return domain.ModelResult{}, err
+		return domain.ModelResult{Usage: result.Usage}, err
 	}
 	return result, nil
 }

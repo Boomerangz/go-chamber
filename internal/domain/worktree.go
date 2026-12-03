@@ -89,6 +89,9 @@ func (s *Session) Worktree() *Worktree {
 // SetWorktree records the worktree the session works in; nil clears it
 // (the worktree was removed). The worktree must be the session folder.
 func (s *Session) SetWorktree(wt *Worktree) error {
+	if wt != nil && s.chatWorkspace != "" {
+		return fmt.Errorf("%w: a chat cannot use a worktree", ErrInvalidSession)
+	}
 	if wt == nil {
 		s.worktree = nil
 		return nil

@@ -1,9 +1,11 @@
 import { Fragment, memo, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { motion } from 'motion/react'
-import { FilePen, ListTree, Terminal, Webhook, Workflow, Wrench } from 'lucide-react'
+import { ArrowUpRight, FilePen, ListTree, Terminal, Webhook, Workflow, Wrench } from 'lucide-react'
 import { icon } from '../icon'
 import Markdown from '../markdown/Markdown'
 import CopyButton from '../markdown/CopyButton'
+import { FileViewer, MdLink } from '../markdown/FileLink'
+import GitReferenceCards from '../composer/GitReferenceCards'
 import ShowAll from '../markdown/ShowAll'
 import { useClip } from '../markdown/useClip'
 import InlineDiff from './InlineDiff'
@@ -15,11 +17,17 @@ import { TURN_FAILED } from '../../lib/events'
 import { SessionFolder } from '../../lib/files'
 import { groupFailures, groupSummary } from '../../lib/group'
 import { count, lineCount } from '../../lib/format'
+import { splitGitReferences } from '../../lib/git-references'
+import { inlineAttachmentNames, inlineImageSpans } from '../../lib/inline-attachments'
+import { inlineTextFileSpans, previewInlineTextFile } from '../../lib/inline-text-files'
+import { inlineOfficeFileSpans } from '../../lib/inline-office-files'
 import { enter } from '../../lib/motion'
 import { relativePath } from '../../lib/path'
 import { usePending } from '../../lib/pending'
 import { toolInput, toolLabel, toolPath, toolSummary } from '../../lib/toolSummary'
 import { sameNode, type ItemNode } from '../../lib/tree'
+import { workspaceFileSpans } from '../../lib/workspace-files'
+import { useSessionStore } from '../../stores/session'
 import './Transcript.css'
 
 type StopTask = (sessionId: string, taskId: string) => Promise<unknown> | void
@@ -38,6 +46,9 @@ export interface RowProps {
   // onEdit puts a message of the owner's into the composer to send again
   // ("Reuse"): ahead of nothing, or after the draft already there.
   onEdit?: (text: string) => void
+  onAskAnother?: () => void
+  onHandoff?: (item: Item) => void
+  onSaveNote?: (item: Item) => Promise<void>
   // result is the turn result when this row ends a finished turn.
   result?: TurnResult
 }
@@ -46,7 +57,7 @@ export interface RowProps {
 // streaming into the last item must not re-render a long transcript. The list
 // has no AnimatePresence: its per-render key diffing is quadratic and its
 // fresh context re-rendered every memoized row.
-export const Row = memo(function Row({ node, turn, unseen, reduced, animateIn, onStopTask, onRetry, onEdit, result }: RowProps) {
+export const Row = memo(function Row({ node, turn, unseen, reduced, animateIn, onStopTask, onRetry, onEdit, result, onAskAnother, onHandoff, onSaveNote }: RowProps) {
   const motionProps = enter(reduced)
   return (
     <Fragment>
@@ -70,15 +81,17 @@ export const Row = memo(function Row({ node, turn, unseen, reduced, animateIn, o
         {node.group ? (
           <GroupView nodes={node.group} onStopTask={onStopTask} />
         ) : (
-          <ItemView node={node} onStopTask={onStopTask} onRetry={onRetry} onEdit={onEdit} />
+          <ItemView node={node} onStopTask={onStopTask} onRetry={onRetry} onEdit={onEdit} onHandoff={onHandoff} onSaveNote={onSaveNote} />
         )}
       </motion.li>
       {result && <TurnFoot result={result} />}
+      {onAskAnother && result?.text?.trim() && !result.isError && !result.stopped && !result.interruptionReason &&
+        <li className="turn-foot"><button type="button" className="btn btn-xs" onClick={onAskAnother}>Ask another model</button></li>}
     </Fragment>
   )
 }, (a, b) => a.turn === b.turn && a.unseen === b.unseen && a.reduced === b.reduced &&
-  a.onStopTask === b.onStopTask && a.onRetry === b.onRetry && a.onEdit === b.onEdit && a.result === b.result &&
-  sameNode(a.node, b.node))
+  a.onStopTask === b.onStopTask && a.onRetry === b.onRetry && a.onEdit === b.onEdit && a.result === b.result && a.onAskAnother === b.onAskAnother &&
+  a.onHandoff === b.onHandoff && a.onSaveNote === b.onSaveNote && sameNode(a.node, b.node))
 
 const live = (item: Item) => item.status === 'streaming' || item.status === 'pending'
 
@@ -93,22 +106,25 @@ interface ItemViewProps {
   onStopTask: StopTask
   onRetry?: () => Promise<unknown> | void
   onEdit?: (text: string) => void
+  onHandoff?: (item: Item) => void
+  onSaveNote?: RowProps['onSaveNote']
 }
 
-function ItemView({ node, onStopTask, onRetry, onEdit }: ItemViewProps) {
+function ItemView({ node, onStopTask, onRetry, onEdit, onHandoff, onSaveNote }: ItemViewProps) {
   const item = node.item
   const failed = item.status === 'failed'
   switch (item.kind) {
     case 'user_message':
-      return <UserMessage item={item} onEdit={onEdit} />
+      return <UserMessage item={item} onEdit={onEdit} onSaveNote={onSaveNote} />
     case 'assistant_message':
-      return <AssistantMessage item={item} />
+      return <AssistantMessage item={item} onHandoff={onHandoff} onSaveNote={onSaveNote} />
     case 'reasoning':
       return <ReasoningView text={item.text ?? ''} streaming={live(item)} />
     case 'plan':
       return (
         <div className="item plan">
           <Markdown text={item.text ?? ''} />
+          <HandoffAction item={item} onHandoff={onHandoff} />
         </div>
       )
     case 'error':
@@ -292,23 +308,51 @@ const LONG_CHARS = 2000
 
 // UserMessage is a turn's opening words, which can be copied or taken back
 // into the composer to send again.
-function UserMessage({ item, onEdit }: { item: Item; onEdit?: (text: string) => void }) {
-  const text = item.text ?? ''
-  const long = text.split('\n').length > LONG_LINES || text.length > LONG_CHARS
+function UserMessage({ item, onEdit, onSaveNote }: { item: Item; onEdit?: (text: string) => void; onSaveNote?: RowProps['onSaveNote'] }) {
+  const { text, references } = splitGitReferences(item.text ?? '')
+  const markedFiles = text.includes('@"') ? workspaceFileSpans(text) : []
+  const markedImages = item.images?.length && text.includes('@image(') ? inlineImageSpans(text) : []
+  const markedLocal = text.includes('@text(') ? inlineTextFileSpans(text) : []
+  const markedOffice = text.includes('@office(') ? inlineOfficeFileSpans(text) : []
+  const native = useSessionStore((state) => !!(markedFiles.length || markedImages.length || markedLocal.length || markedOffice.length) && state.sessions.some((session) => session.id === item.sessionId && session.agent === 'native'))
+  const inline = native ? [
+    ...markedFiles.map((file) => ({ ...file, kind: 'workspace' as const })),
+    ...markedLocal.map((file) => ({ ...file, kind: 'local' as const })),
+    ...markedOffice.map((file) => ({ ...file, kind: 'office' as const })),
+    ...markedImages.filter((image) => item.images?.includes(image.id)).map((image) => ({ ...image, kind: 'image' as const })),
+  ].sort((a, b) => a.from - b.from) : []
+  const gallery = item.images?.filter((id) => !inline.some((marker) => marker.kind === 'image' && marker.id === id))
+  const visibleText = native && (markedLocal.length || markedOffice.length) ? inlineAttachmentNames(text) : text
+  const long = visibleText.split('\n').length > LONG_LINES || visibleText.length > LONG_CHARS
   const [expanded, setExpanded] = useState(false)
+  const [previewLocal, setPreviewLocal] = useState<{ name: string; text?: string; officeId?: string }>()
   const [actions, tap] = useTapActions()
   return (
     <div className={`item user${long && !expanded ? ' folded' : ''}${actions ? ' actions-shown' : ''}`} onClick={tap}>
       <OriginTag item={item} />
-      <div className="user-text">{text}</div>
+      <div className="user-text">{inline.map((marker, i) => <Fragment key={marker.from}>
+        {text.slice(inline[i - 1]?.to ?? 0, marker.from)}
+        {marker.kind === 'workspace' ? <MdLink href={encodeURIComponent(marker.path)}>{marker.path}</MdLink> : marker.kind === 'local'
+          ? <button type="button" className="act-link" onClick={() => {
+            const snapshot = previewInlineTextFile(marker.encoded)
+            if (snapshot !== undefined) setPreviewLocal({ name: marker.name, text: snapshot })
+          }}>{marker.name}</button> : marker.kind === 'office' ? <button type="button" className="act-link"
+            onClick={() => setPreviewLocal({ name: marker.name, officeId: marker.id })}>{marker.name}</button> :
+          <a href={imageUrl(item.sessionId, marker.id)} target="_blank" rel="noopener noreferrer">{marker.name}</a>}
+      </Fragment>)}{text.slice(inline.at(-1)?.to ?? 0)}</div>
+      {previewLocal && <FileViewer sessionId={item.sessionId} path={previewLocal.name} snapshot={previewLocal.text}
+        officeId={previewLocal.officeId} onClose={() => setPreviewLocal(undefined)} />}
+      {references.length > 0 && <div className="git-reference-cards" role="group" aria-label="Git references">
+        <GitReferenceCards items={references} />
+      </div>}
       {long && (
         <button type="button" className="act-link" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
           {expanded ? 'show less' : 'show more'}
         </button>
       )}
-      {item.images?.length ? (
+      {gallery?.length ? (
         <div className="item-images">
-          {item.images.map((id) => (
+          {gallery.map((id) => (
             <a key={id} href={imageUrl(item.sessionId, id)} target="_blank" rel="noopener noreferrer">
               <img src={imageUrl(item.sessionId, id)} alt="attached image" loading="lazy" />
             </a>
@@ -317,13 +361,14 @@ function UserMessage({ item, onEdit }: { item: Item; onEdit?: (text: string) => 
       ) : null}
       {text.trim() && (
         <div className="msg-actions">
-          <CopyButton text={text} label="Copy" className="msg-action" />
+          <CopyButton text={visibleText} label="Copy" className="msg-action" />
+          {onSaveNote && <SaveNoteAction item={item} onSaveNote={onSaveNote} className="msg-action" />}
           {onEdit && (
             <button
               type="button"
               className="btn btn-ghost btn-xs msg-action"
               title="Put this message in the composer"
-              onClick={() => onEdit(text)}
+              onClick={() => onEdit(item.text ?? '')}
             >
               Reuse
             </button>
@@ -336,16 +381,38 @@ function UserMessage({ item, onEdit }: { item: Item; onEdit?: (text: string) => 
 
 // AssistantMessage ends in a caret while it streams; once done, the raw
 // markdown can be copied whole.
-function AssistantMessage({ item }: { item: Item }) {
+function AssistantMessage({ item, onHandoff, onSaveNote }: { item: Item; onHandoff?: (item: Item) => void; onSaveNote?: RowProps['onSaveNote'] }) {
   const streaming = live(item)
   const text = item.text ?? ''
   const [actions, tap] = useTapActions()
   return (
     <div className={`item assistant${streaming ? ' streaming' : ''}${actions ? ' actions-shown' : ''}`} onClick={tap}>
       <Markdown text={text} />
+      <HandoffAction item={item} onHandoff={onHandoff} />
+      {onSaveNote && <SaveNoteAction item={item} onSaveNote={onSaveNote} className="msg-handoff" />}
       {!streaming && text.trim() && <CopyButton text={text} label="Copy reply" iconOnly className="msg-copy" />}
     </div>
   )
+}
+
+function SaveNoteAction({ item, onSaveNote, className }: {
+  item: Item; onSaveNote: NonNullable<RowProps['onSaveNote']>; className: string
+}) {
+  const [save, pending] = usePending(onSaveNote)
+  if (item.status !== 'completed' || item.parentItemId || !item.text?.trim()) return null
+  return <button type="button" className={`btn btn-ghost btn-xs ${className}`} disabled={pending}
+    onClick={() => void save(item)}>Save as note</button>
+}
+
+function HandoffAction({ item, onHandoff }: { item: Item; onHandoff?: (item: Item) => void }) {
+  if (!onHandoff || item.status !== 'completed' || item.parentItemId || !item.text?.trim()) return null
+  const plan = item.kind === 'plan'
+  return <button type="button" className="btn btn-ghost btn-xs msg-handoff"
+    aria-label={plan ? 'Start new session from this plan' : 'Start new session from this answer'}
+    onClick={() => onHandoff(item)}>
+    <ArrowUpRight {...icon(14)} />
+    {plan ? 'Start from plan' : 'Start from answer'}
+  </button>
 }
 
 // ErrorView shows what broke, in the open: an error folded away reads as a
@@ -395,7 +462,9 @@ function DecisionView({ item }: { item: Item }) {
 
 // OriginTag marks what another agent wrote or decided in the owner's place.
 function OriginTag({ item }: { item: Item }) {
-  return item.origin === 'mcp' ? <span className="origin-tag">via MCP</span> : null
+  if (item.origin === 'mcp') return <span className="origin-tag">via MCP</span>
+  if (item.origin === 'scheduled') return <span className="origin-tag">Scheduled</span>
+  return item.origin === 'auto-review' ? <span className="origin-tag">Auto-review</span> : null
 }
 
 // stepLine says in one line what a subagent's step was.

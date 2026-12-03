@@ -8,6 +8,13 @@ import { useTerminalStore } from '../../stores/terminals'
 import { allFonts, knownFonts } from '../../lib/fonts'
 import { icon } from '../icon'
 import { radioKey } from '../../lib/radio'
+import NativeMCPSettings from './NativeMCPSettings'
+import NativePermissionSettings from './NativePermissionSettings'
+import NativeUsageSettings from './NativeUsageSettings'
+import ChatDefaultsSettings from './ChatDefaultsSettings'
+import { GoalDefaults } from '../chat/NativeGoal'
+import { OfficeDefaults } from '../composer/OfficeDocuments'
+import { WalkthroughDefaults } from '../changes/WalkthroughModel'
 import './shell.css'
 
 const modes: [Theme, string][] = [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]
@@ -148,6 +155,13 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
             System font smoothing in the terminal
           </label>
         </section>
+        <ChatDefaultsSettings />
+        <GoalDefaults />
+        <OfficeDefaults />
+        <WalkthroughDefaults />
+        <NativeMCPSettings />
+        <NativePermissionSettings />
+        <NativeUsageSettings />
       </div>
     </dialog>
   )

@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { Item } from '../lib/api'
+import { joinGitReferenceDrafts } from '../lib/git-references'
 import { untilBack } from '../components/chat/useLiveDropped'
 import { loadDraft, saveDraft } from './drafts'
 import { useSessionStore } from './session'
@@ -22,6 +23,7 @@ export interface Outgoing {
   value: string
   raw: string
   images: string[]
+  goalBudget?: number
   // shown is what the bubble says.
   shown: string
   // after is the owner's last message when this one was sent: its echo
@@ -29,19 +31,17 @@ export interface Outgoing {
   after?: string
   state: 'queued' | 'sending' | 'sent'
   steer?: boolean
+  deferUntilIdle?: boolean
 }
 
 export type NewOutgoing = Omit<Outgoing, 'key' | 'state' | 'steer'>
 
 // Dispatch sends a message through the open chat of its session and says
 // whether the server accepted it.
-export type Dispatch = (out: Outgoing) => Promise<boolean>
+export type Dispatch = (out: Outgoing) => Promise<boolean | 'queued'>
 
 interface OutboxStore {
   pending: Record<string, Outgoing[]>
-  // restored counts the drafts given back per session, so an open composer
-  // reads its draft again.
-  restored: Record<string, number>
   // mark says a message is on its way, and whether it steers.
   mark: (sessionId: string, key: number, steer: boolean) => void
 }
@@ -59,7 +59,6 @@ function newPage(): string {
 
 export const useOutbox = create<OutboxStore>(() => ({
   pending: {},
-  restored: {},
   mark: (sessionId, key, steer) => update(sessionId, key, { state: 'sending', steer }),
 }))
 
@@ -105,12 +104,8 @@ function unstore(sessionId: string, keys: Set<number>): void {
 // giveBack puts messages that didn't go back into the session's draft,
 // ahead of anything typed since; an open composer picks it up.
 function giveBack(sessionId: string, texts: string[]): void {
-  const message = texts.filter((t) => t.trim()).join('\n\n')
-  if (!message) return
-  const draft = loadDraft(sessionId)
-  saveDraft(sessionId, draft.trim() ? `${message}\n\n${draft}` : message)
-  const restored = useOutbox.getState().restored
-  useOutbox.setState({ restored: { ...restored, [sessionId]: (restored[sessionId] ?? 0) + 1 } })
+  if (!texts.some((text) => text.trim())) return
+  saveDraft(sessionId, joinGitReferenceDrafts([...texts, loadDraft(sessionId)]))
 }
 
 // enqueue adds a message to its session's outbox and starts sending.
@@ -145,10 +140,15 @@ async function pump(sessionId: string): Promise<void> {
       await untilBack()
       if (!list(sessionId).some((o) => o.key === out.key)) continue
       const dispatch = dispatchers.get(sessionId)
-      let ok = false
+      let ok: boolean | 'queued' = false
       if (dispatch && useSessionStore.getState().activeId === sessionId) {
         update(sessionId, out.key, { state: 'sending' })
         ok = await dispatch(out)
+      }
+      if (ok === 'queued') {
+        put(sessionId, list(sessionId).filter((o) => o.key !== out.key))
+        unstore(sessionId, new Set([out.key]))
+        continue
       }
       if (ok) {
         update(sessionId, out.key, { state: 'sent' })
@@ -195,8 +195,6 @@ export function forgetOutbox(sessionId: string): void {
   put(sessionId, [])
   writeStored(sessionId, [])
   dispatchers.delete(sessionId)
-  const { [sessionId]: _, ...restored } = useOutbox.getState().restored
-  useOutbox.setState({ restored })
 }
 
 // unrecorded is the session's outgoing messages the transcript doesn't show
@@ -234,5 +232,5 @@ export function resetOutbox(): void {
   dispatchers.clear()
   pumping.clear()
   page = newPage()
-  useOutbox.setState({ pending: {}, restored: {} })
+  useOutbox.setState({ pending: {} })
 }

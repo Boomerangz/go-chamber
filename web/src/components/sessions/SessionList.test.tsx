@@ -396,7 +396,7 @@ describe('worktree sessions', () => {
     }
     useSessionStore.setState({ sessions: [session('s1', 'One'), wt] })
     render(<SessionList onCreateIn={() => {}} />)
-    expect(screen.getAllByRole('region')).toHaveLength(1)
+    expect(screen.getAllByRole('region', { name: /^Project / })).toHaveLength(1)
     const row = screen.getByRole('button', { name: /^Fix the readme/ })
     const tag = row.querySelector('.session-branch')!
     expect(tag).toHaveTextContent('fix-readme')
@@ -411,7 +411,7 @@ describe('worktree sessions', () => {
     }
     useSessionStore.setState({ sessions: [session('s1', 'One'), wt] })
     render(<SessionList onCreateIn={() => {}} />)
-    expect(screen.getAllByRole('region')).toHaveLength(1)
+    expect(screen.getAllByRole('region', { name: /^Project / })).toHaveLength(1)
     const tag = screen.getByRole('button', { name: /^Fix the readme/ }).querySelector('.session-branch')!
     expect(tag).toHaveAttribute('data-removed')
     expect(tag).toHaveAttribute('title', 'Worktree removed · branch chamber/fix-readme kept')
@@ -435,7 +435,7 @@ describe('a gone folder', () => {
 
 describe('folder groups', () => {
   const at = (id: string, cwd: string, activeAt: string): Session => ({ ...session(id, id), cwd, activeAt })
-  const order = () => screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))
+  const order = () => screen.getAllByRole('region', { name: /^Project / }).map((r) => r.getAttribute('aria-label'))
 
   it('keep their place while the page is open; a new folder comes in on top', () => {
     useSessionStore.setState({ sessions: [at('a', '/w/shop', '2026-01-02T00:00:00Z'), at('b', '/w/api', '2026-01-01T00:00:00Z')] })
@@ -468,7 +468,8 @@ describe('folder groups', () => {
     expect(within(pinned).getByText('Child')).toBeInTheDocument()
     expect(screen.getAllByText('Important')).toHaveLength(1)
     expect(screen.queryByText('Archived')).toBeNull()
-    expect(document.querySelector('.groups')?.firstElementChild).toBe(pinned)
+    expect(screen.getByRole('region', { name: 'Chats' }).nextElementSibling).toBe(pinned)
+    expect(pinned.nextElementSibling).toBe(screen.getByRole('region', { name: 'Project p' }))
   })
   it('moves an unpinned session back to its project and filters pinned search matches', () => {
     const pinned = { ...session('pin', 'Important'), pinned: true }

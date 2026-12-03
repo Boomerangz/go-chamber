@@ -24,6 +24,24 @@ func AcceptsPermissionMode(agent AgentKind, mode string) bool {
 	return mode == "" || slices.Contains(permissionModes[agent], mode)
 }
 
+// NativeChildPermissionMode resolves inheritance and enforces the parent's approval mode.
+func NativeChildPermissionMode(parent, requested string) (string, error) {
+	if requested == "" {
+		return parent, nil
+	}
+	if !AcceptsPermissionMode(AgentNative, requested) {
+		return "", fmt.Errorf("%w: %q for Native", ErrInvalidPermissionMode, requested)
+	}
+	if parent == "" {
+		parent = "auto"
+	}
+	modes := permissionModes[AgentNative] // ordered from least to most permissive
+	if slices.Index(modes, requested) > slices.Index(modes, parent) {
+		return "", fmt.Errorf("%w: child permission mode cannot exceed the parent's permissions", ErrInvalidPermissionMode)
+	}
+	return requested, nil
+}
+
 // UnboundedPermissionMode reports whether mode lets the agent act with no
 // check at all: no question, no sandbox.
 func UnboundedPermissionMode(mode string) bool {

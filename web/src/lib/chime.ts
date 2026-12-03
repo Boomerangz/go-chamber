@@ -1,5 +1,6 @@
 import type { SessionEvent } from './api'
 import { chimesHere, watchingHere } from './presence'
+import { goalNotice } from './goalNotice'
 
 // Chimes are short synthesized tones, off unless the owner turns them on: a
 // rising pair when an agent needs a decision, one soft note when a turn ends.
@@ -26,7 +27,13 @@ export function setSoundOn(on: boolean): void {
 
 export function chimeFor(ev: SessionEvent): Chime | null {
   if (ev.type === 'request.opened') return 'request'
-  if (ev.type === 'turn.ended') return 'done'
+  if (ev.type === 'review.finished') return 'done'
+  if (ev.type === 'turn.ended') {
+    const result = ev.result
+    if (result?.autoReview) return null
+    if (result?.goal && !result.isError && !result.interruptionReason && !goalNotice(result)) return null
+    return 'done'
+  }
   return null
 }
 

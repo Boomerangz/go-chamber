@@ -3,6 +3,7 @@ import { ServerPage, ServerSummary } from './components/server/ServerMonitor'
 import { useServerMetrics } from './components/server/useServerMetrics'
 import { monitorBrowser } from './lib/diagnostics'
 import DiffPanel from './components/changes/DiffPanel'
+import { ContextPanel } from './components/chat/NativeContext'
 import Chat from './components/chat/Chat'
 import EmptyChat from './components/chat/EmptyChat'
 import NotifyToggle from './components/notify/NotifyToggle'
@@ -31,11 +32,12 @@ import { sessionTitle } from './lib/sessions'
 import { attentionTitle } from './lib/title'
 import { unseenCount } from './lib/visits'
 import { useWaitingCount } from './lib/waiting'
-import { settleRestoredDock, useLayoutStore, useLayoutVars, visibleDock } from './stores/layout'
+import { hasNativeSession, hasProjectSession, settleRestoredDock, useLayoutStore, useLayoutVars, visibleDock } from './stores/layout'
 import { useSessionStore } from './stores/session'
 import { followSessions, useTerminalStore } from './stores/terminals'
 
 const DiagnosticsPage = lazy(() => import('./components/diagnostics/DiagnosticsPage'))
+const GitBoard = lazy(() => import('./components/issues/GitBoard'))
 const TerminalPanel = lazy(() => import('./components/terminal/TerminalPanel'))
 const TerminalWorkspace = lazy(() => import('./components/terminal/TerminalWorkspace'))
 
@@ -44,6 +46,8 @@ export default function App() {
   const serverMetrics = useServerMetrics(health === 'online')
   const sessions = useSessionStore((s) => s.sessions)
   const activeId = useSessionStore((s) => s.activeId)
+  const hasNative = useSessionStore(hasNativeSession)
+  const hasProject = useSessionStore(hasProjectSession)
   const pane = useSessionStore((s) => s.pane)
   const loadSessions = useSessionStore((s) => s.loadSessions)
   const loadRequests = useSessionStore((s) => s.loadRequests)
@@ -55,7 +59,7 @@ export default function App() {
   const toggleFocus = useLayoutStore((s) => s.toggleFocus)
   const pending = useWaitingCount()
   const chosenDock = useLayoutStore((s) => s.dock)
-  const dock = visibleDock({ dock: chosenDock, focus }, pending, Boolean(activeId))
+  const dock = visibleDock({ dock: chosenDock, focus }, pending, hasProject, hasNative)
   const sidebar = useSidebarShown()
   const layoutVars = useLayoutVars(dock)
   const loadTerminals = useTerminalStore((s) => s.load)
@@ -84,13 +88,13 @@ export default function App() {
       <header className="topbar">
         <div className="brand">
           <h1>go-chamber</h1>
-          {health === 'online' && <ShowSessions />}
+          {health === 'online' && pane !== 'issues' && <ShowSessions />}
         </div>
         {health === 'online' && <ModeSwitch />}
         <div className="topbar-end">
           {health === 'online' && <ServerSummary state={serverMetrics} />}
           <HealthStatus health={health} />
-          {health === 'online' && mode === 'agents' && pane !== 'overview' && (
+          {health === 'online' && mode === 'agents' && pane !== 'overview' && pane !== 'issues' && (
             <button
               type="button"
               className="btn btn-ghost focus-toggle"
@@ -158,7 +162,8 @@ export default function App() {
       )}
       {health === 'online' && mode === 'agents' && (
         <>
-          {pane === 'overview' ? <AttentionPanel standalone /> : <div className="layout" data-pane={pane} data-dock={dock ?? 'closed'} data-focus={focus ? 'on' : undefined} data-sidebar={sidebar ? undefined : 'off'} style={layoutVars}>
+          {pane === 'issues' ? <Suspense fallback={<LoadingLine>loading issues and pull requests…</LoadingLine>}><GitBoard /></Suspense>
+            : pane === 'overview' ? <AttentionPanel standalone /> : <div className="layout" data-pane={pane} data-dock={dock ?? 'closed'} data-focus={focus ? 'on' : undefined} data-sidebar={sidebar ? undefined : 'off'} style={layoutVars}>
             <Sidebar sessions={sessions} onCreate={(agent, cwd, branch, existing) => (existing ? createSession(agent, cwd, branch, true, true) : createSession(agent, cwd, branch, true))} />
             <SidebarSplitter />
             {activeId ? <Chat key={activeId} /> : <EmptyChat />}
@@ -170,6 +175,8 @@ export default function App() {
                     <RequestTray />
                   ) : dock === 'changes' ? (
                     <DiffPanel key={activeId} sessionId={activeId} />
+                  ) : dock === 'context' ? (
+                    <ContextPanel />
                   ) : (
                     <Suspense fallback={<LoadingLine>loading terminals…</LoadingLine>}><TerminalPanel sessionId={activeId} /></Suspense>
                   )}
@@ -179,8 +186,9 @@ export default function App() {
             </div>
             <div className="requests-pane">{pane === 'requests' && <RequestTray />}</div>
             <div className="changes-pane">{pane === 'changes' && <DiffPanel key={activeId} sessionId={activeId} />}</div>
+            <div className="context-pane">{pane === 'context' && <ContextPanel mobile />}</div>
           </div>}
-          <PaneBar />
+          {pane !== 'issues' && <PaneBar />}
         </>
       )}
       <Notices />

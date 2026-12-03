@@ -11,6 +11,7 @@ type ModelMessage struct {
 	ToolCalls []ModelToolCall
 	CallID    string
 	Replay    ModelReplay
+	Summary   bool `json:"Summary,omitempty"`
 }
 
 // ModelReplay is opaque provider-owned context. Only the producing adapter may
@@ -19,6 +20,8 @@ type ModelReplay struct {
 	Format string
 	Source string
 	Data   json.RawMessage `json:"Data,omitempty"`
+	// Model is the Native profile that produced the replay.
+	Model string `json:"Model,omitempty"`
 }
 
 type ModelToolCall struct {
@@ -40,6 +43,7 @@ type ModelRequest struct {
 	Effort       string
 	Messages     []ModelMessage
 	Tools        []ModelTool
+	OutputSchema json.RawMessage
 }
 
 // ModelDelta is display-only. Tool execution must wait for a successful result.
@@ -49,9 +53,11 @@ type ModelDelta struct {
 }
 
 type ModelUsage struct {
-	Input       int64
-	Output      int64
-	CachedInput int64
+	Input       int64    `json:"input,omitempty"`
+	Output      int64    `json:"output,omitempty"`
+	CachedInput int64    `json:"cachedInput,omitempty"`
+	Reasoning   int64    `json:"reasoning,omitempty"`
+	CostUSD     *float64 `json:"costUsd,omitempty"`
 }
 
 type ModelResult struct {
@@ -72,7 +78,8 @@ type Conversation struct {
 	PermissionMode string
 	Depth          int
 	LastError      string
-	Goal           *Goal `json:"Goal,omitempty"`
+	Usage          NativeAccounting `json:"Usage,omitzero"`
+	Goal           *Goal            `json:"Goal,omitempty"`
 	// Title and Background describe a child: a background child reports its
 	// result to the parent, which is not waiting for it.
 	Title      string `json:"Title,omitempty"`

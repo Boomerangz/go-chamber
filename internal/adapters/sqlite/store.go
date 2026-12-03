@@ -119,10 +119,10 @@ func applyMigration(db *sql.DB, fsys fs.FS, name string, version int) error {
 
 type sessionRepo struct{ db *sql.DB }
 
-const sessionCols = "id, agent, cwd, native_id, parent_id, status, title, interruption_reason, resume_after, approval_reviewer, created_at, active_at, model, effort, permission_mode, fork_of, auto_continue, worktree, archived_at, interrupted_with_request, interrupted_request, seen_item, seen_at, ended_at, pinned, pin_revision"
+const sessionCols = "id, agent, cwd, native_id, parent_id, status, title, interruption_reason, resume_after, approval_reviewer, created_at, active_at, model, effort, permission_mode, fork_of, auto_continue, worktree, archived_at, interrupted_with_request, interrupted_request, seen_item, seen_at, ended_at, pinned, pin_revision, chat_workspace"
 
 func (r sessionRepo) Save(ctx context.Context, s domain.SessionSnapshot) error {
-	_, err := r.db.ExecContext(ctx, `INSERT INTO sessions (`+sessionCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+	_, err := r.db.ExecContext(ctx, `INSERT INTO sessions (`+sessionCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(id) DO UPDATE SET agent=excluded.agent, cwd=excluded.cwd, native_id=excluded.native_id,
 		parent_id=excluded.parent_id, status=excluded.status, title=excluded.title,
 		interruption_reason=excluded.interruption_reason, resume_after=excluded.resume_after,
@@ -131,11 +131,11 @@ func (r sessionRepo) Save(ctx context.Context, s domain.SessionSnapshot) error {
 		fork_of=excluded.fork_of, auto_continue=excluded.auto_continue, worktree=excluded.worktree,
 		archived_at=excluded.archived_at, interrupted_with_request=excluded.interrupted_with_request, interrupted_request=excluded.interrupted_request,
 		seen_item=excluded.seen_item, seen_at=excluded.seen_at, ended_at=excluded.ended_at, pinned=CASE WHEN excluded.pin_revision >= sessions.pin_revision THEN excluded.pinned ELSE sessions.pinned END,
- pin_revision=MAX(sessions.pin_revision, excluded.pin_revision)`,
+ pin_revision=MAX(sessions.pin_revision, excluded.pin_revision), chat_workspace=excluded.chat_workspace`,
 		s.ID, s.Agent, s.Cwd, s.NativeID, s.ParentID, s.Status, s.Title, s.Interruption.Reason,
 		formatTime(s.Interruption.ResumeAfter), s.ApprovalReviewer, formatTime(s.CreatedAt), formatTime(s.ActiveAt), s.Model, s.Effort,
 		s.PermissionMode, s.ForkOf, s.AutoContinue, encodeWorktree(s.Worktree), formatTime(s.ArchivedAt),
-		s.Interruption.WithRequest, s.Interruption.Request, s.Seen.Item, formatTime(s.Seen.At), formatTime(s.EndedAt), s.Pinned, s.PinRevision)
+		s.Interruption.WithRequest, s.Interruption.Request, s.Seen.Item, formatTime(s.Seen.At), formatTime(s.EndedAt), s.Pinned, s.PinRevision, s.ChatWorkspace)
 	return err
 }
 
@@ -181,7 +181,7 @@ func scanSession(row scanner) (domain.SessionSnapshot, error) {
 	err := row.Scan(&s.ID, &s.Agent, &s.Cwd, &s.NativeID, &s.ParentID, &s.Status, &s.Title,
 		&s.Interruption.Reason, &resume, &s.ApprovalReviewer, &created, &active, &s.Model, &s.Effort,
 		&s.PermissionMode, &s.ForkOf, &s.AutoContinue, &worktree, &archived, &s.Interruption.WithRequest, &s.Interruption.Request,
-		&s.Seen.Item, &seen, &ended, &s.Pinned, &s.PinRevision)
+		&s.Seen.Item, &seen, &ended, &s.Pinned, &s.PinRevision, &s.ChatWorkspace)
 	if err != nil {
 		return domain.SessionSnapshot{}, err
 	}

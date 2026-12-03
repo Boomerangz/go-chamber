@@ -95,27 +95,28 @@ type Interruption struct {
 // process is disposable; the session survives it and can be resumed through
 // its NativeID (Claude session_id or Codex threadId).
 type Session struct {
-	pinned       bool
-	pinRevision  uint64
-	id           SessionID
-	agent        AgentKind
-	cwd          string
-	title        string
-	titleSource  TitleSource
-	nativeID     string
-	parentID     SessionID
-	forkOf       SessionID
-	status       SessionStatus
-	attached     bool
-	interruption Interruption
-	autoContinue bool
-	reviewer     ApprovalReviewer
-	mode         string
-	createdAt    time.Time
-	activeAt     time.Time
-	model        string
-	effort       string
-	worktree     *Worktree
+	chatWorkspace SessionID
+	pinned        bool
+	pinRevision   uint64
+	id            SessionID
+	agent         AgentKind
+	cwd           string
+	title         string
+	titleSource   TitleSource
+	nativeID      string
+	parentID      SessionID
+	forkOf        SessionID
+	status        SessionStatus
+	attached      bool
+	interruption  Interruption
+	autoContinue  bool
+	reviewer      ApprovalReviewer
+	mode          string
+	createdAt     time.Time
+	activeAt      time.Time
+	model         string
+	effort        string
+	worktree      *Worktree
 	// removingWorktree holds off turns while the worktree folder goes.
 	removingWorktree bool
 	archivedAt       time.Time
@@ -132,8 +133,10 @@ type SessionSnapshot struct {
 	ID          SessionID `json:"id"`
 	Agent       AgentKind `json:"agent"`
 	Cwd         string    `json:"cwd"`
-	NativeID    string    `json:"nativeId,omitempty"`
-	ParentID    SessionID `json:"parentId,omitempty"`
+	// ChatWorkspace identifies the managed folder shared by a chat and its forks.
+	ChatWorkspace SessionID `json:"chatWorkspace,omitempty"`
+	NativeID      string    `json:"nativeId,omitempty"`
+	ParentID      SessionID `json:"parentId,omitempty"`
 	// ForkOf is the session this one branched off from.
 	ForkOf       SessionID     `json:"forkOf,omitempty"`
 	Status       SessionStatus `json:"status"`
@@ -213,6 +216,7 @@ func NewForkSession(id SessionID, parent *Session, target ...AgentKind) (*Sessio
 		s.worktree = parent.Worktree()
 	}
 	s.forkOf = parent.id
+	s.chatWorkspace = parent.chatWorkspace
 	s.title = strings.TrimSpace(parent.title + " (fork)")
 	if agent == parent.agent {
 		s.model, s.effort, s.reviewer, s.mode = parent.model, parent.effort, parent.reviewer, parent.mode
@@ -239,7 +243,8 @@ func RestoreSession(snap SessionSnapshot) (*Session, error) {
 	s := &Session{
 		id: snap.ID, agent: snap.Agent, cwd: snap.Cwd, title: snap.Title, titleSource: restoredTitleSource(snap.Title),
 		nativeID: snap.NativeID, parentID: snap.ParentID, forkOf: snap.ForkOf, status: StatusDetached,
-		reviewer: snap.ApprovalReviewer, mode: snap.PermissionMode, createdAt: snap.CreatedAt, activeAt: snap.ActiveAt,
+		chatWorkspace: snap.ChatWorkspace,
+		reviewer:      snap.ApprovalReviewer, mode: snap.PermissionMode, createdAt: snap.CreatedAt, activeAt: snap.ActiveAt,
 		model: snap.Model, effort: snap.Effort, archivedAt: snap.ArchivedAt,
 		seen: snap.Seen, endedAt: snap.EndedAt, pinned: snap.Pinned, pinRevision: snap.PinRevision,
 	}
@@ -271,13 +276,23 @@ func validate(id SessionID, agent AgentKind, cwd string) error {
 	return nil
 }
 
-func (s *Session) ID() SessionID              { return s.id }
-func (s *Session) Agent() AgentKind           { return s.agent }
-func (s *Session) Cwd() string                { return s.cwd }
-func (s *Session) Title() string              { return s.title }
-func (s *Session) NativeID() string           { return s.nativeID }
-func (s *Session) ParentID() SessionID        { return s.parentID }
-func (s *Session) ForkOf() SessionID          { return s.forkOf }
+func (s *Session) ID() SessionID            { return s.id }
+func (s *Session) Agent() AgentKind         { return s.agent }
+func (s *Session) Cwd() string              { return s.cwd }
+func (s *Session) Title() string            { return s.title }
+func (s *Session) NativeID() string         { return s.nativeID }
+func (s *Session) ParentID() SessionID      { return s.parentID }
+func (s *Session) ForkOf() SessionID        { return s.forkOf }
+func (s *Session) ChatWorkspace() SessionID { return s.chatWorkspace }
+
+// SetChatWorkspace associates a session with its app-managed working folder.
+func (s *Session) SetChatWorkspace(id SessionID) error {
+	if id != "" && s.worktree != nil {
+		return fmt.Errorf("%w: a chat cannot use a worktree", ErrInvalidSession)
+	}
+	s.chatWorkspace = id
+	return nil
+}
 func (s *Session) AutoContinue() bool         { return s.autoContinue }
 func (s *Session) Status() SessionStatus      { return s.status }
 func (s *Session) Interruption() Interruption { return s.interruption }
@@ -426,7 +441,8 @@ func (s *Session) SetAutoContinue(on bool) error {
 func (s *Session) Snapshot() SessionSnapshot {
 	return SessionSnapshot{
 		Pinned: s.pinned, PinRevision: s.pinRevision, ID: s.id, Agent: s.agent, Cwd: s.cwd, NativeID: s.nativeID, ParentID: s.parentID, ForkOf: s.forkOf,
-		Status: s.status, Title: s.title, Interruption: s.interruption, AutoContinue: s.autoContinue,
+		ChatWorkspace: s.chatWorkspace,
+		Status:        s.status, Title: s.title, Interruption: s.interruption, AutoContinue: s.autoContinue,
 		ApprovalReviewer: s.reviewer, PermissionMode: s.mode, CreatedAt: s.createdAt, ActiveAt: s.activeAt,
 		Model: s.model, Effort: s.effort, Worktree: s.Worktree(), ArchivedAt: s.archivedAt,
 		Seen: s.seen, EndedAt: s.endedAt, BackgroundTasks: s.backgroundTasks, Goal: s.goal,
@@ -467,16 +483,24 @@ func (s *Session) Model() (model, effort string) { return s.model, s.effort }
 // the agent's configuration. Values are agent-specific names, so only
 // their shape is checked.
 func (s *Session) SetModel(model, effort string) error {
+	if err := ValidateModelChoice(s.agent, model, effort); err != nil {
+		return err
+	}
+	s.model, s.effort = model, effort
+	return nil
+}
+
+// ValidateModelChoice checks the shape of agent-specific model and effort IDs.
+func ValidateModelChoice(agent AgentKind, model, effort string) error {
+	limit := 100
+	if agent == AgentOpenCode {
+		limit = 512
+	}
 	for _, v := range []string{model, effort} {
-		limit := 100
-		if s.agent == AgentOpenCode {
-			limit = 512
-		}
 		if len(v) > limit || strings.ContainsFunc(v, unicode.IsSpace) {
 			return fmt.Errorf("%w: %q", ErrInvalidModel, v)
 		}
 	}
-	s.model, s.effort = model, effort
 	return nil
 }
 

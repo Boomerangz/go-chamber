@@ -2,6 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { applyCompletion, completeFiles, filterCommands, findToken, forgetCommands, listCommands } from './complete'
 
 describe('findToken', () => {
+  it('keeps a saved Native image card out of the file suggestions', () => {
+    const marker = `@image(${'a'.repeat(32)}.png,"sample.png")`
+    expect(findToken(marker, marker.length, 'native')).toBeNull()
+  })
+
   it('finds an @ mention ending at the caret', () => {
     expect(findToken('look at @src/ma', 15, 'claude')).toEqual({ kind: 'file', query: 'src/ma', start: 8, end: 15 })
     expect(findToken('@', 1, 'claude')).toEqual({ kind: 'file', query: '', start: 0, end: 1 })

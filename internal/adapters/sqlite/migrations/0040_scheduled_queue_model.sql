@@ -1,0 +1,2 @@
+ALTER TABLE message_queue ADD COLUMN model TEXT NOT NULL DEFAULT '';
+ALTER TABLE message_queue ADD COLUMN effort TEXT NOT NULL DEFAULT '';

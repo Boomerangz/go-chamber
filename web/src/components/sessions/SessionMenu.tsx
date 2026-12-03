@@ -64,7 +64,7 @@ function neighbourOf(trigger: React.RefObject<HTMLElement | null>, follow?: stri
 // the row: a focused composer there brings the keyboard up.
 function focusRestored(id: string) {
   const open = useSessionStore.getState().activeId === id && !touch()
-  const composer = open ? document.querySelector<HTMLElement>('textarea[aria-label="Message"]') : null
+  const composer = open ? document.querySelector<HTMLElement>(':is(textarea, .composer-editor)[aria-label="Message"]') : null
   const target =
     composer && (composer.checkVisibility?.() ?? true)
       ? composer

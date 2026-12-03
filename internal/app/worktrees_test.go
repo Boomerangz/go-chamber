@@ -83,7 +83,7 @@ func (g *fakeGit) RemoveWorktree(_ context.Context, wt domain.Worktree, force bo
 	return nil
 }
 
-func (g *fakeGit) Changes(_ context.Context, dir, base string) ([]FileChange, error) {
+func (g *fakeGit) ChangesInScope(_ context.Context, dir, base string, _ ChangeScope) ([]FileChange, error) {
 	g.gotDir, g.gotBase = dir, base
 	return g.changes, g.chErr
 }
@@ -93,10 +93,12 @@ func (g *fakeGit) Commits(_ context.Context, dir, base string) (int, error) {
 	return g.commits, g.commitsErr
 }
 
-func (g *fakeGit) FileDiff(_ context.Context, dir, base, path string) (string, error) {
+func (g *fakeGit) FileDiffInScope(_ context.Context, dir, base, path string, _ ChangeScope) (string, error) {
 	g.gotDir, g.gotBase, g.gotPath = dir, base, path
 	return "diff " + path, nil
 }
+
+func (g *fakeGit) ChangeLocation(context.Context, string) ChangeLocation { return ChangeLocation{} }
 
 func newTestWorktrees(t *testing.T) (*Worktrees, *Manager, *fakeGit, *fakeBus) {
 	t.Helper()

@@ -95,10 +95,10 @@ export type FetchedFile = { text: string; truncated: boolean; size: number } | {
 
 // fetchFile reads up to PREVIEW_LIMIT bytes of a session file as text. A
 // refusal is thrown as a sentence; a 401 signs out as every API call does.
-export async function fetchFile(sessionId: string, path: string): Promise<FetchedFile> {
+export async function fetchFile(sessionId: string, path: string, previewURL?: string): Promise<FetchedFile> {
   let res: Response
   try {
-    res = await requestRaw(fileUrl(sessionId, path))
+    res = await requestRaw(previewURL ?? fileUrl(sessionId, path))
   } catch {
     throw new Error("Couldn't load the file")
   }

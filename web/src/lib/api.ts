@@ -24,6 +24,7 @@ export interface SessionGoal {
   turnsUsed?: number
   tokensUsed?: number
   tokenBudget?: number
+  evaluating?: boolean
 }
 
 export interface Session {
@@ -32,10 +33,13 @@ export interface Session {
   id: string
   agent: AgentKind
   cwd: string
+  chatWorkspace?: string
   nativeId?: string
   parentId?: string
   // forkOf is the session this one branched off from.
   forkOf?: string
+  multiRun?: MultiRunMembership
+  hasGitContextSources?: boolean
   status: SessionStatus
   backgroundTasks?: number
   // goal is the objective the agent is pursuing across continuations.
@@ -116,7 +120,7 @@ export interface Item {
   // images are the ids of pictures attached to a user message.
   images?: string[]
   // origin is set when a message or decision did not come from the owner.
-  origin?: 'mcp'
+  origin?: 'mcp' | 'auto-review' | 'scheduled'
 }
 
 export interface Delta {
@@ -135,11 +139,17 @@ export interface TurnResult {
   interruptionReason?: string
   // stopped: the owner stopped the turn.
   stopped?: boolean
+  autoReview?: boolean
+  goal?: { status?: SessionGoal['status']; objective?: string; note?: string }
 }
 
 export type EventType =
+  | 'session.multi-run'
   | 'session.state'
   | 'session.removed'
+  | 'session.queue'
+  | 'review.started'
+  | 'review.finished'
   | 'turn.started'
   | 'turn.ended'
   | 'item.updated'
@@ -206,6 +216,7 @@ export interface SessionEvent {
   delta?: Delta
   request?: SessionRequest
   result?: TurnResult
+  review?: { sourceId: string; status: AutoReviewStatus }
   quota?: QuotaSnapshot
   usage?: Usage
 }
@@ -339,8 +350,198 @@ export interface ModelChoice {
   effort: string
 }
 
+export interface ChatDefaults extends ModelChoice {
+  agent: AgentKind
+}
+
 export function createSession(agent: AgentKind, cwd: string, choice?: ModelChoice): Promise<Session> {
   return request<Session>('/api/sessions', json({ agent, cwd, ...choice }), SLOW_MS)
+}
+
+export function createChat(agent: AgentKind, choice?: ModelChoice): Promise<Session> {
+  return request<Session>('/api/chats', json({ agent, ...choice }), SLOW_MS)
+}
+
+export function getChatDefaults(): Promise<ChatDefaults> {
+  return request<ChatDefaults>('/api/settings/chats')
+}
+
+export function saveChatDefaults(defaults: ChatDefaults): Promise<ChatDefaults> {
+  return request<ChatDefaults>('/api/settings/chats', { ...json(defaults), method: 'PUT' })
+}
+
+export interface TaskSchedule {
+  kind: 'once' | 'daily' | 'weekly' | 'cron'
+  at?: string
+  timezone?: string
+  times?: string[]
+  days?: number[]
+  cron?: string
+}
+
+export interface ScheduledTaskInput {
+  name: string
+  prompt: string
+  cwd: string
+  agent: AgentKind | ''
+  model: string
+  effort: string
+  enabled: boolean
+  goal: boolean
+  tokenBudget: number
+  targetSessionId?: string
+  runInWorktree?: boolean
+  baseBranch?: string
+  cleanupWorktree?: boolean
+  schedule: TaskSchedule
+}
+
+export type ProjectEntryKind = 'note' | 'todo' | 'plan'
+
+export interface ProjectEntry {
+  id: string
+  kind: ProjectEntryKind
+  title: string
+  body: string
+  done: boolean
+  planId?: string
+  sessionId?: string
+  source?: MessageSource
+  dependsOn?: string[]
+  blocked?: boolean
+  fromAgent?: boolean
+  revision: number
+  updatedAt: string
+}
+
+export interface MessageSource {
+  sessionId: string
+  itemId: string
+}
+
+export interface ProjectKnowledge {
+  folder: string
+  git: boolean
+  entries: ProjectEntry[]
+  canPin: boolean
+  pinned: string[]
+}
+
+export type ProjectEntryTarget = 'current' | 'new' | 'worktree' | 'linked'
+
+function knowledgePath(folder: string, suffix = '') {
+  return `/api/project-knowledge${suffix}?folder=${encodeURIComponent(folder)}`
+}
+
+export function listProjectKnowledge(folder: string, session?: string, signal?: AbortSignal): Promise<ProjectKnowledge> {
+  const current = session ? `&session=${encodeURIComponent(session)}` : ''
+  return request(knowledgePath(folder) + current, { signal, cache: 'no-store' })
+}
+
+export function saveProjectMessageNote(sessionId: string, itemId: string): Promise<{ folder: string; note: ProjectEntry }> {
+  return request(`/api/sessions/${encodeURIComponent(sessionId)}/messages/${encodeURIComponent(itemId)}/project-note`, { method: 'POST' })
+}
+
+export function setProjectEntryPin(folder: string, id: string, session: string, pinned: boolean): Promise<void> {
+  const path = knowledgePath(folder, `/${encodeURIComponent(id)}/pin`)
+  return request(`${path}&session=${encodeURIComponent(session)}`, { method: pinned ? 'PUT' : 'DELETE' })
+}
+
+export function linkProjectPlanSession(folder: string, entry: ProjectEntry, sessionId: string): Promise<ProjectEntry> {
+  return request(knowledgePath(folder, `/${encodeURIComponent(entry.id)}/session`), {
+    ...json({ sessionId, revision: entry.revision }), method: 'PUT',
+  })
+}
+
+export function saveProjectEntry(folder: string, entry: ProjectEntry): Promise<ProjectEntry> {
+  const { kind, title, body, done, revision, planId = '', dependsOn = [] } = entry
+  const init = json({ kind, title, body, done, revision, planId, dependsOn })
+  return entry.id
+    ? request(knowledgePath(folder, `/${encodeURIComponent(entry.id)}`), { ...init, method: 'PUT' })
+    : request(knowledgePath(folder), init)
+}
+
+export function deleteProjectEntry(folder: string, entry: ProjectEntry): Promise<void> {
+  return request(`${knowledgePath(folder, `/${encodeURIComponent(entry.id)}`)}&revision=${entry.revision}`, { method: 'DELETE' })
+}
+
+export interface ProjectEntryRunOptions {
+  sessionId?: string
+  intent?: 'improve'
+  tokenBudget?: number
+}
+
+export function runProjectEntry(folder: string, entry: ProjectEntry, target: ProjectEntryTarget, options?: ProjectEntryRunOptions): Promise<{ sessionId: string; queued?: boolean; error?: string }> {
+  return request(knowledgePath(folder, `/${encodeURIComponent(entry.id)}/run`), json({ target, ...options, revision: entry.revision }), LONG_MS)
+}
+
+export interface ScheduledTask extends ScheduledTaskInput {
+  id: string
+  nextAt?: string
+  loop?: { path: string; project: boolean; fileEnabled: boolean; version: string; issue?: string }
+}
+
+export interface ScheduledLoopDocument {
+  markdown: string
+  version: string
+}
+
+export interface ScheduledRun {
+  id: string
+  sessionId?: string
+  scheduledFor?: string
+  startedAt: string
+  status: string
+  error?: string
+  cleanupStatus?: string
+  cleanupError?: string
+}
+
+export function listScheduledTasks(): Promise<ScheduledTask[]> {
+  return request('/api/scheduled-tasks')
+}
+
+export function previewScheduledCron(input: { name: string; cwd: string; cron: string; timezone: string }, signal: AbortSignal): Promise<string[]> {
+  return request('/api/scheduled-tasks/cron-preview', { ...json(input), signal })
+}
+
+export function syncScheduledLoops(cwd: string): Promise<ScheduledTask[]> {
+  return request('/api/scheduled-tasks/sync-loops', json({ cwd }))
+}
+
+export function getScheduledLoop(id: string): Promise<ScheduledLoopDocument> {
+  return request(`/api/scheduled-tasks/${encodeURIComponent(id)}/loop`)
+}
+
+export function saveScheduledLoop(id: string, document: ScheduledLoopDocument): Promise<void> {
+  return request(`/api/scheduled-tasks/${encodeURIComponent(id)}/loop`, { ...json(document), method: 'PUT' })
+}
+
+export function setScheduledLoopEnabled(id: string, version: string, enabled: boolean): Promise<void> {
+  return request(`/api/scheduled-tasks/${encodeURIComponent(id)}/loop/enabled`, { ...json({ version, enabled }), method: 'PUT' })
+}
+
+export function deleteScheduledLoop(id: string, version: string): Promise<void> {
+  return request(`/api/scheduled-tasks/${encodeURIComponent(id)}/loop?version=${encodeURIComponent(version)}`, { method: 'DELETE' })
+}
+
+export function saveScheduledTask(input: ScheduledTaskInput, id?: string): Promise<ScheduledTask> {
+  return id
+    ? request(`/api/scheduled-tasks/${encodeURIComponent(id)}`, { ...json(input), method: 'PUT' })
+    : request('/api/scheduled-tasks', json(input))
+}
+
+export function deleteScheduledTask(id: string): Promise<void> {
+  return request(`/api/scheduled-tasks/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+export function runScheduledTask(id: string, loopVersion?: string): Promise<ScheduledRun> {
+  const query = loopVersion ? `?loopVersion=${encodeURIComponent(loopVersion)}` : ''
+  return request(`/api/scheduled-tasks/${encodeURIComponent(id)}/run${query}`, { method: 'POST' }, SLOW_MS)
+}
+
+export function listScheduledRuns(id: string): Promise<ScheduledRun[]> {
+  return request(`/api/scheduled-tasks/${encodeURIComponent(id)}/runs`)
 }
 
 export function getSession(id: string): Promise<Session> {
@@ -349,6 +550,64 @@ export function getSession(id: string): Promise<Session> {
 
 export function sendMessage(id: string, text: string, images?: string[]): Promise<void> {
   return request<void>(`/api/sessions/${encodeURIComponent(id)}/messages`, json(images?.length ? { text, images } : { text }), SLOW_MS)
+}
+
+export interface QueuedMessage {
+  id: string
+  text: string
+  images?: string[]
+  state: 'queued' | 'sending' | 'failed'
+  error?: string
+}
+
+export function listQueuedMessages(id: string, signal: AbortSignal): Promise<QueuedMessage[]> {
+  return request(`/api/sessions/${encodeURIComponent(id)}/queue`, { signal })
+}
+
+export function queueMessage(id: string, text: string, images?: string[]): Promise<QueuedMessage> {
+  return request(`/api/sessions/${encodeURIComponent(id)}/queue`, json({ text, images }), SLOW_MS)
+}
+
+export function takeQueuedMessage(session: string, message: string): Promise<QueuedMessage> {
+  return request(`/api/sessions/${encodeURIComponent(session)}/queue/${encodeURIComponent(message)}`, { method: 'DELETE' })
+}
+
+export type NativeGoalAction =
+  | { action: 'set'; objective: string; tokenBudget: number; images?: string[] }
+  | { action: 'edit'; objective: string; tokenBudget: number }
+  | { action: 'pause' | 'resume' | 'clear' }
+
+export function changeNativeGoal(id: string, action: NativeGoalAction): Promise<void> {
+  return request<void>(`/api/sessions/${encodeURIComponent(id)}/goal`, json(action), SLOW_MS)
+}
+
+export interface NativeHandoffInput {
+  assignment: string
+  goal: boolean
+  tokenBudget: number
+  worktree: boolean
+  branch?: string
+}
+
+export interface NativeHandoffResult {
+  session: Session
+  startError?: string
+  draft?: string
+}
+
+export function startNativeHandoff(id: string, item: string, input: NativeHandoffInput): Promise<NativeHandoffResult> {
+  return request(`/api/sessions/${encodeURIComponent(id)}/handoff/${encodeURIComponent(item)}`, json(input), LONG_MS)
+}
+
+export interface NativeDelegationInput {
+  task: string
+  model: string
+  permissionMode: string
+  worktree: boolean
+}
+
+export function delegateNativeTask(id: string, input: NativeDelegationInput): Promise<Session> {
+  return request(`/api/sessions/${encodeURIComponent(id)}/delegate`, json(input), LONG_MS)
 }
 
 export interface UploadedImage {
@@ -361,6 +620,17 @@ export function uploadImage(sessionId: string, file: Blob): Promise<UploadedImag
     method: 'POST',
     headers: { 'Content-Type': file.type || 'application/octet-stream' },
     body: file,
+  }, LONG_MS)
+}
+
+export function importWorkspaceImage(sessionId: string, path: string): Promise<UploadedImage> {
+  return request(`/api/sessions/${encodeURIComponent(sessionId)}/images/from-workspace`, json({ path }), LONG_MS)
+}
+
+export function attachOfficeFile(sessionId: string, file: File, mode: 'text' | 'original'): Promise<{ text: string } | { id: string }> {
+  const params = new URLSearchParams({ name: file.name, mode })
+  return request(`/api/sessions/${encodeURIComponent(sessionId)}/office?${params}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file,
   }, LONG_MS)
 }
 
@@ -536,6 +806,55 @@ export interface Usage {
   outputTokens?: number
   totalTokens?: number
   costUsd?: number
+  context?: NativeContext
+}
+
+export interface NativeUsageTotals {
+  inputTokens: number
+  outputTokens: number
+  cachedInput: number
+  reasoning: number
+  requests: number
+  costReports: number
+  costUsd: number
+}
+
+type NativeUsageDay = NativeUsageTotals & { day: string }
+type NativeUsageProvider = NativeUsageTotals & { provider: string }
+type NativeUsageModel = NativeUsageProvider & { model: string }
+
+export interface NativeUsageReport {
+  start: string
+  end: string
+  total: NativeUsageTotals
+  daily: NativeUsageDay[]
+  providers: NativeUsageProvider[]
+  models: NativeUsageModel[]
+}
+
+export function getNativeUsage(days: number, signal: AbortSignal): Promise<NativeUsageReport> {
+  return request(`/api/native/usage?days=${days}`, { signal, cache: 'no-store' })
+}
+
+export interface NativeContext {
+  model: string
+  window: number
+  estimatedWindow?: boolean
+  used: number
+  user: number
+  assistant: number
+  tools: number
+  other: number
+  messages: number
+  accounting: {
+    inputTokens: number
+    outputTokens: number
+    costUsd: number
+    costReports: number
+    requests: number
+    messages: number
+    last: { input?: number; output?: number; cachedInput?: number; reasoning?: number; costUsd?: number }
+  }
 }
 
 export function getQuotas(): Promise<QuotaSnapshot[]> {
@@ -587,6 +906,7 @@ export interface ModelInfo {
   contextWindow?: number
   provider?: string
   images?: boolean
+  structuredOutput?: boolean
   id: string
   name: string
   description?: string
@@ -624,11 +944,17 @@ export interface Changes {
   root?: string
   base?: string
   files: FileChange[]
+  location?: ChangeLocation
   // commits counts a worktree branch's commits since base.
   commits?: number
   // removed: the session's worktree folder is gone; branch is the one kept.
   removed?: boolean
   branch?: string
+}
+
+export interface ChangeLocation {
+  branch?: string
+  commit?: string
 }
 
 // createWorktreeSession starts a session in a new worktree on a new branch,
@@ -637,8 +963,579 @@ export function createWorktreeSession(agent: AgentKind, cwd: string, branch: str
   return request<Session>('/api/worktrees', json({ agent, cwd, branch, ...choice, ...(existing ? { continue: true } : {}) }), LONG_MS)
 }
 
-export function getChanges(id: string): Promise<Changes> {
-  return request<Changes>(`/api/sessions/${encodeURIComponent(id)}/changes`)
+export type ChangeScope = '' | 'uncommitted' | 'staged' | 'unstaged' | 'branch'
+
+export interface PullRequestSubject {
+  host: 'github.com' | 'gitlab.com'
+  repository: string
+  number: number
+  url: string
+  title: string
+  state?: string
+  base: string
+  head: string
+  baseBranch: string
+  headBranch: string
+  changedFiles: number
+}
+
+export interface PullRequestSelection { url: string; snapshot: string }
+
+export interface PullRequestPreview extends PullRequestSubject {
+  snapshot: string
+  files: { path: string; diff: string }[]
+}
+
+export function previewPullRequest(id: string, url: string, signal: AbortSignal): Promise<PullRequestPreview> {
+  const query = new URLSearchParams({ url })
+  return request(`/api/sessions/${encodeURIComponent(id)}/changes/pull-request?${query}`, { signal }, SLOW_MS)
+}
+
+export interface HostedRepository { host: 'github.com' | 'gitlab.com'; repository: string; url: string; checkout?: string }
+export type GitBoardKind = 'issue' | 'pull-request'
+export type GitBoardState = 'open' | 'closed' | 'all' | 'merged'
+export type GitBoardPeople = '' | 'assigned' | 'created' | 'review'
+
+export interface GitBoardItem {
+  repository?: HostedRepository
+  kind: GitBoardKind
+  number: number
+  title: string
+  body?: string
+  url: string
+  state: string
+  stateReason?: string
+  author?: string
+  assignees?: string[]
+  reviewers?: string[]
+  labels?: string[]
+  updated: string
+  baseBranch?: string
+  headBranch?: string
+  head?: string
+  draft?: boolean
+  mergeState?: { queueRequired?: boolean; queued?: boolean; queueEntry?: string; queuePosition?: number; autoMergeAt?: string }
+}
+
+export interface GitBoardExclusion { repository: HostedRepository; reason: 'unsupported_host' | 'unavailable' }
+export interface GitBoardPage { items: GitBoardItem[]; more: boolean; incomplete?: boolean; exact?: boolean; excluded?: GitBoardExclusion[] }
+export interface GitBoardDetail {
+  item: GitBoardItem
+  permissions: {
+    edit?: boolean; close?: boolean; reopen?: boolean; labels?: boolean; assignees?: boolean; reviewers?: boolean
+    updateBranch?: boolean; manageMerge?: boolean; autoMerge?: boolean
+  }
+  editRevision?: string
+  checks?: GitBoardChecks
+  mergeMethods?: GitBoardMergeMethod[]
+}
+
+export interface GitBoardChecks {
+  status?: string
+  url?: string
+  items: { name: string; status: string; url?: string }[]
+  unavailable?: boolean
+  incomplete?: boolean
+}
+
+export type GitBoardMergeMethod = 'merge' | 'squash' | 'rebase' | 'project' | 'queue'
+
+export type GitBoardUpdate = { action: 'edit'; title: string; body: string; revision: string }
+  | { action: 'close'; reason?: 'completed' | 'not_planned' }
+  | { action: 'reopen' }
+  | { action: 'draft' | 'ready' }
+  | { action: 'retarget'; baseBranch: string; targetBranch: string }
+  | { action: 'merge' | 'auto-merge'; head: string; baseBranch: string; mergeMethod: GitBoardMergeMethod }
+  | { action: 'dequeue'; head: string; baseBranch: string; queueEntry: string }
+  | { action: 'cancel-auto-merge'; head: string; baseBranch: string; autoMergeAt: string }
+
+export interface GitBoardRepositories {
+  root: string; gitRoot: boolean; repositories: HostedRepository[]; excluded?: GitBoardExclusion[]
+}
+
+export function gitBoardRepositories(cwd: string, signal: AbortSignal): Promise<GitBoardRepositories> {
+  return request(`/api/issues/repositories?${new URLSearchParams({ cwd })}`, { signal }, SLOW_MS)
+}
+
+function gitBoardParams(cwd: string, repo: HostedRepository, kind?: GitBoardKind): URLSearchParams {
+  const params = new URLSearchParams({ cwd, host: repo.host, repository: repo.repository })
+  if (repo.checkout) params.set('checkout', repo.checkout)
+  if (kind) params.set('kind', kind)
+  return params
+}
+
+export function gitBoardItems(cwd: string, repo: HostedRepository | undefined, kind: GitBoardKind, query: {
+  state: GitBoardState; people: GitBoardPeople; labels: string[]; search: string; page: number
+}, signal: AbortSignal): Promise<GitBoardPage> {
+  const params = repo ? gitBoardParams(cwd, repo, kind) : new URLSearchParams({ cwd, kind, scope: 'all' })
+  params.set('state', query.state)
+  if (query.people) params.set('people', query.people)
+  for (const label of query.labels) params.append('label', label)
+  if (query.search) params.set('q', query.search)
+  if (query.page > 1) params.set('page', String(query.page))
+  return request(`/api/issues/items?${params}`, { signal }, SLOW_MS)
+}
+
+export function gitBoardDetail(cwd: string, repo: HostedRepository, kind: GitBoardKind, number: number, signal: AbortSignal): Promise<GitBoardDetail> {
+  return request(`/api/issues/items/${number}?${gitBoardParams(cwd, repo, kind)}`, { signal }, SLOW_MS)
+}
+
+export function gitReference(session: string, url: string, signal: AbortSignal): Promise<GitBoardItem> {
+  return request(`/api/sessions/${encodeURIComponent(session)}/git-reference?${new URLSearchParams({ url })}`, { signal }, SLOW_MS)
+}
+
+export function gitReferenceDiff(session: string, url: string, signal: AbortSignal): Promise<PullRequestPreview> {
+  return request(`/api/sessions/${encodeURIComponent(session)}/git-reference/diff?${new URLSearchParams({ url })}`, { signal }, SLOW_MS)
+}
+
+export function updateGitBoardItem(cwd: string, repo: HostedRepository, item: GitBoardItem, change: GitBoardUpdate): Promise<GitBoardItem> {
+  return request(`/api/issues/items/${item.number}?${gitBoardParams(cwd, repo, item.kind)}`, { ...json(change), method: 'PATCH' }, SLOW_MS)
+}
+
+export function gitBoardBranches(cwd: string, repo: HostedRepository, item: Pick<GitBoardItem, 'number' | 'kind'>, page: number, signal: AbortSignal): Promise<{ branches: string[]; more: boolean }> {
+  const params = gitBoardParams(cwd, repo, item.kind)
+  params.set('page', String(page))
+  return request(`/api/issues/items/${item.number}/branches?${params}`, { signal }, SLOW_MS)
+}
+
+export interface GitBoardBranchUpdate {
+  method: 'update' | 'rebase'
+  head: string
+  baseBranch: string
+}
+
+export function updateGitBoardBranch(cwd: string, repo: HostedRepository, item: Pick<GitBoardItem, 'number' | 'kind'>, input: GitBoardBranchUpdate): Promise<void> {
+  return request(`/api/issues/items/${item.number}/branch-update?${gitBoardParams(cwd, repo, item.kind)}`, json(input), SLOW_MS)
+}
+
+export interface GitBoardLabel { name: string; color?: string; description?: string; archived?: boolean }
+
+export function gitBoardLabels(cwd: string, repo: HostedRepository, signal: AbortSignal): Promise<GitBoardLabel[]> {
+  return request(`/api/issues/labels?${gitBoardParams(cwd, repo)}`, { signal }, SLOW_MS)
+}
+
+export interface GitBoardSelectionChange { add: string[]; remove: string[] }
+export interface GitBoardSelectionResult {
+  item: GitBoardItem
+  remaining: { add: string[] | null; remove: string[] | null }
+  warning?: string
+}
+
+export function changeGitBoardLabels(cwd: string, repo: HostedRepository, item: GitBoardItem, change: GitBoardSelectionChange): Promise<GitBoardSelectionResult> {
+  return request(`/api/issues/items/${item.number}/labels?${gitBoardParams(cwd, repo, item.kind)}`, { ...json(change), method: 'PATCH' }, SLOW_MS)
+}
+
+export type GitBoardPeopleRole = 'assignees' | 'reviewers'
+export interface GitBoardPerson { username: string; name?: string }
+
+function gitBoardPeoplePath(cwd: string, repo: HostedRepository, item: Pick<GitBoardItem, 'kind' | 'number'>, role: GitBoardPeopleRole): string {
+  const params = gitBoardParams(cwd, repo, item.kind)
+  params.set('role', role)
+  return `/api/issues/items/${item.number}/people?${params}`
+}
+
+export function gitBoardPeople(cwd: string, repo: HostedRepository, item: Pick<GitBoardItem, 'kind' | 'number'>, role: GitBoardPeopleRole,
+  signal: AbortSignal,
+): Promise<GitBoardPerson[]> {
+  return request(gitBoardPeoplePath(cwd, repo, item, role), { signal }, SLOW_MS)
+}
+
+export function changeGitBoardPeople(cwd: string, repo: HostedRepository, item: GitBoardItem, role: GitBoardPeopleRole,
+  change: GitBoardSelectionChange,
+): Promise<GitBoardSelectionResult> {
+  return request(gitBoardPeoplePath(cwd, repo, item, role), { ...json(change), method: 'PATCH' }, SLOW_MS)
+}
+
+export function checkoutGitBoardPullRequest(cwd: string, repository: HostedRepository, number: number, head: string, branch: string,
+  choice?: ModelChoice & { permissionMode?: string },
+): Promise<Session> {
+  return request(`/api/issues/items/${number}/worktree`, json({ cwd, repository, head, branch, ...choice }), LONG_MS)
+}
+
+export interface GitBoardReference {
+  host: HostedRepository['host']
+  repository: string
+  kind: GitBoardKind
+  number: number
+  url: string
+  title?: string
+}
+
+export interface GitContextSource extends GitBoardReference {
+  state?: string
+  diffHead?: string
+}
+
+export function gitContextSources(id: string, signal: AbortSignal): Promise<GitContextSource[]> {
+  return request(`/api/sessions/${encodeURIComponent(id)}/context-sources`, { signal }, SLOW_MS)
+}
+
+export interface PullRequestActivityItem {
+  id: string
+  kind: 'comment' | 'commit' | 'review' | 'event'
+  author?: string
+  body?: string
+  date: string
+  url?: string
+  commit?: string
+  verdict?: string
+  path?: string
+  line?: number
+  parent?: string
+  discussion?: string
+  canReply?: boolean
+  version?: string
+  reference?: GitBoardReference
+}
+
+function pullRequestActivityPath(id: string): string {
+  return `/api/sessions/${encodeURIComponent(id)}/changes/pull-request/activity`
+}
+
+export interface HostedActivityPage { items: PullRequestActivityItem[]; more: boolean; canComment?: boolean }
+
+export function pullRequestActivity(id: string, url: string, page: number, signal: AbortSignal): Promise<HostedActivityPage> {
+  const query = new URLSearchParams({ url, page: String(page) })
+  return request(`${pullRequestActivityPath(id)}?${query}`, { signal }, SLOW_MS)
+}
+
+export function changePullRequestComment(id: string, url: string, comment: string, version: string, body?: string): Promise<PullRequestActivityItem | undefined> {
+  return request(`${pullRequestActivityPath(id)}/${encodeURIComponent(comment)}`,
+    { ...json({ url, version, body }), method: body === undefined ? 'DELETE' : 'PATCH' }, SLOW_MS)
+}
+
+export type PullRequestPublicationAction = 'comment' | 'approve' | 'request-changes'
+
+export interface PullRequestPublicationReceipt {
+  status: 'not-started' | 'pending' | 'published' | 'partial' | 'rejected' | 'unknown' | 'stale'
+  url?: string
+  message?: string
+  canRetryComment?: boolean
+  activity?: PullRequestActivityItem
+}
+
+export interface GitBoardDiscussionInput {
+  key: string
+  action: PullRequestPublicationAction
+  body: string
+  head?: string
+  comment?: string
+  discussion?: string
+}
+
+export function gitBoardDiscussionAPI(cwd: string, repo: HostedRepository, item: Pick<GitBoardItem, 'kind' | 'number'>) {
+  const path = `/api/issues/items/${item.number}/activity`
+  const query = gitBoardParams(cwd, repo, item.kind)
+  return {
+    activity: (page: number, signal: AbortSignal) => request<HostedActivityPage>(`${path}?${query}&page=${page}`, { signal }, SLOW_MS),
+    change: (comment: string, version: string, body?: string) => request<PullRequestActivityItem | undefined>(
+      `${path}/${encodeURIComponent(comment)}?${query}`, { ...json({ version, body }), method: body === undefined ? 'DELETE' : 'PATCH' }, SLOW_MS),
+    publish: (input: GitBoardDiscussionInput) => request<PullRequestPublicationReceipt>(`${path}/publications?${query}`, json(input), LONG_MS),
+    status: (key: string) => request<PullRequestPublicationReceipt>(`${path}/publications/${encodeURIComponent(key)}?${query}`),
+  }
+}
+
+export function replyToPullRequest(id: string, input: {
+  key: string; url: string; comment: string; discussion?: string; body: string
+}): Promise<PullRequestPublicationReceipt> {
+  return request(`${pullRequestActivityPath(id)}/replies`, json(input), LONG_MS)
+}
+
+export function publishPullRequest(id: string, input: {
+  key: string; action: PullRequestPublicationAction; body: string; pullRequest?: PullRequestSelection
+}): Promise<PullRequestPublicationReceipt> {
+  return request(`/api/sessions/${encodeURIComponent(id)}/changes/pull-request/publications`, json(input), LONG_MS)
+}
+
+export function pullRequestPublicationStatus(id: string, key: string): Promise<PullRequestPublicationReceipt> {
+  return request(`/api/sessions/${encodeURIComponent(id)}/changes/pull-request/publications/${encodeURIComponent(key)}`)
+}
+
+export interface NativeReviewLink {
+  sourceId: string
+  reviewId: string
+  sourceTitle: string
+  reviewTitle: string
+  scope: ChangeScope | 'pull-request'
+  pullRequest?: PullRequestSubject
+  pullRequestSnapshot?: string
+  auto?: { status: AutoReviewStatus; rounds?: { findings: string; response?: string }[]; error?: string }
+}
+
+export type AutoReviewStatus = 'reviewing' | 'implementing' | 'approved' | 'disputed' | 'limit-reached' | 'stopped' | 'failed' | 'interrupted'
+
+export function nativeReviewLinks(id: string, signal: AbortSignal): Promise<NativeReviewLink[]> {
+  return request(`/api/sessions/${encodeURIComponent(id)}/changes/review`, { signal })
+}
+
+export function startNativeReview(id: string, input: { scope: ChangeScope; model: string; focus: string; handoff: boolean; auto: boolean; pullRequest?: PullRequestSelection }, signal: AbortSignal): Promise<{
+  session: Session; draft?: string; startError?: string
+}> {
+  return request(`/api/sessions/${encodeURIComponent(id)}/changes/review`, { ...json(input), signal }, LONG_MS)
+}
+
+export function stopNativeAutoReview(id: string, reviewer: string): Promise<void> {
+  return request(`/api/sessions/${encodeURIComponent(id)}/changes/review/${encodeURIComponent(reviewer)}`, { method: 'DELETE' })
+}
+
+export function getChanges(id: string, scope: ChangeScope = ''): Promise<Changes> {
+  return request<Changes>(`/api/sessions/${encodeURIComponent(id)}/changes${scope ? `?scope=${scope}` : ''}`)
+}
+
+export interface WalkthroughChoice {
+  model: string
+  language: string
+}
+
+export interface WalkthroughHunk {
+  path: string
+  diff: string
+  outdated?: boolean
+}
+
+export interface WalkthroughObservation {
+  kind: 'decision' | 'cost' | 'limitation' | 'difference' | 'untested'
+  text: string
+}
+
+export interface WalkthroughStep {
+  title: string
+  explanation: string
+  files: string[]
+  hunks?: WalkthroughHunk[]
+  importance?: 'normal' | 'key' | 'context'
+  observation?: WalkthroughObservation
+  outdated?: boolean
+}
+
+export interface Walkthrough {
+  status: 'idle' | 'running' | 'ready' | 'failed'
+  model?: string
+  language?: string
+  location?: ChangeLocation
+  pullRequest?: PullRequestSubject
+  currentPullRequest?: PullRequestSubject
+  steps?: WalkthroughStep[]
+  uncovered?: string[]
+  uncoveredHunks?: WalkthroughHunk[]
+  stale?: boolean
+  unverified?: boolean
+  previousChoice?: boolean
+  error?: string
+}
+
+export type WalkthroughScope = ChangeScope | 'pull-request'
+
+export function changesWalkthrough(id: string, method = 'GET', verify = false, scope: WalkthroughScope = '',
+  view?: { choice?: WalkthroughChoice; previous?: WalkthroughChoice; pullRequest?: PullRequestSelection },
+): Promise<Walkthrough> {
+  const query = new URLSearchParams()
+  if (verify) query.set('verify', '1')
+  if (scope) query.set('scope', scope)
+  if (view?.pullRequest) {
+    query.set('pullRequest', view.pullRequest.url)
+    query.set('snapshot', view.pullRequest.snapshot)
+  }
+  if (view?.choice?.model) query.set('model', view.choice.model)
+  if (view?.choice?.language) query.set('language', view.choice.language)
+  if (view?.previous?.model) query.set('previousModel', view.previous.model)
+  if (view?.previous?.language) query.set('previousLanguage', view.previous.language)
+  return request(`/api/sessions/${encodeURIComponent(id)}/changes/walkthrough${query.size ? `?${query}` : ''}`, { method }, LONG_MS)
+}
+
+export type NativeMCPScope = 'personal' | 'project'
+
+export interface NativeMCPServer {
+  name: string
+  scope: NativeMCPScope | 'startup'
+  enabled: boolean
+  command?: string
+  args?: string[]
+  env?: Record<string, string>
+  url?: string
+  headerEnv?: Record<string, string>
+}
+
+export interface NativeMCPSettings {
+  project?: string
+  servers: NativeMCPServer[]
+}
+
+const nativeMCPQuery = (id: string | null) => id ? `?session=${encodeURIComponent(id)}` : ''
+
+export function listNativeMCP(id: string | null): Promise<NativeMCPSettings> {
+  return request(`/api/native/mcp${nativeMCPQuery(id)}`)
+}
+
+export function saveNativeMCP(id: string | null, server: NativeMCPServer): Promise<NativeMCPSettings> {
+  return request(`/api/native/mcp/${server.scope}/${encodeURIComponent(server.name)}${nativeMCPQuery(id)}`, { ...json(server), method: 'PUT' })
+}
+
+export function removeNativeMCP(id: string | null, server: NativeMCPServer): Promise<NativeMCPSettings> {
+  return request(`/api/native/mcp/${server.scope}/${encodeURIComponent(server.name)}${nativeMCPQuery(id)}`, { method: 'DELETE' })
+}
+
+export interface NativePermissionRule {
+  id: number
+  scope: 'personal' | 'project'
+  tool: string
+  resource: string
+  literal: boolean
+  effect: 'allow' | 'ask' | 'deny'
+}
+
+export interface NativePermissionRules {
+  project: string
+  rules: NativePermissionRule[]
+  appliedFile?: NativePermissionFile
+}
+
+export interface NativePermissionFile {
+  source: string
+  version: string
+  rules: NativePermissionRule[]
+  warnings?: string[]
+}
+
+const permissionSessionQuery = (session: string | null) => session ? `?session=${encodeURIComponent(session)}` : ''
+
+function nativePermissionsPath(session: string | null, rule?: NativePermissionRule) {
+  const item = rule?.id ? `/${rule.scope}/${rule.id}` : ''
+  return `/api/native/permissions${item}${permissionSessionQuery(session)}`
+}
+
+export function listNativePermissionRules(session: string | null): Promise<NativePermissionRules> {
+  return request(nativePermissionsPath(session))
+}
+
+export function saveNativePermissionRule(session: string | null, rule: NativePermissionRule): Promise<NativePermissionRules> {
+  const input = json(rule)
+  return request(nativePermissionsPath(session, rule), rule.id ? { ...input, method: 'PUT' } : input)
+}
+
+export function removeNativePermissionRule(session: string | null, rule: NativePermissionRule): Promise<NativePermissionRules> {
+  return request(nativePermissionsPath(session, rule), { method: 'DELETE' })
+}
+
+function nativePermissionProjectFilePath(session: string | null) {
+  return `/api/native/permissions/project-file${permissionSessionQuery(session)}`
+}
+
+export function previewNativePermissionFile(session: string | null): Promise<NativePermissionFile> {
+  return request(nativePermissionProjectFilePath(session))
+}
+
+export function applyNativePermissionFile(session: string | null, version: string): Promise<NativePermissionRules> {
+  return request(nativePermissionProjectFilePath(session), { ...json({ version }), method: 'PUT' })
+}
+
+export function clearNativePermissionFile(session: string | null): Promise<NativePermissionRules> {
+  return request(nativePermissionProjectFilePath(session), { method: 'DELETE' })
+}
+
+export interface MultiRunChoice {
+  model: string
+  effort?: string
+}
+
+export interface MultiRunMembership {
+  id: string
+  name: string
+  cwd: string
+}
+
+export type MultiRunVariant = { prompt: string } & ({ choices: MultiRunChoice[] } | { models: string[] })
+
+export type MultiRunInput = {
+  name: string
+  cwd: string
+  isolate: boolean
+  branch: string
+  autoFusionModel?: string
+  autoFusionEffort?: string
+} & (MultiRunVariant | { variants: MultiRunVariant[] })
+
+export interface MultiRunEntry {
+  model: string
+  effort?: string
+  variant?: number
+  attempt?: number
+  status: 'waiting' | 'queued' | 'launched' | 'failed' | 'removed'
+  sessionId?: string
+  session?: Session
+  error?: string
+  reply?: string
+  ready?: boolean
+}
+
+export interface FusionInput {
+  model: string
+  effort?: string
+  sources: string[]
+  instructions: string
+}
+
+export interface FusionEntry extends MultiRunEntry {
+  id: string
+  sources?: string[]
+  mode?: 'answers' | 'code'
+  automatic?: boolean
+}
+
+export interface MultiRun {
+  id: string
+  name: string
+  cwd: string
+  prompt: string
+  prompts?: string[]
+  promptImages?: string[]
+  createdAt: string
+  base?: string
+  runs: MultiRunEntry[]
+  fusions?: FusionEntry[]
+  updating?: boolean
+  keptSessionId?: string
+  keepStatus?: 'running' | 'partial' | 'complete'
+  cleanup?: { sessionId: string; title?: string; status?: 'removed' | 'archived' | 'shared' | 'gone' | 'failed'; snapshotRef?: string; error?: string }[]
+}
+
+export function listMultiRuns(): Promise<MultiRun[]> {
+  return request('/api/native/multi-runs')
+}
+
+export function startMultiRun(input: MultiRunInput): Promise<MultiRun> {
+  return request('/api/native/multi-runs', json(input), LONG_MS)
+}
+
+export function multiRunSource(session: string): Promise<{ groupId: string; imageCount?: number }> {
+  return request(`/api/native/sessions/${encodeURIComponent(session)}/comparison`)
+}
+
+export function askAnotherModel(session: string, input: { choices: MultiRunChoice[]; isolate: boolean; branch?: string }): Promise<MultiRun> {
+  return request(`/api/native/sessions/${encodeURIComponent(session)}/comparison`, json(input), LONG_MS)
+}
+
+export function getMultiRun(id: string): Promise<MultiRun> {
+  return request(`/api/native/multi-runs/${encodeURIComponent(id)}`)
+}
+
+export function startFusion(id: string, input: FusionInput): Promise<FusionEntry> {
+  return request(`/api/native/multi-runs/${encodeURIComponent(id)}/fusion`, json(input), LONG_MS)
+}
+
+export type MultiRunMemberAction = 'archive' | 'detach'
+
+export function addMultiRunMember(id: string, variant: number, choice: MultiRunChoice): Promise<void> {
+  return request(`/api/native/multi-runs/${encodeURIComponent(id)}/members`, json({ variant, ...choice }), LONG_MS)
+}
+
+export function changeMultiRunMember(id: string, session: string, action: MultiRunMemberAction): Promise<void> {
+  return request(`/api/native/multi-runs/${encodeURIComponent(id)}/members/${encodeURIComponent(session)}`,
+    { ...json({ action }), method: 'PATCH' }, LONG_MS)
+}
+
+export function keepMultiRunMember(id: string, sessionId: string): Promise<void> {
+  return request(`/api/native/multi-runs/${encodeURIComponent(id)}/keep`, json({ sessionId }), LONG_MS)
 }
 
 // Unmerged is a worktree branch a fork left behind (its parent's worktree
@@ -656,8 +1553,8 @@ export async function getUnmerged(id: string): Promise<Unmerged | null> {
   return body.unmerged
 }
 
-export function getFileDiff(id: string, path: string): Promise<{ diff: string }> {
-  return request(`/api/sessions/${encodeURIComponent(id)}/changes/diff?path=${encodeURIComponent(path)}`)
+export function getFileDiff(id: string, path: string, scope: ChangeScope = ''): Promise<{ diff: string }> {
+  return request(`/api/sessions/${encodeURIComponent(id)}/changes/diff?path=${encodeURIComponent(path)}${scope ? `&scope=${scope}` : ''}`)
 }
 
 export function removeWorktree(id: string, force: boolean): Promise<Session> {

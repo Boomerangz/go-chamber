@@ -139,5 +139,20 @@ func (c *Client) requestBody(in domain.ModelRequest, source string) (map[string]
 		}
 		body["tools"] = tools
 	}
+	if len(in.OutputSchema) > 0 {
+		if !objectJSON(in.OutputSchema) {
+			return nil, errors.New("invalid response schema")
+		}
+		format := map[string]any{"name": "result", "strict": true, "schema": in.OutputSchema}
+		if chat {
+			body["response_format"] = map[string]any{"type": "json_schema", "json_schema": format}
+			if c.Wire == OpenRouter {
+				body["provider"] = map[string]bool{"require_parameters": true}
+			}
+		} else {
+			format["type"] = "json_schema"
+			body["text"] = map[string]any{"format": format}
+		}
+	}
 	return body, nil
 }

@@ -2,12 +2,15 @@ import { create } from 'zustand'
 import { useAttention } from './attention'
 import { recordAgentEvent, recordAgentBatch, markAgentUpdate } from '../lib/diagnostics'
 import * as api from '../lib/api'
+import { rememberSessionDestination } from '../lib/session-start'
 import { applyEvents, initialChat, type ChatState } from '../lib/events'
 import type { GroupMode } from '../lib/sessions'
 import { LiveList } from '../lib/live-list'
 import { chimeOnEvent } from '../lib/chime'
-import { bindPresence, setActiveClient, startPresence } from '../lib/presence'
-import { describeError, dropSessionNotices, fail, useNotices } from './notices'
+import { bindPresence, setActiveClient, startPresence, watchingHere } from '../lib/presence'
+import { goalNotice } from '../lib/goalNotice'
+import { autoReviewLabels } from '../lib/autoReview'
+import { describeError, dropSessionNotices, fail, notify, useNotices } from './notices'
 import { parseRoute } from '../lib/route'
 import { branchError, folderError } from '../lib/branch'
 import { useCLIs } from '../lib/clis'
@@ -16,6 +19,7 @@ import { forgetSeen } from '../lib/seen'
 import { clearDraft, useDrafts } from './drafts'
 import { forgetOutbox } from './outbox'
 import { forgetAnswer, forgetSessionAnswers } from './answers'
+import { splitGitReferences } from '../lib/git-references'
 
 const START_FAILED = "Couldn't start the session"
 
@@ -32,7 +36,7 @@ export interface HistoryError {
 }
 
 // Pane is the view shown on narrow screens, where only one fits at a time.
-export type Pane = 'overview' | 'sessions' | 'chat' | 'requests' | 'changes'
+export type Pane = 'overview' | 'issues' | 'sessions' | 'chat' | 'requests' | 'changes' | 'context'
 
 export interface SessionStore {
   sessions: api.Session[]
@@ -65,6 +69,7 @@ export interface SessionStore {
   history: LoadStatus
   // historyError is set while history is 'error'.
   historyError: HistoryError | null
+  messageFocus?: api.MessageSource
   olderBefore: number | null
   olderLoading: boolean
   olderError: string | null
@@ -80,6 +85,7 @@ export interface SessionStore {
   quotasStatus: LoadStatus
   // nextRetryAt is when the live socket tries again after a drop (ms epoch).
   nextRetryAt: number | null
+  workflowRevision: number
 
   setPane: (pane: Pane) => void
   setGroupMode: (cwd: string, mode: GroupMode) => void
@@ -93,12 +99,14 @@ export interface SessionStore {
   // createSession starts a session in cwd, or in a new worktree on branch chamber/<branch>
   // (with existing, on that branch as it already is).
   // With inForm, a folder that isn't there is left to the form to say.
-  createSession: (agent: api.AgentKind, cwd: string, branch?: string, inForm?: boolean, existing?: boolean) => Promise<boolean>
+  createSession: (agent: api.AgentKind, cwd: string, branch?: string, inForm?: boolean, existing?: boolean, prepare?: (created: api.Session) => void | Promise<void>) => Promise<boolean>
+  createChat: (prepare?: (created: api.Session) => void) => Promise<boolean>
+  checkoutPullRequest: (cwd: string, repository: api.HostedRepository, number: number, head: string, branch: string, attach: (created: api.Session) => void) => Promise<void>
   selectSession: (id: string) => Promise<void>
   // closeSession leaves the open session for the empty workspace.
   closeSession: () => void
-  send: (text: string, images?: string[]) => Promise<boolean>
-  steer: (text: string) => Promise<boolean>
+  send: (text: string, images?: string[], goalBudget?: number, onQueued?: () => void) => Promise<boolean>
+  steer: (text: string, onQueued?: () => void) => Promise<boolean>
   interrupt: () => Promise<boolean>
   continueSession: () => Promise<boolean>
   setAutoContinue: (sessionId: string, on: boolean) => Promise<boolean>
@@ -138,6 +146,31 @@ function loadGroupModes(): Record<string, GroupMode> {
 }
 
 const LAST_MODEL_KEY = 'gc.lastModel'
+const LAST_CHAT_EFFORT_KEY = 'gc.lastChatEffort'
+
+function chatModelKey(agent: api.AgentKind, model: string): string {
+  return `${agent}:${model}`
+}
+
+function lastChatEffort(agent: api.AgentKind, model: string): string | undefined {
+  try {
+    const efforts = JSON.parse(localStorage.getItem(LAST_CHAT_EFFORT_KEY) ?? '{}') as Record<string, unknown>
+    const effort = efforts[chatModelKey(agent, model)]
+    return typeof effort === 'string' ? effort : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function rememberChatEffort(agent: api.AgentKind, choice: api.ModelChoice): void {
+  if (!choice.model) return
+  try {
+    const all = JSON.parse(localStorage.getItem(LAST_CHAT_EFFORT_KEY) ?? '{}') as Record<string, string>
+    localStorage.setItem(LAST_CHAT_EFFORT_KEY, JSON.stringify({ ...all, [chatModelKey(agent, choice.model)]: choice.effort }))
+  } catch {
+    // Storage unavailable: the configured effort still applies.
+  }
+}
 
 // lastModel is the model choice last made for an agent; new sessions start
 // with it.
@@ -221,7 +254,11 @@ interface FetchedHistory { events: api.SessionEvent[]; page?: api.HistoryPage }
 // download is the history fetch under way; see fetchHistory.
 let download: { id: string; since: number; events: Promise<FetchedHistory>; abort: AbortController } | null = null
 let olderDownload: AbortController | null = null
-const sessionLists = new LiveList<api.Session>((s) => s.id)
+const sessionLists = new LiveList<api.Session>((s) => s.id, (snapshot, update) => {
+  if (snapshot && snapshot.multiRun !== update.multiRun) update = { ...update, multiRun: snapshot.multiRun }
+  if (snapshot?.hasGitContextSources && !update.hasGitContextSources) update = { ...update, hasGitContextSources: true }
+  return update
+})
 // A request id is unique only within its session.
 const requestKey = (r: api.SessionRequest) => `${r.sessionId}/${r.id}`
 const requestLists = new LiveList<api.SessionRequest>(requestKey)
@@ -229,7 +266,7 @@ const quotaLists = new LiveList<api.QuotaSnapshot>((q) => q.agent)
 let sessionRevision = 0
 const sessionRevisions = new Map<string, Partial<Record<keyof api.Session, number>>>()
 let preferenceRequest = 0
-const modelPreferenceRequests = new Map<api.AgentKind, number>()
+const modelPreferenceRequests = new Map<string, number>()
 const modePreferenceRequests = new Map<api.AgentKind, number>()
 const modelsFailed = new Set<string>()
 let wakeListening = false
@@ -250,6 +287,10 @@ function replaceSession(sessions: api.Session[], updated: api.Session): api.Sess
   if ((before?.pinRevision ?? 0) > (updated.pinRevision ?? 0)) {
     updated = { ...updated, pinned: before?.pinned, pinRevision: before?.pinRevision }
   }
+  // Comparison membership is projected by the list endpoint, not session events.
+  if (before?.multiRun) updated = { ...updated, multiRun: before.multiRun }
+  // Stored Git attachments are projected by the list endpoint and message events.
+  if (before?.hasGitContextSources) updated = { ...updated, hasGitContextSources: true }
   // A gone folder is seen by a listing or a refused send; a state update
   // doesn't look, so it keeps the mark until a turn proves the folder back.
   if (before?.folderGone && !('folderGone' in updated) && before.cwd === updated.cwd && updated.status !== 'running' && updated.status !== 'idle') {
@@ -277,6 +318,20 @@ function applySessionMutation(sessions: api.Session[], before: number, updated: 
     }
   }
   return replaceSession(sessions, updated)
+}
+
+async function queueAfterReviewConflict(id: string, text: string, images: string[] | undefined, err: unknown,
+  onQueued?: () => void): Promise<boolean | undefined> {
+  if (!onQueued || (err as { code?: unknown } | null)?.code !== 'review_active') return undefined
+  try {
+    await api.queueMessage(id, text, images)
+    useNotices.getState().dismissKey('send')
+    onQueued()
+    return true
+  } catch (queueError) {
+    fail("Couldn't queue the message", queueError, 'send')
+    return false
+  }
 }
 
 export const useSessionStore = create<SessionStore>((set, get) => ({
@@ -308,11 +363,16 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
   searchError: null,
   quotasStatus: 'loading',
   nextRetryAt: null,
+  workflowRevision: 0,
 
   setConnection: (connection) => set({ connection }),
   connect: () => connect(get, set),
   retryNow: () => retryNow(get, set),
-  setPane: (pane) => set({ pane }),
+  setPane: (pane) => {
+    const { sessions, activeId } = get()
+    if (pane === 'changes' && sessions.some((session) => session.id === activeId && session.chatWorkspace)) return
+    set({ pane })
+  },
   setGroupMode: (cwd, mode) => {
     const groupModes = { ...get().groupModes, [cwd]: mode }
     set({ groupModes })
@@ -355,9 +415,11 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     try {
       const updated = await api.setModel(sessionId, choice)
       set({ sessions: applySessionMutation(get().sessions, before, updated) })
-      if (preference > (modelPreferenceRequests.get(updated.agent) ?? 0)) {
-        modelPreferenceRequests.set(updated.agent, preference)
-        rememberModel(updated.agent, choice)
+      const key = updated.chatWorkspace ? chatModelKey(updated.agent, choice.model) : updated.agent
+      if (preference > (modelPreferenceRequests.get(key) ?? 0)) {
+        modelPreferenceRequests.set(key, preference)
+        if (updated.chatWorkspace) rememberChatEffort(updated.agent, choice)
+        else rememberModel(updated.agent, choice)
       }
       return true
     } catch (err) {
@@ -434,14 +496,16 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     }
   },
 
-  async createSession(agent, cwd, branch, inForm, existing) {
+  async createSession(agent, cwd, branch, inForm, existing, prepare) {
     try {
       const created = branch
         ? await (existing ? api.createWorktreeSession(agent, cwd, branch, startChoice(agent), true) : api.createWorktreeSession(agent, cwd, branch, startChoice(agent)))
         : await api.createSession(agent, cwd, startChoice(agent))
       set({ sessions: replaceSession(get().sessions, created) })
+      rememberSessionDestination(created.chatWorkspace ? 'chat' : 'project')
       // An earlier failed start is over now.
       useNotices.getState().dismissKey(START_FAILED)
+      await prepare?.(created)
       await get().selectSession(created.id)
       return true
     } catch (err) {
@@ -452,6 +516,37 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
       fail(START_FAILED, err, undefined, { quiet: inPlace })
       return false
     }
+  },
+
+  async createChat(prepare) {
+    try {
+      const defaults = await api.getChatDefaults()
+      const project = startChoice(defaults.agent)
+      const matchingProjectEffort = project?.model === defaults.model ? project.effort : ''
+      const choice = defaults.model ? {
+        ...project,
+        model: defaults.model,
+        effort: defaults.effort || (lastChatEffort(defaults.agent, defaults.model) ?? matchingProjectEffort),
+      } : project
+      const created = await api.createChat(defaults.agent, choice)
+      set({ sessions: replaceSession(get().sessions, created) })
+      rememberSessionDestination('chat')
+      useNotices.getState().dismissKey(START_FAILED)
+      prepare?.(created)
+      await get().selectSession(created.id)
+      return true
+    } catch (err) {
+      fail(START_FAILED, err)
+      return false
+    }
+  },
+
+  async checkoutPullRequest(cwd, repository, number, head, branch, attach) {
+    const created = await api.checkoutGitBoardPullRequest(cwd, repository, number, head, branch, startChoice('native'))
+    set({ sessions: replaceSession(get().sessions, created) })
+    useNotices.getState().dismissKey(START_FAILED)
+    attach(created)
+    await get().selectSession(created.id)
   },
 
   async selectSession(id) {
@@ -468,7 +563,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     // A remembered chat shows at once; history stays 'loading' until it has
     // caught up, so what arrived meanwhile still counts as news.
     const cached = chats.get(id)
-    set({ activeId: id, chat: cached?.chat ?? initialChat(), olderBefore: cached?.before ?? null, olderLoading: false, olderError: null, pane: 'chat', history: 'loading', historyError: null })
+    set({ activeId: id, chat: cached?.chat ?? initialChat(), olderBefore: cached?.before ?? null, olderLoading: false, olderError: null, pane: 'chat', history: 'loading', historyError: null, messageFocus: undefined })
     connect(get, set)
     if (get().sessionsStatus === 'error') void fetchOpenSession(get, set, id)
     await resync(get, set, id)
@@ -502,14 +597,22 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     closeChat(set)
   },
 
-  async send(text, images) {
+  async send(text, images, goalBudget, onQueued) {
     const id = get().activeId
     if (!id || (!text.trim() && !images?.length)) return false
     try {
-      await (images?.length ? api.sendMessage(id, text, images) : api.sendMessage(id, text))
+      if (goalBudget !== undefined) {
+        await api.changeNativeGoal(id, { action: 'set', objective: text, tokenBudget: goalBudget, images })
+      } else {
+        await (images?.length ? api.sendMessage(id, text, images) : api.sendMessage(id, text))
+      }
       useNotices.getState().dismissKey('send')
       return true
     } catch (err) {
+      if (goalBudget === undefined) {
+        const queued = await queueAfterReviewConflict(id, text, images, err, onQueued)
+        if (queued !== undefined) return queued
+      }
       // The folder is gone: the chat says so in the composer's place.
       const session = get().sessions.find((s) => s.id === id)
       if ((err as { code?: unknown } | null)?.code === 'folder_gone' && session) {
@@ -527,7 +630,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     }
   },
 
-  async steer(text) {
+  async steer(text, onQueued) {
     const id = get().activeId
     if (!id || !text.trim()) return false
     try {
@@ -535,6 +638,8 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
       useNotices.getState().dismissKey('send')
       return true
     } catch (err) {
+      const queued = await queueAfterReviewConflict(id, text, undefined, err, onQueued)
+      if (queued !== undefined) return queued
       fail("Couldn't steer the turn", err, 'send')
       return false
     }
@@ -713,9 +818,22 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
   applyIncoming(ev) {
     useAttention.getState().ingest(ev, Date.now())
     recordAgentEvent()
-    chimeOnEvent(ev)
     const prev = lastSeqs[ev.sessionId]
     lastSeqs[ev.sessionId] = Math.max(prev ?? 0, ev.seq)
+    if (prev === undefined || ev.seq > prev) {
+      if (ev.type === 'review.started' || ev.type === 'review.finished' || ev.type === 'session.queue') {
+        set(({ workflowRevision }) => ({ workflowRevision: workflowRevision + 1 }))
+      }
+      chimeOnEvent(ev)
+      if (ev.type === 'turn.ended' && watchingHere(ev.sessionId)) {
+        const notice = goalNotice(ev.result)
+        if (notice) notify({ kind: 'info', ...notice, sessionId: ev.sessionId, key: `goal-${ev.sessionId}` })
+      }
+      if (ev.type === 'review.finished' && ev.review && (watchingHere(ev.sessionId) || watchingHere(ev.review.sourceId))) {
+        const title = autoReviewLabels[ev.review.status]
+        if (title) notify({ kind: 'info', text: title, sessionId: ev.sessionId, key: `review-${ev.sessionId}` })
+      }
+    }
     if (prev !== undefined && ev.seq > prev + 1) {
       // The hub dropped events for this slow consumer; the tray and quotas
       // may have missed some, so reload them.
@@ -729,7 +847,16 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
       removeSession(get, set, ev.sessionId)
       return
     }
+    if (ev.type === 'session.multi-run') void get().loadSessions()
     if (ev.session) set({ sessions: replaceSession(get().sessions, ev.session) })
+    const item = ev.item
+    if (ev.type === 'item.updated' && item?.kind === 'user_message' && item.status === 'completed' && !item.parentItemId && item.text) {
+      const sessions = get().sessions
+      const session = sessions.find((entry) => entry.id === ev.sessionId)
+      if (session?.agent === 'native' && !session.hasGitContextSources && splitGitReferences(item.text).references.length > 0) {
+        set({ sessions: replaceSession(sessions, { ...session, hasGitContextSources: true }) })
+      }
+    }
     if (ev.type === 'quota' && ev.quota) {
       quotaLists.update(ev.quota.agent, ev.quota)
       const quotas = get().quotas
@@ -789,7 +916,7 @@ function closeChat(set: (partial: Partial<SessionStore>) => void): void {
   olderDownload = null
   buffered = null
   dropQueued()
-  set({ activeId: null, chat: initialChat(), history: 'ready', historyError: null, olderBefore: null, olderLoading: false, olderError: null })
+  set({ activeId: null, chat: initialChat(), history: 'ready', historyError: null, olderBefore: null, olderLoading: false, olderError: null, messageFocus: undefined })
 }
 
 // removeSession forgets a deleted session and the subagents below it, with
@@ -1155,6 +1282,7 @@ export function resetStore(): void {
     searchError: null,
     quotasStatus: 'loading',
     nextRetryAt: null,
+    workflowRevision: 0,
   })
 }
 

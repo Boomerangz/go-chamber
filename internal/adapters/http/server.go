@@ -23,6 +23,7 @@ import (
 const CookieName = "gc_token"
 
 type Config struct {
+	NativeHandoffs NativeHandoffLauncher
 	// Version identifies the served build, unchanged by a process restart.
 	Version string
 	Monitor app.ServerMonitor
@@ -48,9 +49,26 @@ type Config struct {
 	// Complete suggests files and commands for the composer when non-nil.
 	Complete Completer
 	// ImagesDir stores images attached to messages when non-empty.
-	ImagesDir string
+	ImagesDir               string
+	OfficeDir               string
+	ReadWorkspaceAttachment func(ctx context.Context, cwd, path string, limit int) ([]byte, error)
 	// Worktrees creates worktree sessions and serves the diff panel when non-nil.
-	Worktrees Worktrees
+	Worktrees               Worktrees
+	Walkthroughs            *app.Walkthroughs
+	NativeReviews           *app.NativeReviews
+	PullRequests            *app.PullRequests
+	PullRequestPublications *app.PullRequestPublications
+	PullRequestActivity     *app.PullRequestActivity
+	GitBoard                *app.GitBoard
+	GitContextSources       app.GitContextSourceReader
+	MessageQueue            *app.MessageQueue
+	NativeMCP               *app.NativeMCPSettings
+	NativePermissionRules   *app.NativePermissionRules
+	NativeUsage             *app.NativeUsage
+	ProjectKnowledge        *app.ProjectKnowledge
+	ProjectKnowledgeRuns    *app.ProjectKnowledgeRuns
+	MultiRuns               *app.MultiRuns
+	ScheduledTasks          *app.ScheduledTasks
 	// History lists and imports sessions recorded outside go-chamber when non-nil.
 	History HistoryService
 	// Push registers browsers for notifications when non-nil.
@@ -100,6 +118,17 @@ func NewServer(cfg Config) http.Handler {
 	s.completeRoutes()
 	s.imageRoutes()
 	s.worktreeRoutes()
+	s.walkthroughRoutes()
+	s.nativeReviewRoutes()
+	s.gitBoardRoutes()
+	s.messageQueueRoutes()
+	s.nativeMCPRoutes()
+	s.nativePermissionRoutes()
+	s.nativeUsageRoutes()
+	s.projectKnowledgeRoutes()
+	s.multiRunRoutes()
+	s.nativeHandoffRoutes()
+	s.scheduledTaskRoutes()
 	s.historyRoutes()
 	s.pushRoutes()
 	s.renameRoutes()
@@ -107,6 +136,7 @@ func NewServer(cfg Config) http.Handler {
 	s.seenRoutes()
 	s.archiveRoutes()
 	s.fileRoutes()
+	s.officeRoutes()
 	if cfg.MCP != nil {
 		s.mux.Handle("/api/mcp", cfg.MCP)
 	}

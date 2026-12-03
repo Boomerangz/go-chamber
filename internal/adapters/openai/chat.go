@@ -51,21 +51,26 @@ func readChat(ctx context.Context, r io.Reader, source string, emit func(domain.
 				} `json:"delta"`
 			} `json:"choices"`
 			Usage *struct {
-				Input   int64 `json:"prompt_tokens"`
-				Output  int64 `json:"completion_tokens"`
+				Input   int64    `json:"prompt_tokens"`
+				Output  int64    `json:"completion_tokens"`
+				Cost    *float64 `json:"cost"`
 				Details struct {
 					Cached int64 `json:"cached_tokens"`
 				} `json:"prompt_tokens_details"`
+				OutputDetails struct {
+					Reasoning int64 `json:"reasoning_tokens"`
+				} `json:"completion_tokens_details"`
 			} `json:"usage"`
 		}
 		if json.Unmarshal(data, &chunk) != nil {
 			return false, errors.New("invalid chat stream event")
 		}
+		if chunk.Usage != nil {
+			result.Usage = domain.ModelUsage{Input: chunk.Usage.Input, Output: chunk.Usage.Output,
+				CachedInput: chunk.Usage.Details.Cached, Reasoning: chunk.Usage.OutputDetails.Reasoning, CostUSD: chunk.Usage.Cost}
+		}
 		if len(chunk.Error) > 0 && string(chunk.Error) != "null" {
 			return false, errors.New("model returned a chat stream error")
-		}
-		if chunk.Usage != nil {
-			result.Usage = domain.ModelUsage{Input: chunk.Usage.Input, Output: chunk.Usage.Output, CachedInput: chunk.Usage.Details.Cached}
 		}
 		for _, choice := range chunk.Choices {
 			if choice.Index != 0 {
@@ -139,10 +144,10 @@ func readChat(ctx context.Context, r io.Reader, source string, emit func(domain.
 		return false, nil
 	})
 	if err != nil {
-		return domain.ModelResult{}, err
+		return result, err
 	}
 	if (len(calls) > 0) != (finish == "tool_calls") {
-		return domain.ModelResult{}, errors.New("chat finish reason disagrees with tool calls")
+		return result, errors.New("chat finish reason disagrees with tool calls")
 	}
 	message := domain.ModelMessage{Role: "assistant", Text: text.String(), Reasoning: reasoning.String()}
 	indices := make([]int, 0, len(calls))
@@ -155,7 +160,7 @@ func readChat(ctx context.Context, r io.Reader, source string, emit func(domain.
 	for _, index := range indices {
 		call := calls[index]
 		if call.ID == "" || call.Name == "" || !objectJSON([]byte(call.Arguments.String())) || seen[call.ID] {
-			return domain.ModelResult{}, errors.New("invalid or duplicate chat tool call")
+			return result, errors.New("invalid or duplicate chat tool call")
 		}
 		seen[call.ID] = true
 		message.ToolCalls = append(message.ToolCalls, domain.ModelToolCall{ID: call.ID, Name: call.Name, Arguments: json.RawMessage(call.Arguments.String())})
@@ -173,7 +178,7 @@ func readChat(ctx context.Context, r io.Reader, source string, emit func(domain.
 	}
 	raw, err := json.Marshal([]any{replay})
 	if err != nil {
-		return domain.ModelResult{}, err
+		return result, err
 	}
 	message.Replay = domain.ModelReplay{Format: "chat-v1", Source: source, Data: raw}
 	result.Message = message

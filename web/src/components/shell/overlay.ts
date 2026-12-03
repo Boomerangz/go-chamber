@@ -2,9 +2,11 @@ import { create } from 'zustand'
 
 // Overlay is the keyboard sheet open over the app: the switcher, the
 // shortcut list or the settings.
-export type Overlay = 'switcher' | 'help' | 'settings' | null
+export type Overlay = 'switcher' | 'help' | 'settings' | 'multi-run' | 'new-session' | 'scheduled-tasks' | 'project-knowledge' | null
 
-export const useOverlay = create<{ overlay: Overlay }>(() => ({ overlay: null }))
+export const useOverlay = create<{ overlay: Overlay; multiRunFolder: string; multiRunSource?: string; multiRunGroup?: string; knowledgeFolder?: string; knowledgeEntry?: string }>(
+  () => ({ overlay: null, multiRunFolder: '' }),
+)
 
 // openShortcuts shows the shortcut list, as ? does.
 export function openShortcuts(): void {
@@ -14,4 +16,24 @@ export function openShortcuts(): void {
 // openSettings shows the settings, as a comma does.
 export function openSettings(): void {
   useOverlay.setState({ overlay: 'settings' })
+}
+
+export function openNewSessionDraft(): void {
+  useOverlay.setState({ overlay: 'new-session' })
+}
+
+export function openScheduledTasks(): void {
+  useOverlay.setState({ overlay: 'scheduled-tasks' })
+}
+
+export function openProjectKnowledge(folder: string, entry?: string): void {
+  useOverlay.setState({ overlay: 'project-knowledge', knowledgeFolder: folder, knowledgeEntry: entry })
+}
+
+export function openMultiRun(folder: string, source?: string): void {
+  useOverlay.setState({ overlay: 'multi-run', multiRunFolder: folder, multiRunSource: source, multiRunGroup: undefined })
+}
+
+export function openMultiRunGroup(folder: string, group: string): void {
+  useOverlay.setState({ overlay: 'multi-run', multiRunFolder: folder, multiRunSource: undefined, multiRunGroup: group })
 }

@@ -1,14 +1,14 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
-import type { ThemedToken } from 'shiki/core'
-import { ChevronsDownUp, ChevronsUpDown, Copy, Eye, RefreshCw, WrapText } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
+import { ChevronsDownUp, ChevronsUpDown, Copy, Eye, MessageSquarePlus, RefreshCw, WrapText } from 'lucide-react'
 import * as api from '../../lib/api'
-import { parseDiff, SIGNS, totals, type DiffStat as Counts, type DiffLine } from '../../lib/diff'
-import { langOf } from '../../lib/files'
+import { parseDiff, totals, type DiffStat as Counts } from '../../lib/diff'
 import { isTypingTarget } from '../../lib/hotkeys'
 import { usePending } from '../../lib/pending'
-import { changesViewOf, keepChangesScroll, keepOpenFiles } from '../../stores/changesView'
+import { changesViewOf, keepChangesScroll, keepOpenFiles, keepPullRequestView } from '../../stores/changesView'
 import { useLayoutStore } from '../../stores/layout'
 import { describeError, fail, notify } from '../../stores/notices'
+import { appendDraft } from '../../stores/drafts'
+import { changeScopeLabels } from '../../lib/walkthroughExport'
 import { useSessionStore } from '../../stores/session'
 import { useShellsWithin } from '../../stores/terminals'
 import { closingNote } from '../../lib/shells'
@@ -18,7 +18,13 @@ import { LoadFailed, LoadingLine } from '../ui/Loading'
 import MidCut from '../ui/MidCut'
 import GoneNote from '../ui/GoneNote'
 import PathText from '../ui/PathText'
-import { diffBody } from './diffBody'
+import { BinaryLine, DiffView } from './DiffView'
+import DiffCommentDialog, { type DiffCommentAnchor } from './DiffCommentDialog'
+import NativeReviewDialog from './NativeReviewDialog'
+import PullRequestChanges from './PullRequestChanges'
+import { focusIn } from '../shell/focus'
+import { matches } from '../chat/useMedia'
+import ChangesWalkthrough from './ChangesWalkthrough'
 import './DiffPanel.css'
 
 const statusLabel: Record<string, string> = { A: 'added', M: 'modified', D: 'deleted', R: 'renamed', C: 'copied', T: 'type changed', '?': 'untracked' }
@@ -26,9 +32,6 @@ const statusLabel: Record<string, string> = { A: 'added', M: 'modified', D: 'del
 // deleted struck, untracked dashed (not yet part of the repository).
 const statusMark: Record<string, string> = { A: 'solid', C: 'solid', M: 'hollow', R: 'hollow', T: 'hollow', D: 'struck', '?': 'dashed' }
 
-// A diff longer than this shows its head until asked for the rest: React
-// renders every line as an element.
-const DIFF_LINE_LIMIT = 2000
 // While a turn runs the list is checked this often, so the panel follows
 // the agent's edits instead of waiting for the turn to end.
 export const POLL_MS = 5000
@@ -37,8 +40,6 @@ export const POLL_MS = 5000
 function countLines(diff: string): Counts {
   return totals(parseDiff(diff).map((l) => ({ added: l.kind === 'add' ? 1 : 0, removed: l.kind === 'del' ? 1 : 0 })))
 }
-
-const count = (n: number) => n.toLocaleString('en-US')
 
 const clock = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 
@@ -69,11 +70,41 @@ interface FileDiff {
 // DiffPanel shows what the session's folder changed: against the commit a
 // worktree branched from, otherwise against HEAD.
 export default function DiffPanel({ sessionId }: { sessionId: string | null }) {
-  return <SessionDiffPanel key={sessionId} sessionId={sessionId} />
+  return <ScopedChanges key={sessionId} sessionId={sessionId} />
 }
 
-function SessionDiffPanel({ sessionId }: { sessionId: string | null }) {
+function ScopedChanges({ sessionId }: { sessionId: string | null }) {
+  const [scope, setScope] = useState<api.ChangeScope>('')
+  const [pullRequest, setPullRequest] = useState(() => !!sessionId && !!changesViewOf(sessionId).pullRequest?.visible)
+  const movingFocus = useRef(false)
+  const pickScope = (next: api.ChangeScope) => {
+    movingFocus.current = true
+    setScope(next)
+  }
+  const bindScope = useCallback((field: HTMLSelectElement | null) => {
+    if (field && movingFocus.current) {
+      movingFocus.current = false
+      field.focus({ preventScroll: true })
+    }
+  }, [])
+  const showPullRequest = (visible: boolean) => {
+    if (sessionId) keepPullRequestView(sessionId, { visible })
+    setPullRequest(visible)
+  }
+  if (pullRequest && sessionId) return <PullRequestChanges sessionId={sessionId} onBack={() => showPullRequest(false)} />
+  return <SessionDiffPanel key={scope} sessionId={sessionId} scope={scope} onScope={pickScope} bindScope={bindScope}
+    onPullRequest={() => showPullRequest(true)} />
+}
+
+function SessionDiffPanel({ sessionId, scope, onScope, bindScope, onPullRequest }: {
+  sessionId: string | null
+  scope: api.ChangeScope
+  onScope: (scope: api.ChangeScope) => void
+  bindScope: (field: HTMLSelectElement | null) => void
+  onPullRequest: () => void
+}) {
   const session = useSessionStore((s) => s.sessions.find((x) => x.id === sessionId))
+  const viewId = sessionId && (scope ? `${sessionId}/${scope}` : sessionId)
   const wrap = useLayoutStore((s) => s.wrap)
   const toggleWrap = useLayoutStore((s) => s.toggleWrap)
   const [changes, setChanges] = useState<api.Changes | null>(null)
@@ -89,18 +120,20 @@ function SessionDiffPanel({ sessionId }: { sessionId: string | null }) {
   const [asked, setAsked] = useState<number | null>(null)
   // open lists the expanded files; diffs holds what each one loaded. The
   // files a session had open come back with the panel.
-  const [open, setOpen] = useState<string[]>(() => (sessionId ? changesViewOf(sessionId).open : []))
+  const [open, setOpen] = useState<string[]>(() => (viewId ? changesViewOf(viewId).open : []))
   const [diffs, setDiffs] = useState<Record<string, FileDiff>>({})
   const [counts, setCounts] = useState<Record<string, Counts>>({})
   const [viewing, setViewing] = useState<string | null>(null)
+  const [comment, setComment] = useState<DiffCommentAnchor>()
+  const [reviewing, setReviewing] = useState(false)
   const requests = useRef<Record<string, number>>({})
   const signatures = useRef<Record<string, string>>({})
   const polled = useRef(false)
   const openRef = useRef(open)
   useEffect(() => {
     openRef.current = open
-    if (sessionId) keepOpenFiles(sessionId, open)
-  }, [open, sessionId])
+    if (viewId) keepOpenFiles(viewId, open)
+  }, [open, viewId])
   useEffect(() => {
     const pending = requests
     return () => {
@@ -120,14 +153,14 @@ function SessionDiffPanel({ sessionId }: { sessionId: string | null }) {
     // A refetch keeps showing the old diff until the new one lands.
     setDiffs((d) => ({ ...d, [path]: { text: d[path]?.text, loading: true } }))
     try {
-      const result = await api.getFileDiff(sessionId, path)
+      const result = await api.getFileDiff(sessionId, path, scope)
       if (request !== requests.current[path]) return
       setDiffs((d) => ({ ...d, [path]: { text: result.diff, loading: false } }))
       setCounts((c) => ({ ...c, [path]: countLines(result.diff) }))
     } catch (err) {
       if (request === requests.current[path]) setDiffs((d) => ({ ...d, [path]: { text: d[path]?.text, loading: false, error: describeError(err) } }))
     }
-  }, [sessionId])
+  }, [sessionId, scope])
 
   const forget = useCallback((paths: string[]) => {
     if (paths.length === 0) return
@@ -149,7 +182,7 @@ function SessionDiffPanel({ sessionId }: { sessionId: string | null }) {
     const key = `${status}:${tick}:${poll}`
     const quiet = polled.current
     polled.current = false
-    api.getChanges(sessionId).then(
+    api.getChanges(sessionId, scope).then(
       (c) => {
         if (!alive) return
         setChanges(c)
@@ -180,7 +213,7 @@ function SessionDiffPanel({ sessionId }: { sessionId: string | null }) {
     return () => {
       alive = false
     }
-  }, [sessionId, status, tick, poll, fetchDiff, forget])
+  }, [sessionId, scope, status, tick, poll, fetchDiff, forget])
 
   // Poll while a turn runs and the page is in view.
   const running = status === 'running'
@@ -240,23 +273,30 @@ function SessionDiffPanel({ sessionId }: { sessionId: string | null }) {
   // The panel comes back scrolled where the owner left it, once the list and
   // the open diffs are in (until then it is too short to get there).
   const panel = useRef<HTMLElement>(null)
+  const openWalkthroughFile = (path: string) => {
+    if (!open.includes(path)) toggle(path)
+    const target = [...(panel.current?.querySelectorAll<HTMLButtonElement>('.diff-file-toggle') ?? [])]
+      .find((button) => button.closest<HTMLElement>('.diff-file')?.dataset.path === path)
+    target?.focus({ preventScroll: true })
+    target?.scrollIntoView?.({ block: 'nearest' })
+  }
   const placed = useRef(false)
   const ready = Boolean(listError) || goneHere || (settled !== null && open.every((p) => diffs[p] !== undefined && !diffs[p].loading))
   useLayoutEffect(() => {
     const el = panel.current
-    if (placed.current || !sessionId || !el) return
-    const scroll = changesViewOf(sessionId).scroll
+    if (placed.current || !viewId || !el) return
+    const scroll = changesViewOf(viewId).scroll
     if (scroll > 0) el.scrollTop = scroll
     if (ready || scroll === 0) placed.current = true
   })
   useEffect(() => {
     const el = panel.current
-    if (!el || !sessionId) return
+    if (!el || !viewId) return
     let frame = 0
     const save = () => {
       frame = 0
       // Until the place is back, scrolling is the page's, not the owner's.
-      if (placed.current) keepChangesScroll(sessionId, el.scrollTop)
+      if (placed.current) keepChangesScroll(viewId, el.scrollTop)
     }
     const onScroll = () => {
       if (!frame) frame = requestAnimationFrame(save)
@@ -266,7 +306,7 @@ function SessionDiffPanel({ sessionId }: { sessionId: string | null }) {
       el.removeEventListener('scroll', onScroll)
       if (frame) cancelAnimationFrame(frame)
     }
-  }, [sessionId])
+  }, [viewId])
 
   const [head, headHeight] = useHeight<HTMLElement>()
   const total = totals(files)
@@ -275,6 +315,12 @@ function SessionDiffPanel({ sessionId }: { sessionId: string | null }) {
   // A folder that is gone has nothing to list and nothing to retry; one
   // that came back lists again.
   const folderGone = !session?.worktree?.removed && (goneHere || (Boolean(session?.folderGone) && !changes))
+  const onComment = session?.agent === 'native' && !folderGone && !session.worktree?.removed
+    ? (anchor: DiffCommentAnchor) => setComment(anchor.outdated ? anchor : { ...anchor, location: changes?.location })
+    : undefined
+  const reviewScope = scope || (session?.worktree ? '' : 'uncommitted')
+  const canReview = session?.agent === 'native' && !session.archivedAt && !folderGone && !listError &&
+    !session.worktree?.removed && changes?.repository && files.length > 0
 
   if (!sessionId) return <p className="tray-empty">Open a session to see its changes</p>
   return (
@@ -316,8 +362,31 @@ function SessionDiffPanel({ sessionId }: { sessionId: string | null }) {
           )}
         </span>
       </header>
+      {session?.agent === 'native' && !session.archivedAt && !folderGone && !session.worktree?.removed && (
+        <div className="pull-request-entry">
+          <button type="button" className="btn btn-xs" onClick={onPullRequest}>Pull request</button>
+        </div>
+      )}
+      {session?.agent === 'native' && !folderGone && !session.worktree?.removed && (scope || changes?.repository) && (
+        <div className="diff-scope">
+          <label>
+            <span>Scope</span>
+            <select ref={bindScope} className="field field-sm" aria-label="Change scope" value={scope}
+              onChange={(event) => onScope(event.target.value as api.ChangeScope)}>
+              <option value="">{session.worktree ? 'Session changes' : 'All uncommitted'}</option>
+              {session.worktree && <option value="uncommitted">All uncommitted</option>}
+              <option value="staged">Staged</option>
+              <option value="unstaged">Unstaged</option>
+              <option value="branch">This branch</option>
+            </select>
+          </label>
+          {canReview && <button type="button" className="btn btn-xs" onClick={() => setReviewing(true)}>Review</button>}
+        </div>
+      )}
+      {/* Only the complete session view can estimate how many changes
+          removal would discard. A scoped view uses Git's dirty check. */}
       {session?.worktree && !session.worktree.removed && (
-        <WorktreeBar session={session} worktree={session.worktree} changed={files.length} commits={changes?.commits ?? 0} />
+        <WorktreeBar session={session} worktree={session.worktree} changed={scope ? 0 : files.length} commits={changes?.commits ?? 0} />
       )}
       {session?.worktree?.removed && <RemovedWorktree worktree={session.worktree} />}
       {folderGone && session && (
@@ -335,6 +404,10 @@ function SessionDiffPanel({ sessionId }: { sessionId: string | null }) {
         <p className="tray-empty">This folder is not a git repository.</p>
       )}
       {changes?.repository && files.length === 0 && <p className="tray-empty">No changes</p>}
+      {session?.agent === 'native' && changes?.repository && !folderGone && !listError && (
+        <ChangesWalkthrough sessionId={sessionId} scope={scope} files={files} reloadKey={settled}
+          onOpenFile={openWalkthroughFile} onComment={onComment} />
+      )}
       {changes?.repository && files.length > 0 && (
         <ul className="diff-files">
           {files.map((f) => (
@@ -348,12 +421,25 @@ function SessionDiffPanel({ sessionId }: { sessionId: string | null }) {
               onToggle={() => toggle(f.path)}
               onRetry={() => void fetchDiff(f.path)}
               onView={f.status === 'D' ? undefined : () => setViewing(f.path)}
+              onComment={onComment}
             />
           ))}
         </ul>
       )}
       {viewing && (
         <FileViewer sessionId={sessionId} path={root ? `${root.replace(/\/$/, '')}/${viewing}` : viewing} label={viewing} onClose={() => setViewing(null)} />
+      )}
+      {reviewing && session && <NativeReviewDialog session={session} scope={reviewScope} onClose={() => setReviewing(false)} />}
+      {comment && onComment && (
+        <DiffCommentDialog anchor={comment}
+          scope={scope || session?.worktree ? changeScopeLabels[scope] : changeScopeLabels.uncommitted}
+          onClose={() => setComment(undefined)}
+          onAdd={(text) => {
+            appendDraft(sessionId, text)
+            setComment(undefined)
+            if (matches('(pointer: coarse)')) useSessionStore.getState().setPane('chat')
+            else focusIn('.chat .composer :is(textarea, .composer-editor)', 'chat')
+          }} />
       )}
     </section>
   )
@@ -368,6 +454,7 @@ function FileRow(props: {
   onToggle: () => void
   onRetry: () => void
   onView?: () => void
+  onComment?: (anchor: DiffCommentAnchor) => void
 }) {
   const { file: f, counts, isOpen, diff, wrap } = props
   const { base, dir } = splitPath(f.path)
@@ -375,7 +462,7 @@ function FileRow(props: {
   const label = statusLabel[f.status] ?? f.status
   const busy = Boolean(diff?.loading)
   return (
-    <li className="diff-file" aria-busy={busy || undefined}>
+    <li className="diff-file" data-path={props.file.path} aria-busy={busy || undefined}>
       <div className="diff-file-head">
         <button
           type="button"
@@ -420,6 +507,12 @@ function FileRow(props: {
           )}
         </button>
         <span className="diff-file-actions">
+          {props.onComment && (
+            <button type="button" className="btn btn-ghost btn-icon" aria-label={`Comment on file ${f.path}`} title="Comment on file"
+              onClick={() => props.onComment?.({ path: f.path })}>
+              <MessageSquarePlus {...icon(14)} />
+            </button>
+          )}
           <button type="button" className="btn btn-ghost btn-icon" aria-label="Copy path" title="Copy path" onClick={() => void copy(f.path, 'path', 'copy-path')}>
             <Copy {...icon(14)} />
           </button>
@@ -436,7 +529,8 @@ function FileRow(props: {
       {isOpen && f.binary && <BinaryLine onView={props.onView} />}
       {isOpen && !f.binary && diff?.error && <LoadFailed onRetry={props.onRetry}>{`Couldn't load the diff: ${diff.error}`}</LoadFailed>}
       {isOpen && !f.binary && !diff?.error && diff?.text === undefined && <LoadingLine>loading diff…</LoadingLine>}
-      {isOpen && !f.binary && !diff?.error && diff?.text !== undefined && <DiffView diff={diff.text} path={f.path} wrap={wrap} onView={props.onView} />}
+      {isOpen && !f.binary && !diff?.error && diff?.text !== undefined && <DiffView diff={diff.text} path={f.path} wrap={wrap} onView={props.onView}
+        onComment={props.onComment ? (line) => props.onComment?.({ path: f.path, line }) : undefined} />}
     </li>
   )
 }
@@ -453,100 +547,6 @@ function useHeight<T extends HTMLElement>(): [(el: T | null) => void, number | u
     observer.current.observe(el)
   }, [])
   return [ref, height]
-}
-
-// BinaryLine stands in for a diff git can't print.
-function BinaryLine({ onView }: { onView?: () => void }) {
-  return (
-    <p className="diff-none">
-      <span>binary file</span>
-      {onView && (
-        <>
-          {' · '}
-          <button type="button" className="act-link diff-view-link" onClick={onView}>
-            View
-          </button>
-        </>
-      )}
-    </p>
-  )
-}
-
-// useTokens colours the code of a diff's lines in the file's language once
-// its grammar loads; until then (or for an unknown language) lines stay ink.
-function useTokens(lines: DiffLine[], lang: string | undefined): (ThemedToken[] | undefined)[] | undefined {
-  const code = useMemo(() => lines.filter((l) => l.kind !== 'meta' && l.kind !== 'hunk').map((l) => l.text).join('\n'), [lines])
-  const [result, setResult] = useState<{ code: string; tokens: ThemedToken[][] }>()
-  useEffect(() => {
-    if (!lang || !code) return
-    let live = true
-    import('../../lib/highlight')
-      .then(({ tokenize }) => tokenize(code, lang))
-      .then((t) => live && t && setResult({ code, tokens: t }))
-      .catch(() => {})
-    return () => {
-      live = false
-    }
-  }, [code, lang])
-  return useMemo(() => {
-    if (result?.code !== code) return undefined
-    let i = 0
-    return lines.map((l) => (l.kind === 'meta' || l.kind === 'hunk' ? undefined : result.tokens[i++]))
-  }, [lines, result, code])
-}
-
-// DiffView renders a unified diff with old and new line numbers and a sign
-// column, the first DIFF_LINE_LIMIT lines until asked for all.
-export function DiffView({ diff, path = '', wrap = false, onView }: { diff: string; path?: string; wrap?: boolean; onView?: () => void }) {
-  const [all, setAll] = useState(false)
-  const body = useMemo(() => diffBody(parseDiff(diff)), [diff])
-  const lines = body.lines
-  const shown = useMemo(() => (all ? lines : lines.slice(0, DIFF_LINE_LIMIT)), [all, lines])
-  const tokens = useTokens(shown, langOf(path))
-  if (body.binary) return <BinaryLine onView={onView} />
-  const note = body.note && <p className="diff-note">{body.note}</p>
-  if (lines.length === 0) return note || <p className="diff-none">No textual difference</p>
-  const widest = shown.reduce((n, l) => Math.max(n, l.old ?? 0, l.new ?? 0), 0)
-  const style = { '--ln': `${Math.max(2, String(widest).length)}ch` } as CSSProperties
-  return (
-    <>
-      {note}
-      <pre className="diff-view" data-wrap={wrap || undefined} style={style}>
-        {shown.map((line, i) => (
-          <div key={i} className={`diff-${line.kind === 'meta' ? 'meta' : line.kind === 'hunk' ? 'hunk' : line.kind}`}>
-            {line.kind === 'meta' || line.kind === 'hunk' ? (
-              <span className="diff-code diff-wide">{line.text}</span>
-            ) : (
-              <>
-                <span className="diff-ln" aria-hidden="true">{line.old ?? ''}</span>
-                <span className="diff-ln" aria-hidden="true">{line.new ?? ''}</span>
-                <span className="diff-sign">{SIGNS[line.kind]}</span>
-                <span className="diff-code">{colour(line.text, tokens?.[i])}</span>
-              </>
-            )}
-          </div>
-        ))}
-      </pre>
-      {shown.length < lines.length && (
-        <p className="diff-more">
-          <span>{`showing ${count(shown.length)} of ${count(lines.length)} lines`}</span>
-          {' · '}
-          <button type="button" className="act-link" onClick={() => setAll(true)}>
-            show all {count(lines.length)} lines
-          </button>
-        </p>
-      )}
-    </>
-  )
-}
-
-function colour(text: string, tokens: ThemedToken[] | undefined): ReactNode {
-  if (!tokens) return text
-  return tokens.map((t, j) => (
-    <span key={j} style={t.htmlStyle as CSSProperties}>
-      {t.content}
-    </span>
-  ))
 }
 
 // lossOf says what removing a worktree loses. The listed changes are

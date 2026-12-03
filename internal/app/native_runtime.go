@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -26,18 +27,23 @@ type NativeTools interface {
 }
 
 type NativeRuntimeConfig struct {
-	SessionID      domain.SessionID
-	Conversation   domain.Conversation
-	Model          ModelClient
-	Tools          NativeTools
-	Repo           ConversationRepo
-	Instructions   string
-	ContextWindow  int
-	LoadImages     func(context.Context, []Image) ([]domain.ModelImage, error)
-	PermissionMode string
-	StopTask       func(context.Context, string) error
-	OnClose        func()
-	OnInterrupt    func()
+	SessionID         domain.SessionID
+	Conversation      domain.Conversation
+	Model             ModelClient
+	Tools             NativeTools
+	PrepareTools      func(context.Context) ([]string, error)
+	Repo              ConversationRepo
+	Instructions      string
+	ContextWindow     int
+	LoadImages        func(context.Context, []Image) ([]domain.ModelImage, error)
+	LoadWorkspaceFile func(context.Context, string, int) (string, error)
+	LoadProjectPins   func(context.Context) ([]domain.ProjectEntry, error)
+	OfficeDir         string
+	PermissionMode    string
+	PermissionRule    func(context.Context, domain.ModelToolCall) (domain.NativePermissionEffect, error)
+	StopTask          func(context.Context, string) error
+	OnClose           func()
+	OnInterrupt       func()
 	// GoalAuditor names the model that audits goal progress; empty means
 	// the conversation's own model.
 	GoalAuditor string
@@ -46,33 +52,50 @@ type NativeRuntimeConfig struct {
 }
 
 type NativeRuntime struct {
-	cfg            NativeRuntimeConfig
-	events         chan domain.Event
-	eventMu        sync.RWMutex
-	ctx            context.Context
-	cancel         context.CancelFunc
-	mu             sync.Mutex
-	running        bool
-	acceptingSteer bool
-	closed         bool
-	turnCancel     context.CancelFunc
-	steering       []steered
-	answers        map[domain.RequestID]chan RequestAnswer
-	grants         map[string]bool
+	cfg               NativeRuntimeConfig
+	events            chan domain.Event
+	eventMu           sync.RWMutex
+	ctx               context.Context
+	cancel            context.CancelFunc
+	turnMu            sync.Mutex // Orders the end event before a following turn can start.
+	mu                sync.Mutex
+	backgroundMu      sync.Mutex
+	background        int
+	running           bool
+	acceptingSteer    bool
+	closed            bool
+	turnCancel        context.CancelFunc
+	steering          []steered
+	answers           map[domain.RequestID]chan RequestAnswer
+	grants            map[nativeGrant]bool
+	projectReferences string // Built once on the turn goroutine, never stored in history.
 	// measured is what the provider counted for the request over the first
 	// measuredAt messages; compactRetryAt holds off another automatic
 	// compaction until the context reaches it. Only the turn goroutine
 	// touches them.
 	measured       int
 	measuredAt     int
+	measuredModel  string
 	compactRetryAt int
 	wg             sync.WaitGroup
 	closeOnce      sync.Once
 }
 
+type nativeGrant struct {
+	tool string
+	args string
+}
+
 func NewNativeRuntime(cfg NativeRuntimeConfig) *NativeRuntime {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &NativeRuntime{cfg: cfg, events: make(chan domain.Event, 128), ctx: ctx, cancel: cancel, answers: map[domain.RequestID]chan RequestAnswer{}, grants: map[string]bool{}}
+	if cfg.Conversation.Usage.Messages == 0 {
+		for _, message := range cfg.Conversation.Messages {
+			if !message.Summary {
+				cfg.Conversation.Usage.Messages++
+			}
+		}
+	}
+	return &NativeRuntime{cfg: cfg, events: make(chan domain.Event, 128), ctx: ctx, cancel: cancel, answers: map[domain.RequestID]chan RequestAnswer{}, grants: map[nativeGrant]bool{}}
 }
 func (r *NativeRuntime) Running() bool               { r.mu.Lock(); defer r.mu.Unlock(); return r.running }
 func (r *NativeRuntime) SessionID() domain.SessionID { return r.cfg.SessionID }
@@ -81,6 +104,14 @@ func (r *NativeRuntime) SelectedSettings() (string, string, string) {
 }
 func (r *NativeRuntime) NativeID() string            { return r.cfg.Conversation.ID }
 func (r *NativeRuntime) Events() <-chan domain.Event { return r.events }
+func (r *NativeRuntime) DelegateNative(ctx context.Context, input NativeDelegationInput, title string) (domain.SessionSnapshot, error) {
+	delegator, ok := r.cfg.Tools.(nativeDelegationRuntime)
+	if !ok {
+		return domain.SessionSnapshot{}, ErrNativeDelegationUnavailable
+	}
+	return delegator.DelegateNative(ctx, input, title)
+}
+
 func (r *NativeRuntime) Emit(ev domain.Event) {
 	r.eventMu.RLock()
 	defer r.eventMu.RUnlock()
@@ -94,19 +125,79 @@ func (r *NativeRuntime) Emit(ev domain.Event) {
 	}
 }
 func (r *NativeRuntime) Send(ctx context.Context, turn domain.TurnID, text string) error {
-	return r.send(ctx, turn, text, nil)
+	return r.send(ctx, turn, r.messageWithAttachments(ctx, text, nil), nil, nativeTurnOptions{})
 }
 func (r *NativeRuntime) SendImages(ctx context.Context, turn domain.TurnID, text string, images []Image) error {
-	if r.cfg.LoadImages == nil {
-		return ErrImagesUnsupported
-	}
-	loaded, err := r.cfg.LoadImages(ctx, images)
+	loaded, err := r.loadTurnImages(ctx, images)
 	if err != nil {
 		return err
 	}
-	return r.send(ctx, turn, text, loaded)
+	return r.send(ctx, turn, r.messageWithAttachments(ctx, text, images), loaded, nativeTurnOptions{})
 }
-func (r *NativeRuntime) send(ctx context.Context, turn domain.TurnID, text string, images []domain.ModelImage) error {
+
+func (r *NativeRuntime) loadTurnImages(ctx context.Context, images []Image) ([]domain.ModelImage, error) {
+	if len(images) == 0 {
+		return nil, nil
+	}
+	if r.cfg.LoadImages == nil {
+		return nil, ErrImagesUnsupported
+	}
+	return r.cfg.LoadImages(ctx, images)
+}
+
+func (r *NativeRuntime) SendGoal(ctx context.Context, turn domain.TurnID, command GoalCommand, images []Image) error {
+	loaded, err := r.loadTurnImages(ctx, images)
+	if err != nil {
+		return err
+	}
+	var attachmentContext string
+	if command.Kind == "set" && !command.savedPlan && (command.draft != "" || localTextMarker.MatchString(command.Objective) || officeAttachmentMarker.MatchString(command.Objective)) {
+		draft := command.draft
+		if draft == "" {
+			draft = command.Objective
+		}
+		command.Objective, attachmentContext = r.splitMessageAttachments(ctx, draft, images)
+	} else {
+		command.Objective = nativeImageReferences(command.Objective, images)
+	}
+	if command.Kind == "set" && command.extraOffice != "" {
+		office, _ := r.splitMessageAttachments(ctx, command.extraOffice, nil)
+		attachmentContext += office
+	}
+	return r.send(ctx, turn, "", loaded, nativeTurnOptions{goal: &command, goalContext: attachmentContext})
+}
+
+// SendBackgroundResult keeps the child counted until the new parent turn is
+// visible on the same event stream.
+func (r *NativeRuntime) SendBackgroundResult(ctx context.Context, turn domain.TurnID, text string, delivered func()) error {
+	return r.send(ctx, turn, text, nil, nativeTurnOptions{onStart: delivered})
+}
+
+func (r *NativeRuntime) TrackBackgroundTask() func() {
+	r.changeBackgroundCount(1)
+	return sync.OnceFunc(func() { r.changeBackgroundCount(-1) })
+}
+
+func (r *NativeRuntime) changeBackgroundCount(delta int) {
+	r.backgroundMu.Lock()
+	defer r.backgroundMu.Unlock()
+	r.background += delta
+	count := r.background
+	r.Emit(domain.Event{Type: domain.EventBackgroundWork, BackgroundCount: &count})
+}
+
+type nativeTurnOptions struct {
+	onStart        func()
+	goal           *GoalCommand
+	goalContext    string
+	reviewResult   chan<- domain.TurnResult
+	autoReview     bool
+	reviewReadOnly bool
+}
+
+func (r *NativeRuntime) send(ctx context.Context, turn domain.TurnID, text string, images []domain.ModelImage, options nativeTurnOptions) error {
+	r.turnMu.Lock()
+	defer r.turnMu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -119,18 +210,38 @@ func (r *NativeRuntime) send(ctx context.Context, turn domain.TurnID, text strin
 		return domain.ErrSessionBusy
 	}
 	r.running = true
-	r.acceptingSteer = true
+	r.acceptingSteer = options.reviewResult == nil
 	turnCtx, cancel := context.WithCancel(r.ctx)
+	if model, ok := ctx.Value(nativeTurnModelKey{}).(nativeTurnModel); ok && model.session == r.cfg.SessionID {
+		turnCtx = context.WithValue(turnCtx, nativeTurnModelKey{}, model)
+	}
 	r.turnCancel = cancel
+	var stopRequestCancellation func() bool
+	if options.reviewResult != nil {
+		stopRequestCancellation = context.AfterFunc(ctx, cancel)
+	}
 	r.wg.Go(func() {
-		result := r.runTurn(turnCtx, turn, text, images)
+		r.Emit(domain.Event{Type: domain.EventTurnStarted})
+		if options.onStart != nil {
+			options.onStart()
+		}
+		result := r.runTurn(turnCtx, turn, text, images, options)
+		result.AutoReview = options.autoReview
+		if stopRequestCancellation != nil {
+			stopRequestCancellation()
+		}
 		cancel()
+		r.turnMu.Lock()
 		r.mu.Lock()
 		r.running = false
 		r.turnCancel = nil
 		r.mu.Unlock()
+		r.reportContext(r.ctx)
 		r.Emit(domain.Event{Type: domain.EventTurnEnded, Result: &result})
-		if r.cfg.OnTurnEnd != nil {
+		r.turnMu.Unlock()
+		if options.reviewResult != nil {
+			options.reviewResult <- result
+		} else if r.cfg.OnTurnEnd != nil {
 			r.cfg.OnTurnEnd(result)
 		}
 	})
@@ -142,7 +253,7 @@ func (r *NativeRuntime) send(ctx context.Context, turn domain.TurnID, text strin
 type steered struct{ text, notice string }
 
 func (r *NativeRuntime) Steer(ctx context.Context, text string) error {
-	return r.SteerWithNotice(ctx, text, "")
+	return r.SteerWithNotice(ctx, r.messageWithAttachments(ctx, text, nil), "")
 }
 
 // SteerWithNotice queues input the runtime's owner produced, such as a
@@ -213,26 +324,38 @@ func (r *NativeRuntime) persist() error {
 	defer cancel()
 	return r.cfg.Repo.SaveConversation(ctx, r.cfg.Conversation)
 }
-func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text string, images []domain.ModelImage) (result domain.TurnResult) {
-	r.Emit(domain.Event{Type: domain.EventTurnStarted})
+func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text string, images []domain.ModelImage, options nativeTurnOptions) (result domain.TurnResult) {
+	if model := r.modelFor(ctx).model; model != r.measuredModel {
+		r.measuredModel = model
+		r.measured, r.measuredAt, r.compactRetryAt = 0, 0, 0
+	}
 	r.cfg.Conversation.Busy = true
-	goalReply, goalPrompt, goalCommand := r.goalCommand(text)
+	var goalReply, goalPrompt string
+	var goalCommand bool
+	if options.goal != nil {
+		goalReply, goalPrompt, goalCommand = r.applyGoalCommand(*options.goal)
+	} else {
+		goalReply, goalPrompt, goalCommand = r.goalCommand(text)
+	}
 	if goalCommand {
 		r.notice(turn, goalReply)
 		r.ReportGoal()
 		text = goalPrompt
+		if goalPrompt != "" {
+			text += options.goalContext
+		}
 	}
 	settled := goalCommand && goalPrompt == ""
+	pursued := false
 	if text != "/compact" && !settled {
-		r.cfg.Conversation.Messages = append(r.cfg.Conversation.Messages, domain.ModelMessage{Role: "user", Text: text, Images: images})
+		r.refreshProjectReferences(ctx, turn)
+		r.appendContextMessage(domain.ModelMessage{Role: "user", Text: text, Images: images})
 	}
-	var charged int64
 	defer func() {
 		r.finishSteering(turn)
 		// A goal is active only while its turn runs: any exit that left it
 		// active was cut short.
 		if g := r.cfg.Conversation.Goal; g.Active() {
-			g.Spend(result.InputTokens + result.OutputTokens - charged)
 			reason := "turn failed: " + result.Error
 			if ctx.Err() != nil {
 				reason = "stopped by the user"
@@ -250,12 +373,21 @@ func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text st
 		if ctx.Err() != nil {
 			result.Stopped = true
 		}
+		if goalCommand || pursued {
+			result.Goal = &domain.GoalTurnResult{}
+			if goal := r.cfg.Conversation.Goal; pursued && goal != nil {
+				result.Goal = &domain.GoalTurnResult{Status: goal.Status, Objective: goal.Objective, Note: goal.Note}
+			}
+		}
 	}()
 	if settled {
 		return domain.TurnResult{Text: goalReply}
 	}
 	if err := r.persist(); err != nil {
 		return nativeFailure(err)
+	}
+	if options.reviewResult != nil && !options.autoReview {
+		return r.reviewHandoff(ctx, turn)
 	}
 	if text == "/compact" {
 		reply := "Context compacted."
@@ -267,37 +399,77 @@ func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text st
 		r.notice(turn, reply)
 		return domain.TurnResult{Text: reply}
 	}
+	if r.cfg.PrepareTools != nil {
+		changed, err := r.cfg.PrepareTools(ctx)
+		if len(changed) != 0 {
+			invalidated := make(map[string]bool, len(changed))
+			for _, name := range changed {
+				invalidated[name] = true
+			}
+			for grant := range r.grants {
+				if invalidated[grant.tool] {
+					delete(r.grants, grant)
+				}
+			}
+		}
+		if err != nil && ctx.Err() == nil {
+			r.notice(turn, "MCP: "+err.Error())
+		}
+	}
 	for step := 0; step < 100; step++ {
 		if err := ctx.Err(); err != nil {
 			return nativeFailure(err)
 		}
 		r.drainSteering(turn)
+		goal := r.cfg.Conversation.Goal
+		pursuing := goal.Active()
+		pursued = pursued || pursuing
+		goal.Spend(0)
+		if pursuing && r.stopAtGoalBudget(turn, goal) {
+			return result
+		}
 		if err := r.persist(); err != nil {
 			return nativeFailure(err)
 		}
-		if r.needsCompaction() {
+		if r.needsCompaction(ctx) {
 			if err := r.autoCompact(ctx, turn); err != nil {
 				return nativeFailure(err)
 			}
+			if pursuing && r.stopAtGoalBudget(turn, goal) {
+				return result
+			}
 		}
-		message, usage, err := r.infer(ctx, turn)
+		message, usage, err := r.infer(ctx, turn, false)
+		budgetReached := pursuing && r.stopAtGoalBudget(turn, goal)
 		r.measure(usage, len(r.cfg.Conversation.Messages))
 		result.InputTokens += usage.Input
 		result.OutputTokens += usage.Output
+		if usage.CostUSD != nil {
+			result.CostUSD += *usage.CostUSD
+		}
 		if err != nil {
 			result.IsError = true
 			result.Error = err.Error()
 			return result
 		}
-		r.cfg.Conversation.Messages = append(r.cfg.Conversation.Messages, message)
+		r.cfg.Conversation.Usage.Last = usage
+		r.appendContextMessage(message)
 		// Commit an explicit unknown outcome for EVERY call before running any tool.
 		// A crash never leaves a call to be blindly replayed on resume.
 		start := len(r.cfg.Conversation.Messages)
+		outcome := "Execution interrupted or not started; outcome unknown. Inspect state before retrying."
+		if budgetReached {
+			outcome = "Tool not run: goal token budget reached."
+			result.Text = message.Text
+		}
 		for _, call := range message.ToolCalls {
-			r.cfg.Conversation.Messages = append(r.cfg.Conversation.Messages, domain.ModelMessage{Role: "tool", CallID: call.ID, Text: "Execution interrupted or not started; outcome unknown. Inspect state before retrying."})
+			r.appendContextMessage(domain.ModelMessage{Role: "tool", CallID: call.ID, Text: outcome})
 		}
 		if err = r.persist(); err != nil {
 			return nativeFailure(err)
+		}
+		if budgetReached {
+			return result
 		}
 		if len(message.ToolCalls) == 0 {
 			result.Text = message.Text
@@ -305,11 +477,9 @@ func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text st
 				if r.drainSteering(turn) {
 					continue
 				}
-				spent := result.InputTokens + result.OutputTokens
-				next := r.pursueGoal(ctx, turn, message.Text, spent-charged)
-				charged = spent
+				next := r.pursueGoal(ctx, turn, message.Text)
 				if next != "" {
-					r.cfg.Conversation.Messages = append(r.cfg.Conversation.Messages, domain.ModelMessage{Role: "user", Text: next})
+					r.appendContextMessage(domain.ModelMessage{Role: "user", Text: next})
 					step = -1 // Each continuation gets its own step allowance.
 					continue
 				}
@@ -319,13 +489,18 @@ func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text st
 			}
 			return result
 		}
+		r.reportContext(ctx)
 		for i, call := range message.ToolCalls {
 			if err = ctx.Err(); err != nil {
 				return nativeFailure(err)
 			}
-			output, toolErr := r.execute(ctx, turn, call)
+			output, toolErr := r.executeTurnTool(ctx, turn, call, options)
 			if toolErr != nil {
-				output = "Tool error: " + toolErr.Error()
+				failure := "Tool error: " + toolErr.Error()
+				if output != "" {
+					failure += "\n" + output
+				}
+				output = failure
 			}
 			r.cfg.Conversation.Messages[start+i].Text = output
 			if err = r.persist(); err != nil {
@@ -334,6 +509,19 @@ func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text st
 		}
 	}
 	return nativeFailure(errors.New("native turn reached the 100-step limit; send a message to continue"))
+}
+
+func (r *NativeRuntime) executeTurnTool(ctx context.Context, turn domain.TurnID, call domain.ModelToolCall, options nativeTurnOptions) (string, error) {
+	if options.autoReview {
+		switch call.Name {
+		case "spawn_agent", "wait_agent", "send_agent", "stop_agent":
+			return "", errors.New("complete the auto-review turn in the current session")
+		}
+		if options.reviewReadOnly && r.cfg.Tools.NeedsApproval(call) {
+			return "", errors.New("tool blocked in read-only review")
+		}
+	}
+	return r.execute(ctx, turn, call)
 }
 func nativeFailure(err error) domain.TurnResult {
 	return domain.TurnResult{IsError: true, Error: err.Error()}
@@ -365,12 +553,21 @@ func (r *NativeRuntime) drainOrFinishSteering(turn domain.TurnID) bool {
 	r.absorb(turn, texts)
 	return len(texts) > 0
 }
-func (r *NativeRuntime) infer(ctx context.Context, turn domain.TurnID) (domain.ModelMessage, domain.ModelUsage, error) {
+func (r *NativeRuntime) infer(ctx context.Context, turn domain.TurnID, handoff bool) (domain.ModelMessage, domain.ModelUsage, error) {
+	instructions := r.cfg.Instructions
+	name := ""
+	var tools []domain.ModelTool
+	if handoff {
+		instructions, name = reviewHandoffInstructions, "review_handoff"
+	} else {
+		tools = r.definitions()
+	}
 	id := domain.ItemID(rand.Text())
 	reasoningID := domain.ItemID(rand.Text())
-	r.Emit(domain.Event{Type: domain.EventItemUpdated, Item: &domain.Item{ID: id, SessionID: r.cfg.SessionID, TurnID: turn, Kind: domain.ItemAssistantMessage, Status: domain.ItemStreaming}})
+	r.Emit(domain.Event{Type: domain.EventItemUpdated, Item: &domain.Item{ID: id, SessionID: r.cfg.SessionID, TurnID: turn, Kind: domain.ItemAssistantMessage, Status: domain.ItemStreaming, Name: name}})
 	reasoningStarted := false
-	res, err := r.cfg.Model.Stream(ctx, domain.ModelRequest{Model: r.cfg.Conversation.Model, Effort: r.cfg.Conversation.Effort, SessionID: r.cfg.SessionID, Instructions: r.cfg.Instructions, Messages: r.cfg.Conversation.Messages, Tools: r.definitions()}, func(delta domain.ModelDelta) error {
+	profile := r.modelFor(ctx)
+	res, err := r.stream(ctx, domain.ModelRequest{Model: profile.model, Effort: profile.effort, SessionID: r.cfg.SessionID, Instructions: instructions, Messages: r.messagesWithProjectReferences(), Tools: tools}, func(delta domain.ModelDelta) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -387,10 +584,10 @@ func (r *NativeRuntime) infer(ctx context.Context, turn domain.TurnID) (domain.M
 		return nil
 	})
 	if err != nil {
-		return domain.ModelMessage{}, domain.ModelUsage{}, err
+		return domain.ModelMessage{}, res.Usage, err
 	}
 	res.Message.Role = "assistant"
-	r.Emit(domain.Event{Type: domain.EventItemUpdated, Item: &domain.Item{ID: id, SessionID: r.cfg.SessionID, TurnID: turn, Kind: domain.ItemAssistantMessage, Status: domain.ItemCompleted, Text: res.Message.Text}})
+	r.Emit(domain.Event{Type: domain.EventItemUpdated, Item: &domain.Item{ID: id, SessionID: r.cfg.SessionID, TurnID: turn, Kind: domain.ItemAssistantMessage, Status: domain.ItemCompleted, Name: name, Text: res.Message.Text}})
 	if reasoningStarted {
 		r.Emit(domain.Event{Type: domain.EventItemUpdated, Item: &domain.Item{ID: reasoningID, SessionID: r.cfg.SessionID, TurnID: turn, Kind: domain.ItemReasoning, Status: domain.ItemCompleted, Text: res.Message.Reasoning}})
 	}
@@ -401,14 +598,32 @@ func (r *NativeRuntime) execute(ctx context.Context, turn domain.TurnID, call do
 		return r.updatePlan(turn, call)
 	}
 	item := domain.Item{ID: domain.ItemID(rand.Text()), SessionID: r.cfg.SessionID, TurnID: turn, Kind: domain.ItemToolCall, Status: domain.ItemStreaming, Name: call.Name, Input: call.Arguments}
+	if call.Name == "bash" {
+		item.Kind = domain.ItemCommand
+	}
 	r.Emit(domain.Event{Type: domain.EventItemUpdated, Item: &item})
 	defer func() {
 		done := item
 		done.Status = domain.ItemCompleted
 		done.Text = output
+		if done.Kind == domain.ItemCommand {
+			var exit interface{ ExitCode() int }
+			if errors.As(err, &exit) {
+				code := exit.ExitCode()
+				done.ExitCode = &code
+			} else if err == nil {
+				code := 0
+				done.ExitCode = &code
+			}
+		}
 		if err != nil {
 			done.Status = domain.ItemFailed
-			done.Text = err.Error()
+			if done.ExitCode == nil {
+				done.Text = err.Error()
+				if output != "" {
+					done.Text += "\n" + output
+				}
+			}
 		}
 		r.Emit(domain.Event{Type: domain.EventItemUpdated, Item: &done})
 	}()
@@ -425,9 +640,18 @@ func (r *NativeRuntime) execute(ctx context.Context, turn domain.TurnID, call do
 	if call.Name == "ask_user" {
 		return r.question(ctx, turn, item.ID, call)
 	}
-	if r.cfg.Tools.NeedsApproval(call) && r.cfg.PermissionMode != "full-access" && !r.grants[call.Name] {
-		if r.cfg.PermissionMode == "read-only" {
-			return "", errors.New("tool blocked in read-only mode")
+	effect, err := r.checkPermissionRule(ctx, call)
+	if err != nil {
+		return "", err
+	}
+	needsApproval := r.cfg.Tools.NeedsApproval(call)
+	if needsApproval && r.cfg.PermissionMode == "read-only" {
+		return "", errors.New("tool blocked in read-only mode")
+	}
+	if (needsApproval && effect != domain.NativePermissionAllow || effect == domain.NativePermissionAsk) && r.cfg.PermissionMode != "full-access" {
+		grant, valid := permissionGrant(call)
+		if valid && r.grants[grant] {
+			return r.cfg.Tools.Execute(ctx, call)
 		}
 		answer, askErr := r.ask(ctx, turn, item.ID, call)
 		if askErr != nil {
@@ -436,16 +660,42 @@ func (r *NativeRuntime) execute(ctx context.Context, turn domain.TurnID, call do
 		if !answer.Allow {
 			return "", fmt.Errorf("permission denied: %s", answer.Message)
 		}
-		if answer.AllowForSession {
-			r.grants[call.Name] = true
+		if _, err := r.checkPermissionRule(ctx, call); err != nil {
+			return "", err
+		}
+		if answer.AllowForSession && valid {
+			r.grants[grant] = true
 		}
 	}
 	return r.cfg.Tools.Execute(ctx, call)
 }
+
+func (r *NativeRuntime) checkPermissionRule(ctx context.Context, call domain.ModelToolCall) (domain.NativePermissionEffect, error) {
+	if r.cfg.PermissionRule == nil {
+		return "", nil
+	}
+	effect, err := r.cfg.PermissionRule(ctx, call)
+	if err != nil {
+		return "", fmt.Errorf("could not check Native permission rules: %w", err)
+	}
+	if effect == domain.NativePermissionDeny {
+		return effect, errors.New("tool blocked by Native permission rule")
+	}
+	return effect, nil
+}
+
+func permissionGrant(call domain.ModelToolCall) (nativeGrant, bool) {
+	var args bytes.Buffer
+	if err := json.Compact(&args, call.Arguments); err != nil {
+		return nativeGrant{}, false
+	}
+	return nativeGrant{tool: call.Name, args: args.String()}, true
+}
+
 func (r *NativeRuntime) ask(ctx context.Context, turn domain.TurnID, item domain.ItemID, call domain.ModelToolCall) (RequestAnswer, error) {
 	id := domain.RequestID(rand.Text())
 	payload, _ := json.Marshal(map[string]any{"toolName": call.Name, "input": call.Arguments})
-	req := domain.Request{ID: id, SessionID: r.cfg.SessionID, TurnID: turn, ItemID: item, Kind: domain.RequestPermission, Title: "Allow " + call.Name, Payload: payload, State: domain.RequestPending}
+	req := domain.Request{ID: id, SessionID: r.cfg.SessionID, TurnID: turn, ItemID: item, Kind: domain.RequestPermission, Title: "Allow " + call.Name, Prompt: "Session approval applies only to this tool with the same arguments.", Payload: payload, State: domain.RequestPending}
 	return r.waitRequest(ctx, req)
 }
 func (r *NativeRuntime) waitRequest(ctx context.Context, req domain.Request) (RequestAnswer, error) {

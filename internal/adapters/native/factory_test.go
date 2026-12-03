@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -63,7 +65,7 @@ func (noTools) Execute(context.Context, domain.ModelToolCall) (string, error) { 
 func testFactory(t *testing.T) (*Factory, *echoModel) {
 	t.Helper()
 	model := &echoModel{}
-	f := &Factory{Repo: &memory{values: map[string]domain.Conversation{}}, Providers: map[string]Provider{"codex": {Client: model, Catalog: model}}, Tools: func(string) (app.NativeTools, error) { return noTools{}, nil }}
+	f := &Factory{Repo: &memory{values: map[string]domain.Conversation{}}, Providers: map[string]Provider{"codex": {Client: model, Catalog: model}}, Tools: func(app.StartRequest) (app.NativeTools, error) { return noTools{}, nil }}
 	t.Cleanup(func() { _ = f.Close() })
 	return f, model
 }
@@ -122,6 +124,10 @@ func TestNativeFactoryResumeForkAndDynamicModels(t *testing.T) {
 		t.Fatal(err)
 	}
 	endTurn(t, fork)
+	forked, err := f.Repo.LoadConversation(ctx, fork.NativeID())
+	if err != nil || forked.Usage.Requests != 1 {
+		t.Fatalf("fork usage %+v, %v", forked.Usage, err)
+	}
 	resumed, err := f.Start(ctx, app.StartRequest{SessionID: "s", Agent: domain.AgentNative, Cwd: cwd, NativeID: id})
 	if err != nil {
 		t.Fatal(err)
@@ -130,11 +136,64 @@ func TestNativeFactoryResumeForkAndDynamicModels(t *testing.T) {
 		t.Fatal(err)
 	}
 	endTurn(t, resumed)
+	restored, err := f.Repo.LoadConversation(ctx, id)
+	if err != nil || restored.Usage.Requests != 2 {
+		t.Fatalf("resumed usage %+v, %v", restored.Usage, err)
+	}
 	model.mu.Lock()
 	defer model.mu.Unlock()
 	req := model.requests[len(model.requests)-1]
 	if req.Model != "fresh" || len(req.Messages) != 3 || req.Messages[0].Text != "original" || req.Messages[2].Text != "resume" {
 		t.Fatalf("wrong resumed context: %+v", req)
+	}
+}
+
+func TestForkRebindsOnlyCopiedOfficeReferences(t *testing.T) {
+	const file = "1234567890abcdef1234567890abcdef.docx"
+	const missing = "9876543210abcdef9876543210abcdef.ods"
+	ctx := t.Context()
+	f, _ := testFactory(t)
+	f.OfficeDir = filepath.Join(t.TempDir(), `office with "quotes"`)
+	from := filepath.Join(f.OfficeDir, "source", file)
+	to := filepath.Join(f.OfficeDir, "fork", file)
+	missingPath := filepath.Join(f.OfficeDir, "source", missing)
+	args, _ := json.Marshal(map[string]any{"path": from, "offset": 2})
+	prior := domain.Conversation{ID: "prior", Messages: []domain.ModelMessage{
+		{Role: "user", Text: fmt.Sprintf("Use read on %q. Missing %q.", from, missingPath)},
+		{Role: "assistant", ToolCalls: []domain.ModelToolCall{{Name: "read", ID: "read-1", Arguments: args}}, Replay: domain.ModelReplay{Format: "chat-v1", Data: json.RawMessage(`[{"role":"assistant"}]`)}},
+		{Role: "tool", CallID: "read-1", Text: "Read file " + from},
+	}}
+	if err := f.Repo.SaveConversation(ctx, prior); err != nil {
+		t.Fatal(err)
+	}
+	f.CopyForkOfficeAttachments = func(_ context.Context, source, dest domain.SessionID, ids []string) ([]string, error) {
+		if source != "source" || dest != "fork" || !slices.Equal(ids, []string{file, missing}) {
+			t.Fatalf("copied from %s to %s files %v", source, dest, ids)
+		}
+		return []string{file}, nil
+	}
+	fork, err := f.Start(ctx, app.StartRequest{SessionID: "fork", Agent: domain.AgentNative, Cwd: t.TempDir(), NativeID: prior.ID, Fork: true, ForkOf: "source", ForkOfficeAttachments: []string{file, missing}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := f.Repo.LoadConversation(ctx, fork.NativeID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := fmt.Sprintf("Use read on %q. Missing %q.", to, missingPath); saved.Messages[0].Text != want || saved.Messages[2].Text != "Read file "+to {
+		t.Fatalf("fork text = %q / %q, want %q / %q", saved.Messages[0].Text, saved.Messages[2].Text, want, to)
+	}
+	var read struct {
+		Path   string `json:"path"`
+		Offset int    `json:"offset"`
+	}
+	tool := saved.Messages[1]
+	if err := json.Unmarshal(tool.ToolCalls[0].Arguments, &read); err != nil || read.Path != to || read.Offset != 2 || len(tool.Replay.Data) != 0 {
+		t.Fatalf("fork read = %+v, replay = %+v, err = %v", read, tool.Replay, err)
+	}
+	stored, err := f.Repo.LoadConversation(ctx, prior.ID)
+	if err != nil || stored.Messages[0].Text != prior.Messages[0].Text || string(stored.Messages[1].ToolCalls[0].Arguments) != string(args) {
+		t.Fatalf("source changed: %+v, %v", stored, err)
 	}
 }
 
@@ -245,10 +304,10 @@ func TestNativeCatalogLabelsStaleSnapshot(t *testing.T) {
 	}
 }
 
-func TestNativeCommandsAdvertiseCompaction(t *testing.T) {
+func TestNativeCommandsAdvertiseCompactionAndReviewHandoff(t *testing.T) {
 	f, _ := testFactory(t)
 	commands, err := f.Commands(context.Background(), domain.AgentNative, "")
-	if err != nil || len(commands) != 2 || commands[0].Insert != "/compact" {
+	if err != nil || len(commands) != 3 || commands[0].Insert != "/compact" || commands[2].Insert != "/handoff-review" {
 		t.Fatalf("%v %v", commands, err)
 	}
 }
@@ -331,7 +390,7 @@ func TestNativeCommandsIncludeSkills(t *testing.T) {
 		return []app.Command{{Name: "chart", Insert: "/chart", Description: "Plot metrics"}}, nil
 	}
 	commands, err := f.Commands(context.Background(), domain.AgentNative, "/project")
-	if err != nil || len(commands) != 3 || commands[0].Insert != "/compact" || commands[1].Insert != "/goal " || commands[2].Insert != "/chart" {
+	if err != nil || len(commands) != 4 || commands[0].Insert != "/compact" || commands[1].Insert != "/goal " || commands[2].Insert != "/handoff-review" || commands[3].Insert != "/chart" {
 		t.Fatalf("%+v %v", commands, err)
 	}
 }

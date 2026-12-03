@@ -50,6 +50,19 @@ func newRepo(t *testing.T) string {
 
 var _ app.GitRepo = Repo{}
 
+func TestProjectRootFollowsGitWorktrees(t *testing.T) {
+	ctx := context.Background()
+	repo := newRepo(t)
+	linked := filepath.Join(filepath.Dir(repo), "linked checkout")
+	sh(t, repo, "worktree", "add", "-b", "linked", linked)
+	nested := filepath.Join(linked, "nested")
+	write(t, filepath.Join(nested, "a.txt"), "test")
+	project, err := (Repo{}).ProjectRoot(ctx, nested)
+	if err != nil || project != repo {
+		t.Fatalf("root is %q, want %q: %v", project, repo, err)
+	}
+}
+
 func TestWorktreeLifecycle(t *testing.T) {
 	ctx := context.Background()
 	repo := newRepo(t)

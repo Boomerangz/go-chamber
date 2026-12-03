@@ -27,6 +27,19 @@ func TestSessionRepoContract(t *testing.T) {
 	apptest.SessionRepoContract(t, func(t *testing.T) app.SessionRepo { return openTest(t).Sessions() })
 }
 
+func TestStandaloneChatWorkspaceSurvivesReload(t *testing.T) {
+	store := openTest(t)
+	ctx := t.Context()
+	row := domain.SessionSnapshot{ID: "fork", Agent: domain.AgentNative, Cwd: "/data/chats/chat", ChatWorkspace: "chat", Status: domain.StatusDetached}
+	if err := store.Sessions().Save(ctx, row); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := store.Sessions().Get(ctx, row.ID)
+	if err != nil || saved.ChatWorkspace != row.ChatWorkspace || saved.Cwd != row.Cwd {
+		t.Fatalf("saved chat %+v, %v", saved, err)
+	}
+}
+
 func TestSessionEraserContract(t *testing.T) {
 	apptest.SessionEraserContract(t, func(t *testing.T) apptest.ErasableStore { return openTest(t) })
 }

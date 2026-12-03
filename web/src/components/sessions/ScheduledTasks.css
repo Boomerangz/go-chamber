@@ -1,0 +1,17 @@
+.scheduled-new { justify-self: start; }
+.scheduled-form fieldset { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.scheduled-form :is(input, textarea, select) { min-width: 0; }
+.scheduled-form textarea { resize: vertical; }
+.scheduled-list, .scheduled-runs { display: grid; gap: 10px; list-style: none; margin: 0; padding: 0; }
+.scheduled-list > li { display: grid; gap: 7px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: var(--r); }
+.scheduled-list :is(h3, p) { margin: 0; }
+.scheduled-list p, .scheduled-runs { color: var(--ink-2); font-size: var(--t-meta); }
+.scheduled-actions, .scheduled-runs > li { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+.scheduled-runs { border-top: 1px solid var(--rule); padding-top: 8px; }
+.scheduled-runs p { flex-basis: 100%; overflow-wrap: anywhere; }
+.scheduled-loop-project { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.scheduled-loop-path { overflow-wrap: anywhere; }
+.scheduled-loop-editor { display: grid; gap: 6px; }
+.scheduled-loop-editor textarea { font-family: var(--font-mono); }
+.scheduled-cron-preview { margin: 0; color: var(--ink-2); font-size: var(--t-meta); }
+.scheduled-cron-preview ul { margin: 4px 0 0; padding-inline-start: 18px; }

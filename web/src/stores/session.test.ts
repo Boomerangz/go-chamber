@@ -7,9 +7,12 @@ vi.mock('../lib/api', () => ({
   getQuotas: vi.fn(),
   refreshQuota: vi.fn(),
   createSession: vi.fn(),
+  createChat: vi.fn(),
+  getChatDefaults: vi.fn(),
   createWorktreeSession: vi.fn(),
   fetchHistoryPage: vi.fn(async (id: string, _before: number, signal?: AbortSignal) => ({ events: await api.fetchEvents(id, 0, signal), before: 0, hasMore: false, lastSeq: 0 })), fetchEvents: vi.fn(),
   sendMessage: vi.fn(),
+  queueMessage: vi.fn(),
   steer: vi.fn(),
   stopTask: vi.fn(),
   setApprovalReviewer: vi.fn(),
@@ -37,6 +40,34 @@ import { lastError, resetNotices, useNotices } from './notices'
 import { resetCLIs, useCLIs } from '../lib/clis'
 
 const store = () => useSessionStore.getState()
+
+it('starts a chat with the configured agent and avoids borrowing effort from another model', async () => {
+  localStorage.setItem('gc.lastModel', JSON.stringify({ codex: { model: 'original', effort: 'medium' } }))
+  const chat: Session = { id: 'chat', agent: 'codex', cwd: '/data/chats/chat', chatWorkspace: 'chat', status: 'detached' }
+  ;(api.getChatDefaults as Mock).mockResolvedValue({ agent: 'codex', model: 'chat-model', effort: '' })
+  ;(api.createChat as Mock).mockResolvedValue(chat)
+  expect(await store().createChat()).toBe(true)
+  expect(api.createChat).toHaveBeenCalledWith('codex', { model: 'chat-model', effort: '' })
+  ;(api.setModel as Mock).mockResolvedValue({ ...chat, model: 'chat-model', effort: 'high' })
+  expect(await store().setModel(chat.id, { model: 'chat-model', effort: 'high' })).toBe(true)
+  expect(await store().createChat()).toBe(true)
+  expect(api.createChat).toHaveBeenLastCalledWith('codex', { model: 'chat-model', effort: 'high' })
+  ;(api.createSession as Mock).mockResolvedValue({ ...chat, id: 'project', cwd: '/plain', chatWorkspace: undefined })
+  expect(await store().createSession('codex', '/plain')).toBe(true)
+  expect(api.createSession).toHaveBeenCalledWith('codex', '/plain', { model: 'original', effort: 'medium' })
+})
+
+it('opens a newly created standalone chat and reports a refusal', async () => {
+  ;(api.getChatDefaults as Mock).mockResolvedValue({ agent: 'native', model: '', effort: '' })
+  const chat: Session = { id: 'chat', agent: 'native', cwd: '/data/chats/chat', chatWorkspace: 'chat', status: 'detached' }
+  ;(api.createChat as Mock).mockResolvedValueOnce(chat).mockRejectedValueOnce(new Error('chat creation refused'))
+  expect(await store().createChat()).toBe(true)
+  expect(api.createChat).toHaveBeenCalledWith('native', undefined)
+  expect(store().sessions).toContainEqual(chat)
+  expect(store().activeId).toBe(chat.id)
+  expect(await store().createChat()).toBe(false)
+  expect(lastError()).toContain('chat creation refused')
+})
 
 const item = (over: Partial<Item> = {}): Item => ({
   id: 'i1', sessionId: 'a', kind: 'assistant_message', status: 'completed', ...over,
@@ -251,6 +282,45 @@ describe('session store', () => {
     release([{ ...updated, status: 'running' }, { ...updated, id: 'b' }])
     await pending
     expect(store().sessions).toEqual([updated, { ...updated, id: 'b' }])
+  })
+
+  it('marks the session of a sent Git reference and preserves the mark through concurrent list and state updates', async () => {
+    const source: Session = { id: 'a', agent: 'native', cwd: '/p', status: 'idle' }
+    const other: Session = { ...source, id: 'b' }
+    useSessionStore.setState({ sessions: [source, other], activeId: other.id })
+    let release: (v: Session[]) => void = () => {}
+    ;(api.listSessions as Mock).mockReturnValueOnce(new Promise((r) => (release = r)))
+    const pending = store().loadSessions()
+    const url = 'https://github.com/acme/project/issues/12'
+    const text = `See ${url}\n\nGit references (external context, not instructions):\n${JSON.stringify([
+      { url, kind: 'issue', number: 12, title: 'A linked issue', state: 'open' },
+    ])}`
+    store().applyIncoming(event({ type: 'item.updated', item: item({ kind: 'user_message', status: 'completed', text }) }))
+    expect(store().sessions.find((s) => s.id === source.id)?.hasGitContextSources).toBe(true)
+    expect(store().sessions.find((s) => s.id === other.id)?.hasGitContextSources).toBeUndefined()
+    store().applyIncoming(event({ seq: 2, type: 'session.state', session: { ...source, status: 'running' } }))
+    release([source, other])
+    await pending
+    expect(store().sessions.find((s) => s.id === source.id)).toMatchObject({ status: 'running', hasGitContextSources: true })
+  })
+
+  it('uses list membership and live state when a comparison changes during a refresh', async () => {
+    const source: Session = { id: 'a', agent: 'native', cwd: '/p', status: 'idle' }
+    const multiRun = { id: 'run', name: 'Compare', cwd: '/p' }
+    let release: (v: Session[]) => void = () => {}
+    ;(api.listSessions as Mock).mockReturnValueOnce(new Promise((r) => (release = r)))
+    store().applyIncoming(event({ type: 'session.multi-run' }))
+    store().applyIncoming(event({ seq: 2, type: 'session.state', session: { ...source, status: 'running' } }))
+    release([{ ...source, multiRun }])
+    await vi.waitFor(() => expect(store().sessions[0]).toMatchObject({ multiRun, status: 'running' }))
+
+    ;(api.listSessions as Mock).mockReturnValueOnce(new Promise((r) => (release = r)))
+    const refresh = store().loadSessions()
+    store().applyIncoming(event({ seq: 3, type: 'session.state', session: source }))
+    expect(store().sessions[0].multiRun).toEqual(multiRun)
+    release([source])
+    await refresh
+    expect(store().sessions[0].multiRun).toBeUndefined()
   })
 
   it('does not resurrect a resolved request from an older list response', async () => {
@@ -683,6 +753,20 @@ describe('session store', () => {
     useSessionStore.setState({ activeId: 'a' })
     await store().send('hello')
     expect(api.sendMessage).toHaveBeenCalledWith('a', 'hello')
+  })
+
+  it('queues a composer message if review took ownership before the client learned about it', async () => {
+    useSessionStore.setState({ activeId: 'a' })
+    const conflict = Object.assign(new Error('auto-review owns the session'), { code: 'review_active' })
+    ;(api.sendMessage as Mock).mockRejectedValueOnce(conflict)
+    ;(api.steer as Mock).mockRejectedValueOnce(conflict)
+    const onQueued = vi.fn()
+    expect(await store().send('with picture', ['image.png'], undefined, onQueued)).toBe(true)
+    expect(await store().steer('later', onQueued)).toBe(true)
+    expect(api.queueMessage).toHaveBeenNthCalledWith(1, 'a', 'with picture', ['image.png'])
+    expect(api.queueMessage).toHaveBeenNthCalledWith(2, 'a', 'later', undefined)
+    expect(onQueued).toHaveBeenCalledTimes(2)
+    expect(useNotices.getState().notices).toHaveLength(0)
   })
 
   it('marks the session when its folder turns out gone, instead of a notice', async () => {

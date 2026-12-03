@@ -35,6 +35,16 @@
 .composer:has(.attachment, .attachment-error) { flex-wrap: wrap; }
 .composer:has(.attachment, .attachment-error) .composer-actions { width: 100%; justify-content: flex-end; }
 .composer-actions .attachments { margin-right: auto; }
+.composer-attach-picker { position: relative; }
+.composer-attach-options {
+  position: absolute; z-index: 25; inset-block-end: calc(100% + 8px); inset-inline-end: 0;
+  display: grid; gap: 2px; width: max-content; max-width: min(270px, calc(100vw - 30px)); padding: 4px;
+  background: var(--paper); border: 1px solid var(--rule-strong); border-radius: var(--r);
+}
+.composer-attach-options .btn { justify-content: flex-start; }
+@media (max-width: 720px) {
+  .composer-attach-options { inset-inline-start: 0; inset-inline-end: auto; }
+}
 /* locked while a turn runs: it reads disabled but still answers a tap with why */
 .btn.attach[aria-disabled='true'] { color: var(--ink-3); border-color: transparent; cursor: default; }
 /* with pictures in the row, Attach, the key hints and Send share its bottom line */

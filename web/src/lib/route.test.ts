@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { parseRoute, routePath } from './route'
 
+it('routes the Issues and PRs board independently of the active session', () => {
+  expect(routePath('agents', 'abc', 't1', 'issues')).toBe('/issues')
+  expect(parseRoute('/issues/')).toEqual({ kind: 'issues' })
+  expect(routePath('terminal', 'abc', 't1', 'issues')).toBe('/t/t1')
+})
+
 describe('route', () => {
   it.each(['/s/%', '/t/%E0%A4', '/s/%GG'])('ignores malformed encoded route %s', (path) => {
     expect(parseRoute(path)).toEqual({ kind: 'none' })

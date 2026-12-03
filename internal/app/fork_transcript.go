@@ -13,9 +13,29 @@ type TranscriptFiles interface {
 	WriteTranscript(ctx context.Context, fork domain.SessionID, text string) (string, error)
 }
 
+type transcriptOfficeFiles interface {
+	CopyTranscriptOffice(ctx context.Context, source, fork domain.SessionID, ids []string) (map[string]string, error)
+}
+
+func (m *Manager) writeForkTranscript(ctx context.Context, source domain.SessionSnapshot, fork domain.SessionID) (string, error) {
+	events := m.cfg.History.History(source.ID, 0)
+	var office map[string]string
+	if copier, ok := m.cfg.Transcripts.(transcriptOfficeFiles); ok && source.Agent == domain.AgentNative {
+		ids := officeIDsInUserItems(forkItems(events))
+		if len(ids) > 0 {
+			var err error
+			office, err = copier.CopyTranscriptOffice(ctx, source.ID, fork, ids)
+			if err != nil {
+				return "", fmt.Errorf("copy Office originals for transcript: %w", err)
+			}
+		}
+	}
+	return m.cfg.Transcripts.WriteTranscript(ctx, fork, forkTranscript(source, events, office))
+}
+
 // forkTranscript folds streamed updates into full items without truncation.
 // JSON payloads remain data below each readable item heading.
-func forkTranscript(source domain.SessionSnapshot, events []domain.Event) string {
+func forkTranscript(source domain.SessionSnapshot, events []domain.Event, office map[string]string) string {
 	type entry struct {
 		item    domain.ItemID
 		request domain.RequestID
@@ -100,13 +120,32 @@ func forkTranscript(source domain.SessionSnapshot, events []domain.Event) string
 			fmt.Fprintf(&out, "Image IDs (attachments are not transferred): %v\n", it.Images)
 		}
 		if it.Text != "" {
-			fmt.Fprintf(&out, "\n%s\n", it.Text)
+			text := it.Text
+			if source.Agent == domain.AgentNative && it.Kind == domain.ItemUserMessage {
+				text = renderTranscriptOffice(text, office)
+			}
+			fmt.Fprintf(&out, "\n%s\n", text)
 		}
 		if it.Diff != "" {
 			fmt.Fprintf(&out, "\n%s\n", it.Diff)
 		}
 	}
 	return out.String()
+}
+
+func renderTranscriptOffice(text string, paths map[string]string) string {
+	prompt, metadata := splitAttachmentPrompt(text)
+	return nativeAttachmentMarker.ReplaceAllStringFunc(prompt, func(marker string) string {
+		if !strings.HasPrefix(marker, "@office(") {
+			return marker
+		}
+		parts := officeAttachmentMarker.FindStringSubmatch(marker)
+		name := localTextFilename(parts[2])
+		if path := paths[parts[1]]; path != "" {
+			return fmt.Sprintf("[Office document: %s. Original at %q.]", name, path)
+		}
+		return fmt.Sprintf("[Office document: %s. Original unavailable.]", name)
+	}) + metadata
 }
 
 func renderForkRequest(out *strings.Builder, r domain.Request) {

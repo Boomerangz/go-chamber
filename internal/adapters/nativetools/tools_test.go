@@ -3,14 +3,64 @@ package nativetools
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
+
+func TestReadPagesWithoutSkippingContent(t *testing.T) {
+	tools := &Tools{Cwd: t.TempDir()}
+	var lines []string
+	for i := range 1100 {
+		lines = append(lines, fmt.Sprintf("%04d %s", i, strings.Repeat("a", 96)))
+	}
+	lines = append(lines, strings.Repeat("ж", maxOutput)+"end", "after")
+	if err := os.WriteFile(filepath.Join(tools.Cwd, "data"), []byte(strings.Join(lines, "\n")), 0600); err != nil {
+		t.Fatal(err)
+	}
+	line, byteOffset := 1, 1
+	var rebuilt strings.Builder
+	for page := 0; page < 10; page++ {
+		input := map[string]any{"path": "data", "offset": line}
+		if byteOffset > 1 {
+			input["byte_offset"] = byteOffset
+		}
+		args, _ := json.Marshal(input)
+		out, err := tools.Execute(context.Background(), domain.ModelToolCall{Name: "read", Arguments: args})
+		if err != nil || !utf8.ValidString(out) {
+			t.Fatalf("page %d invalid: %v", page, err)
+		}
+		body, cursor, more := strings.Cut(out, "\n[more lines: continue with offset ")
+		rebuilt.WriteString(body)
+		if !more {
+			if rebuilt.String() != strings.Join(lines, "\n") {
+				t.Fatal("paging changed file content")
+			}
+			return
+		}
+		byteOffset = 1
+		if n, _ := fmt.Sscanf(cursor, "%d, byte_offset %d]", &line, &byteOffset); n == 1 {
+			rebuilt.WriteByte('\n')
+		}
+	}
+	t.Fatal("paging did not reach EOF")
+}
+
+func TestShellPreservesOutputAndExitCodeOnFailure(t *testing.T) {
+	tools := &Tools{Cwd: t.TempDir()}
+	out, err := tools.Execute(context.Background(), domain.ModelToolCall{Name: "bash", Arguments: json.RawMessage(`{"command":"printf failed >&2; exit 7"}`)})
+	var exit interface{ ExitCode() int }
+	if out != "failed" || !errors.As(err, &exit) || exit.ExitCode() != 7 {
+		t.Fatalf("output %q, error %v", out, err)
+	}
+}
 
 func TestFileToolsAndAmbiguousEdit(t *testing.T) {
 	root := t.TempDir()

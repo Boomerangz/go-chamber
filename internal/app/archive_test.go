@@ -155,6 +155,33 @@ func TestDeleteStopsTheSessionTimers(t *testing.T) {
 	}
 }
 
+func TestDeletedSessionRejectsLateIdleTimer(t *testing.T) {
+	repo, factory, ids := newMemRepo(), &fakeFactory{}, &counter{}
+	m := NewManager(ManagerConfig{Repo: repo, Runtimes: factory, Bus: newFakeBus(), Eraser: repo, NewID: ids.next, IdleTimeout: time.Hour})
+	t.Cleanup(m.Close)
+	ctx := context.Background()
+	factory.runtimes = []*fakeRuntime{newFakeRuntime("n1")}
+	snap := createClaude(t, m)
+	session, err := m.session(ctx, snap.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime, err := m.ensureRuntime(ctx, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.DeleteSession(ctx, snap.ID); err != nil {
+		t.Fatal(err)
+	}
+	// A turn-end handler may already have captured the runtime before DeleteSession.
+	m.armIdle(session, runtime)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.idle[snap.ID] != nil {
+		t.Fatal("deleted session has a new idle timer")
+	}
+}
+
 func TestDeleteSessionErasesAndAnnounces(t *testing.T) {
 	m, repo, bus, _ := newArchiveManager(t)
 	ctx := context.Background()

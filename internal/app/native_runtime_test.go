@@ -48,10 +48,15 @@ type nativeTestTools struct {
 	calls      int
 	permission bool
 	exec       func(context.Context, domain.ModelToolCall) (string, error)
+	name       string
 }
 
 func (t *nativeTestTools) Definitions() []domain.ModelTool {
-	return []domain.ModelTool{{Name: "write", Parameters: json.RawMessage(`{"type":"object"}`)}}
+	name := t.name
+	if name == "" {
+		name = "write"
+	}
+	return []domain.ModelTool{{Name: name, Parameters: json.RawMessage(`{"type":"object"}`)}}
 }
 func (t *nativeTestTools) NeedsApproval(domain.ModelToolCall) bool { return t.permission }
 func (t *nativeTestTools) Execute(ctx context.Context, c domain.ModelToolCall) (string, error) {
@@ -85,6 +90,73 @@ func nativeEnd(t *testing.T, r *NativeRuntime) []domain.Event {
 		}
 	}
 }
+
+func TestNativeScheduledModelKeepsReplayScopedAcrossToolCallsAndRestore(t *testing.T) {
+	ctx := t.Context()
+	session := domain.SessionID("scheduled-native")
+	const usual, temporary = "profile:usual", "profile:temporary"
+	repo := &nativeMemory{}
+	history := []domain.ModelMessage{
+		{Role: "user", Text: "original question"},
+		{Role: "assistant", Text: "original answer", Replay: domain.ModelReplay{Data: json.RawMessage(`["original reasoning"]`)}},
+	}
+	replay := domain.ModelReplay{Data: json.RawMessage(`["temporary reasoning"]`)}
+	requests := 0
+	model := nativeModelFunc(func(_ context.Context, req domain.ModelRequest, _ func(domain.ModelDelta) error) (domain.ModelResult, error) {
+		requests++
+		if requests < 3 && (req.Model != temporary || req.Effort != "high" || len(req.Messages[1].Replay.Data) != 0 || req.Messages[1].Text != "original answer") {
+			t.Errorf("temporary request %d = %+v", requests, req)
+		}
+		switch requests {
+		case 1:
+			call := domain.ModelToolCall{ID: "verify", Name: "read", Arguments: json.RawMessage(`{}`)}
+			return domain.ModelResult{Message: domain.ModelMessage{ToolCalls: []domain.ModelToolCall{call}, Replay: replay}}, nil
+		case 2:
+			if string(req.Messages[3].Replay.Data) != string(replay.Data) || req.Messages[4].CallID != "verify" {
+				t.Errorf("temporary replay or tool result lost: %+v", req.Messages)
+			}
+		case 3:
+			if req.Model != usual || req.Effort != "low" || len(req.Messages[1].Replay.Data) == 0 ||
+				len(req.Messages[3].Replay.Data) != 0 || len(req.Messages[5].Replay.Data) != 0 || req.Messages[5].Text != "answer" {
+				t.Errorf("restored request = %+v", req)
+			}
+		}
+		return domain.ModelResult{Message: domain.ModelMessage{Text: "answer", Replay: replay}}, nil
+	})
+	config := NativeRuntimeConfig{SessionID: session, Conversation: domain.Conversation{ID: "native", Model: usual, Effort: "low", Messages: history},
+		Model: model, Tools: &nativeTestTools{name: "read"}, Repo: repo, ContextWindow: 64000}
+	runtime := NewNativeRuntime(config)
+	t.Cleanup(func() { _ = runtime.Close() })
+	request := context.WithValue(ctx, nativeTurnModelKey{}, nativeTurnModel{session: session, model: temporary, effort: "high", window: 16000})
+	if err := runtime.Send(request, "scheduled", "temporary request"); err != nil {
+		t.Fatal(err)
+	}
+	var modelUsage []domain.NativeContext
+	for _, event := range nativeEnd(t, runtime) {
+		if event.Usage != nil && event.Usage.Context != nil {
+			modelUsage = append(modelUsage, *event.Usage.Context)
+		}
+	}
+	if len(modelUsage) != 2 || modelUsage[0].Model != temporary || modelUsage[0].Window != 16000 ||
+		modelUsage[1].Model != usual || modelUsage[1].Window != 64000 {
+		t.Fatalf("context windows = %+v", modelUsage)
+	}
+	saved, err := repo.LoadConversation(ctx, "native")
+	if err != nil || saved.Model != usual || saved.Effort != "low" || len(saved.Messages) != 6 || saved.Messages[3].Replay.Model != temporary {
+		t.Fatalf("saved conversation = %+v, %v", saved, err)
+	}
+	config.Conversation = saved
+	restored := NewNativeRuntime(config)
+	t.Cleanup(func() { _ = restored.Close() })
+	if err := restored.Send(ctx, "after", "regular request"); err != nil {
+		t.Fatal(err)
+	}
+	nativeEnd(t, restored)
+	if requests != 3 {
+		t.Fatalf("sent %d requests, want 3", requests)
+	}
+}
+
 func TestNativeLoopJournalsToolBatchBeforeExecution(t *testing.T) {
 	repo := &nativeMemory{}
 	tools := &nativeTestTools{}
@@ -180,6 +252,59 @@ func TestNativePermissionAndSteeringAtBatchBoundary(t *testing.T) {
 		case <-timer.C:
 			t.Fatal("missing permission")
 		}
+	}
+}
+
+func TestNativeSessionPermissionApprovesOnlyTheSameCall(t *testing.T) {
+	for _, name := range []string{"bash", "write"} {
+		t.Run(name, func(t *testing.T) {
+			inputs := []json.RawMessage{
+				json.RawMessage(`{"command":"go test ./..."}`),
+				json.RawMessage(`{ "command": "go test ./..." }`),
+				json.RawMessage(`{"command":"go test ./... && printf other"}`),
+			}
+			if name == "write" {
+				inputs = []json.RawMessage{
+					json.RawMessage(`{"path":"a","content":"one"}`),
+					json.RawMessage(`{ "path": "a", "content": "one" }`),
+					json.RawMessage(`{"path":"b","content":"one"}`),
+				}
+			}
+			tools := &nativeTestTools{permission: true, name: name}
+			model := &goalModel{reply: func(n int, _ domain.ModelRequest) (domain.ModelResult, error) {
+				var message domain.ModelMessage
+				if n <= len(inputs) {
+					message.ToolCalls = []domain.ModelToolCall{{ID: string(rune('a' + n)), Name: name, Arguments: inputs[n-1]}}
+				}
+				return domain.ModelResult{Message: message}, nil
+			}}
+			r := nativeTestRuntime(t, model, tools, &nativeMemory{})
+			if err := r.Send(context.Background(), "turn", "run the tools"); err != nil {
+				t.Fatal(err)
+			}
+			approved := 0
+			timer := time.NewTimer(3 * time.Second)
+			defer timer.Stop()
+			for {
+				select {
+				case ev := <-r.Events():
+					switch ev.Type {
+					case domain.EventRequestOpened:
+						approved++
+						if err := r.Respond(context.Background(), ev.Request.ID, RequestAnswer{Allow: true, AllowForSession: true}); err != nil {
+							t.Fatal(err)
+						}
+					case domain.EventTurnEnded:
+						if approved != 2 || tools.calls != 3 {
+							t.Fatalf("prompts %d, calls %d", approved, tools.calls)
+						}
+						return
+					}
+				case <-timer.C:
+					t.Fatal("turn did not end")
+				}
+			}
+		})
 	}
 }
 func TestNativeCancellationAnswersEntireToolBatch(t *testing.T) {

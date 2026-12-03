@@ -554,6 +554,8 @@ button.health { border: 0; background: none; padding: 0; }
 .live-dot { flex: none; width: 7px; height: 7px; background: var(--ink); border-radius: 1px; }
 .group-new { flex: none; width: 24px; height: 24px; color: var(--ink-3); opacity: 0; transition: opacity var(--dur-fast); }
 .group-header:hover .group-new, .group-new:focus-visible { opacity: 1; }
+.group-chats .group-name::after { content: none; }
+.group-chats .group-new { opacity: 1; }
 @media (hover: none) { .group-new { opacity: 1; } }
 .group > .sessions { margin-left: 5px; padding-left: 10px; border-left: 1px solid var(--rule); }
 .bucket {
@@ -1337,7 +1339,7 @@ span.plan::before { content: '· '; }
   .chat-meta { margin-left: 0; width: 100%; gap: 12px; }
   .chat-header > .avatar { display: none; }
   .composer { width: calc(100% - 2 * var(--gutter)); margin-bottom: 10px; }
-  .field, .composer textarea, .session-search input { font-size: var(--t-input); }
+  .field, .composer textarea, .composer-editor, .session-search input { font-size: var(--t-input); }
   .terminal-view { min-height: 0; }
 
   .panebar {

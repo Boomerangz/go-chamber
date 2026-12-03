@@ -11,6 +11,7 @@ export interface FolderFieldProps {
   value: string
   onChange: (path: string) => void
   recent?: string[]
+  disabled?: boolean
   // invalid marks the field as missing a required folder.
   invalid?: boolean
   // describedBy names the hint that says what the field needs.
@@ -20,7 +21,7 @@ export interface FolderFieldProps {
 
 // FolderField is a path input with a Browse button that opens the folder
 // picker; the path can still be typed or pasted.
-export default function FolderField({ label, placeholder, value, onChange, recent, invalid, describedBy, inputRef }: FolderFieldProps) {
+export default function FolderField({ label, placeholder, value, onChange, recent, disabled, invalid, describedBy, inputRef }: FolderFieldProps) {
   const [open, setOpen] = useState(false)
   const browse = useRef<HTMLButtonElement>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -59,12 +60,13 @@ export default function FolderField({ label, placeholder, value, onChange, recen
         aria-describedby={describedBy}
         placeholder={placeholder}
         value={value}
+        disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
         onBlur={(e) => showEnd(e.currentTarget)}
         onScroll={(e) => measure(e.currentTarget)}
         onSelect={(e) => measure(e.currentTarget)}
       />
-      <button ref={browse} type="button" className="btn btn-ghost btn-xs browse" onClick={() => setOpen(true)}>
+      <button ref={browse} type="button" className="btn btn-ghost btn-xs browse" disabled={disabled} onClick={() => setOpen(true)}>
         Browse
       </button>
       {open && (

@@ -1,0 +1,68 @@
+.git-board {
+  flex: 1; min-height: 0; min-width: 0; overflow: auto;
+  display: flex; flex-direction: column; gap: 12px; padding: 14px 18px;
+}
+.git-board-header, .git-board-preview > header {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+}
+.git-board h2, .git-board h3, .git-board h4 { margin: 0; }
+.git-board-toolbar {
+  display: flex; align-items: end; flex-wrap: wrap; gap: 8px; padding: 0 0 10px; border-bottom: 1px solid var(--rule);
+}
+.git-board-toolbar label, .git-board-actions label { display: grid; gap: 3px; min-width: 0; font-size: var(--t-small); }
+.git-board-toolbar :is(select, input) { min-width: 0; max-width: 100%; }
+.git-board-search { flex: 1 1 210px; }
+.git-board-content { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(220px, 34%) minmax(0, 1fr); gap: 16px; }
+.git-board-list, .git-board-preview { min-width: 0; min-height: 0; overflow: auto; overflow-wrap: anywhere; }
+.git-board-preview { border-left: 1px solid var(--rule); padding-inline-start: 16px; }
+.git-board-reference-nav { display: flex; align-items: center; gap: 8px; margin-block-end: 10px; }
+.git-board-list ul { list-style: none; padding: 0; margin: 8px 0; }
+.git-board-list li { border-top: 1px solid var(--rule); }
+.git-board-list li button {
+  background: transparent; border: 0; border-inline-start: 2px solid transparent; display: grid; text-align: start;
+  padding: 8px; gap: 2px; width: 100%; color: var(--ink); font: inherit;
+}
+.git-board-list li button[aria-pressed='true'] { background: var(--paper-2); border-inline-start-color: var(--ink); }
+.git-board-list small { color: var(--ink-2); font-size: var(--t-small); }
+.git-board-excluded { margin-block: 8px; font-size: var(--t-small); }
+.git-board-excluded summary { cursor: pointer; }
+.git-board-excluded li { padding: 4px 2px; }
+.git-board-excluded small { display: block; }
+.git-board-labels, .git-board-actions { display: flex; align-items: end; gap: 6px; flex-wrap: wrap; }
+.git-board-labels span { border: 1px solid var(--rule); border-radius: 4px; padding: 2px 5px; font-size: var(--t-small); }
+.git-board-label-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-block: 10px; }
+.git-board-label-picker { width: min(390px, calc(100vw - 24px)); }
+.git-board-label-picker > input { width: 100%; margin-block: 10px; }
+.git-board-label-picker.git-board-label-filter { position: fixed; inset: 58px 12px auto auto; margin: 0; z-index: 50; }
+.git-board-label-options { max-height: min(48dvh, 330px); overflow-y: auto; }
+.git-board-label-options label { min-height: 32px; padding-inline: 5px; display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+.git-board-label-options label:hover { background: var(--paper-2); }
+.git-board-label-options small { margin-inline-start: auto; color: var(--ink-2); }
+.git-board-label-color { border-radius: 50%; height: 10px; flex: 0 0 10px; border: 1px solid var(--rule); }
+.git-board-description, .git-board-actions + form { margin-top: 12px; }
+.git-board-checks { margin-block: 12px; border-block: 1px solid var(--rule); padding-block: 8px; }
+.git-board-checks header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.git-board-checks header button { margin-inline-start: auto; }
+.git-board-checks ul { list-style: none; padding: 0; margin: 6px 0 0; max-height: 16rem; overflow: auto; }
+.git-board-checks li { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 4px 2px; border-top: 1px solid var(--rule); }
+.git-board-check-status { flex-shrink: 0; font-size: var(--t-small); color: var(--ink-2); }
+.git-board-check-status[data-status='failure'] { color: var(--bad); }
+.git-board-check-status[data-status='action-required'] { color: var(--req); }
+.git-board-merge { margin-block: 12px; }
+.git-board-confirm-dialog { overflow-wrap: anywhere; }
+.git-board-confirm-dialog label { display: grid; gap: 4px; }
+.git-board-base { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.git-board-branch-dialog { overflow-wrap: anywhere; }
+.git-board-branch-dialog ul { list-style: none; margin: 8px 0; padding: 0; max-height: min(50dvh, 23rem); overflow: auto; }
+.git-board-branch-dialog li + li { border-top: 1px solid var(--rule); }
+.git-board-branch-dialog li button { display: block; text-align: start; min-height: 32px; width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.git-board-editor { display: grid; gap: 8px; max-width: 640px; margin-block: 12px; }
+.git-board-editor label { display: grid; gap: 3px; min-width: 0; font-size: var(--t-small); }
+.git-board-editor textarea { resize: vertical; }
+.git-board :is(pre, table) { max-width: 100%; overflow: auto; }
+@media (max-width: 720px) {
+  .git-board { padding: 10px 10px max(10px, env(safe-area-inset-bottom)); }
+  .git-board-content { display: block; }
+  .git-board-preview { border-left: 0; border-top: 1px solid var(--rule); margin-top: 12px; padding: 12px 0 0; overflow: visible; }
+  .git-board-list { max-height: 42vh; }
+}

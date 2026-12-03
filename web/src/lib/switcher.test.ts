@@ -9,6 +9,17 @@ const t = (id: string, extra: Partial<Terminal> = {}): Terminal =>
   ({ id, cwd: `/p/${id}`, shell: 'zsh', title: `term ${id}`, status: 'running', exitCode: 0, createdAt: '2026-01-01T00:00:00Z', ...extra })
 
 describe('switcherEntries', () => {
+  it('offers the new session command without a project', () => {
+    expect(switcherEntries([], [], new Map(), 'new session')).toEqual([
+      expect.objectContaining({ kind: 'create', title: 'New session' }),
+    ])
+  })
+
+  it('offers project shortcuts only for project folders while a chat is open', () => {
+    const sessions = [s('chat', { cwd: '/data/chats/chat', chatWorkspace: 'chat' }), s('project', { cwd: '/work/project' })]
+    expect(switcherEntries(sessions, [], new Map(), '', { activeId: 'chat', agents: ['native'] }).filter((entry) => entry.kind === 'new'))
+      .toEqual([expect.objectContaining({ cwd: '/work/project' })])
+  })
   it('leaves archived sessions and their subagents out', () => {
     const sessions = [s('shown'), s('away', { archivedAt: '2026-01-02T00:00:00Z' }), s('sub', { parentId: 'away' })]
     expect(switcherEntries(sessions, [], new Map(), '').filter((e) => e.kind === 'session').map((e) => e.id)).toEqual(['shown'])

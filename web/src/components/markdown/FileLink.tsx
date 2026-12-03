@@ -3,6 +3,9 @@ import { Download, WrapText, X } from 'lucide-react'
 import CodeView from './CodeView'
 import CopyButton from './CopyButton'
 import { icon } from '../icon'
+import { imageUrl } from '../../lib/api'
+import { downloadText } from '../../lib/download'
+import { officeFileURLs } from '../../lib/inline-office-files'
 import { LoadingLine } from '../ui/Loading'
 import PathText from '../ui/PathText'
 import { fetchFile, fileKind, fileLine, filePath, fileUrl, langOf, PREVIEW_LIMIT, SessionFiles, type FetchedFile } from '../../lib/files'
@@ -86,41 +89,59 @@ export function FileViewer({
   path,
   label = path,
   line,
+  imageId,
+  officeId,
+  snapshot,
+  onRemove,
   onClose,
+  restoreFocus,
 }: {
   sessionId: string
   path: string
   label?: string
   line?: number
+  imageId?: string
+  officeId?: string
+  snapshot?: string
+  onRemove?: () => void
   onClose: () => void
+  restoreFocus?: (opener: HTMLElement) => void
 }) {
   const ref = useRef<HTMLDialogElement>(null)
-  const kind = fileKind(path)
+  const uploaded = imageId ? imageUrl(sessionId, imageId) : undefined
+  const office = officeId ? officeFileURLs(sessionId, officeId, label) : undefined
+  const previewURL = office?.preview
+  const kind = uploaded ? 'image' : snapshot !== undefined || office ? 'text' : fileKind(path)
   const wrap = useLayoutStore((s) => s.wrap)
   const toggleWrap = useLayoutStore((s) => s.toggleWrap)
-  const [loaded, setLoaded] = useState<Loaded>()
+  const [fetched, setLoaded] = useState<Loaded>()
+  const loaded = snapshot === undefined ? fetched : { text: snapshot, truncated: false, size: snapshot.length }
   // opener has the focus before the dialog takes it; it gets it back on close.
   const [opener] = useState(() => (typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null)))
   useEffect(() => {
     const d = ref.current
     if (d && !d.open) d.showModal?.()
     return () => {
-      if (opener && opener !== document.body && opener.isConnected) opener.focus({ preventScroll: true })
+      if (opener && opener !== document.body && opener.isConnected) {
+        if (restoreFocus) restoreFocus(opener)
+        else opener.focus({ preventScroll: true })
+      }
     }
-  }, [opener])
+  }, [opener, restoreFocus])
   useBackStep(onClose)
   useEffect(() => {
-    if (kind === 'image') return
+    if (kind === 'image' || snapshot !== undefined) return
     let live = true
-    fetchFile(sessionId, path).then(
+    const loading = previewURL ? fetchFile(sessionId, path, previewURL) : fetchFile(sessionId, path)
+    loading.then(
       (l) => live && setLoaded(l),
       (err: unknown) => live && setLoaded({ error: err instanceof Error ? err.message : "Couldn't load the file" }),
     )
     return () => {
       live = false
     }
-  }, [sessionId, path, kind])
-  const download = fileUrl(sessionId, path, true)
+  }, [sessionId, path, kind, snapshot, previewURL])
+  const download = uploaded ?? office?.download ?? fileUrl(sessionId, path, true)
   const failed = Boolean(loaded && 'error' in loaded)
   const text = kind === 'text' && loaded && 'text' in loaded
   return (
@@ -140,14 +161,18 @@ export function FileViewer({
           {line ? <span className="file-viewer-line">:{line}</span> : null}
         </span>
         <span className="file-viewer-tools">
-          <CopyButton text={label} label="Copy path" className="file-viewer-copy" iconOnly />
+          {!uploaded && !office && snapshot === undefined && <CopyButton text={label} label="Copy path" className="file-viewer-copy" iconOnly />}
+          {onRemove && <button type="button" className="btn btn-ghost btn-xs" onClick={onRemove}>Remove from draft</button>}
           {text && (
             <button type="button" className="btn btn-ghost btn-icon" aria-label="Wrap long lines" title="Wrap long lines" aria-pressed={wrap} onClick={toggleWrap}>
               <WrapText {...icon(14)} />
             </button>
           )}
-          {!failed && (
-            <a className="btn btn-ghost btn-icon" href={download} download aria-label="Download" title="Download">
+          {snapshot !== undefined ? <button type="button" className="btn btn-ghost btn-icon" aria-label="Download" title="Download"
+            onClick={() => downloadText(label, snapshot, 'text/plain;charset=utf-8')}>
+            <Download {...icon(14)} />
+          </button> : (!failed || office) && (
+            <a className="btn btn-ghost btn-icon" href={download} download={uploaded || office ? label : true} aria-label="Download" title="Download">
               <Download {...icon(14)} />
             </a>
           )}
@@ -158,7 +183,7 @@ export function FileViewer({
       </header>
       <div className="file-viewer-body">
         {kind === 'image' ? (
-          <ImageView src={fileUrl(sessionId, path)} alt={label} />
+          <ImageView src={uploaded ?? fileUrl(sessionId, path)} alt={label} />
         ) : !loaded ? (
           <LoadingLine>loading file…</LoadingLine>
         ) : 'error' in loaded ? (

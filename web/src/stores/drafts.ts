@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { joinGitReferenceDrafts } from '../lib/git-references'
 
 // Drafts keep what the owner was writing to each session: the text survives
 // switching sessions and reloads (per browser), uploaded images survive
@@ -6,11 +7,28 @@ import { create } from 'zustand'
 
 const KEY = 'gc.draft:'
 
-export function loadDraft(sessionId: string): string {
+function readDraft(sessionId: string): string | undefined {
   try {
     return localStorage.getItem(KEY + sessionId) ?? ''
   } catch {
-    return ''
+    return undefined
+  }
+}
+
+export function loadDraft(sessionId: string): string {
+  return useDrafts.getState().texts[sessionId] ?? readDraft(sessionId) ?? ''
+}
+
+export function useDraftText(sessionId: string | null): string {
+  return useDrafts((state) => sessionId ? state.texts[sessionId] ?? readDraft(sessionId) ?? '' : '')
+}
+
+// Reopening the chat picks up any draft saved in another tab in the meantime.
+export function refreshDraft(sessionId: string): void {
+  const stored = readDraft(sessionId)
+  const { texts } = useDrafts.getState()
+  if (stored !== undefined && stored !== texts[sessionId]) {
+    useDrafts.setState({ texts: { ...texts, [sessionId]: stored } })
   }
 }
 
@@ -19,8 +37,13 @@ export function saveDraft(sessionId: string, text: string): void {
     if (text) localStorage.setItem(KEY + sessionId, text)
     else localStorage.removeItem(KEY + sessionId)
   } catch {
-    // Storage may be blocked; the draft then lives only on screen.
+    // Storage may be blocked; the draft still lives in this browser tab.
   }
+  useDrafts.setState(({ texts }) => ({ texts: { ...texts, [sessionId]: text } }))
+}
+
+export function appendDraft(sessionId: string, text: string): void {
+  saveDraft(sessionId, joinGitReferenceDrafts([loadDraft(sessionId), text]))
 }
 
 export function clearDraft(sessionId: string): void {
@@ -45,6 +68,7 @@ export interface UploadError extends Upload {
 }
 
 interface DraftStore {
+  texts: Record<string, string>
   images: Record<string, DraftImage[]>
   uploads: Record<string, Upload[]>
   errors: Record<string, UploadError[]>
@@ -68,6 +92,7 @@ function put<T>(map: Record<string, T[]>, session: string, list: T[]): Record<st
 }
 
 export const useDrafts = create<DraftStore>((set, get) => ({
+  texts: {},
   images: {},
   uploads: {},
   errors: {},
@@ -94,5 +119,5 @@ export const useDrafts = create<DraftStore>((set, get) => ({
 
 // resetDrafts empties the in-memory drafts; used by tests.
 export function resetDrafts(): void {
-  useDrafts.setState({ images: {}, uploads: {}, errors: {} })
+  useDrafts.setState({ texts: {}, images: {}, uploads: {}, errors: {} })
 }

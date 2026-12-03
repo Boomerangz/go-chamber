@@ -2,10 +2,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNow } from '../../lib/now'
 import type { Health } from '../../lib/api'
 import { useRequestsFailure, useWaitingCount } from '../../lib/waiting'
-import { Activity, ChevronsRight, LogOut, FileDiff, Inbox, List, MessageSquareText, SquareTerminal } from 'lucide-react'
+import { Activity, ChevronsRight, LogOut, FileDiff, Gauge, Inbox, List, MessageSquareText, SquareTerminal } from 'lucide-react'
 import { icon } from '../icon'
 import { radioKey } from '../../lib/radio'
-import { DOCK_MAX, DOCK_MIN, SIDEBAR_MAX, SIDEBAR_MIN, useLayoutStore, visibleDock, type DockTab, type Mode } from '../../stores/layout'
+import { DOCK_MAX, DOCK_MIN, SIDEBAR_MAX, SIDEBAR_MIN, hasNativeSession, hasProjectSession, useLayoutStore, visibleDock, type DockTab, type Mode } from '../../stores/layout'
 import { useSidebarShown } from './sidebarShown'
 import { formatCombo } from '../../lib/hotkeys'
 import { useSessionStore, type Pane } from '../../stores/session'
@@ -44,7 +44,11 @@ export function ModeSwitch() {
   // Agents is the workspace: choosing it leaves the Overview too.
   const chooseMode = (id: Mode) => {
     setMode(id)
-    if (id === 'agents') leaveOverview()
+    if (id === 'agents') {
+      leaveOverview()
+      const { pane, activeId, setPane } = useSessionStore.getState()
+      if (pane === 'issues') setPane(activeId ? 'chat' : 'sessions')
+    }
   }
   return (
     <div
@@ -94,16 +98,19 @@ export function DockRail() {
   const toggleDock = useLayoutStore((s) => s.toggleDock)
   const pending = useWaitingCount()
   const hasSession = useSessionStore((s) => Boolean(s.activeId))
+  const hasProject = useSessionStore(hasProjectSession)
+  const hasNative = useSessionStore(hasNativeSession)
   const running = useTerminalStore((s) => s.terminals.filter((t) => t.status === 'running').length)
   const failure = useRequestsFailure()
   // Pressed is what is on screen, not what was last chosen.
-  const dock = visibleDock({ dock: chosen, focus }, pending, hasSession)
+  const dock = visibleDock({ dock: chosen, focus }, pending, hasProject, hasNative)
   // A toolbar is one tab stop; the arrows move between its buttons.
   const [current, setCurrent] = useState<string | null>(null)
   const tabs = [
     { id: 'requests' as const, label: 'Requests', icon: <Inbox {...icon(16)} />, count: pending, key: '', off: '' },
     { id: 'terminal' as const, label: 'Terminal', icon: <SquareTerminal {...icon(16)} />, count: running, key: 't', off: '' },
-    { id: 'changes' as const, label: 'Changes', icon: <FileDiff {...icon(16)} />, count: 0, key: 'd', off: hasSession ? '' : 'Open a session to see its changes' },
+    ...(!hasSession || hasProject ? [{ id: 'changes' as const, label: 'Changes', icon: <FileDiff {...icon(16)} />, count: 0, key: 'd', off: hasProject ? '' : 'Open a session to see its changes' }] : []),
+    ...(hasNative ? [{ id: 'context' as const, label: 'Context', icon: <Gauge {...icon(16)} />, count: 0, key: '', off: '' }] : []),
   ]
   const ids = [...tabs.filter((t) => !t.off).map((t) => t.id as string), ...(dock && !focus ? ['collapse'] : [])]
   const stop = current !== null && ids.includes(current) ? current : (ids[0] ?? null)
@@ -364,11 +371,12 @@ const panes: { id: Pane; label: string; icon: ReactNode }[] = [
 export function PaneBar() {
   const pane = useSessionStore((s) => s.pane)
   const setPane = useSessionStore((s) => s.setPane)
+  const standalone = useSessionStore((s) => s.sessions.some((session) => session.id === s.activeId && session.chatWorkspace))
   const pending = useWaitingCount()
   const failure = useRequestsFailure()
   return (
     <nav className="panebar" aria-label="Views">
-      {panes.map((p) => {
+      {panes.filter((p) => !standalone || p.id !== 'changes').map((p) => {
         const failed = p.id === 'requests' && failure !== null
         return (
           <button

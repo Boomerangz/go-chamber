@@ -4,12 +4,46 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
+
+func TestChatInstructionsIgnoreParentProject(t *testing.T) {
+	root := t.TempDir()
+	chat := filepath.Join(root, "chat")
+	if err := os.Mkdir(chat, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for dir, text := range map[string]string{root: "parent-project-rule", chat: "private-chat-rule"} {
+		if err := os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	text, err := ChatInstructionsWithSkills(chat, nil)
+	if err != nil || !strings.Contains(text, "private-chat-rule") || strings.Contains(text, "parent-project-rule") {
+		t.Fatalf("chat instructions %q, %v", text, err)
+	}
+}
+
+func TestChatShellDoesNotDiscoverParentRepository(t *testing.T) {
+	root := t.TempDir()
+	if output, err := exec.CommandContext(t.Context(), "git", "init", "-q", root).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %s: %v", output, err)
+	}
+	chat := filepath.Join(root, "chat")
+	if err := os.Mkdir(chat, 0700); err != nil {
+		t.Fatal(err)
+	}
+	tools := &Tools{Cwd: chat, StandaloneChat: true}
+	output, err := tools.shell(t.Context(), "git rev-parse --show-toplevel", 0)
+	if err == nil || !strings.Contains(output, "not a git repository") {
+		t.Fatalf("git discovered parent repository: %q, %v", output, err)
+	}
+}
 
 func TestDiscoveryAndWorkspaceInstructions(t *testing.T) {
 	root := t.TempDir()
@@ -41,9 +75,10 @@ func TestDiscoveryAndWorkspaceInstructions(t *testing.T) {
 func TestSkillCommandsMatchInstructionsAndDeduplicate(t *testing.T) {
 	root, global := t.TempDir(), t.TempDir()
 	for name, body := range map[string]string{
-		".agents/skills/chart/SKILL.md":  "---\nname: chart\ndescription: Plot metrics\n---\nprimary",
-		".claude/skills/chart/SKILL.md":  "---\ndescription: Other chart\n---\nsecondary",
-		".codex/skills/compact/SKILL.md": "reserved",
+		".agents/skills/chart/SKILL.md":          "---\nname: chart\ndescription: Plot metrics\n---\nprimary",
+		".claude/skills/chart/SKILL.md":          "---\ndescription: Other chart\n---\nsecondary",
+		".codex/skills/compact/SKILL.md":         "reserved",
+		".agents/skills/handoff-review/SKILL.md": "reserved review handoff",
 	} {
 		p := filepath.Join(root, name)
 		if err := os.MkdirAll(filepath.Dir(p), 0755); err != nil {
@@ -68,7 +103,7 @@ func TestSkillCommandsMatchInstructionsAndDeduplicate(t *testing.T) {
 		t.Fatalf("%+v", commands)
 	}
 	instructions, err := InstructionsWithSkills(root, []string{global})
-	if err != nil || !strings.Contains(instructions, "/chart") || strings.Contains(instructions, "Other chart") || !strings.Contains(instructions, p) {
+	if err != nil || !strings.Contains(instructions, "/chart") || strings.Contains(instructions, "Other chart") || strings.Contains(instructions, "/handoff-review") || !strings.Contains(instructions, p) {
 		t.Fatalf("instructions=%s err=%v", instructions, err)
 	}
 }

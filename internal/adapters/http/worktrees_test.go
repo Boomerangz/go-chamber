@@ -40,11 +40,11 @@ func (s *stubWorktrees) Remove(_ context.Context, id domain.SessionID, force boo
 	return domain.SessionSnapshot{ID: id}, s.err
 }
 
-func (s *stubWorktrees) Changes(_ context.Context, id domain.SessionID) (app.Changes, error) {
+func (s *stubWorktrees) ChangesInScope(_ context.Context, _ domain.SessionID, _ app.ChangeScope) (app.Changes, error) {
 	return app.Changes{Repository: true, Base: "HEAD", Files: []app.FileChange{{Path: "a.go", Status: "M", Added: 3, Removed: 1}}}, s.err
 }
 
-func (s *stubWorktrees) FileDiff(_ context.Context, id domain.SessionID, path string) (string, error) {
+func (s *stubWorktrees) FileDiffInScope(_ context.Context, _ domain.SessionID, path string, _ app.ChangeScope) (string, error) {
 	s.path = path
 	return "+x", s.err
 }
@@ -112,6 +112,16 @@ func TestWorktreeEndpoints(t *testing.T) {
 	rec = do(h, authed("DELETE", "/api/sessions/s1/worktree?force=1", ""))
 	if rec.Code != http.StatusOK || !stub.force {
 		t.Fatalf("remove: %d force=%v", rec.Code, stub.force)
+	}
+}
+
+func TestWorktreeEndpointsRejectUnknownScope(t *testing.T) {
+	server := newWorktreeServer(&stubWorktrees{}, nil)
+	for _, endpoint := range []string{"/changes", "/changes/diff"} {
+		rec := do(server, authed("GET", "/api/sessions/s1"+endpoint+"?scope=unknown", ""))
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "unknown change scope") {
+			t.Fatalf("%s returned %d %s", endpoint, rec.Code, rec.Body.String())
+		}
 	}
 }
 

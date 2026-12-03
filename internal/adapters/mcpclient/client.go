@@ -18,14 +18,7 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-type Config struct {
-	Name    string   `json:"name"`
-	Command string   `json:"command,omitempty"`
-	Args    []string `json:"args,omitempty"`
-	URL     string   `json:"url,omitempty"`
-	// HeaderEnv maps HTTP header names to environment variable names.
-	HeaderEnv map[string]string `json:"headerEnv,omitempty"`
-}
+type Config = domain.MCPConnection
 type remoteTool struct {
 	session *sdk.ClientSession
 	name    string
@@ -51,6 +44,16 @@ func Connect(ctx context.Context, base app.NativeTools, configs []Config, cwd st
 		if cfg.Command != "" {
 			cmd := exec.Command(cfg.Command, cfg.Args...)
 			cmd.Dir = cwd
+			if len(cfg.Env) != 0 {
+				cmd.Env = os.Environ()
+				for name, source := range cfg.Env {
+					value, ok := os.LookupEnv(source)
+					if !ok {
+						return fail(fmt.Errorf("MCP %s references an unset environment variable", cfg.Name))
+					}
+					cmd.Env = append(cmd.Env, name+"="+value)
+				}
+			}
 			transport = &sdk.CommandTransport{Command: cmd, TerminateDuration: time.Second}
 		} else {
 			transport = &sdk.StreamableClientTransport{Endpoint: cfg.URL, HTTPClient: &http.Client{Transport: headerTransport{cfg.HeaderEnv}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, MaxRetries: -1}

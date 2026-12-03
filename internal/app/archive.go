@@ -73,6 +73,8 @@ func (m *Manager) DeleteSession(ctx context.Context, id domain.SessionID) error 
 	if m.cfg.Eraser == nil {
 		return ErrDeleteUnsupported
 	}
+	m.chatMu.Lock()
+	defer m.chatMu.Unlock()
 	doomed, err := m.subtree(ctx, id)
 	if err != nil {
 		return err
@@ -114,7 +116,7 @@ func (m *Manager) DeleteSession(ctx context.Context, id domain.SessionID) error 
 			return err
 		}
 	}
-	return nil
+	return m.removeUnusedChatFolders(context.WithoutCancel(ctx), doomed)
 }
 
 // subtree returns the session followed by every subagent below it.

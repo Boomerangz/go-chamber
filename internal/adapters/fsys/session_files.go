@@ -26,6 +26,7 @@ func (f SessionFiles) EraseSession(ctx context.Context, id domain.SessionID) err
 	}
 	return errors.Join(
 		os.RemoveAll(filepath.Join(f.Root, "images", name)),
+		os.RemoveAll(filepath.Join(f.Root, "office", name)),
 		os.RemoveAll(filepath.Join(f.Root, "transcripts", name)),
 	)
 }

@@ -53,9 +53,19 @@ Rules:
 
 // GoalCommand is a parsed /goal message: show, set, pause, resume, clear or budget.
 type GoalCommand struct {
-	Kind      string
-	Objective string
-	Budget    int64
+	Kind        string `json:"action"`
+	Objective   string `json:"objective,omitempty"`
+	Budget      int64  `json:"tokenBudget,omitempty"`
+	draft       string
+	extraOffice string
+	savedPlan   bool
+}
+
+func (command GoalCommand) newGoal(objective string) (*domain.Goal, error) {
+	if command.savedPlan {
+		return domain.NewSavedPlanGoal(objective)
+	}
+	return domain.NewGoal(objective)
 }
 
 // GoalUsage is the command syntax shown when a /goal message cannot apply.
@@ -91,16 +101,21 @@ func (r *NativeRuntime) goalCommand(text string) (reply, prompt string, ok bool)
 	if !ok || r.cfg.Conversation.Parent != "" {
 		return "", "", false
 	}
+	return r.applyGoalCommand(command)
+}
+
+func (r *NativeRuntime) applyGoalCommand(command GoalCommand) (reply, prompt string, ok bool) {
 	c := &r.cfg.Conversation
 	switch {
 	case command.Kind == "clear":
 		c.Goal = nil
 		return "Goal cleared.", "", true
 	case command.Kind == "set":
-		goal, err := domain.NewGoal(command.Objective)
+		goal, err := command.newGoal(command.Objective)
 		if err != nil {
 			return err.Error(), "", true
 		}
+		goal.SetBudget(command.Budget)
 		c.Goal = goal
 		return "Goal set. Stop the turn or send /goal pause to pause it.", goalPrompt(goal), true
 	case c.Goal == nil:
@@ -111,6 +126,17 @@ func (r *NativeRuntime) goalCommand(text string) (reply, prompt string, ok bool)
 		c.Goal.Pause("paused by the user")
 	case "budget":
 		c.Goal.SetBudget(command.Budget)
+	case "edit":
+		if c.Goal.Status == domain.GoalComplete {
+			return "A completed goal is read-only.", "", true
+		}
+		goal, err := c.Goal.WithObjective(command.Objective)
+		if err != nil {
+			return err.Error(), "", true
+		}
+		goal.SetBudget(command.Budget)
+		c.Goal = goal
+		return "Goal updated.", "", true
 	case "resume":
 		if err := c.Goal.Resume(); err != nil {
 			return err.Error() + "\n" + GoalUsage, "", true
@@ -122,20 +148,17 @@ func (r *NativeRuntime) goalCommand(text string) (reply, prompt string, ok bool)
 
 // pursueGoal audits the reply that ended a goal step and returns the prompt
 // for the next continuation, or "" when the pursuit stops.
-func (r *NativeRuntime) pursueGoal(ctx context.Context, turn domain.TurnID, reply string, spent int64) string {
+func (r *NativeRuntime) pursueGoal(ctx context.Context, turn domain.TurnID, reply string) string {
 	g := r.cfg.Conversation.Goal
-	g.Spend(spent)
-	if g.Active() {
-		verdict, note, usage, err := r.auditGoal(ctx, g, reply)
-		if ctx.Err() != nil {
-			return "" // The turn's exit pauses the goal.
-		}
-		g.Spend(usage)
-		if err != nil {
-			g.AuditFailed()
-		} else {
-			g.Judge(verdict, note)
-		}
+	r.reportGoal(true)
+	verdict, note, err := r.auditGoal(ctx, g, reply)
+	if ctx.Err() != nil && g.Active() {
+		return "" // The turn's exit pauses the goal.
+	}
+	if err != nil {
+		g.AuditFailed()
+	} else {
+		g.Judge(verdict, note)
 	}
 	next := ""
 	if g.Continue() {
@@ -146,21 +169,50 @@ func (r *NativeRuntime) pursueGoal(ctx context.Context, turn domain.TurnID, repl
 	return next
 }
 
+func (r *NativeRuntime) stopAtGoalBudget(turn domain.TurnID, goal *domain.Goal) bool {
+	if goal.Status != domain.GoalBudgetLimited {
+		return false
+	}
+	r.notice(turn, goal.Progress())
+	r.ReportGoal()
+	return true
+}
+
+// stream charges every model request made while pursuing a goal, including
+// audits and compaction. The provider may report usage even if the request fails.
+func (r *NativeRuntime) stream(ctx context.Context, request domain.ModelRequest, emit func(domain.ModelDelta) error) (domain.ModelResult, error) {
+	request.Messages = r.messagesForModel(request.Messages, request.Model)
+	result, err := r.cfg.Model.Stream(ctx, request, emit)
+	if len(result.Message.Replay.Data) > 0 {
+		result.Message.Replay.Model = request.Model
+	}
+	accounting := &r.cfg.Conversation.Usage
+	accounting.Requests++
+	accounting.InputTokens += result.Usage.Input
+	accounting.OutputTokens += result.Usage.Output
+	if result.Usage.CostUSD != nil {
+		accounting.CostReports++
+		accounting.CostUSD += *result.Usage.CostUSD
+	}
+	r.cfg.Conversation.Goal.Spend(result.Usage.Input + result.Usage.Output)
+	return result, err
+}
+
 // auditGoal asks the model, outside the conversation, whether the reply
 // proves the objective. The agent never grades its own work.
-func (r *NativeRuntime) auditGoal(ctx context.Context, g *domain.Goal, reply string) (domain.GoalVerdict, string, int64, error) {
+func (r *NativeRuntime) auditGoal(ctx context.Context, g *domain.Goal, reply string) (domain.GoalVerdict, string, error) {
 	if len(reply) > goalReplyLimit {
 		reply = strings.ToValidUTF8(reply[len(reply)-goalReplyLimit:], "")
 	}
-	model, effort := r.cfg.Conversation.Model, r.cfg.Conversation.Effort
+	profile := r.modelFor(ctx)
+	model, effort := profile.model, profile.effort
 	if r.cfg.GoalAuditor != "" {
 		model, effort = r.cfg.GoalAuditor, "" // Effort levels are the session model's own.
 	}
-	res, err := r.cfg.Model.Stream(ctx, domain.ModelRequest{Model: model, Effort: effort, SessionID: r.cfg.SessionID, Instructions: goalAuditInstructions, Messages: []domain.ModelMessage{{Role: "user", Text: fmt.Sprintf("The goal objective:\n\n<objective>\n%s\n</objective>\n\nThe agent's latest reply:\n\n<reply>\n%s\n</reply>\n\nReturn the verdict JSON.", g.Objective, reply)}}}, func(domain.ModelDelta) error { return ctx.Err() })
+	res, err := r.stream(ctx, domain.ModelRequest{Model: model, Effort: effort, SessionID: r.cfg.SessionID, Instructions: goalAuditInstructions, Messages: []domain.ModelMessage{{Role: "user", Text: fmt.Sprintf("The goal objective:\n\n<objective>\n%s\n</objective>\n\nThe agent's latest reply:\n\n<reply>\n%s\n</reply>\n\nReturn the verdict JSON.", g.Objective, reply)}}}, func(domain.ModelDelta) error { return ctx.Err() })
 	if err != nil {
-		return "", "", 0, err
+		return "", "", err
 	}
-	usage := res.Usage.Input + res.Usage.Output
 	var out struct {
 		Verdict domain.GoalVerdict `json:"verdict"`
 		Note    string             `json:"note"`
@@ -168,25 +220,30 @@ func (r *NativeRuntime) auditGoal(ctx context.Context, g *domain.Goal, reply str
 	raw := res.Message.Text
 	start, end := strings.Index(raw, "{"), strings.LastIndex(raw, "}")
 	if start < 0 || end < start || json.Unmarshal([]byte(raw[start:end+1]), &out) != nil {
-		return "", "", usage, errors.New("auditor returned no verdict")
+		return "", "", errors.New("auditor returned no verdict")
 	}
 	switch out.Verdict {
 	case domain.GoalVerdictContinue, domain.GoalVerdictComplete, domain.GoalVerdictBlocked:
 	default:
-		return "", "", usage, fmt.Errorf("auditor returned verdict %q", out.Verdict)
+		return "", "", fmt.Errorf("auditor returned verdict %q", out.Verdict)
 	}
 	note := []rune(strings.TrimSpace(out.Note))
 	if len(note) > goalNoteLimit {
 		note = note[:goalNoteLimit]
 	}
-	return out.Verdict, string(note), usage, nil
+	return out.Verdict, string(note), nil
 }
 
 // ReportGoal publishes the goal's current state to the session.
 func (r *NativeRuntime) ReportGoal() {
+	r.reportGoal(false)
+}
+
+func (r *NativeRuntime) reportGoal(evaluating bool) {
 	var goal *domain.Goal
 	if g := r.cfg.Conversation.Goal; g != nil {
 		c := *g
+		c.Evaluating = evaluating && g.Active()
 		goal = &c
 	}
 	r.Emit(domain.Event{Type: domain.EventGoal, Goal: goal})
@@ -211,7 +268,7 @@ func (r *NativeRuntime) absorb(turn domain.TurnID, queued []steered) {
 			r.Emit(domain.Event{Type: domain.EventItemUpdated, Item: &domain.Item{ID: domain.ItemID(rand.Text()), SessionID: r.cfg.SessionID, TurnID: turn, Kind: domain.ItemUserMessage, Status: domain.ItemCompleted, Text: input.notice}})
 		}
 		if text != "" {
-			r.cfg.Conversation.Messages = append(r.cfg.Conversation.Messages, domain.ModelMessage{Role: "user", Text: text})
+			r.appendContextMessage(domain.ModelMessage{Role: "user", Text: text})
 		}
 	}
 }

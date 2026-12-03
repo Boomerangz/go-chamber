@@ -5,7 +5,7 @@ import type { Terminal } from './terminal'
 
 export interface SwitcherEntry {
   // new is a session the switcher can start in a known folder.
-  kind: 'session' | 'terminal' | 'new'
+  kind: 'session' | 'terminal' | 'new' | 'create'
   id: string
   title: string
   // titleHits and detailHits are the matched character positions.
@@ -86,7 +86,7 @@ function matchAll(words: string[], title: string, detail: string, path = ''): Ma
 }
 
 function rank(e: SwitcherEntry): number {
-  if (e.kind === 'new') return 4
+  if (e.kind === 'new' || e.kind === 'create') return 4
   if (e.kind === 'terminal') return 3
   if (e.waiting > 0) return 0
   if (e.status === 'running') return 1
@@ -95,7 +95,7 @@ function rank(e: SwitcherEntry): number {
 
 // section orders the list's parts: what is found, the new sessions, then
 // what was archived.
-const section = (e: SwitcherEntry) => (e.archived ? 2 : e.kind === 'new' ? 1 : 0)
+const section = (e: SwitcherEntry) => (e.archived ? 2 : e.kind === 'new' || e.kind === 'create' ? 1 : 0)
 
 const agentName: Record<AgentKind, string> = { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode', native: 'Native' }
 
@@ -133,7 +133,7 @@ export function switcherEntries(
         kind: 'session',
         id: s.id,
         title: sessionTitle(s),
-        detail: name(s.cwd),
+        detail: s.chatWorkspace ? 'Chats' : name(s.cwd),
         waiting: waitingBySession.get(s.id) ?? 0,
         status: s.status,
         at: s.activeAt ?? s.createdAt,
@@ -147,13 +147,14 @@ export function switcherEntries(
   for (const t of terminals) {
     add({ kind: 'terminal', id: t.id, title: t.title || basename(t.cwd), detail: name(t.cwd), waiting: 0, status: t.status }, '', t.cwd)
   }
+  if (words.length) add({ kind: 'create', id: 'new-session', title: 'New session', detail: '', waiting: 0, status: 'new' }, '')
   // New sessions: in the open session's folder at rest, in any folder asked
   // for — a worktree's repository, never the worktree (it may be gone).
-  const byRecent = [...sessions].filter((s) => !s.parentId && !shelved.has(s.id)).sort((a, b) => (b.activeAt ?? b.createdAt ?? '').localeCompare(a.activeAt ?? a.createdAt ?? ''))
+  const byRecent = sessions.filter((s) => !s.parentId && !s.chatWorkspace && !shelved.has(s.id)).sort((a, b) => (b.activeAt ?? b.createdAt ?? '').localeCompare(a.activeAt ?? a.createdAt ?? ''))
   const start = startFolder(sessions)
   // Never in a folder the server found gone.
   const gone = goneFolders(sessions)
-  const open = sessions.find((s) => s.id === activeId) ?? byRecent[0]
+  const open = sessions.find((s) => s.id === activeId && !s.chatWorkspace) ?? byRecent[0]
   const folders = (words.length ? [...new Set(byRecent.map(start))] : open ? [start(open)] : []).filter((cwd) => !gone.has(cwd))
   const newNames = folderNames(folders)
   for (const cwd of folders) {

@@ -164,6 +164,7 @@
   opacity: 0; transition: opacity var(--dur-fast);
 }
 .row:hover .msg-actions, .msg-actions:focus-within { opacity: 1; }
+.row[data-row]:focus { outline: 1px solid var(--act); outline-offset: 4px; }
 .msg-actions .msg-action { white-space: normal; }
 /* no hover on a touch screen: a tap on the message shows its actions */
 @media (hover: none), (pointer: coarse) {
@@ -201,6 +202,11 @@
 @media (hover: hover) { .act-link:hover { color: var(--ink); } }
 /* inside a subagent there is no margin: the icon sits under the answer */
 .subagent-items .msg-copy { position: static; display: flex; margin: 2px 0 0 auto; }
+.msg-handoff { margin-top: 4px; gap: 4px; color: var(--act); }
+.native-handoff textarea { display: block; width: 100%; }
+.native-handoff p { overflow-wrap: anywhere; }
+.native-handoff label.settings-check { display: flex; align-items: center; }
+@media (max-width: 720px) { .msg-handoff { min-height: 32px; } }
 
 /* no hover on a touch screen: a tap on the answer shows its copy button */
 @media (hover: none), (pointer: coarse) {

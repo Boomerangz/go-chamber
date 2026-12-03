@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Item } from '../lib/api'
-import { loadDraft, saveDraft } from './drafts'
+import { loadDraft, resetDrafts, saveDraft } from './drafts'
 import { enqueue, forgetOutbox, inFlight, recoverUnsent, registerDispatch, resetOutbox, unrecorded, useOutbox, type Outgoing } from './outbox'
 import { resetStore, useSessionStore } from './session'
 
@@ -14,6 +14,7 @@ beforeEach(() => {
   vi.stubGlobal('WebSocket', undefined)
   resetStore()
   resetOutbox()
+  resetDrafts()
   useSessionStore.setState({ activeId: 's1', connection: 'online', nextRetryAt: null })
 })
 afterEach(() => {
@@ -55,6 +56,15 @@ describe('outbox', () => {
     expect(second).toHaveBeenCalledTimes(1)
   })
 
+  it('hands off an accepted queue entry without leaving an echo or restoring it to the draft', async () => {
+    registerDispatch('s1', async () => 'queued' as const)
+    enqueue('s1', out('later', { deferUntilIdle: true }))
+    await settle()
+    expect(pending()).toEqual([])
+    expect(sessionStorage.getItem('gc.outbox:s1')).toBeNull()
+    expect(loadDraft('s1')).toBe('')
+  })
+
   it('puts a failed message and those behind it back into the session draft, ahead of what was typed', async () => {
     let accept: (ok: boolean) => void = () => {}
     registerDispatch('s1', () => new Promise((r) => (accept = r)))
@@ -62,12 +72,10 @@ describe('outbox', () => {
     enqueue('s1', out('two'))
     saveDraft('s1', 'typed meanwhile')
     await settle()
-    const before = useOutbox.getState().restored.s1 ?? 0
     accept(false)
     await settle()
     expect(pending()).toEqual([])
     expect(loadDraft('s1')).toBe('one\n\ntwo\n\ntyped meanwhile')
-    expect(useOutbox.getState().restored.s1).toBe(before + 1)
   })
 
   it('gives what waits back to the draft when the owner moved to another session', async () => {

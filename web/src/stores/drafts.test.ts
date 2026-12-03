@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearDraft, loadDraft, resetDrafts, saveDraft, useDrafts } from './drafts'
+import { appendDraft, clearDraft, loadDraft, refreshDraft, resetDrafts, saveDraft, useDrafts } from './drafts'
 
 beforeEach(() => {
   localStorage.clear()
@@ -28,6 +28,31 @@ describe('draft text', () => {
     expect(loadDraft('nope')).toBe('')
   })
 
+  it('appends successive annotations to the latest draft and publishes the same text to the open composer', () => {
+    localStorage.setItem('gc.draft:s1', 'Existing text  ')
+    const changes: (string | undefined)[] = []
+    const unsubscribe = useDrafts.subscribe((state) => changes.push(state.texts.s1))
+    try {
+      appendDraft('s1', 'First comment')
+      appendDraft('s1', 'Second comment')
+    } finally {
+      unsubscribe()
+    }
+    expect(changes).toEqual([
+      'Existing text  \n\nFirst comment',
+      'Existing text  \n\nFirst comment\n\nSecond comment',
+    ])
+    expect(loadDraft('s1')).toBe(localStorage.getItem('gc.draft:s1'))
+    expect(loadDraft('s2')).toBe('')
+  })
+
+  it('picks up a saved change when the composer reopens', () => {
+    saveDraft('s1', 'original draft')
+    localStorage.setItem('gc.draft:s1', 'changed in another tab')
+    refreshDraft('s1')
+    expect(loadDraft('s1')).toBe('changed in another tab')
+  })
+
   it('survives storage that throws', () => {
     const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('blocked')
@@ -40,6 +65,8 @@ describe('draft text', () => {
     })
     expect(loadDraft('s1')).toBe('')
     expect(() => saveDraft('s1', 'x')).not.toThrow()
+    appendDraft('s1', 'comment')
+    expect(loadDraft('s1')).toBe('x\n\ncomment')
     expect(() => clearDraft('s1')).not.toThrow()
     get.mockRestore()
     set.mockRestore()

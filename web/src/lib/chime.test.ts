@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SessionEvent } from './api'
+import type { SessionEvent, TurnResult } from './api'
 import { chimeFor, chimeOnEvent, setSoundOn, soundOn } from './chime'
+import { goalNotice } from './goalNotice'
 import { presenceClient, resetPresence, setActiveClient, setPresenceSession } from './presence'
 
 const ev = (type: SessionEvent['type']): SessionEvent => ({ seq: 1, sessionId: 's', type }) as SessionEvent
@@ -40,6 +41,33 @@ describe('chimeFor', () => {
     expect(chimeFor(ev('turn.ended'))).toBe('done')
     expect(chimeFor(ev('turn.started'))).toBeNull()
     expect(chimeFor(ev('request.resolved'))).toBeNull()
+  })
+
+  it('sounds for a settled goal or a failed turn and stays quiet for management', () => {
+    const end = (result: TurnResult) => chimeFor({ ...ev('turn.ended'), result })
+    expect(end({ goal: {} })).toBeNull()
+    expect(end({ goal: { status: 'paused' }, stopped: true })).toBeNull()
+    expect(end({ goal: { status: 'blocked' } })).toBe('done')
+    expect(end({ goal: {}, isError: true })).toBe('done')
+    expect(end({ goal: {}, interruptionReason: 'crashed' })).toBe('done')
+  })
+
+  it('sounds once for the auto-review outcome and keeps its individual turns quiet', () => {
+    expect(chimeFor({ ...ev('turn.ended'), result: { autoReview: true } })).toBeNull()
+    expect(chimeFor({ ...ev('turn.ended'), result: { autoReview: true, isError: true } })).toBeNull()
+    expect(chimeFor({ ...ev('review.finished'), review: { sourceId: 'source', status: 'approved' } })).toBe('done')
+  })
+})
+
+describe('goalNotice', () => {
+  it('uses the final verdict with available evidence or the goal objective', () => {
+    expect(goalNotice({ goal: { status: 'complete', note: ' Evidence ' } })).toEqual({ title: 'Goal complete', text: 'Evidence' })
+    expect(goalNotice({ goal: { status: 'budgetLimited', objective: 'Ship' } })).toEqual({ title: 'Goal budget reached', text: 'Ship' })
+    expect(goalNotice({ goal: { status: 'usageLimited' } })).toEqual({ title: 'Goal usage limit reached', text: '' })
+    expect(goalNotice({ goal: { status: 'active' } })).toBeNull()
+    expect(goalNotice({ goal: { status: 'complete' }, isError: true })).toBeNull()
+    expect(goalNotice({ goal: { status: 'complete' }, interruptionReason: 'crashed' })).toBeNull()
+    expect(goalNotice()).toBeNull()
   })
 })
 

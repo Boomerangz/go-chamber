@@ -1,0 +1,16 @@
+.sessions > li:has(> .session-git-context) > .session { padding-inline-end: 57px; }
+.session-git-context {
+  position: absolute; inset-block-start: 5px; inset-inline-end: 30px;
+  width: 24px; height: 24px; color: var(--act);
+}
+.session-git-context-dialog[open] {
+  display: grid; gap: 8px; width: min(450px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
+}
+.session-git-context-dialog header { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.session-git-context-dialog h3 { overflow-wrap: anywhere; }
+.session-git-context-dialog .git-context-sources { overflow: auto; font-size: var(--t-small); }
+.session-git-context-dialog .git-context-sources h3 { font-size: var(--t-small); }
+@media (max-width: 720px), (pointer: coarse) {
+  .sessions > li:has(> .session-git-context) > .session { padding-inline-end: 80px; }
+  .session-git-context { inset-block-start: 4px; inset-inline-end: 42px; width: 36px; height: 36px; }
+}

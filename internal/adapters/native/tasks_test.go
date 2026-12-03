@@ -3,6 +3,8 @@ package native
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +13,70 @@ import (
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
+func TestNativeChildSettingsAndPermissionCeiling(t *testing.T) {
+	for _, tc := range []struct {
+		parent, requested, want string
+	}{
+		{parent: "full-access", requested: "read-only", want: "read-only"},
+		{parent: "", requested: "auto", want: "auto"},
+		{parent: "read-only", requested: "auto"},
+		{parent: "auto", requested: "full-access"},
+		{parent: "full-access", requested: "invalid"},
+	} {
+		t.Run(tc.parent+" to "+tc.requested, func(t *testing.T) {
+			ctx := context.Background()
+			f, model := testFactory(t)
+			f.Providers["other"] = Provider{Client: model, Catalog: model}
+			var thread string
+			tasks := &taskTools{base: noTools{}, factory: f, parent: domain.Conversation{
+				ID: "parent", Model: "codex:fresh", Effort: "high", PermissionMode: tc.parent,
+			}, emit: func(e domain.Event) { thread = e.Subagent.ThreadID }}
+			args := fmt.Sprintf(`{"task":"review","background":true,"permission_mode":%q,"model":"other:fresh"}`, tc.requested)
+			_, err := tasks.Execute(ctx, domain.ModelToolCall{Name: "spawn_agent", Arguments: json.RawMessage(args)})
+			if tc.want == "" {
+				if err == nil || thread != "" {
+					t.Fatalf("invalid permission launched child %q, err %v", thread, err)
+				}
+				return
+			}
+			if err != nil || thread == "" {
+				t.Fatalf("missing child: %s %v", thread, err)
+			}
+			child, err := f.Repo.LoadConversation(ctx, thread)
+			if err != nil || child.Model != "other:fresh" || child.PermissionMode != tc.want || child.Effort != "" {
+				t.Fatalf("child %+v, err %v", child, err)
+			}
+		})
+	}
+}
+
+func TestNativeChildRejectsUnlistedModel(t *testing.T) {
+	f, _ := testFactory(t)
+	tasks := &taskTools{base: noTools{}, factory: f, parent: domain.Conversation{ID: "parent", Model: "codex:fresh"}, emit: func(domain.Event) {
+		t.Error("unlisted model launched a child")
+	}}
+	_, err := tasks.Execute(context.Background(), domain.ModelToolCall{Name: "spawn_agent", Arguments: json.RawMessage(`{"task":"review","model":"codex:missing","background":true}`)})
+	if err == nil {
+		t.Fatal("unlisted model accepted")
+	}
+}
+
+func TestNativeWorktreeSpawnRequiresApproval(t *testing.T) {
+	tasks := &taskTools{base: noTools{}}
+	for _, tc := range []struct {
+		args string
+		want bool
+	}{
+		{args: `{"task":"implement","worktree":true}`, want: true},
+		{args: `{"task":"review","permission_mode":"read-only"}`},
+	} {
+		call := domain.ModelToolCall{Name: "spawn_agent", Arguments: json.RawMessage(tc.args)}
+		if got := tasks.NeedsApproval(call); got != tc.want {
+			t.Fatalf("%s: needs approval %v, want %v", tc.args, got, tc.want)
+		}
+	}
+}
+
 func TestNativeTasksSpawnAttachWaitAndOwnership(t *testing.T) {
 	f, _ := testFactory(t)
 	ctx := context.Background()
@@ -18,7 +84,7 @@ func TestNativeTasksSpawnAttachWaitAndOwnership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tasks := &taskTools{base: noTools{}, factory: f, parent: domain.Conversation{ID: parent.NativeID(), Model: "codex:fresh", PermissionMode: "read-only"}, cwd: t.TempDir(), emit: parent.(*app.NativeRuntime).Emit}
+	tasks := &taskTools{base: noTools{}, factory: f, parent: domain.Conversation{ID: parent.NativeID(), Model: "codex:fresh", PermissionMode: "read-only"}, emit: parent.(*app.NativeRuntime).Emit}
 	raw, err := tasks.Execute(ctx, domain.ModelToolCall{Name: "spawn_agent", Arguments: json.RawMessage(`{"task":"inspect code","title":"Review","background":true}`)})
 	if err != nil {
 		t.Fatal(err)
@@ -86,20 +152,20 @@ func TestNativeTaskCancellationLimitsAndGuidance(t *testing.T) {
 	if _, err = tasks.Execute(ctx, domain.ModelToolCall{Name: "spawn_agent", Arguments: []byte(`{`)}); err == nil {
 		t.Fatal("malformed args accepted")
 	}
-	if _, err = tasks.spawn(ctx, "", "", false); err == nil {
+	if _, err = tasks.spawn(ctx, spawnInput{}); err == nil {
 		t.Fatal("empty task accepted")
 	}
 	tasks.parent.Depth = 3
-	if _, err = tasks.spawn(ctx, "task", "", false); err == nil {
+	if _, err = tasks.spawn(ctx, spawnInput{Task: "task"}); err == nil {
 		t.Fatal("depth exceeded")
 	}
 	tasks.parent.Depth = 0
 	for i := 0; i < 4; i++ {
-		if _, err = tasks.spawn(ctx, "task", "", false); err != nil {
+		if _, err = tasks.spawn(ctx, spawnInput{Task: "task"}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err = tasks.spawn(ctx, "task", "", false); err == nil {
+	if _, err = tasks.spawn(ctx, spawnInput{Task: "task"}); err == nil {
 		t.Fatal("concurrency exceeded")
 	}
 	// Pending tasks are represented in the same ownership map as attached tasks.
@@ -156,14 +222,8 @@ func TestNativeInterruptCancelsPendingChildrenBeforeAttachment(t *testing.T) {
 		t.Fatal(err)
 	}
 	tasks := &taskTools{base: noTools{}, factory: f, parent: domain.Conversation{ID: parent.NativeID(), Model: "codex:fresh"}, emit: parent.(*app.NativeRuntime).Emit}
-	raw, err := tasks.spawn(ctx, "pending task", "", false)
+	result, err := tasks.spawn(ctx, spawnInput{Task: "pending task"})
 	if err != nil {
-		t.Fatal(err)
-	}
-	var result struct {
-		ID string `json:"id"`
-	}
-	if err = json.Unmarshal([]byte(raw), &result); err != nil {
 		t.Fatal(err)
 	}
 	if err = parent.Interrupt(ctx); err != nil {
@@ -179,7 +239,7 @@ func TestDeletedChildDoesNotBlockFutureSpawns(t *testing.T) {
 	f, _ := testFactory(t)
 	f.tasks = map[string]string{"deleted": "parent"}
 	tools := &taskTools{base: noTools{}, factory: f, parent: domain.Conversation{ID: "parent", Model: "codex:fresh"}, emit: func(domain.Event) {}}
-	if _, err := tools.spawn(context.Background(), "new task", "", false); err != nil {
+	if _, err := tools.spawn(context.Background(), spawnInput{Task: "new task"}); err != nil {
 		t.Fatal("deleted journal blocked next child", err)
 	}
 }
@@ -415,13 +475,27 @@ func TestBackgroundChildWakesItsIdleParentWithTheResult(t *testing.T) {
 	}
 	endTurn(t, child)
 	var shown string
+	var background []int
+	started := false
 	for ev := range parent.Events() {
+		switch ev.Type {
+		case domain.EventTurnStarted:
+			started = true
+		case domain.EventBackgroundWork:
+			background = append(background, *ev.BackgroundCount)
+			if *ev.BackgroundCount == 0 && !started {
+				t.Fatal("background work cleared before the parent follow-up started")
+			}
+		}
 		if ev.Type == domain.EventItemUpdated && ev.Item.Kind == domain.ItemUserMessage {
 			shown = ev.Item.Text
 		}
 		if ev.Type == domain.EventTurnEnded {
 			break
 		}
+	}
+	if !slices.Equal(background, []int{1, 0}) {
+		t.Fatalf("background transitions %v", background)
 	}
 	if !strings.Contains(shown, "Review") {
 		t.Fatalf("wake-up not shown in the parent transcript: %q", shown)
@@ -484,14 +558,10 @@ func TestForegroundChildDoesNotWakeItsParent(t *testing.T) {
 		t.Fatal(err)
 	}
 	tasks := &taskTools{base: noTools{}, factory: f, parent: domain.Conversation{ID: parent.NativeID(), Model: "codex:fresh"}, emit: parent.(*app.NativeRuntime).Emit}
-	raw, err := tasks.spawn(ctx, "inspect code", "", false)
+	spawned, err := tasks.spawn(ctx, spawnInput{Task: "inspect code"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var spawned struct {
-		ID string `json:"id"`
-	}
-	_ = json.Unmarshal([]byte(raw), &spawned)
 	<-parent.Events()
 	child, err := f.Start(ctx, app.StartRequest{SessionID: "child", Agent: domain.AgentNative, NativeID: spawned.ID, Passive: true, Cwd: t.TempDir()})
 	if err != nil {

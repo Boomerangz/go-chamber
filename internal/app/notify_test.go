@@ -61,6 +61,62 @@ func TestNotificationFor(t *testing.T) {
 	}
 }
 
+func TestNativeGoalNotificationsReportOnlySettlementOrFailure(t *testing.T) {
+	repo := titleRepo{"s1": {ID: "s1", Agent: domain.AgentNative, Title: "Ship the change"}}
+	n := NewNotifications(repo)
+	ctx := context.Background()
+	for _, tc := range []struct {
+		goal   domain.GoalStatus
+		stop   bool
+		failed bool
+		title  string
+		tag    string
+	}{
+		{goal: domain.GoalActive},
+		{goal: domain.GoalPaused, stop: true},
+		{},
+		{goal: domain.GoalComplete, title: "Ship the change: goal complete", tag: "goal-s1"},
+		{goal: domain.GoalBlocked, title: "Ship the change: goal blocked", tag: "goal-s1"},
+		{goal: domain.GoalBudgetLimited, title: "Ship the change: goal budget reached", tag: "goal-s1"},
+		{goal: domain.GoalPaused, failed: true, title: "Ship the change failed", tag: "turn-s1"},
+	} {
+		ev := domain.Event{Type: domain.EventTurnEnded, SessionID: "s1", Result: &domain.TurnResult{
+			Goal:    &domain.GoalTurnResult{Status: tc.goal, Objective: "The assignment", Note: "Auditor evidence"},
+			Stopped: tc.stop, IsError: tc.failed, Error: "provider offline",
+		}}
+		got := n.For(ctx, ev)
+		if tc.title == "" {
+			if got != nil {
+				t.Fatalf("%q unexpectedly notified %+v", tc.goal, got)
+			}
+		} else if got == nil || got.Title != tc.title || got.Tag != tc.tag || got.URL != "/s/s1" ||
+			(tc.tag == "goal-s1" && got.Body != "Auditor evidence") {
+			t.Fatalf("%q produced %+v", tc.goal, got)
+		}
+	}
+}
+
+func TestAutoReviewNotifiesOnlyAtSettlement(t *testing.T) {
+	ctx := context.Background()
+	n := NewNotifications(titleRepo{})
+	for _, id := range []domain.SessionID{"implementation", "reviewer"} {
+		if got := n.For(ctx, domain.Event{SessionID: id, Type: domain.EventTurnEnded, Result: &domain.TurnResult{AutoReview: true}}); got != nil {
+			t.Fatalf("round completion notified %+v", got)
+		}
+	}
+	finished := domain.Event{SessionID: "reviewer", Type: domain.EventAutoReviewFinished,
+		Review: &domain.AutoReviewNotice{SourceID: "implementation", Status: "disputed"}}
+	got := n.For(ctx, finished)
+	if got == nil || got.Title != "Auto-review disputed" || got.URL != "/s/reviewer" || got.Tag != "review-reviewer" {
+		t.Fatalf("settlement notification %+v", got)
+	}
+	presence := NewPresence()
+	presence.Report(Look{Client: "page", Session: "implementation", Visible: true, Focused: true})
+	if got := n.SkipWatched(presence).For(ctx, finished); got != nil {
+		t.Fatalf("the implementation chat already shows the result: %+v", got)
+	}
+}
+
 type recordPusher struct{ got []Notification }
 
 func (p *recordPusher) Push(_ context.Context, n Notification) error {

@@ -8,6 +8,7 @@ export type Route =
   | { kind: 'diagnostics' }
   | { kind: 'server' }
   | { kind: 'overview' }
+  | { kind: 'issues' }
   | { kind: 'none' }
 
 export function parseRoute(pathname: string): Route {
@@ -15,6 +16,7 @@ export function parseRoute(pathname: string): Route {
   if (/^\/diagnostics\/?$/.test(pathname)) return { kind: 'diagnostics' }
   if (/^\/terminal\/?$/.test(pathname)) return { kind: 'terminals' }
   if (/^\/overview\/?$/.test(pathname)) return { kind: 'overview' }
+  if (/^\/issues\/?$/.test(pathname)) return { kind: 'issues' }
   const m = /^\/([st])\/([^/]+)\/?$/.exec(pathname)
   if (!m) return { kind: 'none' }
   try {
@@ -30,5 +32,6 @@ export function routePath(mode: 'agents' | 'terminal' | 'diagnostics' | 'server'
   if (mode === 'diagnostics') return '/diagnostics'
   if (mode === 'terminal') return terminalId ? `/t/${encodeURIComponent(terminalId)}` : '/terminal'
   if (pane === 'overview') return '/overview'
+  if (pane === 'issues') return '/issues'
   return sessionId ? `/s/${encodeURIComponent(sessionId)}` : '/'
 }

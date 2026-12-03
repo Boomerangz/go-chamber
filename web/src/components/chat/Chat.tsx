@@ -4,14 +4,27 @@ import { useCapabilities } from '../../lib/clis'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion, type TargetAndTransition } from 'motion/react'
 import { ArrowDown, ArrowUp, Square } from 'lucide-react'
-import ComposerInput from '../composer/ComposerInput'
+import ComposerInput, { type ComposerHandle } from '../composer/ComposerInput'
 import Attachments from '../composer/Attachments'
+import GitReferenceCards from '../composer/GitReferenceCards'
+import GitReferencePicker from '../composer/GitReferencePicker'
+import WorkspaceFilePicker from '../composer/WorkspaceFilePicker'
+import { FileViewer } from '../markdown/FileLink'
 import { useAttachments } from '../composer/useAttachments'
+import { useGitReferenceDiffs } from '../composer/useGitReferenceDiffs'
+import { useGitReferences } from '../composer/useGitReferences'
 import InterruptedBanner from './InterruptedBanner'
 import FolderGone from './FolderGone'
 import CLIMissing from './CLIMissing'
 import WorktreeGone from './WorktreeGone'
 import ChatHeader from './ChatHeader'
+import NativeHandoffDialog from './NativeHandoffDialog'
+import NativeMessageQueue from './NativeMessageQueue'
+import { useNativeMessageQueue } from './useNativeMessageQueue'
+import NativeReviewExchange from './NativeReviewExchange'
+import NativeReviewDialog from '../changes/NativeReviewDialog'
+import { GoalDraftField, GoalStrip, GoalTarget } from './NativeGoal'
+import { loadDefaultGoalBudget, loadGoalDraft, parseGoalBudget, saveGoalDraft } from './goalDraft'
 import LiveStrip from './LiveStrip'
 import UnmergedNote from './UnmergedNote'
 import RequestCard from '../requests/RequestCard'
@@ -21,6 +34,7 @@ import PathText from '../ui/PathText'
 import { LoadFailed, Skeleton } from '../ui/Loading'
 import { icon } from '../icon'
 import { Row } from './Transcript'
+import { openMultiRun, openProjectKnowledge } from '../shell/overlay'
 import { isMac, matches, useMedia } from './useMedia'
 import { useAnnouncement } from './useAnnouncement'
 import { useStickToBottom } from './useStickToBottom'
@@ -29,11 +43,16 @@ import { useReadingPlace } from './useReadingPlace'
 import { useTypingMark } from './useTypingMark'
 import { SENT_HOLD_MS, useLiveDropped } from './useLiveDropped'
 import { beginAgentView, endAgentView, recordAgentCommit } from '../../lib/diagnostics'
-import { SessionFiles, SessionFolder } from '../../lib/files'
-import type { AgentKind, RequestAnswerInput, Session, SessionRequest, SessionStatus, TurnResult } from '../../lib/api'
+import { fileKind, SessionFiles, SessionFolder } from '../../lib/files'
+import { queueMessage, saveProjectMessageNote, type AgentKind, type Item, type QueuedMessage, type RequestAnswerInput, type Session,
+  type SessionRequest, type SessionStatus, type TurnResult } from '../../lib/api'
 import { browsedTo } from '../../lib/browse'
 import { forgetCommands } from '../../lib/complete'
 import { basename, displayStatus } from '../../lib/format'
+import {
+  findGitReferences, gitReferenceDiffBytes, insertGitReferences, MAX_GIT_REFERENCE_DIFF_BYTES, MAX_GIT_REFERENCES,
+  messageWithGitReferences, removeGitReference, splitGitReferences, type GitReferenceSnapshot,
+} from '../../lib/git-references'
 import { enter } from '../../lib/motion'
 import { useJustFinished } from '../../lib/finished'
 import { useNow } from '../../lib/now'
@@ -45,12 +64,16 @@ import { itemTree, prune, showsItem, shownFrom, withoutAnsweredQuestions } from 
 import { groupTools, lastItemId } from '../../lib/group'
 import { turnNumbers, turnOutline } from '../../lib/turns'
 import TurnOutline from './TurnOutline'
-import { loadDraft, saveDraft } from '../../stores/drafts'
+import { appendDraft, loadDraft, refreshDraft, saveDraft, useDrafts, useDraftText } from '../../stores/drafts'
 import { enqueue, inFlight as sending, recoverUnsent, registerDispatch, unrecorded, useOutbox, type Outgoing } from '../../stores/outbox'
 import { useSessionStore } from '../../stores/session'
 import { actionLabel } from '../../stores/attention'
+import { insertWorkspaceFile } from '../../lib/workspace-files'
+import { inlineAttachmentNames, inlineImageSpans, insertInlineAttachments, mapDraftSelection, removeInlineImage, type InlineAttachment } from '../../lib/inline-attachments'
+import { inlineTextFileSpans, previewInlineTextFile, removeInlineTextFile, tooManyLocalTextFiles } from '../../lib/inline-text-files'
+import { inlineOfficeFileSpans, removeInlineOfficeFile } from '../../lib/inline-office-files'
 import { useLayoutStore } from '../../stores/layout'
-import { useNotices } from '../../stores/notices'
+import { fail, notify, useNotices } from '../../stores/notices'
 import { failedTo } from '../../lib/failed'
 import './Chat.css'
 
@@ -86,7 +109,9 @@ export default function Chat() {
   const olderLoading = useSessionStore((s) => s.olderLoading)
   const olderError = useSessionStore((s) => s.olderError)
   const loadOlder = useSessionStore((s) => s.loadOlder)
+  const messageFocus = useSessionStore((s) => s.messageFocus)
   const session = useSessionStore((s) => s.sessions.find((x) => x.id === s.activeId))
+  const activeId = useSessionStore((s) => s.activeId)
   const pane = useSessionStore((s) => s.pane)
   const sessionsStatus = useSessionStore((s) => s.sessionsStatus)
   const dropped = useLiveDropped()
@@ -99,31 +124,127 @@ export default function Chat() {
   const setAutoContinue = useSessionStore((s) => s.setAutoContinue)
   const forkSession = useSessionStore((s) => s.forkSession)
   const sessionId = session?.id
-  const [text, setTextState] = useState(() => {
-    const id = useSessionStore.getState().activeId ?? ''
-    // A message a reload caught on its way is back in the draft.
-    if (id) recoverUnsent(id)
-    return loadDraft(id)
+  const saveNote = useCallback(async (item: Item) => {
+    try {
+      const { folder, note } = await saveProjectMessageNote(item.sessionId, item.id)
+      openProjectKnowledge(folder, note.id)
+    } catch (err) {
+      fail('Could not save the message as a note', err)
+    }
+  }, [])
+  const [handoff, setHandoff] = useState<Item | null>(null)
+  const [reviewCommand, setReviewCommand] = useState<{ sessionId: string; draft: string } | null>(null)
+  const [reviewState, setReviewState] = useState<{ sessionId: string; running: boolean }>()
+  const onReviewRunningChange = useCallback((id: string, running: boolean) => {
+    setReviewState((current) => current?.sessionId === id && current.running === running ? current : { sessionId: id, running })
+  }, [])
+  const serverQueue = useNativeMessageQueue(session?.agent === 'native' ? session.id : undefined)
+  const queueMode = (reviewState?.sessionId === sessionId && !!reviewState?.running) || serverQueue.messages.length > 0
+  const [goalDraft, setGoalDraft] = useState<string | null>(() => {
+    const id = useSessionStore.getState().activeId
+    return id ? loadGoalDraft(id) : null
   })
-  // A message that didn't go is put back into the draft by the outbox,
-  // possibly after this chat was opened again: read the draft once more.
-  const givenBack = useOutbox((s) => (sessionId ? s.restored[sessionId] ?? 0 : 0))
-  const [readGivenBack, setReadGivenBack] = useState(givenBack)
-  if (readGivenBack !== givenBack) {
-    setReadGivenBack(givenBack)
-    if (sessionId) setTextState(loadDraft(sessionId))
+  const canStartGoal = session?.agent === 'native' && !session.parentId && !session.archivedAt && !session.goal
+  const goalArmed = canStartGoal && goalDraft !== null
+  const goalBudget = goalArmed ? parseGoalBudget(goalDraft) : undefined
+  const changeGoalDraft = (draft: string | null) => {
+    if (sessionId) saveGoalDraft(sessionId, draft)
+    setGoalDraft(draft)
   }
+  const rawDraft = useDraftText(activeId)
+  const { text, references: savedReferences } = useMemo(() => splitGitReferences(rawDraft), [rawDraft])
+  const nativeImages = session?.agent === 'native'
+  const imageCards = useMemo(() => nativeImages ? inlineImageSpans(text) : [], [nativeImages, text])
+  const localTextCards = useMemo(() => nativeImages && text.includes('@text(') ? inlineTextFileSpans(text) : [], [nativeImages, text])
+  const officeCards = useMemo(() => nativeImages && text.includes('@office(') ? inlineOfficeFileSpans(text) : [], [nativeImages, text])
+  const oversizedLocalText = tooManyLocalTextFiles(localTextCards)
+  const referenceSession = session?.agent === 'native' && !session.archivedAt && !session.folderGone &&
+    !session.worktree?.removed && !goalArmed && !text.trimStart().startsWith('/') ? sessionId : undefined
+  const references = useGitReferences(referenceSession, text, savedReferences)
+  const referenceDiffs = useGitReferenceDiffs(referenceSession, text)
+  const diffBytes = useMemo(() => gitReferenceDiffBytes(savedReferences), [savedReferences])
+  const oversizedDiffs = !!referenceSession && diffBytes > MAX_GIT_REFERENCE_DIFF_BYTES
+  const waitingReferences = references.loading || referenceDiffs.loading
+  const [draftRevision, setDraftRevision] = useState(0)
+  const [gitPreview, setGitPreview] = useState<string>()
+  const [filePreview, setFilePreview] = useState<string>()
+  const [imagePreview, setImagePreview] = useState<string>()
+  const [localFilePreview, setLocalFilePreview] = useState<string>()
+  const [officeFilePreview, setOfficeFilePreview] = useState<string>()
+  const previewedImage = imageCards.find((image) => image.id === imagePreview)
+  if (imagePreview && !previewedImage) setImagePreview(undefined)
+  const previewedText = localTextCards.find((file) => file.id === localFilePreview)
+  if (localFilePreview && !previewedText) setLocalFilePreview(undefined)
+  const localSnapshot = previewedText && previewInlineTextFile(previewedText.encoded)
+  const previewedOffice = officeCards.find((file) => file.id === officeFilePreview)
+  if (officeFilePreview && !previewedOffice) setOfficeFilePreview(undefined)
+  const removedDiffs = useRef(new Map<string, GitReferenceSnapshot>())
+  const [referencePicker, setReferencePicker] = useState<{ kind: 'git' | 'file'; session: string; draft: string; from: number; to: number }>()
+  if (referencePicker && referencePicker.session !== referenceSession) setReferencePicker(undefined)
+  const pickingReference = referencePicker?.session === referenceSession ? referencePicker : undefined
+  const previewed = references.items.find((item) => item.url === gitPreview)
+  if (gitPreview && !previewed) setGitPreview(undefined)
+  const showReferences = !!previewed || references.errors.length > 0 || references.loading || references.extra > 0 || oversizedDiffs
+  // A message a reload caught on its way is back in the draft.
+  useLayoutEffect(() => {
+    removedDiffs.current.clear()
+    if (!activeId) return
+    refreshDraft(activeId)
+    recoverUnsent(activeId)
+  }, [activeId])
   const setText = useCallback(
-    (next: string) => {
-      setTextState(next)
-      if (sessionId) saveDraft(sessionId, next)
+    (next: string, restoreReferences?: boolean) => {
+      if (activeId) {
+        const pinned = splitGitReferences(loadDraft(activeId)).references.filter((item) => item.diff)
+        if (pinned.length || removedDiffs.current.size) {
+          const present = new Set(findGitReferences(next))
+          for (const item of pinned) {
+            if (!present.has(item.url)) removedDiffs.current.set(item.url, item)
+          }
+          for (const url of present) {
+            const removed = removedDiffs.current.get(url)
+            if (restoreReferences && removed) pinned.push(removed)
+            removedDiffs.current.delete(url)
+          }
+          while (removedDiffs.current.size > MAX_GIT_REFERENCES) removedDiffs.current.delete(removedDiffs.current.keys().next().value!)
+        }
+        saveDraft(activeId, messageWithGitReferences(next, pinned))
+      }
     },
-    [sessionId],
+    [activeId],
   )
-  const textRef = useRef(text)
-  useEffect(() => {
-    textRef.current = text
-  }, [text])
+  const openReferencePicker = (kind: 'git' | 'file') => {
+    if (!referenceSession) return
+    setReferencePicker({ kind, session: referenceSession, draft: text, from: input.current?.selectionStart ?? text.length,
+      to: input.current?.selectionEnd ?? text.length })
+  }
+  const finishReferencePicker = (selection: { urls: string[] } | { path: string } | undefined = undefined) => {
+    setReferencePicker(undefined)
+    if (!pickingReference) return
+    const { session, draft, from, to } = pickingReference
+    const current = splitGitReferences(loadDraft(session)).text
+    const start = current === draft ? from : current.length
+    const end = current === draft ? to : current.length
+    let next: { text: string; caret: number } | undefined
+    if (selection && 'path' in selection) {
+      if (fileKind(selection.path) === 'image') void attachments.addWorkspaceImage(selection.path, { from: start, to: end })
+      else {
+        input.current?.rememberBeforeAttachment(current, start, end)
+        next = insertWorkspaceFile(current, selection.path, start, end)
+      }
+    } else if (selection) {
+      next = insertGitReferences(current, selection.urls, start, end)
+    }
+    if (next) setText(next.text)
+    requestAnimationFrame(() => {
+      if (useSessionStore.getState().activeId !== session) return
+      input.current?.focus({ preventScroll: true })
+      if (next) input.current?.setSelectionRange(next.caret, next.caret)
+    })
+  }
+  const retainedLinks = pickingReference ? findGitReferences(
+    `${pickingReference.draft.slice(0, pickingReference.from)} ${pickingReference.draft.slice(pickingReference.to)}`,
+  ) : []
   const status = displayStatus(chat, session)
   const failedTurn = !!chat.lastTurnFailed && (status === 'idle' || status === 'detached')
   const finished = useJustFinished(status, failedTurn)
@@ -145,6 +266,12 @@ export default function Chat() {
   )
   const turns = useMemo(() => turnNumbers(nodes), [nodes])
   const outline = useMemo(() => turnOutline(nodes), [nodes])
+  const askAnother = useCallback(() => {
+    if (sessionId && session?.cwd) openMultiRun(session.cwd, sessionId)
+  }, [sessionId, session?.cwd])
+  const canAskAnother = session?.agent === 'native' && !session.parentId && !session.archivedAt &&
+    !session.worktree?.removed && !session.folderGone && !running && history === 'ready' &&
+    turns.size <= 1 && (turns.size === 1 || olderBefore !== null)
   // What the "latest" button counts: replies and requests, not tool lines.
   const news = useMemo(() => {
     const keys = chat.order.filter((id) => {
@@ -180,7 +307,7 @@ export default function Chat() {
     const texts: string[] = []
     for (const id of chat.order) {
       const item = chat.items[id]
-      if (item?.kind === 'user_message' && !item.parentItemId) texts.push(item.text ?? '')
+      if (item?.kind === 'user_message' && !item.parentItemId) texts.push(splitGitReferences(item.text ?? '').text)
     }
     return texts
   }, [chat.order, chat.items])
@@ -201,11 +328,16 @@ export default function Chat() {
     return () => clearTimeout(timer)
   }, [starting])
   const busy = running || starting !== null
-  // A running turn takes text only; images wait for the next message.
+  const pendingSend = outbox.some((out) => out.state !== 'sent')
+  const queueMessageNow = !goalArmed && (queueMode || (imageCards.length > 0 && (busy || pendingSend)))
   const caps = useCapabilities(session?.agent ?? 'claude')
   const models = useSessionStore((s) => session ? s.models?.[modelCatalogKey(session.agent, session.agent === 'opencode' ? session.cwd : undefined)] : undefined)
   const canAttach = caps.images && supportsImages(session?.agent ?? 'claude', models, session?.model ?? '')
-  const attachments = useAttachments(sessionId, busy || !canAttach)
+  const attachmentsLocked = (busy && !nativeImages && !queueMessageNow) || !canAttach
+  const attachments = useAttachments(sessionId, attachmentsLocked, nativeImages ? prepareAttachmentPlacement : undefined, !!referenceSession)
+  const draftImageIDs = nativeImages ? [...new Set([...imageCards.map(({ id }) => id), ...attachments.ids])] : attachments.ids
+  const imageModelBlocked = nativeImages && draftImageIDs.length > 0 && !canAttach
+  const uploadBlocking = attachments.uploading && (nativeImages || !attachmentsLocked)
   // When this turn started, for the working clock: now for a turn sent from
   // here, else when the session last started one (a turn already running
   // when the page opened keeps its clock across a reload).
@@ -262,13 +394,62 @@ export default function Chat() {
     stick.recheck()
   }, [history, chat.order.length, unseen, stick, scrollRef, restored])
 
-  const input = useRef<HTMLTextAreaElement>(null)
+  useLayoutEffect(() => {
+    if (messageFocus?.sessionId !== sessionId || !messageFocus || pane !== 'chat' || history === 'loading') return
+    const row = scrollRef.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(messageFocus.itemId)}"]`)
+    if (row) {
+      stick.unpin()
+      row.tabIndex = -1
+      row.focus({ preventScroll: true })
+      row.scrollIntoView?.({ block: 'center' })
+    } else if (history === 'ready' && olderBefore !== null && !olderError) {
+      if (!olderLoading) void loadOlder()
+      return
+    } else {
+      notify({ kind: 'error', text: olderError || 'Could not find the source message.', sessionId })
+    }
+    useSessionStore.setState({ messageFocus: undefined })
+  }, [messageFocus, sessionId, pane, history, chat.order, olderBefore, olderError, olderLoading, loadOlder, scrollRef, stick])
+
+  const input = useRef<ComposerHandle>(null)
+  const restorePreviewFocus = useCallback((opener: HTMLElement) => {
+    if (input.current?.element === opener) input.current.focus({ preventScroll: true })
+    else opener.focus({ preventScroll: true })
+  }, [])
   useEffect(() => {
     // Stepping through the list with j/k only looks: the next j must step on.
     if (browsedTo(useSessionStore.getState().activeId ?? '')) return
     // A request card that took focus on arrival keeps it, so its keys answer.
-    if (matches('(pointer: fine)') && !document.activeElement?.closest('.request')) input.current?.focus()
+    if (matches('(pointer: fine)') && !document.activeElement?.closest('.request, [data-row]:focus')) input.current?.focus()
   }, [])
+
+  function prepareAttachmentPlacement(selection?: { from: number; to: number }) {
+    if (!sessionId) return () => {}
+    const id = sessionId
+    let current = splitGitReferences(loadDraft(id)).text
+    let position = selection ?? { from: input.current?.selectionStart ?? current.length, to: input.current?.selectionEnd ?? current.length }
+    const unsubscribe = useDrafts.subscribe((next, previous) => {
+      if (next.texts[id] === previous.texts[id]) return
+      const updated = splitGitReferences(loadDraft(id)).text
+      position = mapDraftSelection(current, updated, position)
+      current = updated
+    })
+    return (files: InlineAttachment[]) => {
+      unsubscribe()
+      if (!files.length) return
+      const control = input.current
+      const next = insertInlineAttachments(current, files, position)
+      const focused = document.activeElement
+      const editing = !!control?.element && focused === control.element
+      const selection = { from: control?.selectionStart ?? position.from, to: control?.selectionEnd ?? position.to }
+      const stayed = selection.from === position.from && selection.to === position.to
+      const caret = !editing || stayed ? { from: next.caret, to: next.caret } : mapDraftSelection(current, next.text, selection)
+      control?.rememberBeforeAttachment(current, position.from, position.to)
+      const keepFocus = editing || focused === document.body || !!focused?.closest('.composer-attach-picker')
+      if (useSessionStore.getState().activeId === id) control?.selectAfterChange(caret, keepFocus)
+      setText(next.text)
+    }
+  }
 
   // Transcript hook-ups: runs of tool lines fold, a failed turn's message can
   // be sent again, a message of the owner's can be taken back to the composer.
@@ -280,6 +461,15 @@ export default function Chat() {
     }
     return undefined
   }, [chat.order, chat.items])
+  const lastReviewResponse = useMemo(() => {
+    const latest = chat.order.findLast((id) => {
+      const item = chat.items[id]
+      return item && !item.parentItemId && (item.kind === 'user_message' || item.kind === 'assistant_message')
+    })
+    const item = latest && chat.items[latest]
+    if (item && item.kind === 'assistant_message' && item.status === 'completed' && item.name !== 'review_handoff') return item.text?.trim()
+    return undefined
+  }, [chat.order, chat.items])
   const stickToEnd = stick.stick
   const retry = useCallback(async () => {
     const ok = lastUser ? await send(lastUser.text ?? '', lastUser.images ?? []) : false
@@ -287,9 +477,19 @@ export default function Chat() {
     return ok
   }, [lastUser, send, stickToEnd])
   const editMessage = useCallback((message: string) => {
-    setText(textRef.current.trim() ? `${textRef.current}\n\n${message}` : message)
+    if (activeId) appendDraft(activeId, message)
     input.current?.focus()
-  }, [setText])
+  }, [activeId])
+
+  const editQueued = (message: QueuedMessage) => {
+    if (!sessionId) return
+    const { text: queuedText, references: queuedRefs } = splitGitReferences(message.text || '')
+    const present = new Set(inlineImageSpans(queuedText).map((image) => image.id))
+    const missing = [...new Set(message.images)].filter((id) => !present.has(id)).map((id) => ({ id, name: 'Queued image' }))
+    const restored = missing.length ? insertInlineAttachments(queuedText, missing, { from: queuedText.length, to: queuedText.length }).text : queuedText
+    if (restored) appendDraft(sessionId, messageWithGitReferences(restored, queuedRefs))
+    input.current?.focus()
+  }
 
   // Messages go out one at a time, in the order they were sent; one sent
   // while another is on its way waits its turn (never merged, never lost).
@@ -301,12 +501,36 @@ export default function Chat() {
   })
   const inFlight = sending(outbox)
 
-  const dispatch = async (out: Outgoing): Promise<boolean> => {
-    const steerIt = live.current
+  const dispatch = async (out: Outgoing): Promise<boolean | 'queued'> => {
+    const queued = () => {
+      out.images.forEach(attachments.remove)
+      serverQueue.refresh()
+      return 'queued' as const
+    }
+    if (sessionId && (out.deferUntilIdle || (nativeImages && out.images.length > 0 && live.current && out.goalBudget === undefined))) {
+      try {
+        await queueMessage(sessionId, out.value, out.images)
+        return queued()
+      } catch (err) {
+        fail("Couldn't queue the message", err, 'send')
+        return false
+      }
+    }
+    const steerIt = out.goalBudget === undefined && live.current
     if (sessionId) useOutbox.getState().mark(sessionId, out.key, steerIt)
     const before = currentMark()
-    const accepted = steerIt ? await steer(out.value) : await send(out.value, out.images)
+    let deferred = false
+    const onQueued = () => { deferred = true }
+    let accepted: boolean
+    if (out.goalBudget !== undefined) accepted = await send(out.value, out.images, out.goalBudget)
+    else if (session?.agent === 'native') {
+      accepted = steerIt ? await steer(out.value, onQueued) : await send(out.value, out.images, undefined, onQueued)
+    } else {
+      accepted = steerIt ? await steer(out.value) : await send(out.value, out.images)
+    }
     if (!accepted) return false
+    if (deferred) return queued()
+    if (out.goalBudget !== undefined) changeGoalDraft(null)
     if (!steerIt) {
       out.images.forEach(attachments.remove)
       live.current = true
@@ -329,19 +553,29 @@ export default function Chat() {
   useEffect(() => (sessionId ? registerDispatch(sessionId, (out) => dispatchRef.current(out)) : undefined), [sessionId])
 
   const submit = () => {
-    if (!sessionId) return
-    const value = text.trim()
+    if (!sessionId || waitingReferences || oversizedDiffs || oversizedLocalText || imageModelBlocked) return
+    const plain = text.trim()
+    const value = messageWithGitReferences(plain, references.items)
+    if (!goalArmed && session?.agent === 'native' && !session.archivedAt && value === '/handoff-review') {
+      setReviewCommand({ sessionId, draft: text })
+      return
+    }
     // Behind a message on its way, this one may well steer: text only.
-    const textOnly = busy || outbox.some((o) => o.state !== 'sent')
-    const images = textOnly ? [] : attachments.ids
+    const textOnly = !queueMessageNow && (busy || pendingSend)
+    const images = textOnly ? [] : draftImageIDs
     // A message sent mid-upload would go without the images still on their way.
-    if (!textOnly && attachments.uploading) return
+    if ((!textOnly || nativeImages) && uploadBlocking) return
+    if (goalArmed && (!value || textOnly || queueMode || goalBudget === undefined)) return
     if (!value && images.length === 0) return
-    const shown = value || (images.length === 1 ? '[1 image]' : `[${images.length} images]`)
+    const shown = (nativeImages ? inlineAttachmentNames(plain) : plain) || (images.length === 1 ? '[1 image]' : `[${images.length} images]`)
     // The message shows once: on its way in the transcript, not also here.
-    if (value) setText('')
+    if (value) {
+      setText('')
+      removedDiffs.current.clear()
+      setDraftRevision((revision) => revision + 1)
+    }
     sentHere.current = true
-    enqueue(sessionId, { value, raw: text, images, shown, after: lastUser?.id })
+    enqueue(sessionId, { value, raw: rawDraft, images, shown, after: lastUser?.id, goalBudget, deferUntilIdle: queueMessageNow })
     // The owner's own message is in view at once, even one that waits.
     stick.stick()
   }
@@ -418,7 +652,7 @@ export default function Chat() {
     async (sid: string, requestId: string, reply: RequestAnswerInput) => {
       const via = lastInput()
       const ok = await respond(sid, requestId, reply)
-      if (ok) focusAfterAnswer(scrollRef.current, requestId, via === 'keyboard' ? scrollRef.current : input.current)
+      if (ok) focusAfterAnswer(scrollRef.current, requestId, via === 'keyboard' ? scrollRef.current : input.current?.element ?? null)
       return ok
     },
     [respond, scrollRef],
@@ -430,14 +664,16 @@ export default function Chat() {
   const notFound = !session && sessionsStatus === 'ready' && history !== 'loading' && chat.order.length === 0
   const announcement = useAnnouncement(chat, history, status)
 
-  const empty = !text.trim() && (busy || attachments.ids.length === 0)
-  const sendLabel = attachments.uploading && !busy ? 'Uploading…' : inFlight === 'steer' ? 'Steering…' : inFlight === 'send' ? 'Sending…' : busy ? 'Steer' : 'Send'
-  const sendBusy = submitting || (attachments.uploading && !busy)
+  const empty = goalArmed ? !text.trim() || goalBudget === undefined || busy || queueMode : !text.trim() && (attachmentsLocked || draftImageIDs.length === 0)
+  const sendAction = queueMessageNow ? 'Queue message' : goalArmed ? 'Start goal' : busy ? 'Steer' : 'Send'
+  const sendLabel = uploadBlocking ? 'Uploading…' : submitting && queueMessageNow ? 'Queueing…'
+    : inFlight === 'steer' ? 'Steering…' : inFlight === 'send' ? 'Sending…' : sendAction
+  const sendBusy = submitting || uploadBlocking
   const mod = isMac() ? '⌘' : 'Ctrl+'
   // the keys are told in the empty field, where they are needed, not as a
   // standing line beside it (a touch screen's Enter is the newline)
-  const keys = narrow || touch ? '' : busy ? '  ↵ steer · ⇧↵ newline' : '  ↵ send · ⇧↵ newline'
-  const placeholder = (busy ? 'Steer the running turn…' : 'Message the agent…') + keys
+  const keys = narrow || touch ? '' : queueMessageNow ? '  ↵ queue · ⇧↵ newline' : busy ? '  ↵ steer · ⇧↵ newline' : '  ↵ send · ⇧↵ newline'
+  const placeholder = (queueMessageNow ? 'Queue a follow-up…' : busy ? 'Steer the running turn…' : 'Message the agent…') + keys
   // A long message says how long it is; the box itself stops growing.
   const lines = text ? text.split('\n').length : 0
   const multiline = useMultiline(input, text)
@@ -455,6 +691,11 @@ export default function Chat() {
         forking={forking}
         onFork={(agent) => void fork(agent)}
       />
+      {session?.agent === 'native' && <NativeReviewExchange key={session.id} sessionId={session.id}
+        onRunningChange={onReviewRunningChange}
+        response={history === 'ready' && !busy && !failedTurn && !chat.result?.stopped ? lastReviewResponse : undefined} />}
+      {session?.agent === 'native' && <NativeMessageQueue key={session.id} sessionId={session.id}
+        messages={serverQueue.messages} onEdit={editQueued} refresh={serverQueue.refresh} />}
       <div className="sr-only chat-announce" role="status" aria-live="polite">
         <span key={announcement.n}>{announcement.text}</span>
       </div>
@@ -490,6 +731,9 @@ export default function Chat() {
                     onRetry={i === rows.length - 1 && node.item.kind === 'error' && !busy ? retry : undefined}
                     onEdit={editMessage}
                     result={chat.turnResults?.[lastItemId(node)]}
+                    onAskAnother={canAskAnother && i === rows.length - 1 ? askAnother : undefined}
+                    onHandoff={session?.agent === 'native' ? setHandoff : undefined}
+                    onSaveNote={session?.agent === 'native' && !session.chatWorkspace && (!session.folderGone || session.worktree) ? saveNote : undefined}
                   />
                 ))}
                 {pendingSends.map((p) => (
@@ -568,9 +812,12 @@ export default function Chat() {
       {!notFound && session && gone && <WorktreeGone session={session} worktree={gone} />}
       {!notFound && session && folderGone && <FolderGone session={session} />}
       {!notFound && session && cliMissing && <CLIMissing cli={cliMissing} />}
+      {!notFound && session?.agent === 'native' && session.goal && !session.parentId &&
+        <GoalStrip sessionId={session.id} goal={session.goal} busy={busy} archived={!!session.archivedAt || !!gone || !!folderGone} />}
+      {goalArmed && !gone && !folderGone && !cliMissing && <GoalDraftField budget={goalDraft} onChange={changeGoalDraft} />}
       {!notFound && !gone && !folderGone && !cliMissing && (
       <form
-        className={['composer', attachments.dragging && 'dragging', multiline && 'multiline'].filter(Boolean).join(' ')}
+        className={['composer', attachments.dragging && 'dragging', (multiline || showReferences) && 'multiline'].filter(Boolean).join(' ')}
         {...attachments.dropProps}
         onSubmit={(e) => {
           e.preventDefault()
@@ -590,9 +837,38 @@ export default function Chat() {
           history={sent}
           enterSends={!touch}
           placeholder={placeholder}
+          attachments={sessionId && (referenceSession || nativeImages) ? { scope: `${sessionId}:${draftRevision}`, git: references.items,
+            files: !!referenceSession, images: nativeImages,
+            previewGit: (url) => setGitPreview((previous) => previous === url ? undefined : url),
+            previewFile: setFilePreview, previewImage: setImagePreview, previewLocalFile: setLocalFilePreview, previewOfficeFile: setOfficeFilePreview,
+            addWorkspaceImage: (path, selection) => { void attachments.addWorkspaceImage(path, selection) } } : undefined}
         />
+        {imageModelBlocked && <p className="git-reference-status" role="alert">Choose a model that accepts images or remove the image cards.</p>}
+        {oversizedLocalText && <p className="git-reference-status" role="alert">Attach up to eight local text files and 64 KiB total.</p>}
+        {showReferences && <div className="git-reference-cards" role="group" aria-label="Git references in draft">
+          {previewed && <>
+            <GitReferenceCards items={[previewed]} diffs={referenceDiffs} initiallyOpen onRemove={(url) => {
+              setText(removeGitReference(text, url))
+              input.current?.focus()
+            }} />
+            <button type="button" className="btn btn-ghost btn-xs" onClick={() => {
+              setGitPreview(undefined)
+              input.current?.focus()
+            }}>Close preview</button>
+          </>}
+          {references.loading && <span className="git-reference-status" role="status">Reading Git references…</span>}
+          {references.errors.map(({ url, message }) => <span key={url} className="git-reference-status" role="status" title={message}>
+            Couldn’t read {url}. The link will be sent as text.
+          </span>)}
+          {references.extra > 0 && <span className="git-reference-status" role="status">Additional links will be sent as text.</span>}
+          {oversizedDiffs && <span className="git-reference-status" role="alert">The attached diffs exceed 96 KiB. Remove a diff before sending.</span>}
+        </div>}
         <div className="composer-actions">
-          {canAttach && <Attachments state={attachments} locked={busy} />}
+          {(canAttach || referenceSession) && <Attachments state={attachments} locked={attachmentsLocked}
+            images={canAttach} localFiles={!!referenceSession} onGitReference={referenceSession && !session?.chatWorkspace ? () => openReferencePicker('git') : undefined}
+            onProjectFile={referenceSession ? () => openReferencePicker('file') : undefined} />}
+          {canStartGoal && <GoalTarget armed={goalArmed} disabled={submitting || ((busy || queueMode) && !goalArmed)}
+            onToggle={() => changeGoalDraft(goalArmed ? null : loadDefaultGoalBudget())} />}
           {busy && (
             <button
               type="button"
@@ -610,8 +886,8 @@ export default function Chat() {
             type="submit"
             className="btn btn-primary"
             aria-busy={sendBusy}
-            disabled={empty && !sendBusy}
-            title={`${busy ? 'Steer' : 'Send'} (${touch ? `${mod}↵` : '↵'})`}
+            disabled={waitingReferences || oversizedDiffs || oversizedLocalText || imageModelBlocked || (empty && !sendBusy)}
+            title={`${sendAction} (${touch ? `${mod}↵` : '↵'})`}
             aria-keyshortcuts={touch ? (isMac() ? 'Meta+Enter' : 'Control+Enter') : 'Enter'}
           >
             <span className="btn-label">{sendLabel}</span>
@@ -620,6 +896,25 @@ export default function Chat() {
         </div>
       </form>
       )}
+      {referenceSession && filePreview && <FileViewer sessionId={referenceSession} path={filePreview}
+        restoreFocus={restorePreviewFocus} onClose={() => setFilePreview(undefined)} />}
+      {sessionId && previewedImage && <FileViewer sessionId={sessionId} path={previewedImage.name} imageId={previewedImage.id}
+        restoreFocus={restorePreviewFocus} onClose={() => setImagePreview(undefined)} onRemove={() => setText(removeInlineImage(text, previewedImage.id))} />}
+      {sessionId && previewedText && localSnapshot !== undefined && <FileViewer sessionId={sessionId} path={previewedText.name} snapshot={localSnapshot}
+        restoreFocus={restorePreviewFocus} onClose={() => setLocalFilePreview(undefined)} onRemove={() => setText(removeInlineTextFile(text, previewedText.id))} />}
+      {sessionId && previewedOffice && <FileViewer sessionId={sessionId} path={previewedOffice.name} officeId={previewedOffice.id}
+        restoreFocus={restorePreviewFocus} onClose={() => setOfficeFilePreview(undefined)} onRemove={() => setText(removeInlineOfficeFile(text, previewedOffice.id))} />}
+      {session && pickingReference?.kind === 'git' && <GitReferencePicker key={session.id} cwd={session.worktree?.repo ?? session.cwd}
+        alreadyLinked={retainedLinks} limit={Math.max(0, MAX_GIT_REFERENCES - retainedLinks.length)}
+        onAttach={(urls) => finishReferencePicker({ urls })} onClose={() => finishReferencePicker()} />}
+      {pickingReference?.kind === 'file' && <WorkspaceFilePicker sessionId={pickingReference.session}
+        onAttach={(path) => finishReferencePicker({ path })} onClose={() => finishReferencePicker()} />}
+      {handoff && session && <NativeHandoffDialog session={session} item={handoff} onClose={() => setHandoff(null)} />}
+      {session && reviewCommand?.sessionId === session.id && <NativeReviewDialog session={session}
+        scope={session.worktree ? '' : 'uncommitted'} viaHandoff onClose={() => setReviewCommand(null)}
+        onStarted={() => {
+          if (loadDraft(session.id) === reviewCommand.draft) saveDraft(session.id, '')
+        }} />}
     </main>
   )
 }
@@ -660,7 +955,7 @@ function WorkingTail({ since, waiting, streaming, action, live }: { since: numbe
 // by wrapping: it then gets the composer's whole width, the actions beneath.
 // A wrapped draft stays multiline until it is shorter than where it wrapped,
 // so the wider box doesn't flip it back and forth.
-function useMultiline(input: React.RefObject<HTMLTextAreaElement | null>, text: string): boolean {
+function useMultiline(input: React.RefObject<ComposerHandle | null>, text: string): boolean {
   const [wrapAt, setWrapAt] = useState<number | null>(null)
   useLayoutEffect(() => {
     if (wrapAt !== null) {
@@ -668,7 +963,7 @@ function useMultiline(input: React.RefObject<HTMLTextAreaElement | null>, text: 
       if (text.length < wrapAt) setWrapAt(null)
       return
     }
-    const el = input.current
+    const el = input.current?.element
     if (!el || !text || text.includes('\n')) return
     const line = parseFloat(getComputedStyle(el).lineHeight) || 20
     if (el.scrollHeight > line * 1.6 + 10) setWrapAt(text.length)

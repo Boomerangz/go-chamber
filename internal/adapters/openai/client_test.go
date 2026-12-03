@@ -33,7 +33,8 @@ func TestCodexStreamAndReplay(t *testing.T) {
 			"status": "completed", "output": []any{
 				map[string]any{"type": "reasoning", "id": "rs_1", "encrypted_content": "opaque", "summary": []any{}},
 				map[string]any{"type": "message", "id": "msg_1", "role": "assistant", "content": []any{map[string]any{"type": "output_text", "text": "hello"}}},
-			}, "usage": map[string]any{"input_tokens": 10, "output_tokens": 4, "input_tokens_details": map[string]any{"cached_tokens": 3}},
+			}, "usage": map[string]any{"input_tokens": 10, "output_tokens": 4, "input_tokens_details": map[string]any{"cached_tokens": 3},
+				"output_tokens_details": map[string]any{"reasoning_tokens": 2}, "cost": 0.0},
 		}})
 	}))
 	defer srv.Close()
@@ -41,7 +42,8 @@ func TestCodexStreamAndReplay(t *testing.T) {
 	req := domain.ModelRequest{Model: "test-model", Messages: []domain.ModelMessage{{Role: "user", Text: "hi"}}}
 	var deltas []string
 	res, err := c.Stream(context.Background(), req, func(d domain.ModelDelta) error { deltas = append(deltas, d.Text); return nil })
-	if err != nil || strings.Join(deltas, "") != "hello" || res.Message.Text != "hello" || res.Usage.Input != 10 || res.Usage.CachedInput != 3 {
+	if err != nil || strings.Join(deltas, "") != "hello" || res.Message.Text != "hello" || res.Usage.Input != 10 ||
+		res.Usage.CachedInput != 3 || res.Usage.Reasoning != 2 || res.Usage.CostUSD == nil || *res.Usage.CostUSD != 0 {
 		t.Fatalf("result=%+v deltas=%v err=%v", res, deltas, err)
 	}
 	if requests[0]["store"] != false || requests[0]["stream"] != true {

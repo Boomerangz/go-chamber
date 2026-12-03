@@ -91,8 +91,34 @@ func (q QuotaSnapshot) ResetsAt() time.Time {
 
 // Usage is token/cost accounting for a session or turn.
 type Usage struct {
-	InputTokens  int64   `json:"inputTokens,omitempty"`
-	OutputTokens int64   `json:"outputTokens,omitempty"`
-	TotalTokens  int64   `json:"totalTokens,omitempty"`
-	CostUSD      float64 `json:"costUsd,omitempty"`
+	InputTokens  int64          `json:"inputTokens,omitempty"`
+	OutputTokens int64          `json:"outputTokens,omitempty"`
+	TotalTokens  int64          `json:"totalTokens,omitempty"`
+	CostUSD      float64        `json:"costUsd,omitempty"`
+	Context      *NativeContext `json:"context,omitempty"`
+}
+
+// NativeAccounting is the model usage recorded for one Native session.
+type NativeAccounting struct {
+	InputTokens  int64      `json:"inputTokens"`
+	OutputTokens int64      `json:"outputTokens"`
+	CostUSD      float64    `json:"costUsd"`
+	CostReports  int        `json:"costReports"`
+	Requests     int        `json:"requests"`
+	Messages     int        `json:"messages"`
+	Last         ModelUsage `json:"last"`
+}
+
+// NativeContext estimates how much of the next request's window is occupied.
+type NativeContext struct {
+	Model           string           `json:"model"`
+	Window          int              `json:"window"`
+	EstimatedWindow bool             `json:"estimatedWindow,omitempty"`
+	Used            int              `json:"used"`
+	User            int              `json:"user"`
+	Assistant       int              `json:"assistant"`
+	Tools           int              `json:"tools"`
+	Other           int              `json:"other"`
+	Messages        int              `json:"messages"`
+	Accounting      NativeAccounting `json:"accounting"`
 }

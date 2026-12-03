@@ -25,6 +25,7 @@ import (
 	"github.com/igorzygin/go-chamber/internal/adapters/command"
 	"github.com/igorzygin/go-chamber/internal/adapters/fsys"
 	"github.com/igorzygin/go-chamber/internal/adapters/git"
+	"github.com/igorzygin/go-chamber/internal/adapters/githost"
 	"github.com/igorzygin/go-chamber/internal/adapters/hostmonitor"
 	httpapi "github.com/igorzygin/go-chamber/internal/adapters/http"
 	"github.com/igorzygin/go-chamber/internal/adapters/hub"
@@ -89,6 +90,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	nativeRouterKey := fl.String("native-openrouter-key-file", "", "OpenRouter key file (otherwise OPENROUTER_API_KEY)")
 	codexIdle := fl.Duration("codex-idle-timeout", 2*time.Minute, "unload idle Codex threads after this long (0 keeps them)")
 	idle := fl.Duration("idle-timeout", 15*time.Minute, "close idle Claude processes after this long (0 keeps them)")
+	mergeWatchInterval := fl.Duration("git-merge-watch-interval", 30*time.Second, "polling interval for active GitHub merge watches")
 	iceDefault := os.Getenv("GO_CHAMBER_ICE_SERVERS")
 	if iceDefault == "" {
 		iceDefault = `[{"urls":["stun:stun.cloudflare.com:3478"]}]`
@@ -101,6 +103,9 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	publicURL := fl.String("public-url", "", "public origin OAuth clients reach (https://host); empty follows each request")
 	if err := fl.Parse(args); err != nil {
 		return err
+	}
+	if *mergeWatchInterval <= 0 {
+		return errors.New("-git-merge-watch-interval must be positive")
 	}
 	version, err := executableVersion()
 	if err != nil {
@@ -174,14 +179,32 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 			return errors.New("invalid native MCP configuration")
 		}
 	}
+	nativeMCPSettings := app.NewNativeMCPSettings(store.NativeMCP(), store.Sessions(), git.Repo{}.ProjectRoot, mcpServers)
+	nativePermissionRules := app.NewNativePermissionRules(store.NativePermissionRules(), store.Sessions(), git.Repo{}.ProjectRoot, filepath.EvalSymlinks).
+		WithProjectFile(fsys.ReadNativePermissionFile, git.Repo{}.Toplevel)
+	nativeUsage := app.NewNativeUsage(store.NativeUsage(), time.Now, func(err error) {
+		_, _ = fmt.Fprintln(os.Stderr, "native usage:", err)
+	})
+	projectKnowledge := app.NewProjectKnowledge(store.ProjectKnowledge(), git.Repo{}.ProjectRoot, fsys.Reader{}, time.Now).
+		WithSessions(store.Sessions()).WithMessageSources(store.HandoffSources())
 	skillRoots := []string{filepath.Join(home, ".agents", "skills"), filepath.Join(home, ".codex", "skills"), filepath.Join(home, ".claude", "skills")}
-	nativeFactory := &native.Factory{GoalAuditor: *nativeGoalAuditor, LoadImages: native.LoadImages(filepath.Join(*dataDir, "images")), Repo: store.Conversations(), Providers: providers, Tools: func(cwd string) (app.NativeTools, error) {
-		base := &nativetools.Tools{Cwd: cwd, ReadRoots: append(append([]string{}, skillRoots...), filepath.Join(*dataDir, "transcripts"))}
-		if len(mcpServers) > 0 {
-			return mcpclient.Connect(ctx, base, mcpServers, cwd)
-		}
-		return base, nil
+	officeDir, err := filepath.Abs(filepath.Join(*dataDir, "office"))
+	if err != nil {
+		return err
+	}
+	sessionFiles := fsys.SessionFiles{Root: *dataDir}
+	nativeFactory := &native.Factory{GoalAuditor: *nativeGoalAuditor, LoadImages: native.LoadImages(filepath.Join(*dataDir, "images")), LoadWorkspaceFile: fsys.ReadWorkspaceText, OfficeDir: officeDir, CopyForkOfficeAttachments: sessionFiles.CopyAvailableOfficeAttachments, Repo: store.Conversations(), Providers: providers, Tools: func(req app.StartRequest) (app.NativeTools, error) {
+		base := &nativetools.Tools{Cwd: req.Cwd, StandaloneChat: req.ChatWorkspace != "", ReadRoots: append(append([]string{}, skillRoots...), filepath.Join(*dataDir, "transcripts"), filepath.Join(officeDir, string(req.SessionID)))}
+		return mcpclient.NewDynamic(base, req.Cwd, func(ctx context.Context) ([]mcpclient.Config, error) {
+			return nativeMCPSettings.Effective(ctx, req.SessionID)
+		}), nil
 	}, SkillCommands: func(cwd string) ([]app.Command, error) { return nativetools.SkillCommands(cwd, skillRoots) }, Instructions: func(cwd string) (string, error) { return nativetools.InstructionsWithSkills(cwd, skillRoots) }}
+	nativeFactory.ChatInstructions = func(cwd string) (string, error) {
+		return nativetools.ChatInstructionsWithSkills(cwd, skillRoots)
+	}
+	nativeFactory.PermissionRules = nativePermissionRules
+	nativeFactory.Usage = nativeUsage
+	nativeFactory.ProjectKnowledge = projectKnowledge
 	nativeFactory.Accounts = &openai.NativeAccounts{Auth: nativeAuth, OpenRouter: routerCredentials, Context: ctx, OnLogin: nativeFactory.InvalidateModels}
 	defer func() { _ = nativeFactory.Close() }()
 	runtimes := &router.Router{
@@ -212,8 +235,11 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	// Neither headless Claude nor Codex's app-server names its sessions.
 	titler := &claude.Titler{}
 	manager := app.NewManager(app.ManagerConfig{
+		NativeGoals:      store.NativeGoals(),
 		Repo:             store.Sessions(),
 		Transcripts:      fsys.TranscriptFiles{Root: *dataDir},
+		ChatFolders:      fsys.ChatFolders{Root: filepath.Join(*dataDir, "chats")},
+		ChatDefaults:     store.ChatDefaults(),
 		Runtimes:         runtimes,
 		Accounts:         runtimes,
 		Quotas:           store.Quotas(),
@@ -225,12 +251,22 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		CodexIdleTimeout: *codexIdle,
 		Logf:             func(format string, args ...any) { _, _ = fmt.Fprintf(os.Stderr, format+"\n", args...) },
 		Titlers:          map[domain.AgentKind]app.Titler{domain.AgentClaude: titler, domain.AgentCodex: titler},
-		Eraser:           app.Erasers{fsys.SessionFiles{Root: *dataDir}, store},
+		Eraser:           app.Erasers{sessionFiles, store},
 		Folders:          fsys.Reader{},
 		CLIs:             fsys.PathCLIs{},
 		Terminals:        terminals,
 	})
 	defer manager.Close()
+	worktrees := app.NewWorktrees(app.WorktreesConfig{
+		Sessions:  manager,
+		Git:       git.Repo{},
+		Root:      filepath.Join(*dataDir, "worktrees"),
+		Folders:   fsys.Reader{},
+		Terminals: terminals,
+	})
+	nativeFactory.StartChild = func(ctx context.Context, parent domain.SessionID, req app.NativeChildRequest) (domain.SessionSnapshot, error) {
+		return manager.StartNativeChild(ctx, parent, req, worktrees)
+	}
 	if _, err := manager.Restore(ctx); err != nil {
 		return err
 	}
@@ -245,13 +281,6 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	presence := app.NewPresence()
 	go app.NewNotifications(store.Sessions()).SkipWatched(presence).Watch(ctx, notifySub.Events(), push)
 
-	worktrees := app.NewWorktrees(app.WorktreesConfig{
-		Sessions:  manager,
-		Git:       git.Repo{},
-		Root:      filepath.Join(*dataDir, "worktrees"),
-		Folders:   fsys.Reader{},
-		Terminals: terminals,
-	})
 	mcp := mcpapi.New(mcpapi.Config{
 		Sessions:          manager,
 		Worktrees:         worktrees,
@@ -263,6 +292,55 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	})
 	mcp.Watch(ctx)
 	auth := oauth.New(oauth.Config{Tokens: store.OAuthTokens(), Base: *publicURL})
+	if err := store.InterruptNativeAutoReviews(ctx); err != nil {
+		return err
+	}
+	if err := store.InterruptPullRequestPublications(ctx); err != nil {
+		return err
+	}
+	queueSub := events.Subscribe()
+	defer queueSub.Close()
+	messageQueue := app.NewMessageQueue(ctx, manager, store.MessageQueue())
+	if err := messageQueue.Restore(); err != nil {
+		return err
+	}
+	go messageQueue.Watch(queueSub.Events())
+	launchScheduled := func(ctx context.Context, task app.ScheduledTask) (domain.SessionID, error) {
+		return manager.LaunchScheduledTask(ctx, task, worktrees)
+	}
+	scheduledTasks := app.NewScheduledTasks(store.ScheduledTasks(), launchScheduled, events, time.Now).
+		WithLoopFiles(fsys.ScheduledLoops{Home: home, Toplevel: (git.Repo{}).Toplevel}).
+		WithMessageQueue(messageQueue).WithWorktreeCleanup(worktrees)
+	if err := scheduledTasks.Restore(ctx); err != nil {
+		return err
+	}
+	scheduleCtx, stopSchedule := context.WithCancel(ctx)
+	scheduleDone := make(chan struct{})
+	go func() {
+		defer close(scheduleDone)
+		scheduledTasks.Watch(scheduleCtx, 5*time.Second, func(err error) {
+			_, _ = fmt.Fprintln(os.Stderr, "scheduled tasks:", err)
+		})
+	}()
+	defer func() { stopSchedule(); <-scheduleDone }()
+	gitHost := githost.CLI{}
+	pullRequests := app.NewPullRequests(manager, git.Repo{}, gitHost)
+	pullRequestActivity := app.NewPullRequestActivity(pullRequests, gitHost)
+	mergeWatcher := app.NewGitBoardMergeWatcher(store.GitBoardMergeWatches(), gitHost, push)
+	mergeWatchCtx, stopMergeWatcher := context.WithCancel(ctx)
+	mergeWatchDone := make(chan struct{})
+	go func() {
+		defer close(mergeWatchDone)
+		mergeWatcher.Watch(mergeWatchCtx, *mergeWatchInterval, func(err error) {
+			_, _ = fmt.Fprintln(os.Stderr, "git merge notification:", err)
+		})
+	}()
+	defer func() {
+		stopMergeWatcher()
+		<-mergeWatchDone
+	}()
+	gitBoard := app.NewGitBoard(git.Repo{}, gitHost).WithCheckout(worktrees, git.Repo{}, manager).
+		WithDiscussions(gitHost, store.GitBoardPublications(), pullRequestActivity).WithMergeWatcher(mergeWatcher)
 
 	ln, err := net.Listen("tcp", *addr)
 	if err != nil {
@@ -270,29 +348,49 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	}
 	srv := &http.Server{
 		Handler: httpapi.Bounded(httpapi.NewServer(httpapi.Config{
-			Version:      version,
-			Lifecycle:    ctx,
-			Monitor:      hostmonitor.New(),
-			ICEServers:   iceServers,
-			RTCInterface: *rtcInterface,
-			Token:        token,
-			Static:       web.Dist(),
-			Sessions:     manager,
-			Events:       events,
-			Terminals:    terminals,
-			Folders:      app.NewFolders(app.FoldersConfig{Reader: fsys.Reader{}, Home: home}),
-			Search:       eventLog,
-			ImagesDir:    filepath.Join(*dataDir, "images"),
+			Version:                 version,
+			Lifecycle:               ctx,
+			Monitor:                 hostmonitor.New(),
+			ICEServers:              iceServers,
+			RTCInterface:            *rtcInterface,
+			Token:                   token,
+			Static:                  web.Dist(),
+			Sessions:                manager,
+			Events:                  events,
+			Terminals:               terminals,
+			Folders:                 app.NewFolders(app.FoldersConfig{Reader: fsys.Reader{}, Home: home}),
+			Search:                  eventLog,
+			ImagesDir:               filepath.Join(*dataDir, "images"),
+			OfficeDir:               officeDir,
+			ReadWorkspaceAttachment: fsys.ReadWorkspaceFile,
 			Complete: app.NewCompleter(app.CompleterConfig{
 				Sessions: store.Sessions(),
 				Files:    &fsys.Files{},
 				Commands: runtimes,
 			}),
-			Worktrees:  worktrees,
-			Push:       push,
-			Presence:   presence,
-			RequestLog: os.Stderr,
-			Files:      app.NewSessionFiles(store.Sessions(), fsys.Resolver{}),
+			Worktrees:             worktrees,
+			NativeMCP:             nativeMCPSettings,
+			NativePermissionRules: nativePermissionRules,
+			NativeUsage:           nativeUsage,
+			ProjectKnowledge:      projectKnowledge,
+			ProjectKnowledgeRuns:  app.NewProjectKnowledgeRuns(projectKnowledge, manager, worktrees, messageQueue),
+			MultiRuns: app.NewMultiRuns(ctx, store.MultiRuns(), manager, worktrees, git.Repo{}, events, fsys.SessionFiles{Root: *dataDir}).
+				WithOfficeAttachments(sessionFiles),
+			NativeHandoffs: app.NewNativeHandoffs(manager, worktrees, git.Repo{}, store.HandoffSources()).
+				WithOfficeAttachments(officeDir, sessionFiles.CopyAvailableOfficeAttachments),
+			NativeReviews:           app.NewNativeReviews(ctx, manager, worktrees, nativeFactory, store.NativeReviews()).WithPullRequests(pullRequests),
+			PullRequests:            pullRequests,
+			PullRequestPublications: app.NewPullRequestPublications(pullRequests, store.NativeReviews(), gitHost, store.PullRequestPublications()),
+			PullRequestActivity:     pullRequestActivity,
+			GitBoard:                gitBoard,
+			GitContextSources:       store.GitContextSources(),
+			MessageQueue:            messageQueue,
+			ScheduledTasks:          scheduledTasks,
+			Walkthroughs:            app.NewWalkthroughs(ctx, worktrees, nativeFactory.ModelClient(), nativeFactory, store.Walkthroughs()).WithPullRequests(pullRequests),
+			Push:                    push,
+			Presence:                presence,
+			RequestLog:              os.Stderr,
+			Files:                   app.NewSessionFiles(store.Sessions(), fsys.Resolver{}),
 			History: app.NewHistory(app.HistoryConfig{
 				Repo: store.Sessions(),
 				Bus:  events,

@@ -1,0 +1,32 @@
+.settings.native-multi-run { width: min(960px, calc(100vw - 24px)); }
+.multi-run-form fieldset { display: grid; gap: 9px; min-width: 0; padding: 0; border: 0; }
+.multi-run-form label:not(.settings-check) { display: grid; gap: 4px; }
+.multi-run-form .field, .multi-run-model-search input { box-sizing: border-box; width: 100%; min-width: 0; }
+.multi-run-form p, .multi-run-comparison p, .multi-run-results h4 { margin: 0; overflow-wrap: anywhere; }
+.multi-run-model-search { display: flex; gap: 8px; align-items: center; }
+.multi-run-model-search button { flex: none; }
+.multi-run-models { max-height: 10rem; overflow: auto; border: 1px solid var(--rule); border-radius: var(--r); padding: 6px 8px; }
+.multi-run-models label { min-height: 28px; overflow-wrap: anywhere; }
+.multi-run-models small, .multi-run-history small { color: var(--ink-3); }
+.multi-run-history, .multi-run-results { list-style: none; margin: 0; padding: 0; }
+.multi-run-history li { display: flex; gap: 8px; margin-bottom: 6px; align-items: center; overflow-wrap: anywhere; }
+.multi-run-comparison h3 { margin: 0 0 4px; }
+.multi-run-comparison { display: grid; gap: 10px; }
+.multi-run-variants { display: flex; flex-wrap: wrap; gap: 6px; }
+.multi-run-variants [aria-pressed=true] { border-color: var(--ink-2); }
+.multi-run-choices { display: grid; gap: 5px; padding: 0; margin: 0; list-style: none; }
+.multi-run-choices li { display: flex; flex-wrap: wrap; align-items: end; gap: 6px 8px; border-bottom: 1px solid var(--rule); padding-block: 4px; overflow-wrap: anywhere; }
+.multi-run-choices li > span { flex: 1 1 130px; align-self: center; }
+.multi-run-variant { display: grid; gap: 5px; }
+.multi-run-prompt { white-space: pre-wrap; }
+.multi-run-fusion-form { border: 1px solid var(--rule); border-radius: var(--r); padding: 8px 10px; }
+.multi-run-fusion-actions { display: flex; gap: 8px; }
+.multi-run-member-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.multi-run-confirm { display: grid; gap: 8px; }
+.multi-run-cleanup { display: grid; gap: 6px; margin: 0; padding-inline-start: 1.3rem; }
+.multi-run-cleanup code { display: block; overflow-wrap: anywhere; }
+.multi-run-results { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); gap: 8px; }
+.multi-run-results > li { display: grid; align-content: start; min-width: 0; gap: 6px; border: 1px solid var(--rule); border-radius: var(--r); padding: 8px 10px; }
+.multi-run-results h4, .multi-run-results code { overflow-wrap: anywhere; }
+.multi-run-results .btn { justify-self: start; }
+.multi-run-files ul { margin: 4px 0 0; padding-inline-start: 18px; }

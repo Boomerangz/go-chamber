@@ -7,6 +7,28 @@ import (
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
+func TestHandoffItemIsScopedToTheSelectedSessionAndLatestUpdate(t *testing.T) {
+	store := openTest(t)
+	ctx := context.Background()
+	log := store.Events()
+	for _, event := range []domain.Event{
+		{SessionID: "one", Seq: 1, Type: domain.EventItemUpdated, Item: &domain.Item{ID: "plan", Kind: domain.ItemPlan, Text: "draft"}},
+		{SessionID: "one", Seq: 2, Type: domain.EventItemUpdated, Item: &domain.Item{ID: "plan", Kind: domain.ItemPlan, Text: "ready"}},
+		{SessionID: "two", Seq: 1, Type: domain.EventItemUpdated, Item: &domain.Item{ID: "plan", Kind: domain.ItemPlan, Text: "different"}},
+	} {
+		if err := log.Append(ctx, event); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sources := store.HandoffSources()
+	if got, err := sources.HandoffItem(ctx, "one", "plan"); err != nil || got == nil || got.Text != "ready" {
+		t.Fatalf("latest plan %+v, %v", got, err)
+	}
+	if got, err := sources.HandoffItem(ctx, "three", "plan"); err != nil || got != nil {
+		t.Fatalf("unrelated plan %+v, %v", got, err)
+	}
+}
+
 func TestHistoryPageStartsAtTailAndReconstructsSplitMessage(t *testing.T) {
 	s := openTest(t)
 	log := eventLog{db: s.db}

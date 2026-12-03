@@ -10,6 +10,14 @@ beforeEach(() => {
 })
 
 describe('layout store', () => {
+  it('persists and clears the default walkthrough model', () => {
+    expect(store().walkthroughModel).toBe('')
+    store().setWalkthroughModel('openrouter:test/reviewer')
+    expect(loadLayout().walkthroughModel).toBe('openrouter:test/reviewer')
+    store().setWalkthroughModel('')
+    expect(loadLayout().walkthroughModel).toBe('')
+  })
+
   it('starts in agents mode with the dock collapsed', () => {
     expect(store().mode).toBe('agents')
     expect(store().dock).toBeNull()
@@ -89,6 +97,14 @@ describe('visibleDock', () => {
     expect(visibleDock({ dock: 'changes', focus: false }, 0, false)).toBeNull()
     expect(visibleDock({ dock: 'changes', focus: false }, 0, true)).toBe('changes')
     expect(visibleDock({ dock: 'terminal', focus: false }, 0, false)).toBe('terminal')
+  })
+
+  it('restores the context dock only for an open Native session', () => {
+    localStorage.setItem('gc.layout', JSON.stringify({ dock: 'context', widths: { context: 360 } }))
+    const layout = loadLayout()
+    expect(layout.widths.context).toBe(360)
+    expect(visibleDock(layout, 0, true, false)).toBeNull()
+    expect(visibleDock(layout, 0, true, true)).toBe('context')
   })
 })
 

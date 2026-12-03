@@ -43,8 +43,19 @@ func (s *server) routes() {
 	if s.cfg.Sessions != nil {
 		mux.HandleFunc("GET /api/sessions", s.listSessions)
 		mux.HandleFunc("POST /api/sessions", s.createSession)
+		mux.HandleFunc("POST /api/chats", s.createChat)
+		if chats, ok := s.cfg.Sessions.(chatSettings); ok {
+			mux.HandleFunc("GET /api/settings/chats", s.getChatDefaults(chats))
+			mux.HandleFunc("PUT /api/settings/chats", s.setChatDefaults(chats))
+		}
 		mux.HandleFunc("GET /api/sessions/{id}", s.getSession)
 		mux.HandleFunc("POST /api/sessions/{id}/messages", s.sendMessage)
+		if goals, ok := s.cfg.Sessions.(nativeGoalSessions); ok {
+			mux.HandleFunc("POST /api/sessions/{id}/goal", s.changeNativeGoal(goals))
+		}
+		if tasks, ok := s.cfg.Sessions.(nativeDelegationSessions); ok {
+			mux.HandleFunc("POST /api/sessions/{id}/delegate", s.delegateNative(tasks))
+		}
 		mux.HandleFunc("POST /api/sessions/{id}/steer", s.steer)
 		mux.HandleFunc("POST /api/sessions/{id}/tasks/{taskId}/stop", s.stopTask)
 		mux.HandleFunc("POST /api/sessions/{id}/interrupt", s.interrupt)
@@ -56,6 +67,9 @@ func (s *server) routes() {
 		mux.HandleFunc("POST /api/sessions/{id}/permission-mode", s.setPermissionMode)
 		mux.HandleFunc("GET /api/agents/{agent}/models", s.listModels)
 		mux.HandleFunc("GET /api/sessions/{id}/events", s.sessionEvents)
+		if s.cfg.GitContextSources != nil {
+			mux.HandleFunc("GET /api/sessions/{id}/context-sources", s.sessionGitContextSources)
+		}
 		mux.HandleFunc("POST /api/sessions/{id}/requests/{requestId}", s.respondRequest)
 		mux.HandleFunc("GET /api/requests", s.listRequests)
 		mux.HandleFunc("GET /api/account", s.getAccount)
@@ -92,7 +106,40 @@ func (s *server) listSessions(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, sessions)
+	if s.cfg.MultiRuns == nil && s.cfg.GitContextSources == nil {
+		writeJSON(w, http.StatusOK, sessions)
+		return
+	}
+	var members map[domain.SessionID]app.MultiRunMembership
+	if s.cfg.MultiRuns != nil {
+		members, err = s.cfg.MultiRuns.Membership(r.Context())
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
+	var linked map[domain.SessionID]bool
+	if s.cfg.GitContextSources != nil {
+		linked, err = s.cfg.GitContextSources.GitContextSourceSessions(r.Context())
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
+	type entry struct {
+		domain.SessionSnapshot
+		MultiRun             *app.MultiRunMembership `json:"multiRun,omitempty"`
+		HasGitContextSources bool                    `json:"hasGitContextSources,omitempty"`
+	}
+	list := make([]entry, 0, len(sessions))
+	for _, session := range sessions {
+		item := entry{SessionSnapshot: session, HasGitContextSources: session.Agent == domain.AgentNative && linked[session.ID]}
+		if group, ok := members[session.ID]; ok {
+			item.MultiRun = &group
+		}
+		list = append(list, item)
+	}
+	writeJSON(w, http.StatusOK, list)
 }
 
 func (s *server) createSession(w http.ResponseWriter, r *http.Request) {
@@ -122,6 +169,26 @@ func (s *server) createSession(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, err)
 			return
 		}
+	}
+	writeJSON(w, http.StatusCreated, session)
+}
+
+func (s *server) createChat(w http.ResponseWriter, r *http.Request) {
+	chats, ok := s.cfg.Sessions.(interface {
+		CreateChat(context.Context, app.ChatInput) (domain.SessionSnapshot, error)
+	})
+	if !ok {
+		s.fail(w, app.ErrChatsUnavailable)
+		return
+	}
+	var body app.ChatInput
+	if !decode(w, r, &body) {
+		return
+	}
+	session, err := chats.CreateChat(r.Context(), body)
+	if err != nil {
+		s.fail(w, err)
+		return
 	}
 	writeJSON(w, http.StatusCreated, session)
 }
@@ -446,10 +513,13 @@ func (s *server) refreshQuota(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) fail(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, app.ErrAutoReviewOwnsSession):
+		writeJSON(w, http.StatusConflict, errorBody{Error: err.Error(), Code: "review_active"})
 	case errors.Is(err, app.ErrSessionNotFound), errors.Is(err, app.ErrRequestNotFound),
-		errors.Is(err, app.ErrTerminalNotFound):
+		errors.Is(err, app.ErrTerminalNotFound), errors.Is(err, app.ErrScheduledTaskMissing):
 		writeJSON(w, http.StatusNotFound, errorBody{Error: err.Error()})
 	case errors.Is(err, domain.ErrInvalidSession), errors.Is(err, domain.ErrInvalidTerminal),
+		errors.Is(err, domain.ErrInvalidTaskSchedule), errors.Is(err, app.ErrInvalidScheduledTask),
 		errors.Is(err, domain.ErrInvalidReviewer), errors.Is(err, domain.ErrInvalidModel),
 		errors.Is(err, domain.ErrInvalidPermissionMode),
 		errors.Is(err, app.ErrInvalidTerminalSize), errors.Is(err, app.ErrTitleTooLong):
@@ -465,11 +535,11 @@ func (s *server) fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, app.ErrFolderForbidden):
 		writeJSON(w, http.StatusForbidden, errorBody{Error: err.Error()})
 	case errors.Is(err, domain.ErrTerminalExited), errors.Is(err, domain.ErrInvalidTransition),
-		errors.Is(err, domain.ErrSessionBusy), errors.Is(err, domain.ErrWorktreeRemoved):
+		errors.Is(err, domain.ErrSessionBusy), errors.Is(err, domain.ErrWorktreeRemoved), errors.Is(err, app.ErrScheduledTaskChanged):
 		writeJSON(w, http.StatusConflict, errorBody{Error: err.Error()})
 	case errors.Is(err, app.ErrAccountsUnsupported), errors.Is(err, app.ErrQuotasUnsupported),
 		errors.Is(err, app.ErrModelsUnsupported), errors.Is(err, app.ErrImagesUnsupported),
-		errors.Is(err, app.ErrDeleteUnsupported):
+		errors.Is(err, app.ErrDeleteUnsupported), errors.Is(err, app.ErrChatsUnavailable):
 		writeJSON(w, http.StatusNotImplemented, errorBody{Error: err.Error()})
 	default:
 		writeJSON(w, http.StatusInternalServerError, errorBody{Error: err.Error()})

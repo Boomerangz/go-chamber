@@ -11,7 +11,7 @@
    a standing blue one, so blue keeps meaning "press this" (the caret is
    still blue) */
 .composer:focus-within { border-color: var(--rule-strong); }
-.composer textarea {
+.composer :is(textarea, .composer-editor) {
   flex: 1; min-width: 0; min-height: var(--composer-line); max-height: 40vh; max-height: 40dvh;
   padding: calc((var(--composer-line) - 1lh) / 2) 0;
   border: 0; outline: none; background: transparent; resize: none;
@@ -23,6 +23,19 @@
 /* narrow columns put the actions under the text rather than squeezing it */
 .composer-input { position: relative; flex: 1 1 220px; min-width: 0; display: flex; }
 .composer-input textarea { width: 100%; }
+.composer-editor-host { width: 100%; min-width: 0; }
+.composer .composer-editor { overflow: auto; }
+.composer-editor p { margin: 0; }
+.composer-editor[data-empty="true"]::before {
+  position: absolute; inset-inline: 0; overflow: hidden; white-space: nowrap;
+  content: attr(data-placeholder); color: var(--ink-3); pointer-events: none;
+}
+.composer-chip {
+  display: inline-block; vertical-align: bottom; max-width: 100%;
+  padding: 0 6px; border: 1px solid var(--rule-strong); border-radius: 5px;
+  background: var(--act-wash); color: var(--act); font: inherit; line-height: 1.25;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;
+}
 .completions {
   position: absolute; left: -12px; right: -6px; bottom: calc(100% + 12px); z-index: 20;
   max-height: min(320px, 45vh); overflow-y: auto; margin: 0; padding: 4px 0; list-style: none;

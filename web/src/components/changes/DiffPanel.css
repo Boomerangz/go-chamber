@@ -9,6 +9,29 @@
   background: var(--paper);
 }
 .diff-head .section-title { margin: 0; }
+.diff-scope { display: flex; align-items: center; gap: 8px; font-size: var(--t-small); }
+.diff-scope > label { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.diff-scope > .btn { margin-left: auto; }
+.pull-request-entry { display: flex; justify-content: flex-end; }
+.pull-request-form { display: flex; flex-wrap: wrap; align-items: end; gap: 6px 8px; }
+.pull-request-form > label { display: grid; gap: 3px; flex: 1 1 180px; min-width: 0; font-size: var(--t-small); }
+.pull-request-form input { width: 100%; }
+.pull-request-heading h3 { margin: 0; overflow-wrap: anywhere; }
+.pull-request-heading p { margin: 6px 0; font-size: var(--t-small); }
+.hosted-activity { min-width: 0; padding: 8px 0; }
+.hosted-activity > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hosted-activity h3 { margin: 0; font-size: var(--t-body); }
+.hosted-activity-items, .hosted-activity-items ol { list-style: none; margin: 6px 0; padding: 0; }
+.hosted-activity-items li { padding: 8px 0; border-top: 1px solid var(--rule); overflow-wrap: anywhere; }
+.hosted-activity-items ol { padding-inline-start: 14px; }
+.hosted-activity-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: var(--t-small); }
+.hosted-activity-reference { display: inline-block; border: 1px solid var(--rule); border-radius: 4px; padding-inline: 5px; }
+.hosted-activity-path { display: block; margin-top: 4px; font-size: var(--t-small); }
+.hosted-activity-items p { margin: 4px 0; }
+.hosted-activity-items pre { overflow: auto; }
+.hosted-activity-excerpt { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 30vh; overflow: auto; }
+.hosted-file-head { display: flex; align-items: center; gap: 4px; }
+.hosted-file-head .diff-file-toggle { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* what the panel says when there is nothing to list starts where its label does */
 .dock-body .diff-panel > .tray-empty { padding: 2px 0; }
 .diff-total { font-family: var(--font-ui); font-size: var(--t-meta); color: var(--ink-2); white-space: nowrap; }
@@ -100,6 +123,16 @@
   tab-size: 4;
 }
 .diff-view > div { display: flex; min-height: 1.45em; padding-right: 8px; border-left: 1px solid transparent; }
+.diff-comment-gutter { flex: 0 0 23px; align-self: start; min-height: 1.45em; display: inline-grid; place-items: center; }
+button.diff-comment-gutter { padding: 0; border: 0; background: transparent; color: var(--ink-3); opacity: 0; cursor: pointer; }
+.diff-view > div:hover > .diff-comment-gutter, .diff-comment-gutter:focus-visible { opacity: 1; }
+@media (pointer: coarse) {
+  button.diff-comment-gutter { opacity: 1; min-height: 26px; }
+  .diff-comment-gutter { flex-basis: 30px; }
+  .diff-view > div:has(.diff-comment-gutter) { align-items: center; }
+}
+.diff-comment-dialog pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff-comment-dialog p { overflow-wrap: anywhere; }
 .diff-ln {
   flex: none; width: calc(var(--ln, 3ch) + 10px); padding-right: 6px; text-align: right;
   color: var(--ink-3); user-select: none;
@@ -128,6 +161,29 @@
 .diff-more .act-link, .diff-none .act-link { margin: 0; }
 .diff-none { margin: 4px 6px; color: var(--ink-3); font-size: var(--t-meta); }
 .diff-note { margin: 4px 6px 0; font-family: var(--font-ui); font-size: var(--t-meta); color: var(--ink-3); }
+.diff-panel .changes-walkthrough { padding: 10px; border: 1px solid var(--rule); border-radius: var(--r); font-size: var(--t-small); overflow-wrap: anywhere; }
+.changes-walkthrough > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.walkthrough-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px; margin-top: 8px; }
+.walkthrough-options label { display: grid; gap: 3px; min-width: 0; }
+.walkthrough-options select { width: 100%; min-width: 0; }
+.changes-walkthrough h3, .changes-walkthrough h4 { margin: 0; font-size: inherit; }
+.changes-walkthrough p { margin: 4px 0; }
+.changes-walkthrough > ol { margin: 8px 0 0; padding-inline-start: 20px; }
+.changes-walkthrough ol > li + li { margin-top: 8px; }
+.changes-walkthrough ul { padding: 0; margin: 0; list-style: none; }
+.walkthrough-step-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.walkthrough-outdated { color: var(--req); font-size: var(--t-meta); }
+.walkthrough-fragments > li { border: 1px solid var(--rule); border-radius: var(--r); margin: 6px 0; overflow: hidden; }
+.walkthrough-fragment-path { padding: 4px 8px; display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.changes-walkthrough .act-link { margin: 0; font-family: var(--font-mono); text-align: start; white-space: normal; }
+.changes-walkthrough details { margin-top: 8px; }
+.walkthrough-actions { display: flex; flex-wrap: wrap; align-items: start; gap: 6px; }
+.changes-walkthrough .walkthrough-export { position: relative; margin: 0; }
+.walkthrough-export > summary { cursor: pointer; }
+.walkthrough-export > summary::-webkit-details-marker { display: none; }
+.walkthrough-export-formats { display: grid; gap: 4px; padding: 4px; }
+.walkthrough-importance { font-size: var(--t-meta); color: var(--ink-2); }
+.changes-walkthrough .walkthrough-observation { border-inline-start: 2px solid var(--rule-strong); padding-inline-start: 8px; }
 .worktree-bar { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--rule); border-radius: var(--r); font-size: var(--t-small); }
 .worktree-bar p { margin: 0; }
 .worktree-bar > .btn { align-self: flex-start; }

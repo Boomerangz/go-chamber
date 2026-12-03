@@ -1,0 +1,20 @@
+.git-reference-cards {
+  display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px;
+  min-width: 0; max-width: 100%; font-size: var(--t-small);
+}
+.composer > .git-reference-cards { flex-basis: 100%; }
+.git-reference-card {
+  display: flex; align-items: flex-start; max-width: 100%; min-width: 0;
+  border: 1px solid var(--rule); border-radius: 6px;
+}
+.git-reference-card details { min-width: 0; }
+.git-reference-card summary { cursor: pointer; padding: 4px 6px; overflow-wrap: anywhere; }
+.git-reference-card button { flex: 0 0 auto; }
+.git-reference-preview { padding: 4px 8px 8px; max-height: 14rem; overflow: auto; }
+.git-reference-preview p { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.git-reference-revision { margin-inline-start: 8px; color: var(--ink-2); white-space: nowrap; }
+.git-reference-diff { margin-block: 6px; }
+.git-reference-diff pre { max-width: 100%; overflow: auto; }
+.git-reference-diff-actions { margin-block-start: 6px; }
+.git-reference-status { flex-basis: 100%; color: var(--ink-2); overflow-wrap: anywhere; }
+.item.user > .git-reference-cards { margin-top: 8px; }

@@ -5,8 +5,30 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 )
+
+func TestOpenRouterCatalogReasoningOptions(t *testing.T) {
+	models, err := decodeModels([]byte(`{"data":[
+		{"id":"example/strict","reasoning":{"supported_efforts":["high","none","low"],"default_effort":"high","mandatory":true}},
+		{"id":"example/all","reasoning":{"supported_efforts":null,"default_effort":"none"}},
+		{"id":"example/budget","reasoning":{"supports_max_tokens":true}},
+		{"id":"example/plain"}
+	]}`), OpenRouter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(models[0].Efforts, []string{"high", "low"}) || models[0].DefaultEffort != "high" {
+		t.Fatalf("strict model %+v", models[0])
+	}
+	if !slices.Contains(models[1].Efforts, "medium") || !slices.Contains(models[1].Efforts, "none") || models[1].DefaultEffort != "" {
+		t.Fatalf("model with unrestricted efforts %+v", models[1])
+	}
+	if len(models[2].Efforts)+len(models[3].Efforts) != 0 {
+		t.Fatalf("effort was advertised without capability: %+v", models[2:])
+	}
+}
 
 func TestLiveModelCatalogProtocols(t *testing.T) {
 	for _, wire := range []Wire{Codex, OpenRouter, Responses} {
@@ -85,5 +107,16 @@ func TestCatalogContextWindows(t *testing.T) {
 		if err != nil || models[0].ContextWindow != 200000 {
 			t.Fatalf("%v %v", models, err)
 		}
+	}
+}
+
+func TestRouterCatalogReportsStructuredOutputSupport(t *testing.T) {
+	models, err := decodeModels([]byte(`{"data":[
+		{"id":"with/schema","supported_parameters":["response_format","structured_outputs"]},
+		{"id":"json/only","supported_parameters":["response_format"]},
+		{"id":"unknown/capability"}
+	]}`), OpenRouter)
+	if err != nil || len(models) != 3 || !models[0].StructuredOutput || models[1].StructuredOutput || models[2].StructuredOutput {
+		t.Fatalf("structured output capability: %+v, %v", models, err)
 	}
 }

@@ -76,3 +76,19 @@ func TestSendInputRejectsImagesTheAgentCannotTake(t *testing.T) {
 		t.Fatal("session left running after a refused send")
 	}
 }
+
+func TestUploadedImageMIMEAcceptsOnlySessionImageIDs(t *testing.T) {
+	const name = "0123456789abcdef0123456789abcdef"
+	for id, want := range map[string]string{
+		name + ".png":         "image/png",
+		name + ".jpg":         "image/jpeg",
+		name + ".webp":        "image/webp",
+		name + ".gif":         "image/gif",
+		"../" + name + ".png": "",
+		name + ".svg":         "",
+	} {
+		if got := UploadedImageMIME(id); got != want {
+			t.Errorf("UploadedImageMIME(%q) = %q, want %q", id, got, want)
+		}
+	}
+}

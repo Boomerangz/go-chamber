@@ -87,7 +87,8 @@ func TestOpenRouterUsageTrailerAfterFinish(t *testing.T) {
 				frame(w, map[string]any{"choices": []any{map[string]any{"index": 0, "delta": map[string]any{"content": "done"}, "finish_reason": "stop"}}})
 				trailer := map[string]any{"choices": []any{map[string]any{"index": 0, "delta": map[string]any{"content": tc.text, "role": "assistant"}, "finish_reason": tc.finish}}}
 				if tc.usage {
-					trailer["usage"] = map[string]any{"prompt_tokens": 13, "completion_tokens": 7}
+					trailer["usage"] = map[string]any{"prompt_tokens": 13, "completion_tokens": 7, "cost": 0.002,
+						"completion_tokens_details": map[string]any{"reasoning_tokens": 5}}
 				}
 				frame(w, trailer)
 				_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
@@ -100,7 +101,8 @@ func TestOpenRouterUsageTrailerAfterFinish(t *testing.T) {
 				}
 				return
 			}
-			if err != nil || result.Message.Text != "done" || result.Usage.Input != 13 || result.Usage.Output != 7 {
+			if err != nil || result.Message.Text != "done" || result.Usage.Input != 13 || result.Usage.Output != 7 ||
+				result.Usage.Reasoning != 5 || result.Usage.CostUSD == nil || *result.Usage.CostUSD != 0.002 {
 				t.Fatalf("result=%+v error=%v", result, err)
 			}
 		})

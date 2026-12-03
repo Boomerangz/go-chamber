@@ -6,6 +6,7 @@ import { failedTo } from '../../lib/failed'
 import { effortsFor, modelLabel } from '../../lib/models'
 import { modelCatalogKey, useSessionStore } from '../../stores/session'
 import { LoadFailed, LoadingLine } from '../ui/Loading'
+import { openMultiRun } from '../shell/overlay'
 import './ModelPicker.css'
 
 const agentConfig = { claude: 'Claude settings', codex: 'Codex config', opencode: 'OpenCode config', native: 'Native providers' } as const
@@ -166,6 +167,12 @@ export default function ModelPicker({ session }: { session: Session }) {
             </div>
           )}
           <p className="model-hint">Applies to the next message.</p>
+          {session.agent === 'native' && (
+            <button type="button" className="btn btn-xs" onClick={() => {
+              close(true)
+              openMultiRun(session.worktree?.repo ?? session.cwd)
+            }}>Run on several models</button>
+          )}
         </div>
       )}
     </div>

@@ -49,6 +49,17 @@ func (s *Store) Events() interface {
 	return eventLog{db: s.db, read: s.read}
 }
 
+func (s *Store) HandoffSources() app.HandoffSourceReader { return eventLog{db: s.db, read: s.read} }
+
+func (l eventLog) HandoffItem(ctx context.Context, session domain.SessionID, id domain.ItemID) (*domain.Item, error) {
+	events, err := l.query(ctx, `SELECT body FROM events INDEXED BY events_updates
+		WHERE session_id=? AND item_id=? AND type='item.updated' ORDER BY seq DESC LIMIT 1`, session, id)
+	if err != nil || len(events) == 0 {
+		return nil, err
+	}
+	return events[0].Item, nil
+}
+
 func (l eventLog) Append(ctx context.Context, ev domain.Event) error {
 	body, err := json.Marshal(ev)
 	if err != nil {

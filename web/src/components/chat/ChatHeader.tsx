@@ -3,6 +3,8 @@ import { useId, useRef, useState } from 'react'
 import { Copy, MoreHorizontal, ShieldOff } from 'lucide-react'
 import AgentAvatar from '../AgentAvatar'
 import ForkDialog from './ForkDialog'
+import NativeDelegateDialog from './NativeDelegateDialog'
+import { ContextGauge } from './NativeContext'
 import ModelPicker from '../models/ModelPicker'
 import PermissionModeSelect from '../models/PermissionModeSelect'
 import EditableTitle from '../title/EditableTitle'
@@ -156,6 +158,7 @@ export default function ChatHeader({ session, status, unsettled, loading, notFou
   const [open, setOpen] = useState(false)
   const toolsId = useId()
   const [forkOpen, setForkOpen] = useState(false)
+  const [delegating, setDelegating] = useState<string | null>(null)
   const forkButton = useRef<HTMLButtonElement>(null)
   const closeFork = () => {
     setForkOpen(false)
@@ -205,7 +208,7 @@ export default function ChatHeader({ session, status, unsettled, loading, notFou
         {!!session?.backgroundTasks && (
           <span className="usage">{session.backgroundTasks} background {session.backgroundTasks === 1 ? 'task' : 'tasks'}</span>
         )}
-        {session?.goal && (
+        {session?.goal && session.agent !== 'native' && (
           <span className="usage" title={[session.goal.objective, session.goal.note].filter(Boolean).join('\n\n')}>
             goal {goalWord[session.goal.status] ?? session.goal.status}
           </span>
@@ -217,6 +220,7 @@ export default function ChatHeader({ session, status, unsettled, loading, notFou
           </span>
         )}
         {session?.archivedAt && <span className="archived-tag">archived</span>}
+        {session?.agent === 'native' && <ContextGauge />}
         <SessionUsage />
         {session && (
           <div className="chat-tools" id={toolsId}>
@@ -236,6 +240,11 @@ export default function ChatHeader({ session, status, unsettled, loading, notFou
                 <span className="permission-timing-full">Permission and reviewer changes apply to the next turn.</span>
               </span>
             )}
+            {session.agent === 'native' && !session.parentId && !session.archivedAt && !session.folderGone && (
+              <button type="button" className="btn btn-ghost chat-fork" aria-haspopup="dialog" onClick={() => setDelegating(session.id)}>
+                Delegate task
+              </button>
+            )}
             {/* A fork starts in the session's folder: none once it's gone. */}
             {session.nativeId && !session.folderGone && (
               <button ref={forkButton} disabled={forking} type="button" className="btn btn-ghost chat-fork" aria-busy={forking} aria-haspopup="dialog" onClick={() => setForkOpen(true)}>
@@ -246,6 +255,7 @@ export default function ChatHeader({ session, status, unsettled, loading, notFou
         )}
       </div>
       {session && forkOpen && <ForkDialog key={session.id} session={session} onFork={onFork} onClose={closeFork} />}
+      {session && delegating === session.id && <NativeDelegateDialog session={session} onClose={() => setDelegating(null)} />}
     </header>
   )
 }

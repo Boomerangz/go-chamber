@@ -1,5 +1,5 @@
-// go-chamber service worker: shows push notifications and opens the session
-// they are about. Nothing is cached — the app needs the server anyway.
+// go-chamber service worker: shows push notifications and opens their destination.
+// Nothing is cached — the app needs the server anyway.
 self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()))
 
@@ -12,9 +12,10 @@ function webkit() {
 
 // showing tells whether a focused, visible window shows the page url points at.
 async function showing(url) {
-  const path = new URL(url, self.location.origin).pathname
+  const target = new URL(url, self.location.origin)
+  if (target.origin !== self.location.origin) return false
   const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-  return windows.some((w) => w.focused && w.visibilityState === 'visible' && new URL(w.url).pathname === path)
+  return windows.some((w) => w.focused && w.visibilityState === 'visible' && new URL(w.url).pathname === target.pathname)
 }
 
 // takeBack closes what is shown under tag, a request answered on another
@@ -57,12 +58,16 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
-  const url = new URL(event.notification.data?.url || '/', self.location.origin).href
+  const url = new URL(event.notification.data?.url || '/', self.location.origin)
+  if (url.origin !== self.location.origin) {
+    if (url.protocol === 'https:') event.waitUntil(self.clients.openWindow(url.href))
+    return
+  }
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
       const open = windows.find((w) => new URL(w.url).origin === self.location.origin)
-      if (open) return open.focus().then((w) => w.navigate(url))
-      return self.clients.openWindow(url)
+      if (open) return open.focus().then((w) => w.navigate(url.href))
+      return self.clients.openWindow(url.href)
     }),
   )
 })

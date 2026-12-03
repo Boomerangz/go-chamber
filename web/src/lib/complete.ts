@@ -32,7 +32,10 @@ export function findToken(text: string, caret: number, agent: AgentKind | undefi
   const trigger = text[start]
   const query = text.slice(start + 1, caret)
   if (caret === start) return null
-  if (trigger === '@') return { kind: 'file', query, start, end }
+  if (trigger === '@') {
+    if (agent === 'native' && (text[start + 1] === '"' || text.startsWith('@image(', start) || text.startsWith('@text(', start) || text.startsWith('@office(', start))) return null
+    return { kind: 'file', query, start, end }
+  }
   if (trigger === '/' && text.slice(0, start).trim() === '') return { kind: 'command', query, start, end }
   if (trigger === '$' && agent === 'codex') return { kind: 'command', query, start, end }
   return null
@@ -56,8 +59,8 @@ export function filterCommands(commands: Command[], query: string): Command[] {
 
 // getJSON gives the server's own reason when it refuses, as every other
 // request does.
-async function getJSON<T>(path: string): Promise<T> {
-  const res = await requestRaw(path)
+async function getJSON<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const res = await requestRaw(path, { signal })
   if (!res.ok) {
     const body = await res.text().catch(() => '')
     throw new Error(errorMessage(body, `${res.status} ${res.statusText}`.trim()))
@@ -65,8 +68,8 @@ async function getJSON<T>(path: string): Promise<T> {
   return (await res.json()) as T
 }
 
-export function completeFiles(sessionId: string, query: string): Promise<FileMatch[]> {
-  return getJSON(`/api/sessions/${encodeURIComponent(sessionId)}/complete/files?q=${encodeURIComponent(query)}`)
+export function completeFiles(sessionId: string, query: string, signal?: AbortSignal): Promise<FileMatch[]> {
+  return getJSON(`/api/sessions/${encodeURIComponent(sessionId)}/complete/files?q=${encodeURIComponent(query)}`, signal)
 }
 
 // Commands and skills change on disk (and after /plugin installs), so a list

@@ -3,7 +3,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Plus, SquareTerminal } from 'lucide-react'
 import { icon } from '../icon'
 import { useNow } from '../../lib/now'
-import { relativeTime } from '../../lib/sessions'
+import { relativeTime, startFolder } from '../../lib/sessions'
 import { switcherEntries, type SwitcherEntry } from '../../lib/switcher'
 import Keys from '../ui/Keys'
 import { LoadingLine } from '../ui/Loading'
@@ -11,6 +11,7 @@ import { numberedParts } from '../terminal/numbered'
 import { useLayoutStore } from '../../stores/layout'
 import { useSessionStore } from '../../stores/session'
 import { useTerminalStore } from '../../stores/terminals'
+import { openMultiRun, openNewSessionDraft } from './overlay'
 import './shell.css'
 
 // QuickSwitcher jumps to any session or terminal by typing part of its name
@@ -45,6 +46,10 @@ export default function QuickSwitcher({ onClose }: { onClose: () => void }) {
   }, [current])
 
   const open = (entry: SwitcherEntry) => {
+    if (entry.kind === 'create') {
+      openNewSessionDraft()
+      return
+    }
     if (entry.kind === 'session') {
       useLayoutStore.getState().setMode('agents')
       void useSessionStore.getState().selectSession(entry.id)
@@ -111,7 +116,7 @@ export default function QuickSwitcher({ onClose }: { onClose: () => void }) {
             >
               {entry.kind === 'terminal' ? (
                 <SquareTerminal {...icon(14)} />
-              ) : entry.kind === 'new' ? (
+              ) : entry.kind === 'new' || entry.kind === 'create' ? (
                 <Plus {...icon(14)} />
               ) : (
                 <span className={`switcher-mark status status-${entry.waiting > 0 ? 'waiting' : entry.status}`} aria-hidden="true" />
@@ -147,6 +152,11 @@ export default function QuickSwitcher({ onClose }: { onClose: () => void }) {
         <Keys keys="↑ ↓" label="move" />
         <Keys keys="↵" label="open" />
         <Keys keys="Esc" label="close" />
+        <button type="button" className="btn btn-xs" onClick={openNewSessionDraft}>New session</button>
+        <button type="button" className="btn btn-xs" onClick={() => {
+          const current = sessions.find((session) => session.id === activeId)
+          openMultiRun(current ? startFolder(sessions)(current) : '')
+        }}>Run in parallel</button>
       </footer>
     </dialog>
   )

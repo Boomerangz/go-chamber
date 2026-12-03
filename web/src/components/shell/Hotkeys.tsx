@@ -3,8 +3,12 @@ import { X } from 'lucide-react'
 import { icon } from '../icon'
 import QuickSwitcher from './QuickSwitcher'
 import SettingsDialog from './SettingsDialog'
+import NewSessionDialog from '../sessions/NewSessionDialog'
+import ScheduledTasks from '../sessions/ScheduledTasks'
+import ProjectKnowledgeDialog from '../sessions/ProjectKnowledge'
+import NativeMultiRun from '../models/NativeMultiRun'
 import { replacingHistory } from './routeSync'
-import { useOverlay, type Overlay } from './overlay'
+import { openNewSessionDraft, useOverlay, type Overlay } from './overlay'
 import { formatCombo, isMac, isStrayFocus, isTypingTarget, matches, nextIndex, notePointer, type Combo } from '../../lib/hotkeys'
 import Keys from '../ui/Keys'
 import { terminalAction, terminalShortcuts } from '../../lib/terminal-keys'
@@ -124,6 +128,7 @@ function buildShortcuts(setOverlay: SetOverlay): Shortcut[] {
     { combo: { key: ',' }, group: 'Navigate', label: 'Settings', run: () => setOverlay((o) => (o === 'settings' ? null : 'settings')) },
     { combo: { key: '/' }, group: 'Navigate', label: 'Search sessions', run: () => focusIn('.session-search input, input[type="search"]', 'sessions') },
     { combo: { key: 'n' }, group: 'Navigate', label: 'New session: choose a folder', run: chooseProject },
+    { combo: { key: 'n', mod: true }, group: 'Navigate', label: 'New session', anywhere: true, run: openNewSessionDraft },
     { combo: { key: 'j' }, group: 'Navigate', label: 'Next session', run: () => inWorkspace(() => stepSession(1), true) },
     { combo: { key: 'k' }, group: 'Navigate', label: 'Previous session', run: () => inWorkspace(() => stepSession(-1), true) },
     { combo: { key: 'r' }, group: 'Requests', label: 'Next session that needs you', run: nextWaiting },
@@ -137,7 +142,7 @@ function buildShortcuts(setOverlay: SetOverlay): Shortcut[] {
       label: `${mode[0]!.toUpperCase()}${mode.slice(1)} mode`,
       run: () => useLayoutStore.getState().setMode(mode),
     })),
-    { combo: { key: 'c' }, group: 'Chat', label: 'Write to the agent', run: () => focusIn('.composer textarea', 'chat') },
+    { combo: { key: 'c' }, group: 'Chat', label: 'Write to the agent', run: () => focusIn('.composer :is(textarea, .composer-editor)', 'chat') },
     { combo: { key: 't' }, group: 'Terminal', label: 'Terminal dock on or off', run: () => inWorkspace(() => toggleDockByKey('terminal')) },
   ]
 }
@@ -145,6 +150,9 @@ function buildShortcuts(setOverlay: SetOverlay): Shortcut[] {
 // Hotkeys owns the app-wide shortcuts, the ⌘K switcher and the ? help.
 export default function Hotkeys() {
   const overlay = useOverlay((s) => s.overlay)
+  const multiRunFolder = useOverlay((s) => s.multiRunFolder)
+  const multiRunSource = useOverlay((s) => s.multiRunSource)
+  const multiRunGroup = useOverlay((s) => s.multiRunGroup)
   const shortcuts = useMemo(
     () => buildShortcuts((update) => useOverlay.setState((s) => ({ overlay: update(s.overlay) }))),
     [],
@@ -209,6 +217,12 @@ export default function Hotkeys() {
   const close = () => useOverlay.setState({ overlay: null })
   if (overlay === 'switcher') return <QuickSwitcher onClose={close} />
   if (overlay === 'settings') return <SettingsDialog onClose={close} />
+  if (overlay === 'new-session') return <NewSessionDialog onClose={close} />
+  if (overlay === 'scheduled-tasks') return <ScheduledTasks onClose={close} />
+  if (overlay === 'project-knowledge') return <ProjectKnowledgeDialog initialFolder={useOverlay.getState().knowledgeFolder ?? ''}
+    initialEntry={useOverlay.getState().knowledgeEntry} onClose={close} />
+  if (overlay === 'multi-run') return <NativeMultiRun key={multiRunGroup ?? multiRunSource}
+    folder={multiRunFolder} source={multiRunSource} initialGroup={multiRunGroup} onClose={close} />
   if (overlay === 'help') return <ShortcutHelp shortcuts={shortcuts} onClose={close} />
   return null
 }

@@ -16,6 +16,7 @@ require (
 	github.com/pion/transport/v5 v5.1.1
 	github.com/pion/webrtc/v4 v4.2.22
 	github.com/shirou/gopsutil/v4 v4.26.5
+	go.yaml.in/yaml/v3 v3.0.5
 	golang.org/x/sys v0.47.0
 	modernc.org/sqlite v1.59.0
 )

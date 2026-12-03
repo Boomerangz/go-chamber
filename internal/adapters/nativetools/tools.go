@@ -15,20 +15,24 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
+	"github.com/igorzygin/go-chamber/internal/adapters/office"
 	"github.com/igorzygin/go-chamber/internal/domain"
+	"golang.org/x/sys/unix"
 )
 
 const maxOutput = 64 << 10
 
 type Tools struct {
-	Cwd       string
-	ReadRoots []string
+	Cwd            string
+	ReadRoots      []string
+	StandaloneChat bool
 }
 
 func (t *Tools) Definitions() []domain.ModelTool {
 	tools := []domain.ModelTool{
-		{Name: "read", Description: "Read a UTF-8 file inside the workspace. Output is bounded; use offset and limit to page lines.", Parameters: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"offset":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1}},"required":["path"],"additionalProperties":false}`)},
+		{Name: "read", Description: "Read a UTF-8 file or extract text from an Office document in the workspace or attached to this session. Follow the continuation offsets to read more.", Parameters: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"offset":{"type":"integer","minimum":1,"description":"First line to read, starting at 1."},"byte_offset":{"type":"integer","minimum":1,"description":"First byte within that line, starting at 1. Use the value from the continuation hint for long lines."},"limit":{"type":"integer","minimum":1}},"required":["path"],"additionalProperties":false}`)},
 		{Name: "write", Description: "Create or replace a file inside the workspace.", Parameters: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"}},"required":["path","content"],"additionalProperties":false}`)},
 		{Name: "edit", Description: "Replace exactly one occurrence of old_text with new_text. Ambiguous matches are rejected.", Parameters: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"old_text":{"type":"string"},"new_text":{"type":"string"}},"required":["path","old_text","new_text"],"additionalProperties":false}`)},
 		{Name: "bash", Description: "Run a shell command in the workspace after approval. Output is bounded; timeout defaults to 120 seconds.", Parameters: json.RawMessage(`{"type":"object","properties":{"command":{"type":"string"},"timeout":{"type":"integer","minimum":1,"maximum":600}},"required":["command"],"additionalProperties":false}`)},
@@ -49,14 +53,15 @@ func (t *Tools) Execute(ctx context.Context, call domain.ModelToolCall) (string,
 		return t.discover(ctx, call.Name, call.Arguments)
 	}
 	var args struct {
-		Path    string  `json:"path"`
-		Content *string `json:"content"`
-		Old     *string `json:"old_text"`
-		New     *string `json:"new_text"`
-		Command string  `json:"command"`
-		Timeout int     `json:"timeout"`
-		Offset  int     `json:"offset"`
-		Limit   int     `json:"limit"`
+		Path       string  `json:"path"`
+		Content    *string `json:"content"`
+		Old        *string `json:"old_text"`
+		New        *string `json:"new_text"`
+		Command    string  `json:"command"`
+		Timeout    int     `json:"timeout"`
+		Offset     int     `json:"offset"`
+		ByteOffset int     `json:"byte_offset"`
+		Limit      int     `json:"limit"`
 	}
 	decoder := json.NewDecoder(strings.NewReader(string(call.Arguments)))
 	decoder.DisallowUnknownFields()
@@ -100,17 +105,28 @@ func (t *Tools) Execute(ctx context.Context, call domain.ModelToolCall) (string,
 		}
 		return "Wrote " + path, nil
 	}
-	f, err := root.Open(path)
+	officeRead := call.Name == "read" && office.Supports(path)
+	maxRead, flags := 4<<20, os.O_RDONLY
+	if officeRead {
+		maxRead, flags = office.MaxDocumentBytes, os.O_RDONLY|unix.O_NONBLOCK
+	}
+	f, err := root.OpenFile(path, flags, 0)
 	if err != nil {
 		return "", err
 	}
 	defer f.Close() //nolint:errcheck // Read-only file.
-	data, err := io.ReadAll(io.LimitReader(f, 4<<20+1))
+	if officeRead {
+		info, err := f.Stat()
+		if err != nil || !info.Mode().IsRegular() {
+			return "", errors.New("office document must be a regular file")
+		}
+	}
+	data, err := io.ReadAll(io.LimitReader(f, int64(maxRead)+1))
 	if err != nil {
 		return "", err
 	}
-	if len(data) > 4<<20 {
-		return "", errors.New("file exceeds 4 MiB; use a shell command to inspect a bounded range")
+	if len(data) > maxRead {
+		return "", fmt.Errorf("file exceeds %d MiB; use a shell command to inspect a bounded range", maxRead>>20)
 	}
 	if call.Name == "edit" {
 		if args.Old == nil || *args.Old == "" || args.New == nil {
@@ -128,13 +144,19 @@ func (t *Tools) Execute(ctx context.Context, call domain.ModelToolCall) (string,
 		}
 		return "Edited " + path, nil
 	}
-	if strings.ContainsRune(string(data), 0) {
-		return "", errors.New("binary file; use a suitable inspection tool")
+	content := string(data)
+	if officeRead {
+		content, err = office.Extract(data, path, 512<<10)
+		if err != nil {
+			return "", err
+		}
+	} else if !utf8.ValidString(content) || strings.ContainsRune(content, 0) {
+		return "", errors.New("file is not UTF-8 text; use a suitable inspection tool")
 	}
-	if args.Offset < 0 || args.Limit < 0 || args.Limit > 10000 {
-		return "", errors.New("read offset must be positive and limit at most 10000")
+	if args.Offset < 0 || args.ByteOffset < 0 || args.Limit < 0 || args.Limit > 10000 {
+		return "", errors.New("read offsets must be positive and limit at most 10000")
 	}
-	lines := strings.Split(string(data), "\n")
+	lines := strings.Split(content, "\n")
 	offset := max(args.Offset, 1) - 1
 	limit := args.Limit
 	if limit <= 0 {
@@ -143,15 +165,39 @@ func (t *Tools) Execute(ctx context.Context, call domain.ModelToolCall) (string,
 	if offset >= len(lines) {
 		return "", nil
 	}
+	start := max(args.ByteOffset, 1) - 1
+	if start != 0 && (start >= len(lines[offset]) || !utf8.RuneStart(lines[offset][start])) {
+		return "", errors.New("byte_offset must point to a UTF-8 character within the line")
+	}
+	return readPage(lines, offset, start, limit), nil
+}
+
+func readPage(lines []string, offset, start, limit int) string {
+	var page strings.Builder
 	end := min(len(lines), offset+limit)
-	text := strings.Join(lines[offset:end], "\n")
-	if len(text) > maxOutput {
-		text = text[:maxOutput] + "\n[output truncated]"
+	for i := offset; i < end; i++ {
+		line := lines[i]
+		if i == offset {
+			line = line[start:]
+		} else {
+			if page.Len()+1+len(line) > maxOutput {
+				return page.String() + fmt.Sprintf("\n[more lines: continue with offset %d]", i+1)
+			}
+			page.WriteByte('\n')
+		}
+		if len(line) > maxOutput {
+			cut := maxOutput
+			for !utf8.RuneStart(line[cut]) {
+				cut--
+			}
+			return line[:cut] + fmt.Sprintf("\n[more lines: continue with offset %d, byte_offset %d]", i+1, start+cut+1)
+		}
+		page.WriteString(line)
 	}
 	if end < len(lines) {
-		text += fmt.Sprintf("\n[more lines: continue with offset %d]", end+1)
+		fmt.Fprintf(&page, "\n[more lines: continue with offset %d]", end+1)
 	}
-	return text, nil
+	return page.String()
 }
 func (t *Tools) relative(path string) (string, error) {
 	if path == "" {
@@ -226,6 +272,13 @@ func (t *Tools) shell(ctx context.Context, command string, seconds int) (string,
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "/bin/bash", "-c", command)
 	cmd.Dir = t.Cwd
+	if t.StandaloneChat {
+		cwd, err := filepath.EvalSymlinks(t.Cwd)
+		if err != nil {
+			return "", err
+		}
+		cmd.Env = append(cmd.Environ(), "GIT_CEILING_DIRECTORIES="+filepath.Dir(cwd))
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error {
 		err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
@@ -246,12 +299,5 @@ func (t *Tools) shell(ctx context.Context, command string, seconds int) (string,
 	if ctx.Err() != nil {
 		return text, ctx.Err()
 	}
-	if err != nil {
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
-			return fmt.Sprintf("%s\n[exit code %d]", text, exit.ExitCode()), nil
-		}
-		return text, err
-	}
-	return text, nil
+	return text, err
 }

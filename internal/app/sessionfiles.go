@@ -11,8 +11,10 @@ import (
 )
 
 var (
-	ErrFileNotFound       = errors.New("file not found")
-	ErrFileOutsideSession = errors.New("file is outside the session folder")
+	ErrFileNotFound          = errors.New("file not found")
+	ErrFileOutsideSession    = errors.New("file is outside the session folder")
+	ErrFileNotRegular        = errors.New("attachment must be a regular file")
+	ErrWorkspaceFileTooLarge = errors.New("file exceeds the attachment size limit")
 )
 
 // PathResolver returns where a path really points, following symlinks.

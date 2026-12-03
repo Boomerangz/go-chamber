@@ -152,26 +152,20 @@ func historyKey(agent domain.AgentKind, nativeID string) string {
 	return string(agent) + "/" + nativeID
 }
 
-// copyItems publishes the final state of every item in from's event log as
-// an item of to, so a fork opens showing the conversation it continues.
-func (m *Manager) copyItems(from, to domain.SessionID) {
-	if m.cfg.History == nil {
-		return
-	}
-	var order []domain.ItemID
-	last := map[domain.ItemID]domain.Item{}
-	for _, ev := range m.cfg.History.History(from, 0) {
+// forkItems folds an event log to the item snapshots inherited by a fork.
+func forkItems(events []domain.Event) []domain.Item {
+	var items []domain.Item
+	positions := map[domain.ItemID]int{}
+	for _, ev := range events {
 		if ev.Type != domain.EventItemUpdated || ev.Item == nil {
 			continue
 		}
-		if _, ok := last[ev.Item.ID]; !ok {
-			order = append(order, ev.Item.ID)
+		if pos, ok := positions[ev.Item.ID]; ok {
+			items[pos] = *ev.Item
+		} else {
+			positions[ev.Item.ID] = len(items)
+			items = append(items, *ev.Item)
 		}
-		last[ev.Item.ID] = *ev.Item
 	}
-	for _, id := range order {
-		it := last[id]
-		it.SessionID = to
-		m.cfg.Bus.Publish(domain.Event{SessionID: to, Type: domain.EventItemUpdated, Item: &it})
-	}
+	return items
 }

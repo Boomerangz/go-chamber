@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -98,13 +99,41 @@ type catalogModel struct {
 	Description     string   `json:"description"`
 	Visibility      string   `json:"visibility"`
 	InputModalities []string `json:"input_modalities"`
+	Parameters      []string `json:"supported_parameters"`
 	DefaultEffort   string   `json:"default_reasoning_level"`
 	Efforts         []struct {
 		Effort string `json:"effort"`
 	} `json:"supported_reasoning_levels"`
+	Reasoning    *routerReasoningOptions `json:"reasoning"`
 	Architecture struct {
 		InputModalities []string `json:"input_modalities"`
 	} `json:"architecture"`
+}
+
+type routerReasoningOptions struct {
+	Supported json.RawMessage `json:"supported_efforts"`
+	Default   string          `json:"default_effort"`
+	Mandatory bool            `json:"mandatory"`
+}
+
+func (options routerReasoningOptions) apply(info *app.ModelInfo) {
+	var efforts []string
+	switch string(options.Supported) {
+	case "":
+	case "null":
+		efforts = []string{"max", "xhigh", "high", "medium", "low", "minimal", "none"}
+	default:
+		if err := json.Unmarshal(options.Supported, &efforts); err != nil {
+			return
+		}
+	}
+	info.Efforts = slices.DeleteFunc(efforts, func(effort string) bool {
+		return effort == "" || options.Mandatory && effort == "none"
+	})
+	info.DefaultEffort = ""
+	if options.Default != "none" && slices.Contains(info.Efforts, options.Default) {
+		info.DefaultEffort = options.Default
+	}
 }
 
 func decodeModels(raw []byte, wire Wire) ([]app.ModelInfo, error) {
@@ -144,6 +173,7 @@ func decodeModels(raw []byte, wire Wire) ([]app.ModelInfo, error) {
 			name = id
 		}
 		info := app.ModelInfo{ID: id, Name: name, Description: m.Description, Provider: provider, DefaultEffort: m.DefaultEffort}
+		info.StructuredOutput = wire == Codex || slices.Contains(m.Parameters, "structured_outputs")
 		info.ContextWindow = m.ContextLength
 		if wire == Codex {
 			info.ContextWindow = m.ContextWindow
@@ -152,6 +182,9 @@ func decodeModels(raw []byte, wire Wire) ([]app.ModelInfo, error) {
 			if effort.Effort != "" {
 				info.Efforts = append(info.Efforts, effort.Effort)
 			}
+		}
+		if wire == OpenRouter && m.Reasoning != nil {
+			m.Reasoning.apply(&info)
 		}
 		if modalities != nil {
 			images := false

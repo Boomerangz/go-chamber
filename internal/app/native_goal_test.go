@@ -12,6 +12,26 @@ import (
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
+func TestNativeGoalCommandStartsReservedObjectiveWithBudget(t *testing.T) {
+	ctx := context.Background()
+	model := nativeModelFunc(func(context.Context, domain.ModelRequest, func(domain.ModelDelta) error) (domain.ModelResult, error) {
+		return domain.ModelResult{Message: domain.ModelMessage{Text: "done"}, Usage: domain.ModelUsage{Input: 7, Output: 2}}, nil
+	})
+	repo := &nativeMemory{}
+	r := NewNativeRuntime(NativeRuntimeConfig{SessionID: "s", Conversation: domain.Conversation{ID: "n"},
+		Model: model, Repo: repo, Tools: &nativeTestTools{}})
+	defer func() { _ = r.Close() }()
+	if err := r.SendGoal(ctx, "turn", GoalCommand{Kind: "set", Objective: "clear", Budget: 4}, nil); err != nil {
+		t.Fatal(err)
+	}
+	nativeEnd(t, r)
+	saved, err := repo.LoadConversation(ctx, "n")
+	if err != nil || saved.Goal == nil || saved.Goal.Objective != "clear" || saved.Goal.Status != domain.GoalBudgetLimited ||
+		saved.Goal.TokenBudget != 4 || saved.Goal.TokensUsed != 9 {
+		t.Fatalf("saved goal %+v, %v", saved.Goal, err)
+	}
+}
+
 // goalModel answers agent steps and audits from separate scripts, as the
 // runtime sends both through one client.
 type goalModel struct {
@@ -183,6 +203,53 @@ func TestGoalStopsAtItsBudgetAndTurnCapWithoutAnAuditVerdict(t *testing.T) {
 	}
 	if !strings.Contains(notices(events), "Goal budgetLimited") {
 		t.Fatal("budget stop not shown")
+	}
+}
+
+func TestGoalChargesToolStepsAndCompactionBeforeContinuing(t *testing.T) {
+	for _, compact := range []bool{false, true} {
+		name := "tool steps"
+		if compact {
+			name = "compaction"
+		}
+		t.Run(name, func(t *testing.T) {
+			model := &goalModel{
+				verdict: func(int) (string, error) { return "", errors.New("budget should prevent audit") },
+				reply: func(_ int, req domain.ModelRequest) (domain.ModelResult, error) {
+					result := domain.ModelResult{Usage: domain.ModelUsage{Input: 70, Output: 30}}
+					if strings.HasPrefix(req.Instructions, "Summarize the conversation") {
+						result.Message.Text = "short summary"
+					} else {
+						result.Message.ToolCalls = []domain.ModelToolCall{{ID: "call", Name: "write", Arguments: json.RawMessage(`{}`)}}
+					}
+					return result, nil
+				},
+			}
+			repo := &nativeMemory{}
+			tools := &nativeTestTools{}
+			goal := &domain.Goal{Objective: "ship", Status: domain.GoalPaused, TokenBudget: 100}
+			cfg := NativeRuntimeConfig{SessionID: "s", Conversation: domain.Conversation{ID: "native", Model: "test", Goal: goal}, Model: model, Tools: tools, Repo: repo}
+			if compact {
+				cfg.ContextWindow = 1000
+				cfg.Conversation.Messages = []domain.ModelMessage{
+					{Role: "user", Text: strings.Repeat("history ", 400)},
+					{Role: "assistant", Text: "previous reply"},
+				}
+			}
+			r := NewNativeRuntime(cfg)
+			t.Cleanup(func() { _ = r.Close() })
+			if err := r.Send(context.Background(), "turn", "/goal resume"); err != nil {
+				t.Fatal(err)
+			}
+			events := nativeEnd(t, r)
+			g := savedGoal(t, repo)
+			if g.Status != domain.GoalBudgetLimited || g.TokensUsed != 100 || len(model.agent) != 1 || len(model.audits) != 0 || tools.calls != 0 {
+				t.Fatalf("goal %+v, requests %d, audits %d, tools %d", g, len(model.agent), len(model.audits), tools.calls)
+			}
+			if events[len(events)-1].Result.IsError || !strings.Contains(notices(events), "Goal budgetLimited") {
+				t.Fatal("budget stop should be announced as a normal outcome")
+			}
+		})
 	}
 }
 

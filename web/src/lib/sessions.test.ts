@@ -8,6 +8,17 @@ const s = (id: string, cwd: string, activeAt: string, over: Partial<Session> = {
 })
 
 describe('groupSessions', () => {
+  it('groups standalone chats apart from projects and omits their folders from recent projects', () => {
+    const sessions = [
+      s('chat-one', '/data/chats/chat-one', '2026-09-24T10:00:00Z', { chatWorkspace: 'chat-one' }),
+      s('chat-two', '/data/chats/chat-two', '2026-09-24T11:00:00Z', { chatWorkspace: 'chat-two' }),
+      s('project', '/workspace', '2026-09-24T12:00:00Z'),
+    ]
+    const groups = groupSessions(sessions)
+    expect(groups.map((group) => group.name)).toEqual(['Chats', 'workspace'])
+    expect(groups[0].nodes.map((node) => node.session.id)).toEqual(['chat-two', 'chat-one'])
+    expect(recentProjects(sessions, 5).map((project) => project.cwd)).toEqual(['/workspace'])
+  })
   const sessions = [
     s('a1', '/p/alpha', '2026-09-20T10:00:00Z'),
     s('b1', '/p/beta', '2026-09-25T11:00:00Z', { status: 'running' }),
@@ -53,6 +64,40 @@ describe('group names', () => {
   it('keeps a plain name for a root-level folder that collides', () => {
     const groups = groupSessions([s('a', '/web', '2026-09-24T10:00:00Z'), s('b', '/x/web', '2026-09-23T10:00:00Z')])
     expect(groups.map((g) => g.name)).toEqual(['web', 'x/web'])
+  })
+})
+
+describe('Multi-run project rows', () => {
+  const comparison = { id: 'run', name: 'Compare approaches', cwd: '/project' }
+  const original = s('original', '/project', '2026-09-23T10:00:00Z', { agent: 'native', multiRun: comparison })
+  const isolated = s('isolated', '/trees/new', '2026-09-24T11:00:00Z', { agent: 'native', pinned: true, multiRun: comparison })
+  const arch = s('archived', '/project', '', { agent: 'native', archivedAt: '2026-09-24T11:00:00Z', multiRun: comparison })
+  const child = s('child', '/trees/child', '', { agent: 'native', parentId: 'isolated', status: 'running' })
+  const sessions = [original, isolated, arch, child]
+
+  it('collapses active lanes into their project and keeps descendants visible to the row state', () => {
+    const groups = groupSessions(sessions, true)
+    expect(groups.map(({ cwd, count, running }) => ({ cwd, count, running }))).toEqual([
+      { cwd: '/project', count: 1, running: true },
+    ])
+    const group = groups[0]
+    expect(group.nodes[0].multiRun).toMatchObject({ ...comparison, members: 2, pinned: true })
+    expect(visibleInGroup(group, 'collapsed', 0, 'original').shown).toEqual(group.nodes)
+    expect(visibleInGroup(group, 'collapsed', 0, 'child').shown).toEqual(group.nodes)
+  })
+
+  it('leaves individual sessions for search, and for groups with a single active lane', () => {
+    expect(groupSessions(sessions).flatMap((group) => group.nodes.filter((node) => !node.session.parentId).map((node) => node.session.id))).toEqual(['isolated', 'original'])
+    const [project] = groupSessions([original, arch], true)
+    expect(project.nodes[0].session.id).toBe('original')
+    expect(project.nodes[0].multiRun).toBeUndefined()
+  })
+
+  it('uses the repository for runs launched in an existing worktree folder', () => {
+    const multiRun = { ...comparison, cwd: '/trees/new' }
+    const source = { ...isolated, multiRun, worktree: { path: '/trees/new', repo: '/project', branch: 'b', base: 'base' } }
+    const peer = { ...original, cwd: '/trees/new', multiRun }
+    expect(groupSessions([peer, source], true).map((g) => g.cwd)).toEqual(['/project'])
   })
 })
 

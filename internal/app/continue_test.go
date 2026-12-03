@@ -263,12 +263,20 @@ func TestForkToTranscriptFailureDoesNotStartOrSaveAChild(t *testing.T) {
 	startWith(t, m, factory, parent.ID, rt)
 	m.cfg.Transcripts = &fakeTranscriptFiles{err: errors.New("disk full")}
 	m.cfg.History = forkHistory{newFakeBus()}
+	var removed domain.SessionID
+	m.cfg.Eraser = eraserFunc(func(_ context.Context, id domain.SessionID) error {
+		removed = id
+		return nil
+	})
 	if _, err := m.ForkTo(context.Background(), parent.ID, domain.AgentCodex); err == nil {
 		t.Fatal("expected failure")
 	}
 	all, _ := repo.List(context.Background())
 	if len(all) != 1 || len(factory.requests()) != 1 {
 		t.Fatalf("sessions=%v starts=%v", all, factory.requests())
+	}
+	if removed == "" || removed == parent.ID {
+		t.Fatalf("cleanup should remove only the failed fork's files, got %q", removed)
 	}
 }
 
@@ -290,7 +298,7 @@ func TestForkTranscriptFoldsStreamingAndKeepsToolDetails(t *testing.T) {
 		{Type: domain.EventTextDelta, Delta: &domain.Delta{ItemID: "a", Text: " fragment"}},
 		{Type: domain.EventItemUpdated, Item: &domain.Item{ID: "b", Kind: domain.ItemCommand, Text: "output", Input: []byte(`{"cmd":"pwd"}`)}},
 	}
-	text := forkTranscript(domain.SessionSnapshot{ID: "p", Agent: domain.AgentClaude, Cwd: "/p"}, events)
+	text := forkTranscript(domain.SessionSnapshot{ID: "p", Agent: domain.AgentClaude, Cwd: "/p"}, events, nil)
 	for _, want := range []string{"first fragment", "pwd", "output", "claude", "/p"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("missing %q in %s", want, text)

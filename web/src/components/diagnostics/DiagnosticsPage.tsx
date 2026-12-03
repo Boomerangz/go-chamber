@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { diagnostics, resetDiagnostics, type MetricKey } from '../../lib/diagnostics'
+import { downloadText } from '../../lib/download'
 import { rtcEnabled, setRTCEnabled } from '../../lib/transport'
 import { useSessionStore } from '../../stores/session'
 import { useTerminalStore } from '../../stores/terminals'
@@ -51,14 +52,7 @@ export default function DiagnosticsPage() {
       fail("Couldn't copy the report", err)
     }
   }
-  const download = () => {
-    const url = URL.createObjectURL(new Blob([report()], { type: 'application/json' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = 'go-chamber-diagnostics.json'
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(url), 0)
-  }
+  const download = () => downloadText('go-chamber-diagnostics.json', report(), 'application/json')
 
   return (
     <main className="diagnostics-page" aria-label="Diagnostics">

@@ -1,0 +1,1 @@
+ALTER TABLE sessions ADD COLUMN chat_workspace TEXT NOT NULL DEFAULT '';

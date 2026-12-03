@@ -13,6 +13,21 @@ import (
 type conversationRepo struct{ db *sql.DB }
 
 func (s *Store) Conversations() app.ConversationRepo { return conversationRepo{s.db} }
+func (s *Store) NativeGoals() app.NativeGoalReader   { return conversationRepo{s.db} }
+
+func (r conversationRepo) LoadGoal(ctx context.Context, id string) (*domain.Goal, error) {
+	var body sql.NullString
+	err := r.db.QueryRowContext(ctx, `SELECT json_extract(body, '$.Goal') FROM native_conversations WHERE id=?`, id).Scan(&body)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil || !body.Valid {
+		return nil, err
+	}
+	var goal domain.Goal
+	err = json.Unmarshal([]byte(body.String), &goal)
+	return &goal, err
+}
 func (r conversationRepo) LoadConversation(ctx context.Context, id string) (domain.Conversation, error) {
 	var body []byte
 	err := r.db.QueryRowContext(ctx, `SELECT body FROM native_conversations WHERE id=?`, id).Scan(&body)

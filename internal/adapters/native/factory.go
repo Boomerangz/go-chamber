@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -21,13 +22,21 @@ type Provider struct {
 	Catalog app.InferenceModelCatalog
 }
 type Factory struct {
-	Repo          app.ConversationRepo
-	Providers     map[string]Provider
-	Tools         func(string) (app.NativeTools, error)
-	Instructions  func(string) (string, error)
-	SkillCommands func(string) ([]app.Command, error)
-	Accounts      app.AccountManager
-	LoadImages    func(context.Context, []app.Image) ([]domain.ModelImage, error)
+	Repo                      app.ConversationRepo
+	Providers                 map[string]Provider
+	Tools                     func(app.StartRequest) (app.NativeTools, error)
+	Instructions              func(string) (string, error)
+	ChatInstructions          func(string) (string, error)
+	SkillCommands             func(string) ([]app.Command, error)
+	Accounts                  app.AccountManager
+	LoadImages                func(context.Context, []app.Image) ([]domain.ModelImage, error)
+	LoadWorkspaceFile         func(context.Context, string, string, int) (string, error)
+	OfficeDir                 string
+	CopyForkOfficeAttachments func(context.Context, domain.SessionID, domain.SessionID, []string) ([]string, error)
+	StartChild                func(context.Context, domain.SessionID, app.NativeChildRequest) (domain.SessionSnapshot, error)
+	PermissionRules           *app.NativePermissionRules
+	Usage                     *app.NativeUsage
+	ProjectKnowledge          *app.ProjectKnowledge
 	// GoalAuditor is the provider:model that audits goal progress; empty
 	// means each session's own model.
 	GoalAuditor string
@@ -118,6 +127,7 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 			conversation.PendingPrompt = ""
 			conversation.Busy = false
 			conversation.Goal = nil
+			conversation.Usage = domain.NativeAccounting{}
 		}
 	}
 	// A new runtime means nothing is pursuing a goal that was left active.
@@ -178,7 +188,11 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 	if !req.Passive || req.Effort != "" {
 		conversation.Effort = req.Effort
 	}
-	tools, err := f.Tools(req.Cwd)
+	var checkPermission app.NativePermissionCheck
+	if f.PermissionRules != nil {
+		checkPermission = f.PermissionRules.Bind(ctx, req)
+	}
+	tools, err := f.Tools(req)
 	if err != nil {
 		return nil, err
 	}
@@ -191,8 +205,12 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 		}
 	}()
 	instructions := "You are a coding assistant working in the user's workspace. Use tools to inspect files before editing. Respect AGENTS.md and user permissions. Never retry an unknown tool outcome without inspecting state."
-	if f.Instructions != nil {
-		extra, loadErr := f.Instructions(req.Cwd)
+	loadInstructions := f.Instructions
+	if req.ChatWorkspace != "" {
+		loadInstructions = f.ChatInstructions
+	}
+	if loadInstructions != nil {
+		extra, loadErr := loadInstructions(req.Cwd)
 		if loadErr != nil {
 			return nil, loadErr
 		}
@@ -207,6 +225,9 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 		conversation.Busy = false
 		conversation.PendingPrompt = ""
 		conversation.LastError = "Previous turn was interrupted; inspect unknown tool outcomes before retrying."
+	}
+	if err := f.copyForkOffice(ctx, req, conversation.Messages); err != nil {
+		return nil, err
 	}
 	if err = f.Repo.SaveConversation(ctx, conversation); err != nil {
 		return nil, err
@@ -233,14 +254,49 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 	id := conversation.ID
 	metadata := conversation
 	metadata.Messages = nil
-	wrapped := &taskTools{base: tools, factory: f, parent: metadata, cwd: req.Cwd}
+	wrapped := &taskTools{base: tools, factory: f, parent: metadata, session: req.SessionID}
+	var loadProjectPins func(context.Context) ([]domain.ProjectEntry, error)
+	if f.ProjectKnowledge != nil && req.ChatWorkspace == "" {
+		folder := req.Cwd
+		if req.WorktreeRepo != "" {
+			folder = req.WorktreeRepo
+		}
+		wrapped.base = knowledgeTools{NativeTools: tools, knowledge: f.ProjectKnowledge, folder: folder, session: req.SessionID}
+		loadProjectPins = func(ctx context.Context) ([]domain.ProjectEntry, error) {
+			scope, err := f.ProjectKnowledge.Resolve(ctx, folder)
+			if err != nil {
+				return nil, err
+			}
+			return f.ProjectKnowledge.Pins(ctx, scope, req.SessionID)
+		}
+	}
 	pending := conversation.PendingPrompt
 	conversation.PendingPrompt = ""
 	var onTurnEnd func(domain.TurnResult)
-	if metadata.Parent != "" && metadata.Background {
-		onTurnEnd = func(result domain.TurnResult) { f.reportToParent(metadata, result) }
+	var finishBackground func()
+	var prepareTools func(context.Context) ([]string, error)
+	if preparer, ok := tools.(interface {
+		Prepare(context.Context) ([]string, error)
+	}); ok {
+		prepareTools = preparer.Prepare
 	}
-	runtime := app.NewNativeRuntime(app.NativeRuntimeConfig{OnTurnEnd: onTurnEnd, GoalAuditor: f.GoalAuditor, SessionID: req.SessionID, Conversation: conversation, Model: profileClient{f.Providers}, Tools: wrapped, Repo: f.Repo, Instructions: instructions, ContextWindow: window, LoadImages: f.LoadImages, PermissionMode: conversation.PermissionMode, OnInterrupt: func() { f.interruptChildren(id) }, StopTask: func(ctx context.Context, child string) error {
+	if metadata.Parent != "" && metadata.Background {
+		if parent := f.runtimes[metadata.Parent]; req.Passive && pending != "" && parent != nil {
+			finishBackground = parent.TrackBackgroundTask()
+		}
+		onTurnEnd = func(result domain.TurnResult) { f.reportToParent(metadata, result, finishBackground) }
+	}
+	var loadWorkspaceFile func(context.Context, string, int) (string, error)
+	if f.LoadWorkspaceFile != nil {
+		loadWorkspaceFile = func(ctx context.Context, path string, limit int) (string, error) {
+			return f.LoadWorkspaceFile(ctx, req.Cwd, path, limit)
+		}
+	}
+	officeDir := ""
+	if f.OfficeDir != "" {
+		officeDir = filepath.Join(f.OfficeDir, string(req.SessionID))
+	}
+	runtime := app.NewNativeRuntime(app.NativeRuntimeConfig{OnTurnEnd: onTurnEnd, GoalAuditor: f.GoalAuditor, SessionID: req.SessionID, Conversation: conversation, Model: f.ModelClient(), Tools: wrapped, PrepareTools: prepareTools, Repo: f.Repo, Instructions: instructions, ContextWindow: window, LoadImages: f.LoadImages, LoadWorkspaceFile: loadWorkspaceFile, LoadProjectPins: loadProjectPins, OfficeDir: officeDir, PermissionMode: conversation.PermissionMode, PermissionRule: checkPermission, OnInterrupt: func() { f.interruptChildren(id) }, StopTask: func(ctx context.Context, child string) error {
 		args, _ := json.Marshal(map[string]string{"id": child})
 		_, err := wrapped.Execute(ctx, domain.ModelToolCall{Name: "stop_agent", Arguments: args})
 		return err
@@ -262,6 +318,9 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 		runtime.Emit(domain.Event{Type: domain.EventItemUpdated, Item: &domain.Item{ID: domain.ItemID(rand.Text()), SessionID: req.SessionID, TurnID: turn, Kind: domain.ItemUserMessage, Status: domain.ItemCompleted, Text: pending}})
 		if err := runtime.Send(ctx, turn, pending); err != nil {
 			delete(f.runtimes, id)
+			if finishBackground != nil {
+				finishBackground()
+			}
 			return nil, err
 		}
 	}
@@ -296,6 +355,15 @@ func (f *Factory) StartLogin(ctx context.Context, agent domain.AgentKind) (app.L
 
 type profileClient struct{ providers map[string]Provider }
 
+// ModelClient uses the same Native profiles for standalone inference.
+func (f *Factory) ModelClient() app.ModelClient {
+	client := profileClient{f.Providers}
+	if f.Usage != nil {
+		return f.Usage.Meter(client)
+	}
+	return client
+}
+
 func (p profileClient) Stream(ctx context.Context, request domain.ModelRequest, emit func(domain.ModelDelta) error) (domain.ModelResult, error) {
 	name, model, ok := strings.Cut(request.Model, ":")
 	provider := p.providers[name]
@@ -316,7 +384,11 @@ func (f *Factory) Commands(ctx context.Context, agent domain.AgentKind, cwd stri
 	if agent != domain.AgentNative {
 		return nil, app.ErrCommandsUnsupported
 	}
-	commands := []app.Command{{Name: "compact", Insert: "/compact", Description: "Summarize earlier context while preserving recent tool results"}, {Name: "goal", Insert: "/goal ", ArgumentHint: "<objective> | pause | resume | clear | budget <tokens>", Description: "Pursue an objective across continuations until an independent audit confirms it"}}
+	commands := []app.Command{
+		{Name: "compact", Insert: "/compact", Description: "Summarize earlier context while preserving recent tool results"},
+		{Name: "goal", Insert: "/goal ", ArgumentHint: "<objective> | pause | resume | clear | budget <tokens>", Description: "Pursue an objective across continuations until an independent audit confirms it"},
+		{Name: "handoff-review", Insert: "/handoff-review", Description: "Prepare a handoff and start a separate review session"},
+	}
 	if f.SkillCommands != nil {
 		skills, err := f.SkillCommands(cwd)
 		if err != nil {

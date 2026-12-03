@@ -1,0 +1,101 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { getChatDefaults, saveChatDefaults, type AgentKind, type ChatDefaults } from '../../lib/api'
+import { missingCLIs, useCLIs } from '../../lib/clis'
+import { describeError } from '../../stores/notices'
+import { modelCatalogKey, useSessionStore } from '../../stores/session'
+
+const agents: [AgentKind, string][] = [['native', 'Native'], ['claude', 'Claude'], ['codex', 'Codex'], ['opencode', 'OpenCode']]
+
+export default function ChatDefaultsSettings() {
+  const [saved, setSaved] = useState<ChatDefaults>()
+  const [draft, setDraft] = useState<ChatDefaults>()
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [reload, setReload] = useState(0)
+  const unavailable = missingCLIs(useCLIs((s) => s.clis))
+  const agent = draft?.agent
+  const key = agent && modelCatalogKey(agent)
+  const models = useSessionStore((s) => key ? s.models[key] : undefined)
+  const modelsStatus = useSessionStore((s) => key ? s.modelsStatus[key] : undefined)
+  const modelsError = useSessionStore((s) => key ? s.modelsError[key] : undefined)
+  const loadModels = useSessionStore((s) => s.loadModels)
+
+  useEffect(() => {
+    let live = true
+    void getChatDefaults().then((value) => {
+      if (!live) return
+      setSaved(value)
+      setDraft(value)
+    }).catch((err) => {
+      if (live) setError(describeError(err))
+    })
+    return () => { live = false }
+  }, [reload])
+
+  useEffect(() => {
+    if (agent) void loadModels(agent)
+  }, [agent, loadModels])
+
+  const update = (next: ChatDefaults) => {
+    setDraft(next)
+    setNotice('')
+    setError('')
+  }
+  const model = models?.find((item) => item.id === draft?.model)
+  const efforts = model?.efforts ?? []
+  const dirty = !!draft && (draft.agent !== saved?.agent || draft.model !== saved.model || draft.effort !== saved.effort)
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    if (!draft || pending || !dirty) return
+    setPending(true)
+    setError('')
+    try {
+      const value = await saveChatDefaults(draft)
+      setSaved(value)
+      setDraft(value)
+      setNotice('Chat defaults saved')
+    } catch (err) {
+      setError(describeError(err))
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return <section aria-label="Chat defaults">
+    <h3 className="section-title">Chat defaults</h3>
+    {draft ? <form className="chat-defaults-form" onSubmit={(event) => void submit(event)}>
+      <label className="settings-row">
+        <span className="settings-label">Agent</span>
+        <select className="field field-sm" value={draft.agent} disabled={pending}
+          onChange={(event) => update({ agent: event.target.value as AgentKind, model: '', effort: '' })}>
+          {agents.map(([id, name]) => <option key={id} value={id} disabled={unavailable.includes(id)}>{name}</option>)}
+        </select>
+      </label>
+      <label className="settings-row">
+        <span className="settings-label">Model</span>
+        <select className="field field-sm" value={draft.model} disabled={pending} onChange={(event) => update({ ...draft, model: event.target.value, effort: '' })}>
+          <option value="">Use new session model</option>
+          {draft.model && !model && <option value={draft.model}>{draft.model}</option>}
+          {models?.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.id}</option>)}
+        </select>
+      </label>
+      {(efforts.length > 0 || draft.effort) && <label className="settings-row">
+        <span className="settings-label">Reasoning effort</span>
+        <select className="field field-sm" value={draft.effort} disabled={pending} onChange={(event) => update({ ...draft, effort: event.target.value })}>
+          <option value="">Use last effort for this model</option>
+          {draft.effort && !efforts.includes(draft.effort) && <option value={draft.effort}>{draft.effort}</option>}
+          {efforts.map((effort) => <option key={effort} value={effort}>{effort}</option>)}
+        </select>
+      </label>}
+      {modelsStatus === 'loading' && <p>Loading models…</p>}
+      {modelsError && <p>{modelsError} <button type="button" className="btn btn-xs" onClick={() => void loadModels(draft.agent, undefined, true)}>Retry models</button></p>}
+      <div className="chat-defaults-actions">
+        <button type="submit" className="btn btn-xs" disabled={!dirty || pending}>Save chat defaults</button>
+        {notice && <span role="status">{notice}</span>}
+      </div>
+    </form> : !error && <p>Loading chat defaults…</p>}
+    {error && <p role="alert">{error}{!draft && <> <button type="button" className="btn btn-xs" onClick={() => { setError(''); setReload(reload + 1) }}>Retry</button></>}</p>}
+  </section>
+}

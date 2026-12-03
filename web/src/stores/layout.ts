@@ -7,7 +7,7 @@ import { useSessionStore } from './session'
 export type Mode = 'agents' | 'terminal' | 'diagnostics' | 'server'
 
 // Dock is the side panel next to the chat; null when collapsed to its rail.
-export type Dock = 'requests' | 'terminal' | 'changes' | null
+export type Dock = 'requests' | 'terminal' | 'changes' | 'context' | null
 export type DockTab = Exclude<Dock, null>
 
 // Widths the owner can drag a dock and the sidebar to, in pixels.
@@ -31,6 +31,7 @@ interface Layout {
   sidebar: boolean
   // hooks is how many hook runs the transcript shows.
   hooks: Hooks
+  walkthroughModel: string
 }
 
 interface LayoutStore extends Layout {
@@ -44,10 +45,15 @@ interface LayoutStore extends Layout {
   setSidebarWidth: (px: number | null) => void
   toggleSidebar: () => void
   setHooks: (hooks: Hooks) => void
+  setWalkthroughModel: (model: string) => void
 }
 
 const KEY = 'gc.layout'
-const tabs: DockTab[] = ['requests', 'terminal', 'changes']
+const tabs: DockTab[] = ['requests', 'terminal', 'changes', 'context']
+
+function validDock(tab: unknown): tab is DockTab {
+  return tabs.some((known) => known === tab)
+}
 
 const clamp = (px: number, min: number, max: number) => Math.round(Math.min(max, Math.max(min, px)))
 
@@ -61,20 +67,21 @@ function readWidths(raw: unknown): Layout['widths'] {
   return widths
 }
 
-const defaults: Layout = { mode: 'agents', dock: null, focus: false, wrap: false, widths: {}, sidebarWidth: null, sidebar: true, hooks: 'some' }
+const defaults: Layout = { mode: 'agents', dock: null, focus: false, wrap: false, widths: {}, sidebarWidth: null, sidebar: true, hooks: 'some', walkthroughModel: '' }
 
 export function loadLayout(): Layout {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, unknown>
     return {
       mode: raw.mode === 'terminal' || raw.mode === 'diagnostics' || raw.mode === 'server' ? raw.mode : 'agents',
-      dock: raw.dock === 'requests' || raw.dock === 'terminal' || raw.dock === 'changes' ? raw.dock : null,
+      dock: validDock(raw.dock) ? raw.dock : null,
       focus: raw.focus === true,
       wrap: raw.wrap === true,
       widths: readWidths(raw.widths),
       sidebarWidth: typeof raw.sidebarWidth === 'number' && Number.isFinite(raw.sidebarWidth) ? clamp(raw.sidebarWidth, SIDEBAR_MIN, SIDEBAR_MAX) : null,
       sidebar: raw.sidebar !== false,
       hooks: raw.hooks === 'off' || raw.hooks === 'all' ? raw.hooks : 'some',
+      walkthroughModel: typeof raw.walkthroughModel === 'string' ? raw.walkthroughModel : '',
     }
   } catch {
     return { ...defaults }
@@ -82,9 +89,9 @@ export function loadLayout(): Layout {
 }
 
 function save(layout: Layout) {
-  const { mode, dock, focus, wrap, widths, sidebarWidth, sidebar, hooks } = layout
+  const { mode, dock, focus, wrap, widths, sidebarWidth, sidebar, hooks, walkthroughModel } = layout
   try {
-    localStorage.setItem(KEY, JSON.stringify({ mode, dock, focus, wrap, widths, sidebarWidth, sidebar, hooks }))
+    localStorage.setItem(KEY, JSON.stringify({ mode, dock, focus, wrap, widths, sidebarWidth, sidebar, hooks, walkthroughModel }))
   } catch {
     // storage unavailable: the layout lasts for this page only
   }
@@ -93,9 +100,10 @@ function save(layout: Layout) {
 // visibleDock is the dock actually shown: in focus only the requests tray,
 // and only while requests wait. Changes need a session; without one the
 // dock stays on its rail.
-export function visibleDock(layout: Pick<Layout, 'dock' | 'focus'>, pending: number, hasSession = true): Dock {
+export function visibleDock(layout: Pick<Layout, 'dock' | 'focus'>, pending: number, hasProjectSession = true, hasNative = false): Dock {
   if (layout.focus) return pending > 0 ? 'requests' : null
-  if (layout.dock === 'changes' && !hasSession) return null
+  if (layout.dock === 'changes' && !hasProjectSession) return null
+  if (layout.dock === 'context' && !hasNative) return null
   return layout.dock
 }
 
@@ -123,7 +131,8 @@ export const useLayoutStore = create<LayoutStore>((set, get) => {
     toggleDock: (tab) => {
       if (get().dock === tab) return update({ dock: null })
       // Changes are a session's: without one there is nothing to open.
-      if (tab === 'changes' && !useSessionStore.getState().activeId) return
+      if (tab === 'changes' && !hasProjectSession(useSessionStore.getState())) return
+      if (tab === 'context' && !hasNativeSession(useSessionStore.getState())) return
       update({ dock: tab })
     },
     toggleFocus: () => update({ focus: !get().focus }),
@@ -135,18 +144,27 @@ export const useLayoutStore = create<LayoutStore>((set, get) => {
       update({ widths })
     },
     setHooks: (hooks) => update({ hooks }),
+    setWalkthroughModel: (walkthroughModel) => update({ walkthroughModel }),
     setSidebarWidth: (px) => update({ sidebarWidth: px === null ? null : clamp(px, SIDEBAR_MIN, SIDEBAR_MAX) }),
     toggleSidebar: () => {
       const layout = get()
       // Crowded out by the dock: bringing the sessions back collapses the dock.
       if (layout.sidebar && crowdedNow()) {
-        const { pendingRequests, activeId } = useSessionStore.getState()
-        if (visibleDock(layout, pendingRequests.length, Boolean(activeId))) return update({ dock: null })
+        const state = useSessionStore.getState()
+        if (visibleDock(layout, state.pendingRequests.length, hasProjectSession(state), hasNativeSession(state))) return update({ dock: null })
       }
       update({ sidebar: !layout.sidebar })
     },
   }
 })
+
+export function hasNativeSession({ sessions, activeId }: Pick<ReturnType<typeof useSessionStore.getState>, 'sessions' | 'activeId'>) {
+  return sessions.some((session) => session.id === activeId && session.agent === 'native')
+}
+
+export function hasProjectSession({ sessions, activeId }: Pick<ReturnType<typeof useSessionStore.getState>, 'sessions' | 'activeId'>) {
+  return Boolean(activeId && !sessions.find((session) => session.id === activeId)?.chatWorkspace)
+}
 
 // useLayoutVars is the grid's dragged widths, as CSS variables: the open
 // dock's and the sidebar's. Without them each takes its default width.

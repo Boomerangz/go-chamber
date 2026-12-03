@@ -1,10 +1,11 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { resetAppearance, useAppearanceStore } from '../../stores/appearance'
 import { resetLayout, useLayoutStore } from '../../stores/layout'
 import { resetTerminals, useTerminalStore } from '../../stores/terminals'
 import * as fonts from '../../lib/fonts'
+import * as api from '../../lib/api'
 import SettingsDialog from './SettingsDialog'
 
 beforeEach(() => {
@@ -40,6 +41,29 @@ it('closes from its button', async () => {
   render(<SettingsDialog onClose={onClose} />)
   await userEvent.click(screen.getByRole('button', { name: 'Close' }))
   expect(onClose).toHaveBeenCalled()
+})
+
+it('clears chat model and effort when the default agent changes', async () => {
+  const load = vi.spyOn(api, 'getChatDefaults').mockResolvedValue({ agent: 'codex', model: 'old-model', effort: 'high' })
+  const list = vi.spyOn(api, 'listModels').mockResolvedValue([{ id: 'next-model', name: 'Next', efforts: ['low'] }])
+  const save = vi.spyOn(api, 'saveChatDefaults').mockImplementation(async (defaults) => defaults)
+  try {
+    render(<SettingsDialog onClose={() => {}} />)
+    const region = within(screen.getByRole('region', { name: 'Chat defaults' }))
+    const agent = await region.findByLabelText('Agent')
+    expect(region.getByLabelText('Model', { exact: true })).toHaveValue('old-model')
+    expect(region.getByLabelText('Reasoning effort')).toHaveValue('high')
+    await userEvent.selectOptions(agent, 'native')
+    expect(region.getByLabelText('Model', { exact: true })).toHaveValue('')
+    expect(region.queryByLabelText('Reasoning effort')).toBeNull()
+    await userEvent.click(region.getByRole('button', { name: 'Save chat defaults' }))
+    expect(save).toHaveBeenCalledWith({ agent: 'native', model: '', effort: '' })
+    expect(await region.findByRole('status')).toHaveTextContent('Chat defaults saved')
+  } finally {
+    load.mockRestore()
+    list.mockRestore()
+    save.mockRestore()
+  }
 })
 
 it('remembers the agent icon colour choice', async () => {

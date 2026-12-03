@@ -18,10 +18,12 @@ import (
 // ManagerConfig wires the manager's dependencies.
 type ManagerConfig struct {
 	// Transcripts writes persistent handoff files for forks to another agent.
-	Transcripts TranscriptFiles
-	Repo        SessionRepo
-	Runtimes    RuntimeFactory
-	Bus         EventBus
+	Transcripts  TranscriptFiles
+	ChatFolders  ChatFolders
+	ChatDefaults ChatDefaultsRepo
+	Repo         SessionRepo
+	Runtimes     RuntimeFactory
+	Bus          EventBus
 	// Accounts optionally reports and starts agent logins.
 	Accounts AccountManager
 	// Quotas optionally caches quota snapshots; QuotaProvider fetches them.
@@ -36,6 +38,8 @@ type ManagerConfig struct {
 	// History optionally replays the event log; Restore uses it to close
 	// requests a previous process left open.
 	History EventHistory
+	// NativeGoals restores the durable goal from a Native conversation.
+	NativeGoals NativeGoalReader
 	// IdleTimeout closes a Claude process idle this long; the session becomes
 	// detached and resumes on the next message. Zero keeps processes alive.
 	IdleTimeout time.Duration
@@ -124,7 +128,8 @@ var ErrManagerClosed = errors.New("server is shutting down")
 // of sessions, lazily attaches agent runtimes and turns runtime events into
 // the normalized, sequenced event log.
 type Manager struct {
-	cfg ManagerConfig
+	chatMu sync.Mutex // Serializes chat folder ownership changes.
+	cfg    ManagerConfig
 
 	mu sync.Mutex
 	// saveMu orders session saves (see save); it is never taken under mu.
@@ -147,6 +152,8 @@ type Manager struct {
 	resume map[domain.SessionID]*time.Timer
 	// stopping marks sessions whose owner asked to stop the running turn.
 	stopping map[domain.SessionID]bool
+	// reviewOwners reserves the implementation and reviewer while their turns alternate.
+	reviewOwners map[domain.SessionID]domain.SessionID
 	// titleSeed holds the first message of a session awaiting its generated name.
 	titleSeed map[domain.SessionID]string
 	// answering holds a session's runtime events while an answer goes out and
@@ -167,18 +174,19 @@ func NewManager(cfg ManagerConfig) *Manager {
 		cfg.Now = time.Now
 	}
 	return &Manager{
-		cfg:       cfg,
-		sessions:  map[domain.SessionID]*domain.Session{},
-		runtimes:  map[domain.SessionID]AgentRuntime{},
-		pending:   map[domain.SessionID]map[domain.RequestID]*domain.Request{},
-		restart:   map[domain.SessionID]bool{},
-		quotaCut:  map[domain.SessionID]bool{},
-		idle:      map[domain.SessionID]*idleTimer{},
-		resume:    map[domain.SessionID]*time.Timer{},
-		stopping:  map[domain.SessionID]bool{},
-		titleSeed: map[domain.SessionID]string{},
-		answering: map[domain.SessionID]*sync.Mutex{},
-		deleted:   map[domain.SessionID]bool{},
+		cfg:          cfg,
+		sessions:     map[domain.SessionID]*domain.Session{},
+		runtimes:     map[domain.SessionID]AgentRuntime{},
+		pending:      map[domain.SessionID]map[domain.RequestID]*domain.Request{},
+		restart:      map[domain.SessionID]bool{},
+		quotaCut:     map[domain.SessionID]bool{},
+		idle:         map[domain.SessionID]*idleTimer{},
+		resume:       map[domain.SessionID]*time.Timer{},
+		stopping:     map[domain.SessionID]bool{},
+		reviewOwners: map[domain.SessionID]domain.SessionID{},
+		titleSeed:    map[domain.SessionID]string{},
+		answering:    map[domain.SessionID]*sync.Mutex{},
+		deleted:      map[domain.SessionID]bool{},
 	}
 }
 
@@ -195,20 +203,36 @@ func (m *Manager) CreateSession(ctx context.Context, agent domain.AgentKind, cwd
 	if err != nil {
 		return domain.SessionSnapshot{}, err
 	}
-	if err := m.checkCLI(agent); err != nil {
+	return m.registerSession(ctx, s)
+}
+
+func (m *Manager) registerSession(ctx context.Context, s *domain.Session) (domain.SessionSnapshot, error) {
+	m.chatMu.Lock()
+	defer m.chatMu.Unlock()
+	if m.cfg.ChatFolders != nil {
+		if err := m.joinChatFolder(ctx, s); err != nil {
+			return domain.SessionSnapshot{}, err
+		}
+	}
+	return m.registerSessionLocked(ctx, s)
+}
+
+func (m *Manager) registerSessionLocked(ctx context.Context, s *domain.Session) (domain.SessionSnapshot, error) {
+	if err := m.checkCLI(s.Agent()); err != nil {
 		return domain.SessionSnapshot{}, err
 	}
-	if err := m.checkFolder(cwd, domain.NoFolder); err != nil {
+	if err := m.checkFolder(s.Cwd(), domain.NoFolder); err != nil {
 		return domain.SessionSnapshot{}, err
 	}
 	s.Touch(m.cfg.Now().UTC())
-	if err := m.cfg.Repo.Save(ctx, s.Snapshot()); err != nil {
+	snapshot := s.Snapshot()
+	if err := m.cfg.Repo.Save(ctx, snapshot); err != nil {
 		return domain.SessionSnapshot{}, err
 	}
 	m.mu.Lock()
-	m.sessions[id] = s
+	m.sessions[snapshot.ID] = s
 	m.mu.Unlock()
-	return s.Snapshot(), nil
+	return snapshot, nil
 }
 
 // ListSessions returns persisted sessions in creation order.
@@ -256,6 +280,9 @@ func (m *Manager) Restore(ctx context.Context) ([]domain.SessionSnapshot, error)
 		s, err := domain.RestoreSession(snap)
 		if err != nil {
 			continue
+		}
+		if err := m.restoreNativeGoal(ctx, s); err != nil {
+			return out, err
 		}
 		m.mu.Lock()
 		m.sessions[s.ID()] = s
@@ -354,18 +381,38 @@ func (m *Manager) SendMessage(ctx context.Context, id domain.SessionID, text str
 // SendInput starts a turn with text and attached images; the runtime must
 // take images when there are any.
 func (m *Manager) SendInput(ctx context.Context, id domain.SessionID, text string, images []Image) error {
+	return m.sendInput(ctx, id, text, images, inputOptions{})
+}
+
+type inputOptions struct {
+	goal         *GoalCommand
+	reviewResult chan<- domain.TurnResult
+	// autoReview identifies the review session that owns this automated turn.
+	autoReview domain.SessionID
+	onRecorded func()
+	messageID  domain.ItemID
+}
+
+func (m *Manager) sendInput(ctx context.Context, id domain.SessionID, text string, images []Image, options inputOptions) error {
 	s, err := m.session(ctx, id)
 	if err != nil {
 		return err
 	}
 	m.mu.Lock()
 	err = s.Workable()
+	if err == nil && m.reviewOwners[id] != options.autoReview {
+		err = ErrAutoReviewOwnsSession
+	}
 	m.mu.Unlock()
 	if err != nil {
 		return err
 	}
 	turn := domain.TurnID(m.cfg.NewID())
-	message := domain.ItemID(m.cfg.NewID())
+	recordsMessage := options.goal == nil || options.goal.Kind == "set"
+	message := options.messageID
+	if message == "" {
+		message = domain.ItemID(m.cfg.NewID())
+	}
 	m.mu.Lock()
 	// A running turn keeps its runtime; the restart waits for the next turn.
 	var stale []*domain.Request
@@ -382,19 +429,27 @@ func (m *Manager) SendInput(ctx context.Context, id domain.SessionID, text strin
 	}
 
 	m.mu.Lock()
-	err = s.TurnStarted()
+	if m.reviewOwners[id] != options.autoReview {
+		err = ErrAutoReviewOwnsSession
+	} else {
+		err = s.TurnStarted()
+	}
 	if err == nil {
 		delete(m.stopping, id)
 		now := m.cfg.Now().UTC()
 		s.Touch(now)
 		// Sending is looking: the owner's own message is never news.
-		if OriginOf(ctx) == "" {
+		if recordsMessage && OriginOf(ctx) == "" {
 			_ = s.MarkSeen(message, now)
 		}
-		if s.Title() == "" {
-			s.Name(titleFromText(text), domain.TitleMessage)
+		if recordsMessage && s.Title() == "" {
+			seed := text
+			if s.Agent() == domain.AgentNative {
+				seed = nativeLocalFileNames(nativeImageReferences(seed, images))
+			}
+			s.Name(titleFromText(seed), domain.TitleMessage)
 			if m.cfg.Titlers[s.Agent()] != nil {
-				m.titleSeed[id] = text
+				m.titleSeed[id] = seed
 			}
 		}
 	}
@@ -416,20 +471,50 @@ func (m *Manager) SendInput(ctx context.Context, id domain.SessionID, text strin
 		m.mu.Unlock()
 		if sendErr != nil {
 			m.cfg.Bus.Publish(domain.Event{SessionID: id, Type: domain.EventTurnEnded,
-				Result: &domain.TurnResult{IsError: true, Error: fmt.Sprintf("The message could not be sent: %v", sendErr)}})
+				Result: &domain.TurnResult{IsError: true, AutoReview: options.autoReview != "", Error: fmt.Sprintf("The message could not be sent: %v", sendErr)}})
 		}
 		m.settle(s)
 		m.armIdle(s, rt)
 	}()
 	m.cfg.Bus.Publish(domain.Event{SessionID: id, Type: domain.EventTurnStarted, Session: &snap})
-	if sendErr = m.recordUserItem(s, message, turn, OriginOf(ctx), text, images...); sendErr != nil {
-		return sendErr
+	if recordsMessage {
+		if sendErr = m.recordUserItem(s, message, turn, OriginOf(ctx), text, images...); sendErr != nil {
+			return sendErr
+		}
+		if options.onRecorded != nil {
+			options.onRecorded()
+		}
 	}
 	if _, sendErr = m.save(ctx, s); sendErr != nil {
 		return sendErr
 	}
 	send := func() error { return rt.Send(ctx, turn, text) }
-	if len(images) > 0 {
+	switch {
+	case options.autoReview != "":
+		send = func() error {
+			sender, ok := rt.(autoReviewSender)
+			if !ok {
+				return ErrInvalidNativeReview
+			}
+			return sender.SendAutoReview(ctx, turn, text, id == options.autoReview, options.reviewResult)
+		}
+	case options.reviewResult != nil:
+		send = func() error {
+			sender, ok := rt.(reviewHandoffSender)
+			if !ok {
+				return ErrInvalidNativeReview
+			}
+			return sender.SendReviewHandoff(ctx, turn, text, options.reviewResult)
+		}
+	case options.goal != nil:
+		send = func() error {
+			sender, ok := rt.(nativeGoalSender)
+			if !ok {
+				return ErrInvalidNativeGoal
+			}
+			return sender.SendGoal(ctx, turn, *options.goal, images)
+		}
+	case len(images) > 0:
 		send = func() error {
 			sender, ok := rt.(ImageSender)
 			if !ok {
@@ -471,7 +556,11 @@ func (m *Manager) Steer(ctx context.Context, id domain.SessionID, text string) e
 	m.mu.Lock()
 	rt := m.runtimes[id]
 	running := s.Status() == domain.StatusRunning
+	reviewing := m.reviewOwners[id] != ""
 	m.mu.Unlock()
+	if reviewing {
+		return ErrAutoReviewOwnsSession
+	}
 	if rt == nil || !running {
 		return m.SendMessage(ctx, id, text)
 	}
@@ -777,10 +866,10 @@ func (m *Manager) ensureRuntime(ctx context.Context, s *domain.Session) (AgentRu
 	m.mu.Lock()
 	native := s.NativeID()
 	m.mu.Unlock()
-	return m.ensureRuntimeFor(ctx, s, native, false, false)
+	return m.ensureRuntimeFor(ctx, s, native, false, false, nil)
 }
 
-func (m *Manager) ensureRuntimeFor(ctx context.Context, s *domain.Session, nativeID string, passive, fork bool) (AgentRuntime, error) {
+func (m *Manager) ensureRuntimeFor(ctx context.Context, s *domain.Session, nativeID string, passive, fork bool, office []string) (AgentRuntime, error) {
 	m.mu.Lock()
 	if rt := m.runtimes[s.ID()]; rt != nil {
 		if timer := m.idle[s.ID()]; timer != nil {
@@ -795,17 +884,24 @@ func (m *Manager) ensureRuntimeFor(ctx context.Context, s *domain.Session, nativ
 		return nil, ErrManagerClosed
 	}
 	req := StartRequest{
-		SessionID: s.ID(),
-		Agent:     s.Agent(),
-		Cwd:       s.Cwd(),
-		NativeID:  nativeID,
-		Fork:      fork,
-		Passive:   passive,
+		SessionID:     s.ID(),
+		Agent:         s.Agent(),
+		Cwd:           s.Cwd(),
+		ChatWorkspace: s.ChatWorkspace(),
+		NativeID:      nativeID,
+		Fork:          fork,
+		Passive:       passive,
 
 		ApprovalReviewer: s.ApprovalReviewer(),
 		PermissionMode:   s.PermissionMode(),
 	}
 	req.Model, req.Effort = s.Model()
+	if worktree := s.Worktree(); worktree != nil {
+		req.WorktreeRepo = worktree.Repo
+	}
+	if fork && len(office) > 0 {
+		req.ForkOf, req.ForkOfficeAttachments = s.ForkOf(), office
+	}
 	m.mu.Unlock()
 
 	if err := m.checkFolder(req.Cwd, domain.FolderGone); err != nil {
@@ -857,6 +953,8 @@ func (m *Manager) ensureRuntimeFor(ctx context.Context, s *domain.Session, nativ
 // spawnSubagent creates and attaches a child session for an agent-spawned
 // subagent thread.
 func (m *Manager) spawnSubagent(parent *domain.Session, sp *domain.SubagentSpawn) {
+	m.chatMu.Lock()
+	defer m.chatMu.Unlock()
 	m.mu.Lock()
 	live := m.sessions[parent.ID()] == parent
 	m.mu.Unlock()
@@ -866,6 +964,9 @@ func (m *Manager) spawnSubagent(parent *domain.Session, sp *domain.SubagentSpawn
 	id := domain.SessionID(m.cfg.NewID())
 	child, err := domain.NewChildSession(id, parent.Agent(), parent.Cwd(), parent.ID())
 	if err != nil {
+		return
+	}
+	if err := child.SetChatWorkspace(parent.ChatWorkspace()); err != nil {
 		return
 	}
 	if sp.Title != "" {
@@ -881,7 +982,7 @@ func (m *Manager) spawnSubagent(parent *domain.Session, sp *domain.SubagentSpawn
 
 	snap := child.Snapshot()
 	m.cfg.Bus.Publish(domain.Event{SessionID: id, Type: domain.EventSessionState, Session: &snap})
-	if _, err := m.ensureRuntimeFor(ctx, child, sp.ThreadID, true, false); err != nil {
+	if _, err := m.ensureRuntimeFor(ctx, child, sp.ThreadID, true, false, nil); err != nil {
 		return
 	}
 	m.settle(child)
@@ -904,7 +1005,7 @@ func (m *Manager) reattachSubagent(parent *domain.Session, threadID string) bool
 	}
 	// The idle unload unsubscribed the thread; resume subscribes again.
 	ctx := context.Background()
-	if _, err := m.ensureRuntimeFor(ctx, child, threadID, false, false); err != nil {
+	if _, err := m.ensureRuntimeFor(ctx, child, threadID, false, false, nil); err != nil {
 		return true
 	}
 	m.settle(child)
@@ -1156,7 +1257,7 @@ func (m *Manager) armIdle(s *domain.Session, rt AgentRuntime) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.closed {
+	if m.closed || m.runtimes[s.ID()] != rt {
 		return
 	}
 	if t := m.idle[s.ID()]; t != nil {
