@@ -255,6 +255,29 @@ public struct APIClient: Sendable {
         _ = try await send(request("DELETE", "api/sessions/\(session)"))
     }
 
+    public func terminals() async throws -> (shells: [Terminal], run: String?, protocolVersion: Int) {
+        let (data, response) = try await exchange(request("GET", "api/terminals"))
+        let shells: [Terminal]? = try decode(data)
+        return (
+            shells ?? [], response.value(forHTTPHeaderField: Wire.headerRun),
+            response.value(forHTTPHeaderField: Wire.headerTerminalProtocol) == "2" ? 2 : 1
+        )
+    }
+
+    public func openTerminal(in folder: String, session: SessionID = "", cols: UInt16, rows: UInt16) async throws
+        -> Terminal
+    {
+        try await decode(post("api/terminals", OpenTerminal(cwd: folder, sessionId: session, cols: cols, rows: rows)))
+    }
+
+    public func renameTerminal(_ id: TerminalID, to title: String) async throws -> Terminal {
+        try await decode(post("api/terminals/\(id)/title", SetTitle(title: title)))
+    }
+
+    public func closeTerminal(_ id: TerminalID) async throws {
+        _ = try await send(request("DELETE", "api/terminals/\(id)"))
+    }
+
     // MARK: - Plumbing
 
     private func call<Answer: Decodable>(
