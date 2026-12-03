@@ -537,6 +537,43 @@ let filling = [
         #expect(verdict.matched, "\(verdict)")
     }
 
+    /// The window in another reading setup. The scheme is the app's own
+    /// for the time of one picture: nothing else is drawn meanwhile.
+    private func dressed(
+        _ setup: Appearance, _ model: WorkspaceModel, named name: String, size: CGSize, dark: Bool = false
+    ) throws -> Snapshot.Verdict {
+        Theme.scheme.current = setup.colours
+        defer { Theme.scheme.current = Schemes.chamber }
+        return try Snapshot.verify(
+            workspace(model).environment(\.look, Look(setup)), named: name, size: size, dark: dark)
+    }
+
+    @Test func theWindowInAnotherScheme() async throws {
+        let room = try await room(open: "ask", history: CannedHistory(events: shortTalk))
+        var setup = Appearance()
+        setup.scheme = "solarized"
+        let light = try dressed(setup, room.model, named: "workspace-solarized", size: size)
+        #expect(light.matched, "\(light)")
+        setup.scheme = "nord"
+        let dark = try dressed(setup, room.model, named: "workspace-nord-dark", size: size, dark: true)
+        #expect(dark.matched, "\(dark)")
+    }
+
+    @Test func theTranscriptLargeAndWideWithTheAgentsInColour() async throws {
+        let room = try await room(open: "ask", history: CannedHistory(events: shortTalk))
+        var setup = Appearance()
+        setup.text = .large
+        setup.wide = true
+        setup.agentIcons = .color
+        let wide = CGSize(width: 1500, height: 560)
+        let verdict = try dressed(setup, room.model, named: "workspace-large-wide", size: wide)
+        #expect(verdict.matched, "\(verdict)")
+        setup.text = .small
+        setup.wide = false
+        let small = try dressed(setup, room.model, named: "workspace-small", size: size)
+        #expect(small.matched, "\(small)")
+    }
+
     /// The list put away: the open session has the whole window.
     @Test func theListPutAway() async throws {
         let room = try await room(open: "ask", history: CannedHistory(events: shortTalk))

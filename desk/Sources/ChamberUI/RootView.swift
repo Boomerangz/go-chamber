@@ -15,6 +15,8 @@ public struct RootView: View {
         self.makeWorkspace = makeWorkspace
     }
 
+    @Environment(\.look) private var look
+
     public var body: some View {
         Group {
             if case .connected(let address) = connect.state {
@@ -23,11 +25,13 @@ public struct RootView: View {
                 }
                 .id(address.baseURL)
             } else {
-                ConnectView(model: connect)
+                // Another scheme is drawn afresh: colours are read when a
+                // view is made.
+                ConnectView(model: connect).id(look.scheme)
             }
         }
         .frame(minWidth: 640, minHeight: 400)
-        .background(Theme.paper)
+        .background { Theme.paper.id(look.scheme) }
         .background(WindowSheet())
         .task { await connect.start() }
     }
@@ -41,13 +45,16 @@ struct WorkspaceView: View {
     let makeWorkspace: @MainActor (ServerAddress) -> WorkspaceModel
     let changeServer: () -> Void
     @State private var workspace: WorkspaceModel?
+    @Environment(\.look) private var look
 
     var body: some View {
         Group {
             if let workspace {
-                Workspace(model: workspace, notice: notice, changeServer: changeServer)
+                // The model outlives a change of scheme; what is drawn of
+                // it is drawn afresh.
+                Workspace(model: workspace, notice: notice, changeServer: changeServer).id(look.scheme)
             } else {
-                Theme.paper
+                Theme.paper.id(look.scheme)
             }
         }
         .task {

@@ -230,8 +230,7 @@ private struct MessageHitRow: View {
     var body: some View {
         Button(action: open) {
             HStack(alignment: .firstTextBaseline, spacing: 9) {
-                AgentGlyph(agent: line.session.agent)
-                    .fill(Theme.ink3, style: FillStyle(eoFill: true))
+                AgentIcon(agent: line.session.agent)
                     .frame(width: 12, height: 12)
                     .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1.5 }
                 VStack(alignment: .leading, spacing: 3) {
@@ -464,8 +463,7 @@ struct SessionRowView: View {
     /// and so does going elsewhere; Escape keeps the old one.
     private func naming(_ keeping: KeepingModel) -> some View {
         HStack(alignment: .center, spacing: 9) {
-            AgentGlyph(agent: line.session.agent)
-                .fill(Theme.ink3, style: FillStyle(eoFill: true))
+            AgentIcon(agent: line.session.agent)
                 .frame(width: 12, height: 12)
             LineField(
                 label: "Session name",
@@ -526,8 +524,7 @@ struct SessionRowView: View {
     private var button: some View {
         Button(action: open) {
             HStack(alignment: .firstTextBaseline, spacing: 9) {
-                AgentGlyph(agent: line.session.agent)
-                    .fill(Theme.ink3, style: FillStyle(eoFill: true))
+                AgentIcon(agent: line.session.agent)
                     .frame(width: 12, height: 12)
                     .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1.5 }
                 ViewThatFits(in: .horizontal) {

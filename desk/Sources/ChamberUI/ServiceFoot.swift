@@ -288,8 +288,7 @@ private struct BriefLine: View {
 
     var body: some View {
         HStack(spacing: 7) {
-            AgentGlyph(agent: brief.agent)
-                .fill(Theme.ink3, style: FillStyle(eoFill: true))
+            AgentIcon(agent: brief.agent)
                 .frame(width: 12, height: 12)
                 .help(brief.name)
             QuotaBar(fill: brief.fill, level: brief.level).frame(width: 36)

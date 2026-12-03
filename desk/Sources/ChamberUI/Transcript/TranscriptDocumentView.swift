@@ -7,6 +7,11 @@ import ChamberCore
 final class TranscriptDocumentView: NSView {
     /// The margin and the measure of the text: 56 + 650.
     static let column: CGFloat = 706
+
+    /// The same for a transcript that runs wide or does not.
+    static func column(wide: Bool) -> CGFloat {
+        TranscriptRenderer.margin + TranscriptRenderer.fullMeasure(wide: wide)
+    }
     /// The least space left of and right of the column.
     static let side: CGFloat = 20
     /// How close to an end of the document counts as being at it.
@@ -123,12 +128,13 @@ final class TranscriptDocumentView: NSView {
     /// narrow window leaves.
     private var measure: CGFloat {
         let whole = bounds.width - 2 * Self.side - TranscriptRenderer.margin
-        return min(TranscriptRenderer.fullMeasure, max(120, whole.rounded(.down)))
+        return min(TranscriptRenderer.fullMeasure(wide: renderer.wide), max(120, whole.rounded(.down)))
     }
 
     /// Puts the column in the middle of the view.
     private func centre() {
-        let side = max(Self.side, ((bounds.width - Self.column) / 2).rounded(.down))
+        let column = Self.column(wide: renderer.wide)
+        let side = max(Self.side, ((bounds.width - column) / 2).rounded(.down))
         let inset = NSSize(width: side, height: 20)
         if textView.textContainerInset != inset { textView.textContainerInset = inset }
     }
@@ -141,6 +147,11 @@ final class TranscriptDocumentView: NSView {
         guard let storage = textView.textStorage else { return }
         let hadMark = rows.contains { $0.content == .newMark }
         var renderer = renderer
+        if renderer.wide != self.renderer.wide {
+            // The column moves before its lines are measured.
+            self.renderer.wide = renderer.wide
+            centre()
+        }
         renderer.measure = measure
         if renderer != self.renderer {
             self.renderer = renderer

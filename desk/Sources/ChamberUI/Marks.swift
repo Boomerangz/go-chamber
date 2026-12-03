@@ -88,6 +88,18 @@ struct BusyRing: View {
     }
 }
 
+/// An agent's mark in a list: quiet ink, or the agent's hue when the owner
+/// asked for colour.
+struct AgentIcon: View {
+    let agent: AgentKind
+    @Environment(\.look) private var look
+
+    var body: some View {
+        AgentGlyph(agent: agent)
+            .fill((look.agentHues ? Theme.hue(of: agent) : nil) ?? Theme.ink3, style: FillStyle(eoFill: true))
+    }
+}
+
 /// An agent's silhouette: recognisable without colour, never a logo in a box.
 struct AgentGlyph: Shape {
     let agent: AgentKind

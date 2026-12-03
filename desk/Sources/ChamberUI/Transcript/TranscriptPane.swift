@@ -410,6 +410,7 @@ struct TranscriptDocument: NSViewRepresentable {
         view.pictures = pictures
         view.onPicture = picture
         view.onEnd = end
-        view.show(rows)
+        let look = context.environment.look
+        view.show(rows, renderer: TranscriptRenderer(readSize: look.readSize, wide: look.wide))
     }
 }

@@ -12,9 +12,18 @@ struct TranscriptRenderer: Equatable {
     /// window too narrow for the whole column. Text wraps to the window by
     /// itself; a table is cut to its columns here and has to be told.
     var measure: CGFloat = TranscriptRenderer.fullMeasure
+    /// The column runs past the reading measure.
+    var wide = false
 
     /// The measure of the column in a window wide enough for it.
     static let fullMeasure: CGFloat = 650
+    /// The same for a transcript the owner asked to run wide: 120
+    /// characters where the reading measure has 72.
+    static let wideMeasure: CGFloat = 1080
+
+    static func fullMeasure(wide: Bool) -> CGFloat {
+        wide ? wideMeasure : fullMeasure
+    }
 
     /// The margin left of the column, where turn numbers hang.
     static let margin: CGFloat = 56

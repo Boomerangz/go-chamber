@@ -11,6 +11,7 @@ struct ComposerDock: View {
     let composer: ComposerModel
     /// Whether the field takes the keyboard when it shows; not for pictures.
     var takesFocus = true
+    @Environment(\.look) private var look
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -35,7 +36,7 @@ struct ComposerDock: View {
             }
             ComposerTray(composer: composer, takesFocus: takesFocus) { workspace.submit() }
         }
-        .frame(maxWidth: TranscriptDocumentView.column, alignment: .leading)
+        .frame(maxWidth: TranscriptDocumentView.column(wide: look.wide), alignment: .leading)
         .padding(.horizontal, TranscriptDocumentView.side)
         .padding(.top, 10)
         .padding(.bottom, 14)
