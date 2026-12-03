@@ -57,6 +57,9 @@ final class TranscriptDocumentView: NSView {
         textView.pressed = { [weak self] id in self?.onToggle?(id) }
 
         scrollView.hasVerticalScroller = true
+        // With a mouse plugged in a scroller keeps a track of its own: not
+        // for a talk that fits.
+        scrollView.autohidesScrollers = true
         scrollView.drawsBackground = false
         scrollView.documentView = textView
         scrollView.autoresizingMask = [.width, .height]

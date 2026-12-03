@@ -64,7 +64,7 @@ struct ComposerField: NSViewRepresentable {
         view.defaultParagraphStyle = style
         view.typingAttributes = [.font: Self.font, .foregroundColor: Theme.Paint.ink, .paragraphStyle: style]
 
-        let scroll = NSScrollView()
+        let scroll = ComposerScrollView()
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
@@ -154,6 +154,16 @@ struct ComposerField: NSViewRepresentable {
     }
 }
 
+/// Keeps the text as wide as the room the field was given, whatever it
+/// was before: the text is laid out by its own width.
+final class ComposerScrollView: NSScrollView {
+    override func tile() {
+        super.tile()
+        guard let text = documentView, abs(text.frame.width - contentSize.width) > 0.5 else { return }
+        text.setFrameSize(NSSize(width: contentSize.width, height: text.frame.height))
+    }
+}
+
 /// The text view under the composer.
 final class ComposerTextView: NSTextView {
     var onSubmit: () -> Void = {}
@@ -166,13 +176,25 @@ final class ComposerTextView: NSTextView {
     var wantsFocus = false
     var placeholder = ""
 
+    /// Lays the same text out a second time, only to measure it: SwiftUI
+    /// asks how tall the field would be at widths it never gives it, and
+    /// the field itself must not move for the asking.
+    private lazy var measure: NSTextLayoutManager? = {
+        guard let storage = textContentStorage else { return nil }
+        let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        let layout = NSTextLayoutManager()
+        layout.textContainer = container
+        storage.addTextLayoutManager(layout)
+        return layout
+    }()
+
     /// The height of the text with its insets when the field is this
     /// wide, at least one line.
     func height(at width: CGFloat) -> CGFloat {
-        guard !string.isEmpty, let layout = textLayoutManager, let container = layout.textContainer else {
+        guard !string.isEmpty, let layout = measure, let container = layout.textContainer else {
             return ComposerField.oneLine
         }
-        if abs(frame.width - width) > 0.5 { setFrameSize(NSSize(width: width, height: frame.height)) }
         if abs(container.size.width - width) > 0.5 {
             container.size = NSSize(width: width, height: .greatestFiniteMagnitude)
         }

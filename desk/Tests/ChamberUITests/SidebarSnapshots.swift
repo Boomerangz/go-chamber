@@ -561,6 +561,63 @@ let filling = [
         #expect(verdict.matched, "\(verdict)")
     }
 
+    // The list stands over the transcript, a text view of AppKit's own:
+    // a click on the list must not land in the text under it. (A press sent
+    // through Accessibility does land there; the mouse's own does not.)
+    @Test func aClickOnTheListDoesNotFallThroughToTheTranscript() async throws {
+        let room = try await room(
+            open: "run", history: CannedHistory(events: shortTalk),
+            actions: NoActions(files: [FileMatch(path: "main.go")]), pauses: .zero)
+        let composer = try type("look at @ma", in: room.model)
+        for _ in 0..<2000 where !composer.completion.isOpen { try await Task.sleep(for: .milliseconds(1)) }
+        let hosting = NSHostingView(rootView: workspace(room.model).frame(width: size.width, height: size.height))
+        // In a window nobody sees, behind every other: without a window
+        // nothing is hit at all, and in one that was never ordered in
+        // SwiftUI takes no press.
+        let window = NSWindow(
+            contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = hosting
+        window.alphaValue = 0
+        window.orderBack(nil)
+        defer { window.orderOut(nil) }
+        hosting.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(100))
+
+        func find<Kind: NSView>(_ kind: Kind.Type, in view: NSView) -> Kind? {
+            if let found = view as? Kind { return found }
+            return view.subviews.lazy.compactMap { find(kind, in: $0) }.first
+        }
+        let field = try #require(find(ComposerTextView.self, in: hosting))
+        let box = field.convert(field.bounds, to: hosting)
+        func above(_ distance: CGFloat) -> NSPoint {
+            NSPoint(x: box.minX + 40, y: hosting.isFlipped ? box.minY - distance : box.maxY + distance)
+        }
+        // A view is asked where its parent sees the point.
+        func hit(_ point: NSPoint) -> NSView? {
+            hosting.hitTest(hosting.superview.map { hosting.convert(point, to: $0) } ?? point)
+        }
+        // Well above the list the transcript takes the click itself.
+        #expect(hit(above(220)) is TranscriptTextView)
+        // In the row of the list it is SwiftUI's to take, and the row takes
+        // what it offers.
+        #expect(hit(above(25)) === hosting)
+        func click(_ kind: NSEvent.EventType) throws -> NSEvent {
+            let place = hosting.convert(above(25), to: nil)
+            return try #require(
+                NSEvent.mouseEvent(
+                    with: kind, location: place, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        }
+        window.sendEvent(try click(.leftMouseDown))
+        #expect(composer.text == "look at @ma")
+        window.sendEvent(try click(.leftMouseUp))
+        for _ in 0..<500 where composer.text == "look at @ma" { try await Task.sleep(for: .milliseconds(1)) }
+        #expect(composer.text == "look at @main.go ")
+        // Between the rows and the sheet's edge it is still not the text.
+        #expect(hit(above(14)) === hosting)
+    }
+
     @Test func aLookupOnItsWayOverTheComposer() async throws {
         let room = try await room(open: "run", history: CannedHistory(events: shortTalk))
         _ = try type("look at @sess", in: room.model)

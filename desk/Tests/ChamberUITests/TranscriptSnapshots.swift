@@ -290,6 +290,18 @@ struct NoActions: SessionActions, RequestAnswers, SessionStarter, SessionSetting
         #expect(heights == [21, 35])
     }
 
+    // With a mouse plugged in a scroller has a track of its own, 17pt
+    // wide: with nothing to scroll it is not kept on the sheet.
+    @Test func aScrollerWithNothingToScrollTakesNoRoom() {
+        let view = TranscriptDocumentView(frame: NSRect(x: 0, y: 0, width: 800, height: 900))
+        view.scrollView.scrollerStyle = .legacy
+        view.layoutSubtreeIfNeeded()
+        view.show(rows(talk))
+        view.scrollView.tile()
+        #expect(view.textView.frame.height <= 900)
+        #expect(view.scrollView.contentSize.width == 800)
+    }
+
     @Test func saysWhatTheRowsSay() {
         let view = view(rows(talk))
         #expect(view.string.contains("Почему падает TestSessionClose?"))
