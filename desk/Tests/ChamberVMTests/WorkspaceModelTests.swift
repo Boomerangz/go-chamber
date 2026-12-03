@@ -904,6 +904,33 @@ extension [RecordedNotifier.Told] {
     }
 }
 
+@MainActor @Suite struct GoingByTheSwitcher {
+    @Test func aChosenSessionOpensAndANewOneIsStartedWithItsAgent() async throws {
+        var other = listed("s2")
+        other.title = "Heron watch"
+        other.cwd = "/p/beta"
+        let room = try await Room.online(listed: [listed("s1"), other])
+        defer { room.stop() }
+        let switcher = room.model.switcher
+        switcher.show()
+        switcher.query = "heron"
+        switcher.choose()
+        #expect(room.model.sidebar.activeID == "s2")
+        #expect(room.model.transcript?.sessionID == "s2")
+        #expect(!switcher.isOpen)
+
+        switcher.show()
+        switcher.query = "new codex alpha"
+        #expect(switcher.entries.map(\.kind) == [.new(agent: .codex, cwd: "/p/alpha")])
+        switcher.choose()
+        try await eventually("the start is asked") { room.starter.startsAsked == 1 }
+        #expect(room.starter.calls.contains(.start(.codex, "/p/alpha")))
+        #expect(room.model.start.startingIn == "/p/alpha")
+        // The form's own agent is left as it was.
+        #expect(room.model.start.agent == .claude)
+    }
+}
+
 @MainActor @Suite struct ForkingTheOpenSession {
     @Test func theForkOpensOnceItIsMade() async throws {
         var source = listed("s1")

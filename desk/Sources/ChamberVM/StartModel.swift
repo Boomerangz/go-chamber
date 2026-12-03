@@ -200,6 +200,13 @@ public final class StartModel {
         begin(agent, in: folder, from: folder)
     }
 
+    /// Starts a session with a given agent in a folder the list knows:
+    /// the quick switcher's "New … session in …".
+    public func start(_ agent: AgentKind, in folder: String) {
+        guard !isStarting else { return }
+        begin(agent, in: folder, from: folder)
+    }
+
     private func begin(_ agent: AgentKind, in folder: String, from project: String?) {
         isStarting = true
         startingIn = project

@@ -90,8 +90,12 @@ struct Workspace: View {
             }
         }
         .background(Theme.paper)
+        .overlay {
+            if model.switcher.isOpen { SwitcherOverlay(model: model.switcher, now: now) }
+        }
         .background(WindowAttention { model.attend($0) })
         .focusedSceneValue(\.startSession, model.start)
+        .focusedSceneValue(\.switcher, model.switcher)
         .environment(\.findTargets, finds)
         .focusedSceneValue(\.findTargets, finds)
     }

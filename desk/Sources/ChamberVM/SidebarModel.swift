@@ -254,6 +254,12 @@ public final class SidebarModel {
         RequestCard.inOrder(live.requests.filter { $0.sessionId == id })
     }
 
+    /// How many things wait for the owner in a session: its requests, or
+    /// the answer a turn cut short still owes.
+    public func waiting(in id: SessionID) -> Int {
+        live.waiting(for: id)
+    }
+
     /// Every request that waits, in any session.
     public var openRequests: Set<RequestID> {
         Set(live.requests.map(\.id))

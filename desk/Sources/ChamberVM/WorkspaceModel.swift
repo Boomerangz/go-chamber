@@ -44,6 +44,8 @@ public final class WorkspaceModel {
     public let pictures: PictureShelf
     /// The housekeeping of the list.
     public let keeping: KeepingModel
+    /// The quick switcher over the list.
+    public let switcher: SwitcherModel
 
     @ObservationIgnored private let history: any HistorySource
     @ObservationIgnored private let actions: any SessionActions
@@ -107,6 +109,10 @@ public final class WorkspaceModel {
         self.sleep = sleep
         start = StartModel(starter: starter, keeper: startKeeper, sidebar: sidebar)
         keeping = KeepingModel(keeper: keeper, sidebar: sidebar, sleep: sleep)
+        switcher = SwitcherModel(sidebar: sidebar)
+        switcher.agents = { [weak self] in self?.start.form.agents ?? [] }
+        switcher.go = { [weak self] in self?.open($0) }
+        switcher.start = { [weak self] agent, folder in self?.start.start(agent, in: folder) }
         keeping.gone = { [weak self] _ in self?.leaveIfGone() }
         keeping.agents = { [weak self] in self?.start.form.agents ?? [] }
         // A fork is made to go on in.

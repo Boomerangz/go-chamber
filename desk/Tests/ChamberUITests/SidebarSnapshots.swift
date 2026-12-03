@@ -497,6 +497,46 @@ let filling = [
             .environment(\.marksHoldStill, true)
     }
 
+    /// The switcher over the window: what waits first, the open session
+    /// tagged, then the sessions it can start where the owner is.
+    @Test(arguments: [false, true]) func theSwitcherOverTheWindow(dark: Bool) async throws {
+        let room = try await room(open: "ask", history: CannedHistory(events: shortTalk))
+        room.model.switcher.show()
+        room.model.switcher.move(1)
+        let verdict = try Snapshot.verify(
+            workspace(room.model), named: dark ? "switcher-dark" : "switcher", size: size, dark: dark)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    /// A few letters: the ones that matched stand over a rule, and what
+    /// was put away comes last under its heading.
+    @Test func theSwitcherWithLettersTyped() async throws {
+        let room = try await room(sessions: busyDay + putAway)
+        room.model.switcher.show()
+        room.model.switcher.query = "quo"
+        let verdict = try Snapshot.verify(workspace(room.model), named: "switcher-query", size: size)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    @Test func theSwitcherWithNothingFound() async throws {
+        let room = try await room()
+        room.model.switcher.show()
+        room.model.switcher.query = "zebra crossing"
+        let verdict = try Snapshot.verify(workspace(room.model), named: "switcher-nothing", size: size)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    /// More to go to than the panel holds: the list scrolls under the field.
+    @Test func theSwitcherWithALongList() async throws {
+        let many = (1...24).map { index in
+            session("s\(index)", "Session number \(index)", minutesAgo: 30 * Double(index))
+        }
+        let room = try await room(sessions: many, waiting: [])
+        room.model.switcher.show()
+        let verdict = try Snapshot.verify(workspace(room.model), named: "switcher-long", size: size)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
     @Test func nothingOpenYet() async throws {
         let room = try await room()
         let verdict = try Snapshot.verify(workspace(room.model), named: "workspace-nothing-open", size: size)

@@ -22,6 +22,9 @@ struct LineField: NSViewRepresentable {
     var focus: (Bool) -> Void = { _ in }
     /// Escape was pressed in it. Without one, Escape is the window's.
     var cancel: (() -> Void)?
+    /// The down (1) or up (-1) arrow was pressed in it: for a field over a
+    /// list. Without one, the arrows are the field's own.
+    var move: ((Int) -> Void)?
 
     static func height(of font: NSFont) -> CGFloat {
         ceil(NSLayoutManager().defaultLineHeight(for: font))
@@ -91,10 +94,19 @@ struct LineField: NSViewRepresentable {
         }
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-            guard selector == #selector(NSResponder.cancelOperation(_:)), let cancel = parent.cancel else {
+            switch selector {
+            case #selector(NSResponder.cancelOperation(_:)):
+                guard let cancel = parent.cancel else { return false }
+                cancel()
+            case #selector(NSResponder.moveDown(_:)):
+                guard let move = parent.move else { return false }
+                move(1)
+            case #selector(NSResponder.moveUp(_:)):
+                guard let move = parent.move else { return false }
+                move(-1)
+            default:
                 return false
             }
-            cancel()
             return true
         }
     }

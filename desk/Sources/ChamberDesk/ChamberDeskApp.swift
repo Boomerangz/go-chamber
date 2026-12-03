@@ -36,6 +36,7 @@ struct ChamberDeskApp: App {
         .commands {
             StartCommands()
             FindCommands()
+            GoCommands()
             CommandGroup(after: .appSettings) {
                 Button("Change Server…") { connect.disconnect() }
                     .keyboardShortcut(",", modifiers: [.command, .shift])
