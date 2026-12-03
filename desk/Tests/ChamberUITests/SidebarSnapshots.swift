@@ -717,7 +717,7 @@ let filling = [
 
     @Test func aPlanToApprove() async throws {
         let room = try await room(open: "ask", history: CannedHistory(events: shortTalk), waiting: planning)
-        let verdict = try Snapshot.verify(
+        let verdict = try await Snapshot.verifyTranscript(
             workspace(room.model), named: "workspace-plan", size: CGSize(width: 1000, height: 760))
         #expect(verdict.matched, "\(verdict)")
     }

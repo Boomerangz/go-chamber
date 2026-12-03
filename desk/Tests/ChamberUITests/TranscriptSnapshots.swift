@@ -347,52 +347,52 @@ private let stages: [(String, PictureState)] = [
         TranscriptDocument(rows: rows).background(Theme.paper)
     }
 
-    @Test(arguments: [false, true]) func aConversationInMarkdown(dark: Bool) throws {
-        let verdict = try Snapshot.verify(
+    @Test(arguments: [false, true]) func aConversationInMarkdown(dark: Bool) async throws {
+        let verdict = try await Snapshot.verifyTranscript(
             document(rows(talk)), named: dark ? "transcript-talk-dark" : "transcript-talk",
             size: CGSize(width: 820, height: 900), dark: dark)
         #expect(verdict.matched, "\(verdict)")
     }
 
-    @Test(arguments: [false, true]) func aTurnOfWork(dark: Bool) throws {
+    @Test(arguments: [false, true]) func aTurnOfWork(dark: Bool) async throws {
         let all = rows(work, ending: TurnResult(costUsd: 0.42, inputTokens: 18200, outputTokens: 2310))
-        let verdict = try Snapshot.verify(
+        let verdict = try await Snapshot.verifyTranscript(
             document(all), named: dark ? "transcript-work-dark" : "transcript-work",
             size: CGSize(width: 820, height: 760), dark: dark)
         #expect(verdict.matched, "\(verdict)")
     }
 
-    @Test func whatWasFoldedIsOpened() throws {
+    @Test func whatWasFoldedIsOpened() async throws {
         let all = rows(work, toggled: ["run:r1", "r1", "s1a", "f1"])
-        let verdict = try Snapshot.verify(
+        let verdict = try await Snapshot.verifyTranscript(
             document(all), named: "transcript-work-open", size: CGSize(width: 820, height: 1100))
         #expect(verdict.matched, "\(verdict)")
     }
 
-    @Test(arguments: [false, true]) func aTableWiderThanTheColumn(dark: Bool) throws {
-        let verdict = try Snapshot.verify(
+    @Test(arguments: [false, true]) func aTableWiderThanTheColumn(dark: Bool) async throws {
+        let verdict = try await Snapshot.verifyTranscript(
             document(rows([item("a1", .assistantMessage, text: wideTable)])),
             named: dark ? "transcript-table-dark" : "transcript-table", size: CGSize(width: 820, height: 330),
             dark: dark)
         #expect(verdict.matched, "\(verdict)")
     }
 
-    @Test func aTableInANarrowWindow() throws {
-        let verdict = try Snapshot.verify(
+    @Test func aTableInANarrowWindow() async throws {
+        let verdict = try await Snapshot.verifyTranscript(
             document(rows([item("a1", .assistantMessage, text: wideTable)])), named: "transcript-table-narrow",
             size: CGSize(width: 420, height: 560))
         #expect(verdict.matched, "\(verdict)")
     }
 
-    @Test(arguments: [false, true]) func codeInItsColours(dark: Bool) throws {
-        let verdict = try Snapshot.verify(
+    @Test(arguments: [false, true]) func codeInItsColours(dark: Bool) async throws {
+        let verdict = try await Snapshot.verifyTranscript(
             document(rows([item("a1", .assistantMessage, text: coloured)])),
             named: dark ? "transcript-code-dark" : "transcript-code", size: CGSize(width: 820, height: 1010),
             dark: dark)
         #expect(verdict.matched, "\(verdict)")
     }
 
-    @Test(arguments: [false, true]) func picturesUnderTheMessageTheyWereSentWith(dark: Bool) throws {
+    @Test(arguments: [false, true]) func picturesUnderTheMessageTheyWereSentWith(dark: Bool) async throws {
         let album = album()
         let rows = [
             pictured(stages, text: "Что не так с графиком? Вот снимки."),
@@ -400,28 +400,28 @@ private let stages: [(String, PictureState)] = [
                 id: "a1", content: .assistant(text: "На первом снимке ось подписана не той единицей.", streaming: false)
             ),
         ]
-        let verdict = try Snapshot.verify(
+        let verdict = try await Snapshot.verifyTranscript(
             TranscriptDocument(rows: rows, pictures: { album[$0] }).background(Theme.paper),
             named: dark ? "transcript-pictures-dark" : "transcript-pictures", size: CGSize(width: 820, height: 300),
             dark: dark)
         #expect(verdict.matched, "\(verdict)")
     }
 
-    @Test(arguments: [false, true]) func whatCameWhileTheOwnerWasAway(dark: Bool) throws {
-        let verdict = try Snapshot.verify(
+    @Test(arguments: [false, true]) func whatCameWhileTheOwnerWasAway(dark: Bool) async throws {
+        let verdict = try await Snapshot.verifyTranscript(
             document(rows(talk, firstNew: "a2")), named: dark ? "transcript-new-dark" : "transcript-new",
             size: CGSize(width: 820, height: 900), dark: dark)
         #expect(verdict.matched, "\(verdict)")
     }
 
-    @Test func aTurnThatCameWhileTheOwnerWasAway() throws {
-        let verdict = try Snapshot.verify(
+    @Test func aTurnThatCameWhileTheOwnerWasAway() async throws {
+        let verdict = try await Snapshot.verifyTranscript(
             document(rows(talk, firstNew: "u2")), named: "transcript-new-turn", size: CGSize(width: 820, height: 900))
         #expect(verdict.matched, "\(verdict)")
     }
 
-    @Test func aNarrowWindowKeepsTheColumn() throws {
-        let verdict = try Snapshot.verify(
+    @Test func aNarrowWindowKeepsTheColumn() async throws {
+        let verdict = try await Snapshot.verifyTranscript(
             document(rows(talk)), named: "transcript-narrow", size: CGSize(width: 420, height: 1100))
         #expect(verdict.matched, "\(verdict)")
     }
@@ -676,11 +676,47 @@ private let stages: [(String, PictureState)] = [
         #expect(opened == ["tall", "soon"])
     }
 
+    @Test func aStreamingFenceStaysPlainUntilItCloses() async throws {
+        let source = "Предисловие\n\n~~~~swift\nlet x = 1\n"
+        let view = view(rows([item("a", .assistantMessage, status: .streaming, text: source)]))
+        let storage = try #require(view.textView.textStorage)
+        func colour() -> NSColor? {
+            let position = (storage.string as NSString).range(of: "let x").location
+            return storage.attribute(.foregroundColor, at: position, effectiveRange: nil) as? NSColor
+        }
+        #expect(colour() == Theme.Paint.ink)
+        view.show(rows([item("a", .assistantMessage, status: .streaming, text: source + "~~~\n")]))
+        #expect(colour() == Theme.Paint.ink)
+        view.show(rows([item("a", .assistantMessage, status: .streaming, text: source + "~~~~\n")]))
+        #expect(colour() == Theme.Paint.ink)
+        await view.colours.settle()
+        #expect(colour() == Theme.Paint.colour(of: .keyword))
+    }
+
+    @Test func pendingColoursFollowTheirRowAndDiscardReplacedText() async throws {
+        let fenced = "~~~swift\nlet result = 1\n~~~"
+        let prefix = TranscriptRow(id: "prefix", content: .assistant(text: "до", streaming: false))
+        let stale = TranscriptRow(id: "old", content: .assistant(text: fenced, streaming: false))
+        let kept = TranscriptRow(id: "kept", content: .assistant(text: fenced, streaming: false))
+        let view = view([prefix, stale, kept])
+        let replacement = TranscriptRow(id: "old", content: .assistant(text: "let plain 👩🏽‍💻", streaming: false))
+        view.show([prefix, replacement, kept])
+        await view.colours.settle()
+        let storage = try #require(view.textView.textStorage)
+        func colour(_ word: String) -> NSColor? {
+            let range = (storage.string as NSString).range(of: word)
+            return storage.attribute(.foregroundColor, at: range.location, effectiveRange: nil) as? NSColor
+        }
+        #expect(colour("let plain") == Theme.Paint.ink)
+        #expect(colour("let result") == Theme.Paint.colour(of: .keyword))
+    }
+
     /// Code in a language the client reads is set in the colours of what
     /// it is; in any other it stays ink.
-    @Test func aCodeBlockInAKnownLanguageIsColoured() throws {
+    @Test func aCodeBlockInAKnownLanguageIsColoured() async throws {
         let said = "```go\n// note\r\nreturn nil\n```\n\n```klingon\nreturn nil\n```"
         let view = view(rows([item("a1", .assistantMessage, text: said)]))
+        await view.colours.settle()
         let storage = try #require(view.textView.textStorage)
         let string = storage.string as NSString
         func colour(_ range: NSRange) -> NSColor? {

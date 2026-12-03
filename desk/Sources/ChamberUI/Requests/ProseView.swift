@@ -30,6 +30,7 @@ final class ProseHolder: NSView {
     let textView = TranscriptTextView(usingTextLayoutManager: true)
     private let decor = DecorLayout()
     private let links = LinkFollower()
+    let colours = TranscriptColours()
     private var shown: String?
 
     /// A link was pressed: called with what it says.
@@ -66,7 +67,17 @@ final class ProseHolder: NSView {
         guard markdown != shown else { return }
         shown = markdown
         let row = TranscriptRow(id: "prose", content: .plan(text: markdown))
-        textView.textStorage?.setAttributedString(TranscriptRenderer().attributed(row, first: true, gap: 0))
+        textView.textStorage?.setAttributedString(
+            TranscriptRenderer().attributed(
+                row, first: true, gap: 0,
+                code: { blocks in
+                    colours.schedule(blocks, for: row.id) { [weak self] spans in
+                        guard let storage = self?.textView.textStorage else { return }
+                        storage.beginEditing()
+                        Theme.Paint.colour(storage, by: spans)
+                        storage.endEditing()
+                    }
+                }))
         invalidateIntrinsicContentSize()
         needsLayout = true
     }

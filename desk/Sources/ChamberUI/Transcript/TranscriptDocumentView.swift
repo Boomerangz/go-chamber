@@ -28,6 +28,7 @@ final class TranscriptDocumentView: NSView {
     private let decor = DecorLayout()
     private let links = LinkFollower()
 
+    let colours = TranscriptColours()
     private var streams: [String: MarkdownStream] = [:]
     private var rows: [TranscriptRow] = []
     /// How many characters each row takes in the storage.
@@ -157,6 +158,7 @@ final class TranscriptDocumentView: NSView {
         renderer.measure = measure
         if renderer != self.renderer {
             self.renderer = renderer
+            for row in rows { colours.cancel(row.id) }
             rows = []
             lengths = []
             storage.setAttributedString(NSAttributedString())
@@ -179,6 +181,7 @@ final class TranscriptDocumentView: NSView {
         }
         guard head < old.count - tail || head < next.count - tail else { return }
 
+        for row in old[head..<old.count - tail] { colours.cancel(row.id) }
         let fresh = NSMutableAttributedString()
         var freshLengths: [Int] = []
         for index in head..<next.count - tail {
@@ -192,7 +195,18 @@ final class TranscriptDocumentView: NSView {
                 }
             }
             let text = renderer.attributed(
-                row, first: index == 0, gap: gap(next, index), assistantBlocks: blocks, pictures: pictures)
+                row, first: index == 0, gap: gap(next, index), assistantBlocks: blocks,
+                endsInOpenFence: streams[row.id]?.endsInOpenFence == true,
+                code: { blocks in
+                    colours.schedule(blocks, for: row.id) { [weak self] spans in
+                        guard let self, let index = rows.firstIndex(where: { $0.id == row.id }),
+                            let storage = textView.textStorage
+                        else { return }
+                        storage.beginEditing()
+                        Theme.Paint.colour(storage, by: spans, offset: lengths[..<index].reduce(0, +))
+                        storage.endEditing()
+                    }
+                }, pictures: pictures)
             freshLengths.append(text.length)
             fresh.append(text)
         }

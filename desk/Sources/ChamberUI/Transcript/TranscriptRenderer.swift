@@ -53,9 +53,11 @@ struct TranscriptRenderer: Equatable {
     /// here.
     func attributed(
         _ row: TranscriptRow, first: Bool, gap: CGFloat = TranscriptRenderer.gap,
-        assistantBlocks: [MarkdownBlock]? = nil, pictures: (String) -> NSImage? = { _ in nil }
+        assistantBlocks: [MarkdownBlock]? = nil, endsInOpenFence: Bool = false,
+        code: ([FencedCode]) -> Void = { _ in }, pictures: (String) -> NSImage? = { _ in nil }
     ) -> NSAttributedString {
         let sheet = Sheet(row: row, measure: measure)
+        sheet.endsInOpenFence = endsInOpenFence
         switch row.content {
         case .user(let text, let images, let viaMCP, let folded):
             let lines = shotLines(images, on: sheet, pictures)
@@ -96,6 +98,7 @@ struct TranscriptRenderer: Equatable {
             words.append(run(text, Paint.sans(Theme.Size.label), Paint.ink3))
             sheet.paragraph(words, lineHeight: 17)
         }
+        code(sheet.code)
         return sheet.finish(gap: gap)
     }
 
@@ -392,6 +395,8 @@ enum LineIcons {
 @MainActor
 final class Sheet {
     let row: TranscriptRow
+    var code: [FencedCode] = []
+    var endsInOpenFence = false
     /// Where the row's text starts, from the left of the column.
     let base: CGFloat
     /// How wide a line of the row is, from where its text starts.
@@ -577,7 +582,7 @@ struct Prose {
                 heading.text(inlines, face: Face(bold: true)), caret: caret,
                 lineHeight: (size * scale * 1.35).rounded(), before: first ? 0 : 8, after: min(after, 6))
         case .code(let language, let code):
-            self.code(language, code, after: after)
+            self.code(language, code, after: after, highlight: !(caret && sheet.endsInOpenFence))
         case .quote(let blocks):
             var quote = self
             quote.indent += 12
@@ -646,12 +651,12 @@ struct Prose {
     }
 
     /// A fenced block: mono on pressed paper, its language named above it.
-    private func code(_ language: String?, _ written: String, after: CGFloat) {
+    private func code(_ language: String?, _ written: String, after: CGFloat, highlight: Bool) {
         let mono = Paint.mono(Theme.Size.small)
         // A line end is one letter, so the lines counted here are the ones
         // the colours were counted in.
         let code = written.replacingOccurrences(of: "\r\n", with: "\n")
-        let tones = language.flatMap { CodePaint.spans(of: code, in: $0) }.map { CodePaint.lines($0, of: code) }
+
         // The bar of the block: what it is written in and, at its other
         // end, the word that takes it. A block in no language says "text",
         // as the web client does.
@@ -660,14 +665,16 @@ struct Prose {
                 string: language ?? "text",
                 attributes: [.font: Paint.sans(Theme.Size.label), .foregroundColor: Paint.ink3])
         ]
-        for (index, line) in code.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+        for line in code.split(separator: "\n", omittingEmptySubsequences: false) {
             let set = NSMutableAttributedString(
                 string: String(line), attributes: [.font: mono, .foregroundColor: Paint.ink])
-            if let tones, tones.indices.contains(index) { Paint.colour(set, by: tones[index]) }
             lines.append(set)
         }
         let left = sheet.base + indent
         let start = sheet.length
+        if highlight, let language, let known = CodePaint.language(language) {
+            sheet.code.append(FencedCode(text: code, language: known, offset: start + lines[0].length + 1))
+        }
         defer { sheet.mark(.codeCopy, code, from: start) }
         for (index, line) in lines.enumerated() {
             let bottom = index == lines.count - 1

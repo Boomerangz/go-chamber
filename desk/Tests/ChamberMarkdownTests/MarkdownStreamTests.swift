@@ -29,3 +29,15 @@ import Testing
         }
     }
 }
+
+@Test func anOpenFenceIsRecognizedInsideListsAndQuotes() {
+    for prefix in ["", "> ", "- "] {
+        let body = prefix == "- " ? "  " : prefix
+        let start = prefix + "~~~~go\n" + body + "return nil\n"
+        var stream = MarkdownStream()
+        _ = stream.update(start + body + "~~~")
+        #expect(stream.endsInOpenFence)
+        _ = stream.update(start + body + "~~~~")
+        #expect(!stream.endsInOpenFence)
+    }
+}

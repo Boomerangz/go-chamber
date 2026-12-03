@@ -1,6 +1,8 @@
 import AppKit
 import SwiftUI
 
+@testable import ChamberUI
+
 /// Snapshots of views without a window: a view is drawn into a bitmap at a
 /// fixed size, scale and appearance and compared with a PNG kept beside the
 /// tests. SNAPSHOT_RECORD=1 rewrites the references; a missing one is
@@ -46,6 +48,31 @@ enum Snapshot {
     ) throws -> Verdict {
         let hosting = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
         let actual = render(hosting, size: size, appearance: dark ? .darkAqua : .aqua)
+        return try compare(actual, named: name, tolerance: tolerance, allowedFraction: allowedFraction)
+    }
+
+    static func verifyTranscript(_ view: some View, named name: String, size: CGSize, dark: Bool = false) async throws
+        -> Verdict
+    {
+        let hosting = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
+        let appearance: NSAppearance.Name = dark ? .darkAqua : .aqua
+        _ = scrollersOverlaid
+        hosting.appearance = NSAppearance(named: appearance)
+        hosting.frame = NSRect(origin: .zero, size: size)
+        hosting.layoutSubtreeIfNeeded()
+        func settle(_ view: NSView) async {
+            if let transcript = view as? TranscriptDocumentView { await transcript.colours.settle() }
+            if let prose = view as? ProseHolder { await prose.colours.settle() }
+            for child in view.subviews { await settle(child) }
+        }
+        await settle(hosting)
+        return try compare(
+            render(hosting, size: size, appearance: appearance), named: name, tolerance: 2, allowedFraction: 0)
+    }
+
+    private static func compare(_ actual: NSBitmapImageRep, named name: String, tolerance: Int, allowedFraction: Double)
+        throws -> Verdict
+    {
         let png = actual.representation(using: .png, properties: [:])!
         let reference = folder.appending(path: "\(name).png")
         let failed = folder.appending(path: "\(name).failed.png")

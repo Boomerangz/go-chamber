@@ -325,7 +325,8 @@ private let notes = """
 
     @Test func aMarkdownFileIsSetAsProse() async throws {
         let model = try await shown("docs/fix.md", CannedFiles(files: ["docs/fix.md": Data(notes.utf8)]))
-        let verdict = try Snapshot.verify(picture(model), named: "file-markdown", size: CGSize(width: 820, height: 520))
+        let verdict = try await Snapshot.verifyTranscript(
+            picture(model), named: "file-markdown", size: CGSize(width: 820, height: 520))
         #expect(verdict.matched, "\(verdict)")
     }
 

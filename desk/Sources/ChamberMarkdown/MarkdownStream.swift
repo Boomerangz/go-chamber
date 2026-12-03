@@ -5,6 +5,7 @@ public struct MarkdownStream {
     private var previous = ""
     private var frozen: [MarkdownBlock] = []
     private var offset = 0
+    public private(set) var endsInOpenFence = false
     private(set) var reparsedBytes = 0
 
     public init() {}
@@ -21,6 +22,15 @@ public struct MarkdownStream {
         let tail = String(decoding: source.utf8.dropFirst(offset), as: UTF8.self)
         reparsedBytes = tail.utf8.count
         let nodes = Array(Document(parsing: tail).children)
+        var last = nodes.last
+        while let node = last, node.childCount > 0 { last = node.child(at: node.childCount - 1) }
+        if let code = last as? CodeBlock, let range = code.range, code.language != nil {
+            // cmark includes the closing fence in its source range, and
+            // normalizes each line of the body to one LF.
+            endsInOpenFence = range.upperBound.line - range.lowerBound.line <= code.code.utf8.count { $0 == 10 }
+        } else {
+            endsInOpenFence = false
+        }
         let blocks = nodes.map(MarkdownText.block)
         let result = frozen + blocks.compactMap { $0 }
         guard !hasReferences, nodes.count > 1 else { return result }

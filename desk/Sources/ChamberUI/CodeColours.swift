@@ -29,9 +29,10 @@ extension Theme.Paint {
 
     /// Lays the colours of code over a text that is already set. A run that
     /// leaves the text is cut to it.
-    static func colour(_ text: NSMutableAttributedString, by spans: [CodeSpan]) {
+    static func colour(_ text: NSMutableAttributedString, by spans: [CodeSpan], offset: Int = 0) {
         for span in spans {
-            let range = NSRange(span.range.clamped(to: 0..<text.length))
+            let range = NSRange(
+                ((offset + span.range.lowerBound)..<(offset + span.range.upperBound)).clamped(to: 0..<text.length))
             guard range.length > 0 else { continue }
             text.addAttribute(.foregroundColor, value: colour(of: span.tone), range: range)
             guard span.tone == .heading,
