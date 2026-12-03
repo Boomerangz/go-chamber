@@ -9,6 +9,18 @@ public protocol SessionsSource: Sendable {
     func requests() async throws -> [Request]
 }
 
+/// Where the sidebar asks what was said in the sessions.
+public protocol MessageSearch: Sendable {
+    /// The sessions with messages that have the words, the best first.
+    func search(_ query: String) async throws -> [SearchHit]
+}
+
+/// A sidebar that looks only at the names it has.
+public struct NoSearch: MessageSearch {
+    public init() {}
+    public func search(_ query: String) async throws -> [SearchHit] { [] }
+}
+
 /// One connection to the server's events, and the way to speak on it.
 public struct EventLine: Sendable {
     /// What the server sends. The stream ends by throwing a SocketEnd, or
@@ -71,6 +83,26 @@ public final class SidebarModel {
     public private(set) var loadFailure: String?
     /// The lists were loaded at least once on this run.
     public private(set) var isLoaded = false
+    /// What the owner looks for. The list narrows at once; the server is
+    /// asked about the messages when the typing pauses.
+    public var query = "" {
+        didSet {
+            guard query != oldValue else { return }
+            refresh()
+            seek(after: Self.searchPause)
+        }
+    }
+    /// What the server found in the messages for the query, or for the one
+    /// before it while the next answer is on its way.
+    public private(set) var hits: [SearchHit] = []
+    /// How the search of the messages stands.
+    public private(set) var messageSearch: ListSearch.Messages = .idle
+    /// How long the typing rests before the server is asked.
+    public static let searchPause: Duration = .milliseconds(250)
+
+    /// Something is looked for: the list shows what was found, whole.
+    public var isSearching: Bool { search.isOn }
+
     /// The session the window shows.
     public var activeID: SessionID? {
         didSet {
@@ -100,6 +132,10 @@ public final class SidebarModel {
 
     private let sessions: any SessionsSource
     private let events: any EventsSource
+    private let messages: any MessageSearch
+    /// Counts the searches asked for: only the latest may answer.
+    private var seeks = 0
+    private var seeking: Task<Void, Never>?
     private let sleep: @MainActor (Duration) async -> Void
     private var live = LiveSessions()
     private var projectOrder = StableOrder()
@@ -116,10 +152,12 @@ public final class SidebarModel {
 
     public init(
         sessions: any SessionsSource, events: any EventsSource, presence: Presence = Presence(),
+        search: any MessageSearch = NoSearch(),
         sleep: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
     ) {
         self.sessions = sessions
         self.events = events
+        self.messages = search
         self.presence = presence
         self.sleep = sleep
     }
@@ -241,28 +279,75 @@ public final class SidebarModel {
     public func rows(now: Date, calendar: Calendar = .current) -> [SidebarRow] {
         SidebarRows.rows(
             of: sidebar, modes: modes, activeID: activeID, now: now, calendar: calendar, archived: archived,
-            archivedOpen: archivedOpen
+            archivedOpen: archivedOpen, search: search, listed: live.sessions
         ) { [live] in
             live.waiting(for: $0.id)
         }
     }
 
-    /// Folds what is put away, or unfolds it.
+    /// Asks the server about the messages again, at once: for a search
+    /// that failed.
+    public func retrySearch() {
+        seek(after: nil)
+    }
+
+    /// Folds what is put away, or unfolds it. What a search found is
+    /// shown whole: there is nothing to fold then.
     public func foldArchived() {
+        guard !isSearching else { return }
         archivedOpen.toggle()
     }
 
     /// Folds a project away, or brings a folded one back to its latest.
     public func fold(_ cwd: String) {
+        guard !isSearching else { return }
         modes[cwd] = modes[cwd] == .collapsed ? .recent : .collapsed
     }
 
     /// Shows all of a project, or its latest sessions again.
     public func show(_ mode: SessionGroup.Mode, in cwd: String) {
+        guard !isSearching else { return }
         modes[cwd] = mode
     }
 
     // MARK: - Internals
+
+    private var search: ListSearch {
+        ListSearch(query: query, hits: hits, messages: messageSearch)
+    }
+
+    /// Asks the server what the messages have of the query, after a pause
+    /// in which the owner may type on. A query too short to ask about
+    /// clears what was found.
+    private func seek(after pause: Duration?) {
+        seeks += 1
+        let mine = seeks
+        seeking?.cancel()
+        let search = search
+        guard search.asksServer else {
+            hits = []
+            messageSearch = .idle
+            return
+        }
+        let words = search.words
+        seeking = Task { [messages, sleep] in
+            if let pause {
+                await sleep(pause)
+                guard mine == seeks else { return }
+            }
+            messageSearch = .searching
+            do {
+                let found = try await messages.search(words)
+                guard mine == seeks else { return }
+                hits = found
+                messageSearch = .idle
+            } catch {
+                guard mine == seeks else { return }
+                hits = []
+                messageSearch = .failed("\(error)")
+            }
+        }
+    }
 
     private func take(_ frame: SocketFrame) {
         switch frame {
@@ -308,11 +393,12 @@ public final class SidebarModel {
     }
 
     private func refresh() {
-        let groups = projectOrder.arrange(SessionList.groups(live.sessions), by: \.cwd)
+        let groups = projectOrder.arrange(SessionList.groups(live.sessions, query: query), by: \.cwd)
         let next = Sidebar(groups: groups) { [live] in live.waiting(for: $0.id) }
         if next != sidebar { sidebar = next }
         let away = SessionList.archived(live.sessions)
-        if away != archived { archived = away }
+        let shown = SessionList.matching(away, query: query)
+        if shown != archived { archived = shown }
         // The sidebar shows where the owner is: the fold opens when the
         // open session comes to lie under it, and is theirs to close.
         let inside = activeID.map { id in away.contains { $0.contains(id) } } ?? false

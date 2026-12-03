@@ -100,21 +100,24 @@ public enum SessionList {
 
     /// The archived sessions, most recently archived first, with their
     /// subagents nested.
-    public static func archived(_ sessions: [SessionSnapshot]) -> [SessionNode] {
+    public static func archived(_ sessions: [SessionSnapshot], query: String = "") -> [SessionNode] {
         let shelved = shelvedIDs(sessions)
-        return tree(sessions.filter { shelved.contains($0.id) })
+        let all = tree(sessions.filter { shelved.contains($0.id) })
             .stableSorted { stamp($0.session.archivedAt) > stamp($1.session.archivedAt) }
+        return matching(all, query: query)
     }
 
     /// Groups the listed (not archived) sessions by project folder. Groups
     /// and sessions are ordered by last activity, newest first; subagent
-    /// sessions stay nested under their parent.
-    public static func groups(_ sessions: [SessionSnapshot]) -> [SessionGroup] {
+    /// sessions stay nested under their parent. With a query, only what it
+    /// finds is grouped, each in the project it has in the whole list.
+    public static func groups(_ sessions: [SessionSnapshot], query: String = "") -> [SessionGroup] {
         let shelved = shelvedIDs(sessions)
+        let wanted = found(sessions, query: query)
         let project = projectFinder(sessions)
         var order: [String] = []
         var byFolder: [String: [SessionSnapshot]] = [:]
-        for session in sessions where !shelved.contains(session.id) {
+        for session in sessions where !shelved.contains(session.id) && wanted?.contains(session.id) != false {
             let key = project(session)
             if byFolder[key] == nil { order.append(key) }
             byFolder[key, default: []].append(session)
@@ -174,6 +177,24 @@ public enum SessionList {
     public static func goneFolders(_ sessions: [SessionSnapshot]) -> Set<String> {
         let start = startFolderFinder(sessions)
         return Set(sessions.filter { $0.folderGone == true && start($0) == $0.cwd }.map(\.cwd))
+    }
+
+    /// The sessions a query finds by their own words, and those above each:
+    /// a subagent found stays under its parent. nil when nothing is looked
+    /// for.
+    static func found(_ sessions: [SessionSnapshot], query: String) -> Set<SessionID>? {
+        if query.trimmingCharacters(in: .whitespaces).isEmpty { return nil }
+        let byID = index(sessions)
+        var out: Set<SessionID> = []
+        for session in sessions where matches(session, query: query) {
+            // What is above a session already kept is kept too; that also
+            // ends the walk in a malformed cycle.
+            var at: SessionSnapshot? = session
+            while let current = at, out.insert(current.id).inserted {
+                at = current.parentId.flatMap { byID[$0] }
+            }
+        }
+        return out
     }
 
     /// Keeps the nodes that match a query, or hold a child that does, so a

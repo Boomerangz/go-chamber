@@ -96,6 +96,11 @@ public struct APIClient: Sendable {
         return try await call("GET", "api/folders", query)
     }
 
+    /// The sessions with messages that have the words, the best first.
+    public func search(_ query: String) async throws -> [SearchHit] {
+        try await call("GET", "api/search", [URLQueryItem(name: "q", value: query)])
+    }
+
     /// The models an agent offers. The folder is for an agent whose list
     /// depends on one; anew has the server ask the provider again.
     public func models(of agent: AgentKind, in folder: String? = nil, anew: Bool = false) async throws -> [ModelInfo] {

@@ -18,6 +18,17 @@ struct CannedSessions: SessionsSource {
     func requests() async throws -> [Request] { waiting }
 }
 
+/// Finds the same in the messages whatever is asked, or refuses.
+struct CannedSearch: MessageSearch {
+    var hits: [SearchHit] = []
+    var refusal: String?
+
+    func search(_ query: String) async throws -> [SearchHit] {
+        if let refusal { throw CannedRefusal(text: refusal) }
+        return hits
+    }
+}
+
 @MainActor
 final class CannedEvents: EventsSource {
     enum Script {
@@ -59,10 +70,10 @@ final class Staged {
 
     init(
         _ sessions: [SessionSnapshot] = [], waiting: [Request] = [],
-        events: CannedEvents.Script = .online(protocol: Wire.protocolVersion)
+        events: CannedEvents.Script = .online(protocol: Wire.protocolVersion), search: CannedSearch = CannedSearch()
     ) async throws {
         let model = SidebarModel(
-            sessions: CannedSessions(listed: sessions, waiting: waiting), events: CannedEvents(events)
+            sessions: CannedSessions(listed: sessions, waiting: waiting), events: CannedEvents(events), search: search
         ) { _ in try? await Task.sleep(for: .seconds(3600)) }
         self.model = model
         running = Task { await model.run() }
@@ -76,6 +87,18 @@ final class Staged {
     }
 
     deinit { running.cancel() }
+
+    /// Types into the search field and waits for the server's answer, not
+    /// for the pause the typing is given.
+    func look(for query: String) async throws {
+        model.query = query
+        model.retrySearch()
+        // The asking starts once this task lets go of the main actor.
+        try await Task.sleep(for: .milliseconds(30))
+        for _ in 0..<5000 where model.messageSearch == .searching {
+            try await Task.sleep(for: .milliseconds(1))
+        }
+    }
 }
 
 // MARK: - What the sidebar shows
@@ -353,6 +376,40 @@ let filling = [
         staged.model.show(.all, in: "/Users/me/Develop/go-chamber")
         staged.model.fold("/Users/me/Develop/notes")
         let verdict = try Snapshot.verify(sidebar(staged), named: "sidebar-folds", size: size)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    /// Looking for a word: the sessions that have it in their names, the
+    /// one put away among them, then those the server found it said in.
+    @Test(arguments: [false, true]) func lookingForAWord(dark: Bool) async throws {
+        let said = CannedSearch(hits: [
+            SearchHit(sessionId: "old", itemId: "i0", snippet: "listed for its name already", matches: 1),
+            SearchHit(
+                sessionId: "run", itemId: "i1",
+                snippet: "…the [[quota]] meter reads 92% an hour before the [[quota]] window resets, so the bar…",
+                matches: 3),
+            SearchHit(sessionId: "docs", itemId: "i2", snippet: "Check the [[Quota]] line after a refresh", matches: 1),
+        ])
+        let staged = try await Staged(busyDay + putAway, search: said)
+        staged.model.activeID = "docs"
+        staged.model.fold("/Users/me/Develop/go-chamber")
+        try await staged.look(for: "quota")
+        let verdict = try Snapshot.verify(
+            sidebar(staged), named: dark ? "sidebar-search-dark" : "sidebar-search", size: size, dark: dark)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    @Test func lookingForWhatIsNowhere() async throws {
+        let staged = try await Staged(busyDay + putAway)
+        try await staged.look(for: "heron")
+        let verdict = try Snapshot.verify(sidebar(staged), named: "sidebar-search-empty", size: size)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    @Test func aSearchOfMessagesThatFailed() async throws {
+        let staged = try await Staged(busyDay, search: CannedSearch(refusal: "the server is restarting"))
+        try await staged.look(for: "wire")
+        let verdict = try Snapshot.verify(sidebar(staged), named: "sidebar-search-failed", size: size)
         #expect(verdict.matched, "\(verdict)")
     }
 

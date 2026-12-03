@@ -53,6 +53,9 @@ private func brief(_ rows: [SidebarRow]) -> [String] {
         case .session(let line): String(repeating: "  ", count: line.depth) + line.id
         case .more(_, let hidden): hidden > 0 ? "Show \(hidden) older" : "Show less"
         case .archivedHeading(let line): "Archived (\(line.count))" + (line.open ? "" : " folded")
+        case .note(let note): "(\(note.text))"
+        case .messagesHeading: "In messages"
+        case .messageHit(let line): "hit \(line.id)"
         }
     }
 }

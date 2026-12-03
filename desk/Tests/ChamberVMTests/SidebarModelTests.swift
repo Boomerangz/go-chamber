@@ -97,12 +97,15 @@ struct Bench {
     let events = ScriptedEvents()
     let server = FakeServer()
     let sleep = ManualSleep()
+    let search = ScriptedSearch()
     let model: SidebarModel
     let running: Task<Void, Never>
 
     init() {
         let sleep = sleep
-        let model = SidebarModel(sessions: server, events: events, presence: Presence(client: "desk")) {
+        let model = SidebarModel(
+            sessions: server, events: events, presence: Presence(client: "desk"), search: search
+        ) {
             await sleep.sleep($0)
         }
         self.model = model

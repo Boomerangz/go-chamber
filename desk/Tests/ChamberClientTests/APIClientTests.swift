@@ -313,6 +313,17 @@ private func client(_ transport: Canned, base: String = "http://chamber.test:777
             == "http://chamber.test:7777/api/sessions/s1/complete/files?q=c%2B%2B/a%26b")
 }
 
+@Test func messagesAreSearchedByTheWordsTyped() async throws {
+    let transport = Canned(
+        body: #"[{"sessionId":"s1","itemId":"i7","snippet":"a [[heron]] lands","matches":2}]"#)
+    let search: any MessageSearch = client(transport)
+    let hits = try await search.search("heron & c++")
+    #expect(hits == [SearchHit(sessionId: "s1", itemId: "i7", snippet: "a [[heron]] lands", matches: 2)])
+    let request = try #require(transport.requests.first)
+    #expect(request.httpMethod == "GET")
+    #expect(request.url?.absoluteString == "http://chamber.test:7777/api/search?q=heron%20%26%20c%2B%2B")
+}
+
 @Test func theHeadOfAFileIsAskedByItsPathAndARange() async throws {
     let transport = Canned(status: 206, body: "package", headers: ["Content-Range": "bytes 0-6/9000"])
     let files: any FileSource = client(transport)

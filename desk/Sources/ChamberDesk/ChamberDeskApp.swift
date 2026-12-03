@@ -18,7 +18,8 @@ struct ChamberDeskApp: App {
                 let client = APIClient(address: address)
                 let server = address.baseURL
                 let model = WorkspaceModel(
-                    sidebar: SidebarModel(sessions: client, events: EventSocket(address: address)), history: client,
+                    sidebar: SidebarModel(sessions: client, events: EventSocket(address: address), search: client),
+                    history: client,
                     actions: client, answers: client, starter: client, settings: client,
                     completions: client, files: client, pictures: client,
                     shrink: { Thumbnail.shrink($0) }, keeper: client, seen: client, notifier: Self.notifier,

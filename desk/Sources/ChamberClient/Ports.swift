@@ -7,6 +7,7 @@ import Foundation
 // the real server behind them.
 
 extension APIClient: SessionsSource {}
+extension APIClient: MessageSearch {}
 
 extension APIClient: HistorySource {
     public func latest(of session: SessionID) async throws -> HistoryPage {

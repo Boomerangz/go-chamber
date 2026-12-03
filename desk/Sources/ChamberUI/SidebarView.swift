@@ -43,6 +43,7 @@ public struct SidebarView: View {
                 StartPanel(model: start)
                 Hairline()
             }
+            SearchField(model: model)
             ScrollView {
                 if let now {
                     lines(at: now)
@@ -75,8 +76,8 @@ public struct SidebarView: View {
         let rows = model.rows(now: now, calendar: calendar)
         return LazyVStack(alignment: .leading, spacing: 0) {
             if let failure = model.loadFailure {
-                LoadFailed(reason: failure) { Task { await model.reload() } }
-            } else if rows.isEmpty {
+                LoadFailed(text: "Couldn't load sessions: \(failure)") { Task { await model.reload() } }
+            } else if rows.isEmpty, !model.isSearching {
                 if model.isLoaded {
                     Text("No sessions yet").font(Theme.sans(Theme.Size.small)).foregroundStyle(Theme.ink3)
                         .padding(.vertical, 18)
@@ -99,7 +100,7 @@ public struct SidebarView: View {
             Text("Pinned").font(Theme.sans(Theme.Size.meta)).foregroundStyle(Theme.ink)
                 .frame(height: 26).padding(.leading, 23)
         case .project(let project):
-            ProjectHeading(project: project, start: start) { model.fold(project.cwd) }
+            ProjectHeading(project: project, start: start, held: model.isSearching) { model.fold(project.cwd) }
                 .padding(.top, first ? 0 : 12)
         case .bucket(_, let bucket):
             Outlined {
@@ -111,8 +112,23 @@ public struct SidebarView: View {
                 SessionRowView(line: session, keeping: keeping, pointed: session.id == pointed) { open(session.id) }
             }
         case .archivedHeading(let line):
-            ArchivedHeading(line: line) { model.foldArchived() }
+            ArchivedHeading(line: line, held: model.isSearching) { model.foldArchived() }
                 .padding(.top, first ? 0 : 12)
+        case .note(.searching):
+            LoadingLine(text: SearchNote.searching.text)
+        case .note(.failed(let reason)):
+            LoadFailed(text: SearchNote.failed(reason).text) { model.retrySearch() }
+        case .note(let note):
+            Text(note.text).font(Theme.sans(Theme.Size.small)).foregroundStyle(Theme.ink3)
+                .padding(.vertical, 18)
+        case .messagesHeading:
+            VStack(alignment: .leading, spacing: 0) {
+                if !first { Hairline().padding(.top, 12) }
+                Text("In messages").font(Theme.sans(Theme.Size.meta)).foregroundStyle(Theme.ink)
+                    .frame(height: 26).padding(.top, first ? 0 : 8).padding(.leading, 2)
+            }
+        case .messageHit(let hit):
+            MessageHitRow(line: hit) { open(hit.id) }
         case .more(let cwd, let hidden):
             Button(hidden > 0 ? "Show \(hidden) older" : "Show less") {
                 model.show(hidden > 0 ? .all : .recent, in: cwd)
@@ -137,9 +153,122 @@ private struct Outlined<Content: View>: View {
     }
 }
 
+/// The field the owner types in what they look for: the list narrows as
+/// they type, and Escape or the cross clears it.
+private struct SearchField: View {
+    let model: SidebarModel
+    @State private var focused = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Theme.ink3)
+                .frame(width: 14)
+            LineField(
+                label: "Search sessions",
+                text: Binding(get: { model.query }, set: { model.query = $0 }),
+                prompt: "Search sessions",
+                font: Theme.Paint.sans(Theme.Size.small),
+                focus: { focused = $0 },
+                // Escape in an empty field is the window's.
+                cancel: model.query.isEmpty ? nil : { model.query = "" })
+            if !model.query.isEmpty {
+                Button {
+                    model.query = ""
+                } label: {
+                    Image(systemName: "xmark").font(.system(size: 9, weight: .medium))
+                        .foregroundStyle(Theme.ink3)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Clear search")
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .frame(height: 30)
+        .padding(.horizontal, 2)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(focused ? Theme.act : Theme.ruleStrong).frame(height: 1)
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 6)
+        .help("Search sessions")
+    }
+}
+
+/// A session the server found by what was said in it: its name, the words
+/// around the match, and where it works.
+private struct MessageHitRow: View {
+    let line: MessageHitLine
+    let open: () -> Void
+    @State private var hovered = false
+
+    var body: some View {
+        Button(action: open) {
+            HStack(alignment: .firstTextBaseline, spacing: 9) {
+                AgentGlyph(agent: line.session.agent)
+                    .fill(Theme.ink3, style: FillStyle(eoFill: true))
+                    .frame(width: 12, height: 12)
+                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1.5 }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(line.title)
+                        .font(Theme.sans(Theme.Size.small, .medium))
+                        .foregroundStyle(line.active ? Theme.ink : Theme.ink2)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Text(snippet)
+                        .font(Theme.sans(Theme.Size.meta))
+                        .foregroundStyle(Theme.ink2)
+                        .lineSpacing(2)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(line.meta)
+                        .font(Theme.sans(Theme.Size.label))
+                        .foregroundStyle(Theme.ink3)
+                        .lineLimit(1)
+                        .help(line.session.cwd)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.corner)
+                    .fill(line.active ? Theme.paper3 : hovered ? Theme.paper2 : .clear)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovered = $0 }
+        .padding(.vertical, 0.5)
+        .accessibilityLabel(line.title)
+        .accessibilityValue(line.snippet.map(\.text).joined())
+        .accessibilityAddTraits(line.active ? .isSelected : [])
+    }
+
+    /// The words that matched stand on a darker ground over an ink rule.
+    private var snippet: AttributedString {
+        var out = AttributedString()
+        for part in line.snippet {
+            var piece = AttributedString(part.text)
+            if part.match {
+                piece.backgroundColor = Theme.paper3
+                piece.foregroundColor = Theme.ink
+                piece.underlineStyle = .single
+            }
+            out += piece
+        }
+        return out
+    }
+}
+
 private struct ProjectHeading: View {
     let project: ProjectLine
     let start: StartModel?
+    /// The list shows what a search found: there is nothing to fold.
+    var held = false
     let fold: () -> Void
 
     var body: some View {
@@ -182,6 +311,7 @@ private struct ProjectHeading: View {
                     .foregroundStyle(Theme.ink3)
                     .rotationEffect(.degrees(project.mode == .collapsed ? -90 : 0))
                     .frame(width: 14)
+                    .opacity(held ? 0.4 : 1)
                 HStack(spacing: 0) {
                     Text(project.name).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle)
                     Text("/").foregroundStyle(Theme.ink3)
@@ -216,6 +346,7 @@ private struct ProjectHeading: View {
 /// the owner among them.
 private struct ArchivedHeading: View {
     let line: ArchivedLine
+    var held = false
     let fold: () -> Void
 
     var body: some View {
@@ -226,6 +357,7 @@ private struct ArchivedHeading: View {
                     .foregroundStyle(Theme.ink3)
                     .rotationEffect(.degrees(line.open ? 0 : -90))
                     .frame(width: 14)
+                    .opacity(held ? 0.4 : 1)
                 Text("Archived").font(Theme.sans(Theme.Size.meta)).foregroundStyle(Theme.ink)
                 Text("(\(line.count))").font(Theme.sans(Theme.Size.label)).foregroundStyle(Theme.ink3)
                 if line.waiting > 0 {
@@ -501,12 +633,12 @@ struct LoadingLine: View {
 
 /// A load that failed says so in red, with a way to try again.
 private struct LoadFailed: View {
-    let reason: String
+    let text: String
     let retry: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Couldn't load sessions: \(reason)")
+            Text(text)
                 .font(Theme.sans(Theme.Size.small))
                 .foregroundStyle(Theme.bad)
                 .fixedSize(horizontal: false, vertical: true)
