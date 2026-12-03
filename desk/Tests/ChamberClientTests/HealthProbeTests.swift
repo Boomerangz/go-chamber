@@ -50,3 +50,10 @@ private func probe(_ transport: Canned) async -> ProbeResult {
         #expect(await probe(Canned(failure: CancellationError())) == .unreachable("cancelled"))
     }
 }
+
+@Test func healthFromBeforeProtocolNumberingStillConnects() async {
+    #expect(await probe(Canned(body: #"{"status":"ok"}"#)) == .ok(protocolVersion: 0))
+    #expect(
+        await probe(Canned(body: #"{"status":"ok","protocol":"bad"}"#))
+            == .notChamber("it does not answer as the API does"))
+}

@@ -84,3 +84,29 @@ public enum WireCoding {
         return base.addingTimeInterval(fraction)
     }
 }
+
+/// Servers predating numbered protocols omitted the field from both handshakes.
+extension Wire {
+    public static let unversionedProtocol = 0
+}
+
+private enum HandshakeKey: String, CodingKey { case status, type, version, `protocol` }
+
+extension Health {
+    public init(from decoder: any Decoder) throws {
+        let fields = try decoder.container(keyedBy: HandshakeKey.self)
+        status = try fields.decode(String.self, forKey: .status)
+        self.protocol =
+            fields.contains(.protocol) ? try fields.decode(Int.self, forKey: .protocol) : Wire.unversionedProtocol
+    }
+}
+
+extension ServerVersionFrame {
+    public init(from decoder: any Decoder) throws {
+        let fields = try decoder.container(keyedBy: HandshakeKey.self)
+        type = try fields.decode(String.self, forKey: .type)
+        version = try fields.decode(String.self, forKey: .version)
+        self.protocol =
+            fields.contains(.protocol) ? try fields.decode(Int.self, forKey: .protocol) : Wire.unversionedProtocol
+    }
+}

@@ -33,3 +33,8 @@ import Testing
     #expect(SocketEnd(closeCode: 4001, reason: "missed events; reconnect") == .lagged)
     #expect(SocketEnd(closeCode: 1001, reason: "going away") == .closed(code: 1001, reason: "going away"))
 }
+
+@Test func helloFromBeforeProtocolNumberingStillOpensTheSocket() throws {
+    let frame = try SocketFrame(json: Data(#"{"type":"server.version","version":"legacy-build"}"#.utf8))
+    #expect(frame == .serverVersion(ServerVersionFrame(type: "server.version", version: "legacy-build", protocol: 0)))
+}

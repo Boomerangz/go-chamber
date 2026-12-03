@@ -681,7 +681,9 @@ private struct VersionNotice: View {
             .font(Theme.sans(Theme.Size.small, .medium))
             .foregroundStyle(Theme.req)
             Text(
-                "It speaks protocol \(mismatch.server), the app protocol \(mismatch.client). Some things may be shown wrong until both are updated."
+                mismatch.server == Wire.unversionedProtocol
+                    ? "This server does not report a protocol version. Some features may be unavailable."
+                    : "It speaks protocol \(mismatch.server), the app protocol \(mismatch.client). Some things may be shown wrong until both are updated."
             )
             .font(Theme.sans(Theme.Size.label))
             .foregroundStyle(Theme.ink2)
