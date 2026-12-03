@@ -160,12 +160,10 @@ private func said(_ model: WorkspaceModel) -> [String] {
 @MainActor @Test func aRefusedMessageComesBackToBeSentAgain() async throws {
     try await withServer { server in
         try await desk(on: server) { model, composer in
-            // The session is removed behind the window's back.
-            let gone = composer.sessionID
-            var request = URLRequest(url: server.address.baseURL.appending(path: "api/sessions/\(gone)"))
-            request.httpMethod = "DELETE"
-            request.setValue("Bearer \(server.address.token)", forHTTPHeaderField: "Authorization")
-            _ = try await URLSession.shared.data(for: request)
+            // The session's folder is removed behind the window's back: no
+            // agent starts where there is nothing. (A session that is
+            // deleted leaves the window, and nothing is typed into it.)
+            try FileManager.default.removeItem(atPath: try server.folder("alpha"))
 
             composer.text = "anyone there?"
             model.submit()

@@ -71,7 +71,7 @@ struct Workspace: View {
     var body: some View {
         HStack(spacing: 0) {
             SidebarView(
-                model: model.sidebar, start: model.start, now: now, open: { model.open($0) },
+                model: model.sidebar, start: model.start, keeping: model.keeping, now: now, open: { model.open($0) },
                 changeServer: changeServer
             )
             .frame(width: 300)

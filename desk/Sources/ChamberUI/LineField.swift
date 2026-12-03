@@ -20,6 +20,8 @@ struct LineField: NSViewRepresentable {
     var submit: () -> Void = {}
     /// Told when it takes the keyboard and when it gives it up.
     var focus: (Bool) -> Void = { _ in }
+    /// Escape was pressed in it. Without one, Escape is the window's.
+    var cancel: (() -> Void)?
 
     static func height(of font: NSFont) -> CGFloat {
         ceil(NSLayoutManager().defaultLineHeight(for: font))
@@ -86,6 +88,14 @@ struct LineField: NSViewRepresentable {
 
         @objc func submitted() {
             parent.submit()
+        }
+
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            guard selector == #selector(NSResponder.cancelOperation(_:)), let cancel = parent.cancel else {
+                return false
+            }
+            cancel()
+            return true
         }
     }
 }

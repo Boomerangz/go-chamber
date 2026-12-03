@@ -59,6 +59,10 @@ public final class SidebarModel {
     public private(set) var serverVersion: String?
     public private(set) var versionMismatch: VersionMismatch?
     public private(set) var sidebar = Sidebar(groups: [])
+    /// The sessions put away, latest first, with their subagents.
+    public private(set) var archived: [SessionNode] = []
+    /// The fold they lie under is open.
+    public private(set) var archivedOpen = false
     /// Finished turns nobody looked at, the open session aside.
     public private(set) var unseenCount = 0
     /// Requests and owed answers waiting for the owner.
@@ -101,6 +105,8 @@ public final class SidebarModel {
     private var projectOrder = StableOrder()
     /// The projects the owner folded or unfolded.
     private var modes: [String: SessionGroup.Mode] = [:]
+    /// The open session lay in the archive when the list was last drawn.
+    private var openWasArchived = false
     private var loads = 0
     private var reloading: Task<Void, Never>?
     /// The way to speak on the open connection, once the server greeted it.
@@ -192,6 +198,12 @@ public final class SidebarModel {
         refresh()
     }
 
+    /// Drops a session the server said it deleted, with its subagents.
+    public func forget(_ id: SessionID) {
+        live.forget(id)
+        refresh()
+    }
+
     /// Every session the server listed, archived ones too.
     public var listed: [SessionSnapshot] { live.sessions }
 
@@ -227,9 +239,17 @@ public final class SidebarModel {
 
     /// The sidebar as lines, top to bottom, for the time being now.
     public func rows(now: Date, calendar: Calendar = .current) -> [SidebarRow] {
-        SidebarRows.rows(of: sidebar, modes: modes, activeID: activeID, now: now, calendar: calendar) { [live] in
+        SidebarRows.rows(
+            of: sidebar, modes: modes, activeID: activeID, now: now, calendar: calendar, archived: archived,
+            archivedOpen: archivedOpen
+        ) { [live] in
             live.waiting(for: $0.id)
         }
+    }
+
+    /// Folds what is put away, or unfolds it.
+    public func foldArchived() {
+        archivedOpen.toggle()
     }
 
     /// Folds a project away, or brings a folded one back to its latest.
@@ -291,7 +311,21 @@ public final class SidebarModel {
         let groups = projectOrder.arrange(SessionList.groups(live.sessions), by: \.cwd)
         let next = Sidebar(groups: groups) { [live] in live.waiting(for: $0.id) }
         if next != sidebar { sidebar = next }
+        let away = SessionList.archived(live.sessions)
+        if away != archived { archived = away }
+        // The sidebar shows where the owner is: the fold opens when the
+        // open session comes to lie under it, and is theirs to close.
+        let inside = activeID.map { id in away.contains { $0.contains(id) } } ?? false
+        if inside, !openWasArchived { archivedOpen = true }
+        openWasArchived = inside
         unseenCount = SessionList.unseenCount(live.sessions, activeID: activeID)
         waitingCount = live.waitingCount
+    }
+}
+
+extension SessionNode {
+    /// The session or one of the subagents under it.
+    func contains(_ id: SessionID) -> Bool {
+        session.id == id || children.contains { $0.contains(id) }
     }
 }

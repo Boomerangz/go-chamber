@@ -372,3 +372,43 @@ private func client(_ transport: Canned, base: String = "http://chamber.test:777
     let files: any FileSource = client(Canned(failure: URLError(.cancelled)))
     await #expect(throws: CancellationError.self) { _ = try await files.file("a.txt", in: "s1", upTo: 10) }
 }
+
+@Test func aSessionIsNamedPinnedAndPutAwayEachByItsOwnCall() async throws {
+    let transport = Canned(body: #"{"id":"s1","agent":"claude","cwd":"/p","status":"idle","title":"The plan"}"#)
+    let api = client(transport)
+    #expect(try await api.rename("s1", to: "The plan").title == "The plan")
+    #expect(try await api.setPinned(true, of: "s1").id == "s1")
+    #expect(try await api.setPinned(false, of: "s1").id == "s1")
+    #expect(try await api.archive("s1").id == "s1")
+    #expect(try await api.unarchive("s1").id == "s1")
+    let sent = transport.requests
+    #expect(
+        sent.map { "\($0.httpMethod ?? "") \($0.url?.path ?? "")" } == [
+            "POST /api/sessions/s1/title", "POST /api/sessions/s1/pin", "POST /api/sessions/s1/pin",
+            "POST /api/sessions/s1/archive", "POST /api/sessions/s1/unarchive",
+        ])
+    #expect(
+        try WireCoding.decoder.decode(SetTitle.self, from: try #require(sent[0].httpBody))
+            == SetTitle(title: "The plan"))
+    #expect(
+        try WireCoding.decoder.decode(SetPinned.self, from: try #require(sent[1].httpBody)) == SetPinned(pinned: true))
+    // Unpinning says so: the server refuses a body that leaves it out.
+    #expect(String(decoding: try #require(sent[2].httpBody), as: UTF8.self) == #"{"pinned":false}"#)
+    #expect(sent[3].httpBody == nil)
+    #expect(sent[4].httpBody == nil)
+}
+
+@Test func aSessionIsDeletedAtItsAddressAndNothingIsRead() async throws {
+    let transport = Canned(status: 204, body: "")
+    try await client(transport).delete("s1")
+    let request = try #require(transport.requests.first)
+    #expect(request.httpMethod == "DELETE")
+    #expect(request.url?.path == "/api/sessions/s1")
+}
+
+@Test func aSessionThatMayNotBeDeletedSaysWhy() async {
+    let transport = Canned(status: 409, body: #"{"error":"session is busy"}"#)
+    await #expect(throws: APIError.refused(status: 409, message: "session is busy", code: nil)) {
+        try await client(transport).delete("s1")
+    }
+}

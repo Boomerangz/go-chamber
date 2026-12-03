@@ -512,3 +512,80 @@ private func state(_ seq: Int, _ session: SessionSnapshot) -> SocketFrame {
         #expect(!bench.model.presence.isWatching("b"))
     }
 }
+
+@MainActor @Suite struct WhatIsPutAway {
+    private func away(_ id: String, parentId: String? = nil) -> SessionSnapshot {
+        SessionSnapshot(
+            id: id, agent: .claude, cwd: "/p/alpha", parentId: parentId, status: .idle,
+            archivedAt: parentId == nil ? Date(timeIntervalSince1970: 1_800_000_000) : nil)
+    }
+
+    private func online(_ listed: [SessionSnapshot]) async throws -> Bench {
+        let bench = Bench()
+        bench.server.listed = listed
+        try await eventually("a connection") { bench.events.connections == 1 }
+        bench.events.hello()
+        try await eventually("the list") { bench.model.isLoaded }
+        return bench
+    }
+
+    private func brief(_ bench: Bench) -> [String] {
+        bench.model.rows(now: Date(timeIntervalSince1970: 1_800_000_600)).map { row in
+            switch row {
+            case .archivedHeading(let line): "Archived (\(line.count))" + (line.open ? "" : " folded")
+            case .session(let line): line.id
+            case .project(let line): line.name
+            default: row.id
+            }
+        }
+    }
+
+    @Test func itLiesUnderAFoldTheOwnerOpens() async throws {
+        let bench = try await online([s("a"), away("old")])
+        defer { bench.stop() }
+        #expect(bench.model.archived.map(\.session.id) == ["old"])
+        #expect(!bench.model.archivedOpen)
+        #expect(brief(bench) == ["alpha", "a", "Archived (1) folded"])
+        bench.model.foldArchived()
+        #expect(bench.model.archivedOpen)
+        #expect(brief(bench) == ["alpha", "a", "Archived (1)", "old"])
+        bench.model.foldArchived()
+        #expect(brief(bench) == ["alpha", "a", "Archived (1) folded"])
+    }
+
+    /// The sidebar always shows where the owner is.
+    @Test func theFoldOpensWhenTheOpenSessionLiesInIt() async throws {
+        let bench = try await online([s("a"), away("old"), away("kid", parentId: "old")])
+        defer { bench.stop() }
+        bench.model.activeID = "kid"
+        #expect(bench.model.archivedOpen)
+        // The owner may fold it over the open one, and it stays so.
+        bench.model.foldArchived()
+        #expect(!bench.model.archivedOpen)
+        bench.events.send(state(1, s("a", status: .running)))
+        try await eventually("the event") { bench.model.session("a")?.status == .running }
+        #expect(!bench.model.archivedOpen)
+    }
+
+    @Test func theFoldOpensWhenTheOpenSessionIsPutAway() async throws {
+        let bench = try await online([s("a"), s("b")])
+        defer { bench.stop() }
+        bench.model.activeID = "a"
+        #expect(!bench.model.archivedOpen)
+        bench.model.learn(away("a"))
+        #expect(bench.model.archived.map(\.session.id) == ["a"])
+        #expect(bench.model.archivedOpen)
+        // Another one put away does not open what the owner folded.
+        bench.model.foldArchived()
+        bench.model.learn(away("b"))
+        #expect(!bench.model.archivedOpen)
+    }
+
+    @Test func aSessionTheOwnerDeletedLeavesAtOnce() async throws {
+        let bench = try await online([s("a"), s("b")])
+        defer { bench.stop() }
+        bench.model.forget("a")
+        #expect(bench.model.listed.map(\.id) == ["b"])
+        #expect(bench.model.sidebar.projects.first?.count == 1)
+    }
+}

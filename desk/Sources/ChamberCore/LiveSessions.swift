@@ -42,6 +42,12 @@ public struct LiveSessions: Equatable, Sendable {
         replace(session)
     }
 
+    /// Drops a session the server said it deleted, with its subagents. The
+    /// socket says the same, a moment later.
+    public mutating func forget(_ id: SessionID) {
+        remove(id)
+    }
+
     /// A new connection numbers nothing in common with the last one: its
     /// first event per session is not a hole.
     public mutating func connected() {

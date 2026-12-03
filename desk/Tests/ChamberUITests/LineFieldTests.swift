@@ -109,4 +109,32 @@ import Testing
         #expect(field.stringValue == "token")
         #expect(field.frame.height == LineField.height(of: faces[0]))
     }
+
+    /// Escape gives up what is typed, where the form has a way to.
+    @Test func escapeIsHandedToTheFormThatAsksForIt() throws {
+        let words = Words()
+        var gaveUp = 0
+        var field = line(words, font: faces[0])
+        field.cancel = { gaveUp += 1 }
+        let hosting = host(field)
+        let shown = try #require(self.field(in: hosting))
+        let delegate = try #require(shown.delegate)
+        let editor = NSTextView()
+        #expect(
+            delegate.control?(shown, textView: editor, doCommandBy: #selector(NSResponder.cancelOperation(_:))) == true)
+        #expect(gaveUp == 1)
+        // Any other key is the field's own.
+        #expect(
+            delegate.control?(shown, textView: editor, doCommandBy: #selector(NSResponder.moveLeft(_:))) == false)
+        #expect(gaveUp == 1)
+    }
+
+    @Test func aFormWithNoWayToGiveUpLeavesEscapeToTheWindow() throws {
+        let hosting = host(line(Words(), font: faces[0]))
+        let shown = try #require(self.field(in: hosting))
+        let delegate = try #require(shown.delegate)
+        #expect(
+            delegate.control?(shown, textView: NSTextView(), doCommandBy: #selector(NSResponder.cancelOperation(_:)))
+                == false)
+    }
 }

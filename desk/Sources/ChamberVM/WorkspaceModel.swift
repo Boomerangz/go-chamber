@@ -42,6 +42,8 @@ public final class WorkspaceModel {
     public private(set) var viewer: FileViewerModel?
     /// The pictures of the owner's messages, small, for every session seen.
     public let pictures: PictureShelf
+    /// The housekeeping of the list.
+    public let keeping: KeepingModel
 
     @ObservationIgnored private let history: any HistorySource
     @ObservationIgnored private let actions: any SessionActions
@@ -76,6 +78,7 @@ public final class WorkspaceModel {
         completions: any CompletionSource = NoCompletions(), files: any FileSource = NoFiles(),
         pictures: any PictureSource = NoPictures(),
         shrink: @escaping @Sendable (Data) -> Data? = { $0 },
+        keeper: any SessionKeeper = NoKeeper(),
         notifier: any OwnerNotifier = NoNotices(),
         startKeeper: any StartKeeper = MemoryStart(),
         drafts: any DraftKeeper = MemoryDrafts(), lastOpen: SessionID? = nil,
@@ -98,6 +101,8 @@ public final class WorkspaceModel {
         self.remember = remember
         self.sleep = sleep
         start = StartModel(starter: starter, keeper: startKeeper, sidebar: sidebar)
+        keeping = KeepingModel(keeper: keeper, sidebar: sidebar, sleep: sleep)
+        keeping.gone = { [weak self] _ in self?.leaveIfGone() }
         // A session says nothing until its first turn: the list is asked,
         // and the new one is opened.
         start.started = { [weak self] session in
@@ -212,6 +217,15 @@ public final class WorkspaceModel {
         open(id)
     }
 
+    /// The open session was deleted, or the one it is a subagent of:
+    /// there is nothing to show of it.
+    private func leaveIfGone() {
+        guard let id = sidebar.activeID, sidebar.session(id) == nil else { return }
+        close()
+        // Its transcript is of no use to anyone.
+        kept.remove(id)
+    }
+
     /// Ends the visit to the open session, keeping a whole transcript for
     /// the next one.
     private func leave() {
@@ -235,6 +249,10 @@ public final class WorkspaceModel {
             transcript?.receive(event)
             follow(event)
             tell(event)
+            if event.type == .sessionRemoved {
+                keeping.forget(event.sessionId)
+                leaveIfGone()
+            }
             if event.request != nil || event.type == .sessionRemoved { followRequests() }
         case .presence:
             break

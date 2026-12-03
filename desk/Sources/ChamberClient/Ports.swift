@@ -45,6 +45,8 @@ extension APIClient: SessionActions {
 
 extension APIClient: RequestAnswers {}
 
+extension APIClient: SessionKeeper {}
+
 extension APIClient: SessionStarter {
     public func start(_ agent: AgentKind, in folder: String) async throws -> SessionSnapshot {
         do {

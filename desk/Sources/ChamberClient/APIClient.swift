@@ -189,6 +189,32 @@ public struct APIClient: Sendable {
         _ = try await post("api/sessions/\(session)/requests/\(request)", answer)
     }
 
+    /// Names a session; an empty name takes its name away.
+    public func rename(_ session: SessionID, to title: String) async throws -> SessionSnapshot {
+        try await decode(post("api/sessions/\(session)/title", SetTitle(title: title)))
+    }
+
+    /// Pins a session to the top of the list, or lets it go.
+    public func setPinned(_ on: Bool, of session: SessionID) async throws -> SessionSnapshot {
+        try await decode(post("api/sessions/\(session)/pin", SetPinned(pinned: on)))
+    }
+
+    /// Puts a session away from the list.
+    public func archive(_ session: SessionID) async throws -> SessionSnapshot {
+        try await call("POST", "api/sessions/\(session)/archive")
+    }
+
+    /// Brings a session back to the list.
+    public func unarchive(_ session: SessionID) async throws -> SessionSnapshot {
+        try await call("POST", "api/sessions/\(session)/unarchive")
+    }
+
+    /// Removes go-chamber's record of a session and of its subagents. A
+    /// running turn is stopped first; the agent's own transcript stays.
+    public func delete(_ session: SessionID) async throws {
+        _ = try await send(request("DELETE", "api/sessions/\(session)"))
+    }
+
     // MARK: - Plumbing
 
     private func call<Answer: Decodable>(

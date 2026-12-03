@@ -92,14 +92,57 @@ let utc: Calendar = {
 private func session(
     _ id: String, _ title: String, agent: AgentKind = .claude, cwd: String = "/Users/me/Develop/go-chamber",
     status: SessionStatus = .detached, minutesAgo: Double, unseen: Bool = false, pinned: Bool? = nil,
-    parentId: String? = nil, branch: String? = nil
+    parentId: String? = nil, branch: String? = nil, archivedDaysAgo: Double? = nil
 ) -> SessionSnapshot {
     let at = noon.addingTimeInterval(-60 * minutesAgo)
     return SessionSnapshot(
         pinned: pinned, id: id, agent: agent, cwd: cwd, nativeId: "native-\(id)", parentId: parentId, status: status,
         title: title, activeAt: at,
         worktree: branch.map { Worktree(repo: cwd, path: "/w", branch: $0, base: "main") },
+        archivedAt: archivedDaysAgo.map { noon.addingTimeInterval(-86_400 * $0) },
         seen: unseen ? nil : Seen(at: at), endedAt: status == .running ? nil : at)
+}
+
+/// What was put away on earlier days: one with a subagent that went along.
+let putAway: [SessionSnapshot] = [
+    session("away1", "Спайк: транскрипт на TextKit 2", minutesAgo: 60 * 80, archivedDaysAgo: 2),
+    session("away1kid", "Measure 5k blocks", minutesAgo: 60 * 81, parentId: "away1"),
+    session("away2", "Old quota experiments", agent: .codex, minutesAgo: 60 * 300, archivedDaysAgo: 9),
+]
+
+/// Answers the list's housekeeping at once: a session put away comes back
+/// put away, and so on.
+struct CannedKeeper: SessionKeeper {
+    var sessions: [SessionSnapshot] = busyDay
+    var refusal: String?
+
+    private func changed(_ id: SessionID, _ change: (inout SessionSnapshot) -> Void) throws -> SessionSnapshot {
+        if let refusal { throw CannedRefusal(text: refusal) }
+        var session =
+            sessions.first { $0.id == id } ?? SessionSnapshot(id: id, agent: .claude, cwd: "/p", status: .idle)
+        change(&session)
+        return session
+    }
+
+    func rename(_ session: SessionID, to title: String) async throws -> SessionSnapshot {
+        try changed(session) { $0.title = title }
+    }
+    func setPinned(_ on: Bool, of session: SessionID) async throws -> SessionSnapshot {
+        try changed(session) { $0.pinned = on }
+    }
+    func archive(_ session: SessionID) async throws -> SessionSnapshot {
+        try changed(session) { $0.archivedAt = noon }
+    }
+    func unarchive(_ session: SessionID) async throws -> SessionSnapshot {
+        try changed(session) { $0.archivedAt = nil }
+    }
+    func delete(_ session: SessionID) async throws { _ = try changed(session) { _ in } }
+    func interrupt(_ session: SessionID) async throws { _ = try changed(session) { _ in } }
+}
+
+struct CannedRefusal: Error, CustomStringConvertible {
+    var text: String
+    var description: String { text }
 }
 
 /// A day's work: something pinned, something running with a subagent,
@@ -241,10 +284,54 @@ let filling = [
 @MainActor @Suite(.serialized, .enabled(if: Snapshot.canRender)) struct SidebarSnapshots {
     private let size = CGSize(width: 300, height: 520)
 
-    private func sidebar(_ staged: Staged) -> some View {
-        SidebarView(model: staged.model, now: noon, open: { _ in }, changeServer: {})
-            .environment(\.marksHoldStill, true)
-            .environment(\.calendar, utc)
+    private func sidebar(_ staged: Staged, keeping: KeepingModel? = nil, pointed: SessionID? = nil) -> some View {
+        SidebarView(
+            model: staged.model, keeping: keeping, now: noon, pointed: pointed, open: { _ in }, changeServer: {}
+        )
+        .environment(\.marksHoldStill, true)
+        .environment(\.calendar, utc)
+    }
+
+    private func keeping(_ staged: Staged, refusal: String? = nil) -> KeepingModel {
+        KeepingModel(keeper: CannedKeeper(refusal: refusal), sidebar: staged.model) { _ in
+            try? await Task.sleep(for: .seconds(3600))
+        }
+    }
+
+    /// What is put away, unfolded, with a request waiting in it; the row
+    /// the pointer is over offers its menu.
+    @Test(arguments: [false, true]) func whatIsPutAway(dark: Bool) async throws {
+        var waits = asking[0]
+        waits.sessionId = "away1kid"
+        let staged = try await Staged(Array(busyDay.prefix(4)) + putAway, waiting: [waits])
+        staged.model.activeID = "away2"
+        let verdict = try Snapshot.verify(
+            sidebar(staged, keeping: keeping(staged), pointed: "ask"),
+            named: dark ? "sidebar-archived-dark" : "sidebar-archived", size: size, dark: dark)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    /// A session being named in its row, over the fold of what is put
+    /// away and the word that one more just went there.
+    @Test func aSessionBeingNamedAndOneJustPutAway() async throws {
+        let staged = try await Staged(busyDay + putAway)
+        let keeping = keeping(staged)
+        keeping.archive("old")
+        for _ in 0..<5000 where keeping.word == nil { try await Task.sleep(for: .milliseconds(1)) }
+        keeping.beginRename("news")
+        keeping.name = "Wire constants, Swift side"
+        let verdict = try Snapshot.verify(sidebar(staged, keeping: keeping), named: "sidebar-renaming", size: size)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    @Test func somethingThatCouldNotBeDone() async throws {
+        let staged = try await Staged(busyDay)
+        let keeping = keeping(staged, refusal: "session is busy: a turn is running")
+        keeping.askDelete("run")
+        keeping.delete()
+        for _ in 0..<5000 where keeping.word == nil { try await Task.sleep(for: .milliseconds(1)) }
+        let verdict = try Snapshot.verify(sidebar(staged, keeping: keeping), named: "sidebar-refused", size: size)
+        #expect(verdict.matched, "\(verdict)")
     }
 
     @Test(arguments: [false, true]) func aBusyDay(dark: Bool) async throws {

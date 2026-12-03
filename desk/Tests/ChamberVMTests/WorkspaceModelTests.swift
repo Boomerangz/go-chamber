@@ -23,6 +23,7 @@ struct Room {
     let completions = ScriptedCompletions()
     let files = ScriptedFiles()
     let pictures = ScriptedPictures()
+    let keeper = ScriptedKeeper()
     let startMemory = MemoryStart()
     let drafts = Drafts()
     let sleep = ManualSleep()
@@ -47,7 +48,8 @@ struct Room {
         }
         let model = WorkspaceModel(
             sidebar: sidebar, history: history, actions: actions, answers: answers, starter: starter,
-            settings: settings, completions: completions, files: files, pictures: pictures, notifier: notifier,
+            settings: settings, completions: completions, files: files, pictures: pictures, keeper: keeper,
+            notifier: notifier,
             startKeeper: startMemory,
             drafts: drafts,
             lastOpen: lastOpen,
@@ -680,5 +682,72 @@ private func asks(_ seq: Int, _ request: Request, _ type: EventType = .requestOp
 extension [RecordedNotifier.Told] {
     fileprivate var shown: [Notice] {
         compactMap { if case .shown(let notice, _) = $0 { notice } else { nil } }
+    }
+}
+
+@MainActor @Suite struct KeepingTheListFromTheWindow {
+    @Test func theOpenSessionDeletedHereLeavesTheWindow() async throws {
+        let room = try await Room.online(listed: [listed("s1"), listed("s2")])
+        defer { room.stop() }
+        try await room.open("s1", with: [])
+        room.model.keeping.askDelete("s1")
+        room.model.keeping.delete()
+        try await eventually("gone") { room.model.sidebar.session("s1") == nil }
+        #expect(room.keeper.calls == [.delete("s1")])
+        #expect(room.model.transcript == nil)
+        #expect(room.model.composer == nil)
+        #expect(room.model.sidebar.activeID == nil)
+        #expect(room.memory.kept.last == .some(nil))
+    }
+
+    @Test func anotherSessionDeletedHereLeavesTheOpenOneAlone() async throws {
+        let room = try await Room.online(listed: [listed("s1"), listed("s2")])
+        defer { room.stop() }
+        try await room.open("s1", with: [])
+        room.model.keeping.askDelete("s2")
+        room.model.keeping.delete()
+        try await eventually("gone") { room.model.sidebar.session("s2") == nil }
+        #expect(room.model.transcript?.sessionID == "s1")
+        #expect(room.model.sidebar.activeID == "s1")
+    }
+
+    /// An open subagent goes with the session that spawned it.
+    @Test func theOpenSubagentOfADeletedSessionLeavesTheWindow() async throws {
+        var kid = listed("kid")
+        kid.parentId = "s1"
+        let room = try await Room.online(listed: [listed("s1"), kid])
+        defer { room.stop() }
+        try await room.open("kid", with: [])
+        room.model.keeping.askDelete("s1")
+        room.model.keeping.delete()
+        try await eventually("gone") { room.model.sidebar.listed.isEmpty }
+        #expect(room.model.transcript == nil)
+        #expect(room.model.sidebar.activeID == nil)
+    }
+
+    @Test func theOpenSessionDeletedElsewhereLeavesTheWindow() async throws {
+        let room = try await Room.online(listed: [listed("s1"), listed("s2")])
+        defer { room.stop() }
+        try await room.open("s1", with: [])
+        room.model.keeping.beginRename("s1")
+        room.events.send(.event(Event(seq: 1, sessionId: "s2", type: .sessionRemoved)))
+        try await eventually("the other one is gone") { room.model.sidebar.session("s2") == nil }
+        #expect(room.model.transcript?.sessionID == "s1")
+        #expect(room.model.keeping.renaming == "s1")
+        room.events.send(.event(Event(seq: 1, sessionId: "s1", type: .sessionRemoved)))
+        try await eventually("closed") { room.model.transcript == nil }
+        #expect(room.model.sidebar.activeID == nil)
+        // Nobody names what is not there.
+        #expect(room.model.keeping.renaming == nil)
+    }
+
+    @Test func theOpenSessionPutAwayStaysOpenAndShowsWhereItLies() async throws {
+        let room = try await Room.online(listed: [listed("s1"), listed("s2")])
+        defer { room.stop() }
+        try await room.open("s1", with: [])
+        room.model.keeping.archive("s1")
+        try await eventually("put away") { room.model.sidebar.archived.map(\.session.id) == ["s1"] }
+        #expect(room.model.transcript?.sessionID == "s1")
+        #expect(room.model.sidebar.archivedOpen)
     }
 }

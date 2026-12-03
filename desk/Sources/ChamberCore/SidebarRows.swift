@@ -26,8 +26,11 @@ public struct SessionLine: Equatable, Sendable, Identifiable {
     public var unseen: Bool
     /// The window shows this session.
     public var active: Bool
-    /// How long ago it was last active, in a few characters.
+    /// How long ago it was last active, in a few characters; of a session
+    /// put away, how long ago that was.
     public var age: String
+    /// It lies in the archive.
+    public var archived = false
 
     public var id: SessionID { session.id }
     public var title: String { SessionList.title(of: session) }
@@ -37,6 +40,21 @@ public struct SessionLine: Equatable, Sendable, Identifiable {
     public var branch: String? {
         guard let branch = session.worktree?.branch else { return nil }
         return branch.hasPrefix("chamber/") ? String(branch.dropFirst("chamber/".count)) : branch
+    }
+}
+
+/// The fold the sessions put away lie under.
+public struct ArchivedLine: Equatable, Sendable {
+    /// The sessions put away, not counting the subagents that went along.
+    public var count: Int
+    /// What waits for the owner inside, subagents included.
+    public var waiting: Int
+    public var open: Bool
+
+    public init(count: Int, waiting: Int, open: Bool) {
+        self.count = count
+        self.waiting = waiting
+        self.open = open
     }
 }
 
@@ -50,6 +68,8 @@ public enum SidebarRow: Equatable, Sendable, Identifiable {
     /// The fold under a project: hidden older sessions to show, or, with
     /// none hidden, the way back to the latest few.
     case more(cwd: String, hidden: Int)
+    /// The fold at the foot of the list.
+    case archivedHeading(ArchivedLine)
 
     public var id: String {
         switch self {
@@ -58,6 +78,7 @@ public enum SidebarRow: Equatable, Sendable, Identifiable {
         case .bucket(let cwd, let bucket): "bucket:\(bucket.label):\(cwd)"
         case .session(let line): "session:\(line.id)"
         case .more(let cwd, _): "more:\(cwd)"
+        case .archivedHeading: "archived"
         }
     }
 }
@@ -79,10 +100,12 @@ public enum SidebarRows {
     public static let recent = 5
 
     /// Lays the sidebar out as lines. modes holds the projects the owner
-    /// folded or unfolded; the others show their latest sessions.
+    /// folded or unfolded; the others show their latest sessions. What is
+    /// put away comes last, under a fold of its own.
     public static func rows(
         of sidebar: Sidebar, modes: [String: SessionGroup.Mode] = [:], activeID: SessionID? = nil, now: Date,
-        calendar: Calendar = .current, waiting: (SessionSnapshot) -> Int = { _ in 0 }
+        calendar: Calendar = .current, archived: [SessionNode] = [], archivedOpen: Bool = false,
+        waiting: (SessionSnapshot) -> Int = { _ in 0 }
     ) -> [SidebarRow] {
         withoutActuallyEscaping(waiting) { waiting in
             var layout = Layout(activeID: activeID, now: now, calendar: calendar, waiting: waiting)
@@ -92,6 +115,14 @@ public enum SidebarRows {
             }
             for group in sidebar.projects {
                 layout.add(group, mode: modes[group.cwd] ?? .recent)
+            }
+            if !archived.isEmpty {
+                let inside = archived.reduce(0) { $0 + layout.waiting(in: $1) }
+                layout.rows.append(
+                    .archivedHeading(ArchivedLine(count: archived.count, waiting: inside, open: archivedOpen)))
+                if archivedOpen {
+                    for node in archived { layout.add(node, depth: 0, archived: true) }
+                }
             }
             return layout.rows
         }
@@ -127,17 +158,20 @@ public enum SidebarRows {
             }
         }
 
-        mutating func add(_ node: SessionNode, depth: Int) {
+        /// One put away is no news, and tells when it was put away: a
+        /// subagent that went along tells when it last did something.
+        mutating func add(_ node: SessionNode, depth: Int, archived: Bool = false) {
             let session = node.session
             let own = waiting(session)
             let active = session.id == activeID
+            let since = (archived ? session.archivedAt : nil) ?? session.activeAt ?? session.createdAt
             rows.append(
                 .session(
                     SessionLine(
                         session: session, depth: depth, status: ShownStatus(of: session, waiting: own), waiting: own,
-                        unseen: !active && SessionList.isUnseen(session), active: active,
-                        age: RelativeTime.text(session.activeAt ?? session.createdAt, now: now, calendar: calendar))))
-            for child in node.children { add(child, depth: depth + 1) }
+                        unseen: !archived && !active && SessionList.isUnseen(session), active: active,
+                        age: RelativeTime.text(since, now: now, calendar: calendar), archived: archived)))
+            for child in node.children { add(child, depth: depth + 1, archived: archived) }
         }
 
         func waiting(in node: SessionNode) -> Int {

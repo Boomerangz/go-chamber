@@ -20,21 +20,25 @@ private let utc: Calendar = {
 
 private func s(
     _ id: String, status: SessionStatus = .idle, cwd: String = "/p/alpha", at: String? = "2026-09-25T11:00:00Z",
-    endedAt: String? = nil, pinned: Bool? = nil, parentId: String? = nil, branch: String? = nil
+    endedAt: String? = nil, pinned: Bool? = nil, parentId: String? = nil, branch: String? = nil,
+    archivedAt: String? = nil
 ) -> SessionSnapshot {
     SessionSnapshot(
         pinned: pinned, id: id, agent: .claude, cwd: cwd, parentId: parentId, status: status,
         activeAt: at.map(time),
         worktree: branch.map { Worktree(repo: "/p/alpha", path: "/w", branch: $0, base: "main") },
-        endedAt: endedAt.map(time))
+        archivedAt: archivedAt.map(time), endedAt: endedAt.map(time))
 }
 
 private func rows(
     _ sessions: [SessionSnapshot], modes: [String: SessionGroup.Mode] = [:], activeID: SessionID? = nil,
-    waiting: [SessionID: Int] = [:]
+    waiting: [SessionID: Int] = [:], archivedOpen: Bool = false
 ) -> [SidebarRow] {
     let sidebar = Sidebar(groups: SessionList.groups(sessions)) { waiting[$0.id, default: 0] }
-    return SidebarRows.rows(of: sidebar, modes: modes, activeID: activeID, now: now, calendar: utc) {
+    return SidebarRows.rows(
+        of: sidebar, modes: modes, activeID: activeID, now: now, calendar: utc,
+        archived: SessionList.archived(sessions), archivedOpen: archivedOpen
+    ) {
         waiting[$0.id, default: 0]
     }
 }
@@ -48,6 +52,7 @@ private func brief(_ rows: [SidebarRow]) -> [String] {
         case .bucket(_, let bucket): "— \(bucket.label)"
         case .session(let line): String(repeating: "  ", count: line.depth) + line.id
         case .more(_, let hidden): hidden > 0 ? "Show \(hidden) older" : "Show less"
+        case .archivedHeading(let line): "Archived (\(line.count))" + (line.open ? "" : " folded")
         }
     }
 }
@@ -172,5 +177,64 @@ private let seven = (1...7).map { s("s\($0)", at: "2026-09-\(25 - $0)T10:00:00Z"
         named.title = "Fix the login"
         #expect(line("a", in: rows([named]))?.title == "Fix the login")
         #expect(line("a", in: rows([s("a")]))?.title == "New Claude session")
+    }
+}
+
+// The cases of the web's ArchivedSessions.test.tsx.
+@Suite struct PutAway {
+    private let listed = [
+        s("live"), s("old", archivedAt: "2026-09-20T12:00:00Z"), s("older", archivedAt: "2026-09-01T12:00:00Z"),
+        s("kid", parentId: "old"),
+    ]
+
+    @Test func withNothingPutAwayThereIsNoSuchSection() {
+        #expect(brief(rows([s("live")])) == ["alpha/ (1)", "live"])
+    }
+
+    @Test func whatIsPutAwayIsCountedUnderAFoldAtTheFoot() {
+        #expect(brief(rows(listed)) == ["alpha/ (1)", "live", "Archived (2) folded"])
+    }
+
+    @Test func unfoldedItListsThemLatestPutAwayFirstWithTheirSubagents() {
+        #expect(
+            brief(rows(listed, archivedOpen: true))
+                == ["alpha/ (1)", "live", "Archived (2)", "old", "  kid", "older"])
+    }
+
+    @Test func aLineSaysWhenItWasPutAwayAndNothingOfNews() throws {
+        let all = rows(
+            [s("old", endedAt: "2026-09-25T11:30:00Z", archivedAt: "2026-09-20T12:00:00Z")], archivedOpen: true)
+        guard case .session(let line) = try #require(all.last) else {
+            Issue.record("not a session")
+            return
+        }
+        #expect(line.archived)
+        #expect(line.age == "5d ago")
+        #expect(!line.unseen)
+    }
+
+    @Test func aLineOfTheListIsNotOnePutAway() throws {
+        guard case .session(let line) = try #require(rows([s("live")]).last) else {
+            Issue.record("not a session")
+            return
+        }
+        #expect(!line.archived)
+    }
+
+    @Test func theFoldCountsWhatWaitsInside() throws {
+        let all = rows(listed, waiting: ["old": 1, "kid": 2, "live": 4])
+        guard case .archivedHeading(let line) = try #require(all.last) else {
+            Issue.record("not the fold")
+            return
+        }
+        #expect(line == ArchivedLine(count: 2, waiting: 3, open: false))
+    }
+
+    @Test func theOpenSessionIsMarkedThereToo() throws {
+        let all = rows(listed, activeID: "kid", archivedOpen: true)
+        let active = all.compactMap { row -> SessionID? in
+            if case .session(let line) = row, line.active { line.id } else { nil }
+        }
+        #expect(active == ["kid"])
     }
 }

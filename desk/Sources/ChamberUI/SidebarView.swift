@@ -9,20 +9,26 @@ import SwiftUI
 public struct SidebarView: View {
     private let model: SidebarModel
     private let start: StartModel?
+    private let keeping: KeepingModel?
     private let now: Date?
+    private let pointed: SessionID?
     private let open: (SessionID) -> Void
     private let changeServer: () -> Void
     @Environment(\.calendar) private var calendar
 
     /// now fixes the time the ages are counted from; without it they follow
     /// the clock. open is called with the session a pressed row stands for.
+    /// With keeping, a row has its menu; pointed is the row drawn as if the
+    /// pointer were over it.
     public init(
-        model: SidebarModel, start: StartModel? = nil, now: Date? = nil, open: @escaping (SessionID) -> Void,
-        changeServer: @escaping () -> Void
+        model: SidebarModel, start: StartModel? = nil, keeping: KeepingModel? = nil, now: Date? = nil,
+        pointed: SessionID? = nil, open: @escaping (SessionID) -> Void, changeServer: @escaping () -> Void
     ) {
         self.model = model
         self.start = start
+        self.keeping = keeping
         self.now = now
+        self.pointed = pointed
         self.open = open
         self.changeServer = changeServer
     }
@@ -45,10 +51,24 @@ public struct SidebarView: View {
                     TimelineView(.periodic(from: .now, by: 60)) { lines(at: $0.date) }
                 }
             }
+            if let keeping, let word = keeping.word {
+                Hairline()
+                WordLine(word: word, undo: { keeping.undo() }, dismiss: { keeping.dismiss() })
+            }
             Hairline()
             ConnectionLine(model: model, changeServer: changeServer)
         }
         .background(Theme.paper)
+        .alert(
+            keeping?.doomed.map(SessionList.deleteQuestion) ?? "",
+            isPresented: Binding(get: { keeping?.doomed != nil }, set: { _ in })
+        ) {
+            // Every way out of the question is one of these two.
+            Button("Delete", role: .destructive) { keeping?.delete() }
+            Button("Keep", role: .cancel) { keeping?.keep() }
+        } message: {
+            Text("The agent's transcript on disk stays.")
+        }
     }
 
     private func lines(at now: Date) -> some View {
@@ -88,8 +108,11 @@ public struct SidebarView: View {
             }
         case .session(let session):
             Outlined {
-                SessionRowView(line: session) { open(session.id) }
+                SessionRowView(line: session, keeping: keeping, pointed: session.id == pointed) { open(session.id) }
             }
+        case .archivedHeading(let line):
+            ArchivedHeading(line: line) { model.foldArchived() }
+                .padding(.top, first ? 0 : 12)
         case .more(let cwd, let hidden):
             Button(hidden > 0 ? "Show \(hidden) older" : "Show less") {
                 model.show(hidden > 0 ? .all : .recent, in: cwd)
@@ -189,14 +212,164 @@ private struct ProjectHeading: View {
     }
 }
 
+/// The fold over what is put away: how many sessions, and what waits for
+/// the owner among them.
+private struct ArchivedHeading: View {
+    let line: ArchivedLine
+    let fold: () -> Void
+
+    var body: some View {
+        Button(action: fold) {
+            HStack(spacing: 7) {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9, weight: .medium))
+                    .foregroundStyle(Theme.ink3)
+                    .rotationEffect(.degrees(line.open ? 0 : -90))
+                    .frame(width: 14)
+                Text("Archived").font(Theme.sans(Theme.Size.meta)).foregroundStyle(Theme.ink)
+                Text("(\(line.count))").font(Theme.sans(Theme.Size.label)).foregroundStyle(Theme.ink3)
+                if line.waiting > 0 {
+                    WaitingCount(count: line.waiting)
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(height: 26)
+            .padding(.horizontal, 2)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Archived, \(line.count)")
+        .accessibilityValue(line.open ? "expanded" : "collapsed")
+    }
+}
+
+/// What the list says about what was just done to it: where a session
+/// went, with the way back, or what could not be done.
+private struct WordLine: View {
+    let word: KeepingModel.Word
+    let undo: () -> Void
+    let dismiss: () -> Void
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(word.text)
+                .foregroundStyle(word.failed ? Theme.bad : Theme.ink2)
+                .lineLimit(word.failed ? 4 : 1)
+                .truncationMode(.tail)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if word.undo != nil {
+                Button("Undo", action: undo).buttonStyle(ChamberButton(.plain, small: true))
+            }
+            Button(action: dismiss) {
+                Image(systemName: "xmark").font(.system(size: 8, weight: .medium)).foregroundStyle(Theme.ink3)
+                    .frame(width: 18, height: 18).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Dismiss")
+        }
+        .font(Theme.sans(Theme.Size.label))
+        .padding(.leading, 14)
+        .padding(.trailing, 8)
+        .padding(.vertical, 7)
+    }
+}
+
 /// One session: the agent's mark, the title, then what it is doing and when.
-/// A row with more to say than fits takes that to a second line.
+/// A row with more to say than fits takes that to a second line. With
+/// keeping it has a menu, under the pointer's right button and under a
+/// button of its own, and its name is typed in place.
 struct SessionRowView: View {
     let line: SessionLine
+    var keeping: KeepingModel?
+    /// Drawn as if the pointer were over it.
+    var pointed = false
     let open: () -> Void
     @State private var hovered = false
 
     var body: some View {
+        Group {
+            if let keeping, keeping.renaming == line.id {
+                naming(keeping)
+            } else {
+                row
+            }
+        }
+        .padding(.vertical, 0.5)
+        .padding(.leading, CGFloat(line.depth) * 14)
+        .overlay(alignment: .topLeading) {
+            if line.depth > 0 {
+                Elbow().stroke(Theme.ruleStrong, lineWidth: 1)
+                    .frame(width: 7)
+                    .padding(.leading, CGFloat(line.depth) * 14 - 9)
+            }
+        }
+    }
+
+    /// The row with a field where its title was. Return gives the name,
+    /// and so does going elsewhere; Escape keeps the old one.
+    private func naming(_ keeping: KeepingModel) -> some View {
+        HStack(alignment: .center, spacing: 9) {
+            AgentGlyph(agent: line.session.agent)
+                .fill(Theme.ink3, style: FillStyle(eoFill: true))
+                .frame(width: 12, height: 12)
+            LineField(
+                label: "Session name",
+                text: Binding(get: { keeping.name }, set: { keeping.name = $0 }),
+                prompt: SessionList.title(of: line.session),
+                font: Theme.Paint.sans(Theme.Size.small, .medium),
+                focusOnAppear: true,
+                submit: { keeping.commitRename() },
+                focus: { if !$0 { keeping.commitRename() } },
+                cancel: { keeping.cancelRename() })
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: Theme.corner).fill(Theme.paper))
+        .overlay(RoundedRectangle(cornerRadius: Theme.corner).strokeBorder(Theme.ink, lineWidth: 1))
+    }
+
+    @ViewBuilder private var row: some View {
+        if let keeping {
+            button
+                .overlay(alignment: .topTrailing) {
+                    if hovered || pointed {
+                        Menu {
+                            offers(keeping)
+                        } label: {
+                            Image(systemName: "ellipsis").font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(Theme.ink3)
+                                .frame(width: 24, height: 24)
+                                .contentShape(Rectangle())
+                        }
+                        .menuStyle(.button)
+                        .buttonStyle(.plain)
+                        .menuIndicator(.hidden)
+                        .fixedSize()
+                        .background(RoundedRectangle(cornerRadius: Theme.corner).fill(Theme.paper2))
+                        .padding(.top, 2)
+                        .padding(.trailing, 4)
+                        .help("Actions")
+                        .accessibilityLabel("Actions for \(line.title)")
+                    }
+                }
+                .onHover { hovered = $0 }
+                .contextMenu { offers(keeping) }
+        } else {
+            button.onHover { hovered = $0 }
+        }
+    }
+
+    /// The session's menu: deleting stands apart from the rest.
+    @ViewBuilder private func offers(_ keeping: KeepingModel) -> some View {
+        ForEach(SessionList.offers(for: line.session), id: \.title) { offer in
+            if case .delete = offer { Divider() }
+            Button(offer.title) { keeping.choose(offer, for: line.id) }
+                .disabled(offer.isBlocked)
+        }
+    }
+
+    private var button: some View {
         Button(action: open) {
             HStack(alignment: .firstTextBaseline, spacing: 9) {
                 AgentGlyph(agent: line.session.agent)
@@ -221,21 +394,11 @@ struct SessionRowView: View {
             .padding(.vertical, 6)
             .background(
                 RoundedRectangle(cornerRadius: Theme.corner)
-                    .fill(line.active ? Theme.paper3 : hovered ? Theme.paper2 : .clear)
+                    .fill(line.active ? Theme.paper3 : hovered || pointed ? Theme.paper2 : .clear)
             )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .onHover { hovered = $0 }
-        .padding(.vertical, 0.5)
-        .padding(.leading, CGFloat(line.depth) * 14)
-        .overlay(alignment: .topLeading) {
-            if line.depth > 0 {
-                Elbow().stroke(Theme.ruleStrong, lineWidth: 1)
-                    .frame(width: 7)
-                    .padding(.leading, CGFloat(line.depth) * 14 - 9)
-            }
-        }
         .accessibilityLabel(line.title)
         .accessibilityValue(line.status.word)
         .accessibilityAddTraits(line.active ? .isSelected : [])
@@ -273,7 +436,8 @@ struct SessionRowView: View {
                     .overlay(Rectangle().strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [2, 2])))
                     .help("Forked from another session")
             }
-            Text(line.age)
+            // Of a session put away: how long ago that was.
+            Text(line.archived && line.session.archivedAt != nil ? "archived \(line.age)" : line.age)
         }
         .font(Theme.sans(Theme.Size.label))
         .foregroundStyle(Theme.ink3)

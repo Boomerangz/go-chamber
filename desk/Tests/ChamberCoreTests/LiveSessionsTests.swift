@@ -109,6 +109,20 @@ private func request(_ id: String, in session: String) -> Request {
         #expect(live.requests.map(\.id) == ["r2"])
     }
 
+    /// The server answered a delete: the list need not wait for the socket
+    /// to say the same.
+    @Test func aSessionTheOwnerDeletedGoesAtOnceWithItsSubagents() {
+        var live = LiveSessions()
+        live.finishLoad([s("a"), s("kid", parentId: "a"), s("b")])
+        live.loadRequests([request("r1", in: "kid"), request("r2", in: "b")])
+        live.forget("a")
+        #expect(live.sessions.map(\.id) == ["b"])
+        #expect(live.requests.map(\.id) == ["r2"])
+        // The socket's word about it afterwards changes nothing.
+        live.apply(Event(seq: 9, sessionId: "a", type: .sessionRemoved))
+        #expect(live.sessions.map(\.id) == ["b"])
+    }
+
     @Test func aSnapshotAfterRemovalIsANewSession() {
         var live = LiveSessions()
         live.finishLoad([s("a")])
