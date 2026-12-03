@@ -904,6 +904,99 @@ extension [RecordedNotifier.Told] {
     }
 }
 
+@MainActor @Suite struct GoingThroughTheListByKeys {
+    private func asks(_ id: String, in session: String) -> Request {
+        Request(id: id, sessionId: session, kind: .permission, title: "Run", state: .pending)
+    }
+
+    private func shelf() -> [SessionSnapshot] {
+        var pinned = listed("pin")
+        pinned.pinned = true
+        var beta = listed("b1")
+        beta.cwd = "/p/beta"
+        return [listed("a1"), listed("a2"), beta, pinned]
+    }
+
+    @Test func theNextAndThePreviousSessionAreThoseOfTheListAsItStands() async throws {
+        let room = try await Room.online(listed: shelf())
+        defer { room.stop() }
+        // Nothing open: down starts at the top, which is what is pinned.
+        room.model.step(1)
+        #expect(room.model.sidebar.activeID == "pin")
+        room.model.step(1)
+        #expect(room.model.sidebar.activeID == "a1")
+        room.model.step(1)
+        room.model.step(1)
+        #expect(room.model.sidebar.activeID == "b1")
+        // The end of the list is its end.
+        room.model.step(1)
+        #expect(room.model.sidebar.activeID == "b1")
+        room.model.step(-1)
+        #expect(room.model.sidebar.activeID == "a2")
+        #expect(room.model.transcript?.sessionID == "a2")
+    }
+
+    @Test func upFromNothingOpenStartsAtTheFoot() async throws {
+        let room = try await Room.online(listed: shelf())
+        defer { room.stop() }
+        room.model.step(-1)
+        #expect(room.model.sidebar.activeID == "b1")
+    }
+
+    @Test func whatAFoldHidesIsSteppedOver() async throws {
+        let room = try await Room.online(listed: shelf())
+        defer { room.stop() }
+        room.model.sidebar.fold("/p/alpha")
+        room.model.step(1)
+        room.model.step(1)
+        #expect(room.model.sidebar.activeID == "b1")
+        // While something is looked for, the steps go through what is found,
+        // which no fold hides.
+        room.model.sidebar.query = "/p/"
+        room.model.step(-1)
+        #expect(room.model.sidebar.activeID == "a2")
+    }
+
+    @Test func anEmptyListLeadsNowhere() async throws {
+        let room = try await Room.online()
+        defer { room.stop() }
+        room.model.step(1)
+        room.model.goToNextWaiting()
+        #expect(room.model.sidebar.activeID == nil)
+    }
+
+    @Test func theNextSessionThatWaitsIsGoneToRoundThoseThatDo() async throws {
+        let waiting = [asks("r1", in: "a2"), asks("r2", in: "pin"), asks("r3", in: "a2")]
+        let room = try await Room.online(listed: shelf(), waiting: waiting)
+        defer { room.stop() }
+        #expect(room.model.sidebar.waitingSessions == ["a2", "pin"])
+        room.model.goToNextWaiting()
+        #expect(room.model.sidebar.activeID == "a2")
+        room.model.goToNextWaiting()
+        #expect(room.model.sidebar.activeID == "pin")
+        room.model.goToNextWaiting()
+        #expect(room.model.sidebar.activeID == "a2")
+    }
+
+    @Test func theSearchFieldIsCalledAndTheListComesBackForIt() async throws {
+        let room = try await Room.online(listed: shelf())
+        defer { room.stop() }
+        #expect(room.model.showsSidebar)
+        room.model.toggleSidebar()
+        #expect(!room.model.showsSidebar)
+        #expect(!room.model.sidebar.wantsSearch)
+        room.model.searchSessions()
+        #expect(room.model.showsSidebar)
+        #expect(room.model.sidebar.wantsSearch)
+        // The field says when it has the keyboard.
+        room.model.sidebar.searchTaken()
+        #expect(!room.model.sidebar.wantsSearch)
+        room.model.toggleSidebar()
+        room.model.toggleSidebar()
+        #expect(room.model.showsSidebar)
+    }
+}
+
 @MainActor @Suite struct GoingByTheSwitcher {
     @Test func aChosenSessionOpensAndANewOneIsStartedWithItsAgent() async throws {
         var other = listed("s2")

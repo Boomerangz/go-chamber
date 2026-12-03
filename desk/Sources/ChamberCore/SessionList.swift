@@ -217,6 +217,22 @@ public enum SessionList {
         return fields.contains { $0.lowercased().contains(q) }
     }
 
+    /// The session a step down (1) or up (-1) the list leads to. The list
+    /// ends at its ends; from a session it does not show, or from none, a
+    /// step starts at the end it comes from.
+    public static func step(from current: SessionID?, in list: [SessionID], by step: Int) -> SessionID? {
+        guard let current, let at = list.firstIndex(of: current) else { return step > 0 ? list.first : list.last }
+        return list[min(list.count - 1, max(0, at + step))]
+    }
+
+    /// The next of the sessions that wait for the owner, after the open
+    /// one and round the list of them.
+    public static func nextWaiting(after current: SessionID?, among waiting: [SessionID]) -> SessionID? {
+        guard !waiting.isEmpty else { return nil }
+        let at = current.flatMap { waiting.firstIndex(of: $0) } ?? -1
+        return waiting[(at + 1) % waiting.count]
+    }
+
     /// The name shown for a session: its title (the first message by
     /// default) or a placeholder before anything was sent.
     public static func title(of session: SessionSnapshot) -> String {

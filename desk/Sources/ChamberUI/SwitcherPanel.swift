@@ -222,29 +222,49 @@ private struct SwitcherRow: View {
     }
 }
 
-/// The switcher of the window in front, for the menu's Go to Session.
-public struct SwitcherKey: FocusedValueKey {
-    public typealias Value = SwitcherModel
+/// The window in front, for the menus that move about in it.
+public struct WorkspaceKey: FocusedValueKey {
+    public typealias Value = WorkspaceModel
 }
 
 extension FocusedValues {
-    public var switcher: SwitcherModel? {
-        get { self[SwitcherKey.self] }
-        set { self[SwitcherKey.self] = newValue }
+    public var workspace: WorkspaceModel? {
+        get { self[WorkspaceKey.self] }
+        set { self[WorkspaceKey.self] = newValue }
     }
 }
 
-/// The Go menu: the quick switcher of the window in front.
+/// The Go menu, and the View menu's line for the list: the ways about the
+/// window in front by the keyboard.
 public struct GoCommands: Commands {
-    @FocusedValue(\.switcher) private var switcher
+    @FocusedValue(\.workspace) private var workspace
 
     public init() {}
 
     public var body: some Commands {
+        CommandGroup(before: .sidebar) {
+            Button(workspace?.showsSidebar == false ? "Show Sessions List" : "Hide Sessions List") {
+                workspace?.toggleSidebar()
+            }
+            .keyboardShortcut("s", modifiers: [.command, .control])
+            .disabled(workspace == nil)
+        }
         CommandMenu("Go") {
-            Button("Go to Session…") { switcher?.toggle() }
-                .keyboardShortcut("k", modifiers: .command)
-                .disabled(switcher == nil)
+            Group {
+                Button("Go to Session…") { workspace?.switcher.toggle() }
+                    .keyboardShortcut("k", modifiers: .command)
+                Button("Search Sessions") { workspace?.searchSessions() }
+                    .keyboardShortcut("f", modifiers: [.command, .shift])
+                Divider()
+                Button("Next Session") { workspace?.step(1) }
+                    .keyboardShortcut(.downArrow, modifiers: [.command, .option])
+                Button("Previous Session") { workspace?.step(-1) }
+                    .keyboardShortcut(.upArrow, modifiers: [.command, .option])
+                Button("Next Session That Needs You") { workspace?.goToNextWaiting() }
+                    .keyboardShortcut(.downArrow, modifiers: [.command, .option, .shift])
+                    .disabled(workspace?.sidebar.waitingSessions.isEmpty != false)
+            }
+            .disabled(workspace == nil)
         }
     }
 }

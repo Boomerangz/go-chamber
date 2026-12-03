@@ -146,6 +146,19 @@ public enum SidebarRows {
         }
     }
 
+    /// The sessions the lines show, top to bottom, each once: what the
+    /// keyboard steps through.
+    public static func sessions(in rows: [SidebarRow]) -> [SessionID] {
+        var seen: Set<SessionID> = []
+        return rows.compactMap { row -> SessionID? in
+            switch row {
+            case .session(let line): line.id
+            case .messageHit(let line): line.id
+            default: nil
+            }
+        }.filter { seen.insert($0).inserted }
+    }
+
     private struct Layout {
         var rows: [SidebarRow] = []
         let activeID: SessionID?

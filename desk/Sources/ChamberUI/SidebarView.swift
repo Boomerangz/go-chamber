@@ -172,7 +172,9 @@ private struct SearchField: View {
                 font: Theme.Paint.sans(Theme.Size.small),
                 focus: { focused = $0 },
                 // Escape in an empty field is the window's.
-                cancel: model.query.isEmpty ? nil : { model.query = "" })
+                cancel: model.query.isEmpty ? nil : { model.query = "" },
+                called: model.wantsSearch,
+                took: { model.searchTaken() })
             if !model.query.isEmpty {
                 Button {
                     model.query = ""

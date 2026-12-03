@@ -22,6 +22,9 @@ struct LineField: NSViewRepresentable {
     var focus: (Bool) -> Void = { _ in }
     /// Escape was pressed in it. Without one, Escape is the window's.
     var cancel: (() -> Void)?
+    /// It is called to the keyboard: it takes it and says so with took.
+    var called = false
+    var took: () -> Void = {}
     /// The down (1) or up (-1) arrow was pressed in it: for a field over a
     /// list. Without one, the arrows are the field's own.
     var move: ((Int) -> Void)?
@@ -67,6 +70,15 @@ struct LineField: NSViewRepresentable {
             line.onFocus = focus
             line.wantsFocus = focusOnAppear
         }
+        if called, !context.coordinator.answering {
+            // Once the view is laid out, and not while it is being updated.
+            context.coordinator.answering = true
+            DispatchQueue.main.async { [coordinator = context.coordinator] in
+                coordinator.answering = false
+                field.window?.makeFirstResponder(field)
+                coordinator.parent.took()
+            }
+        }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSTextField, context: Context) -> CGSize? {
@@ -76,6 +88,8 @@ struct LineField: NSViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, NSTextFieldDelegate {
         var parent: LineField
+        /// A call to the keyboard is being answered.
+        var answering = false
 
         init(_ parent: LineField) {
             self.parent = parent

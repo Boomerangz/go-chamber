@@ -102,6 +102,18 @@ public final class SidebarModel {
 
     /// Something is looked for: the list shows what was found, whole.
     public var isSearching: Bool { search.isOn }
+    /// The search field was called for and has not taken the keyboard yet.
+    public private(set) var wantsSearch = false
+
+    /// Calls the search field to the keyboard.
+    public func callSearch() {
+        wantsSearch = true
+    }
+
+    /// The search field has the keyboard.
+    public func searchTaken() {
+        wantsSearch = false
+    }
 
     /// The session the window shows.
     public var activeID: SessionID? {
@@ -258,6 +270,12 @@ public final class SidebarModel {
     /// the answer a turn cut short still owes.
     public func waiting(in id: SessionID) -> Int {
         live.waiting(for: id)
+    }
+
+    /// The sessions with requests waiting, in the order they first asked.
+    public var waitingSessions: [SessionID] {
+        var seen: Set<SessionID> = []
+        return live.requests.map(\.sessionId).filter { seen.insert($0).inserted }
     }
 
     /// Every request that waits, in any session.

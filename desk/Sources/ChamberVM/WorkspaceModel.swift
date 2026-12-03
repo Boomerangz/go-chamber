@@ -46,6 +46,8 @@ public final class WorkspaceModel {
     public let keeping: KeepingModel
     /// The quick switcher over the list.
     public let switcher: SwitcherModel
+    /// The list of sessions stands beside the open one.
+    public private(set) var showsSidebar = true
 
     @ObservationIgnored private let history: any HistorySource
     @ObservationIgnored private let actions: any SessionActions
@@ -137,6 +139,33 @@ public final class WorkspaceModel {
     public func run() async {
         Task { await start.load() }
         await sidebar.run()
+    }
+
+    /// Goes a session down (1) or up (-1) the list as it stands: what a
+    /// fold hides is stepped over.
+    public func step(_ step: Int) {
+        let shown = SidebarRows.sessions(in: sidebar.rows(now: Date()))
+        guard let next = SessionList.step(from: sidebar.activeID, in: shown, by: step) else { return }
+        open(next)
+    }
+
+    /// Goes to the next session that waits for the owner.
+    public func goToNextWaiting() {
+        guard let next = SessionList.nextWaiting(after: sidebar.activeID, among: sidebar.waitingSessions) else {
+            return
+        }
+        open(next)
+    }
+
+    /// Puts the list of sessions away, or brings it back.
+    public func toggleSidebar() {
+        showsSidebar.toggle()
+    }
+
+    /// Calls the list's search field to the keyboard, with the list.
+    public func searchSessions() {
+        showsSidebar = true
+        sidebar.callSearch()
     }
 
     /// Shows a session. The one already open stays as it is, unless its

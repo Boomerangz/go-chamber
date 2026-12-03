@@ -70,12 +70,14 @@ struct Workspace: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            SidebarView(
-                model: model.sidebar, start: model.start, keeping: model.keeping, now: now, open: { model.open($0) },
-                changeServer: changeServer
-            )
-            .frame(width: 300)
-            Rectangle().fill(Theme.rule).frame(width: 1)
+            if model.showsSidebar {
+                SidebarView(
+                    model: model.sidebar, start: model.start, keeping: model.keeping, now: now,
+                    open: { model.open($0) }, changeServer: changeServer
+                )
+                .frame(width: 300)
+                Rectangle().fill(Theme.rule).frame(width: 1)
+            }
             VStack(spacing: 0) {
                 if let notice {
                     Text(notice)
@@ -95,7 +97,7 @@ struct Workspace: View {
         }
         .background(WindowAttention { model.attend($0) })
         .focusedSceneValue(\.startSession, model.start)
-        .focusedSceneValue(\.switcher, model.switcher)
+        .focusedSceneValue(\.workspace, model)
         .environment(\.findTargets, finds)
         .focusedSceneValue(\.findTargets, finds)
     }

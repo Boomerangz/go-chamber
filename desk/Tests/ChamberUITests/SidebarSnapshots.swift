@@ -537,6 +537,14 @@ let filling = [
         #expect(verdict.matched, "\(verdict)")
     }
 
+    /// The list put away: the open session has the whole window.
+    @Test func theListPutAway() async throws {
+        let room = try await room(open: "ask", history: CannedHistory(events: shortTalk))
+        room.model.toggleSidebar()
+        let verdict = try Snapshot.verify(workspace(room.model), named: "workspace-no-sidebar", size: size)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
     @Test func nothingOpenYet() async throws {
         let room = try await room()
         let verdict = try Snapshot.verify(workspace(room.model), named: "workspace-nothing-open", size: size)
