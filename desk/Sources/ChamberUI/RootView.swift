@@ -89,6 +89,7 @@ struct Workspace: View {
             }
         }
         .background(Theme.paper)
+        .background(WindowAttention { model.attend($0) })
         .focusedSceneValue(\.startSession, model.start)
     }
 }

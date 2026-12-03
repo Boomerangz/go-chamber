@@ -30,7 +30,11 @@ final class CannedEvents: EventsSource {
 
     init(_ script: Script) { self.script = script }
 
-    func open() -> AsyncThrowingStream<SocketFrame, any Error> {
+    func open() -> EventLine {
+        EventLine(frames: frames()) { _ in }
+    }
+
+    private func frames() -> AsyncThrowingStream<SocketFrame, any Error> {
         let (stream, continuation) = AsyncThrowingStream<SocketFrame, any Error>.makeStream()
         switch script {
         case .online(let version):

@@ -9,11 +9,28 @@ public protocol SessionsSource: Sendable {
     func requests() async throws -> [Request]
 }
 
+/// One connection to the server's events, and the way to speak on it.
+public struct EventLine: Sendable {
+    /// What the server sends. The stream ends by throwing a SocketEnd, or
+    /// quietly; cancelling the reader closes the connection.
+    public var frames: AsyncThrowingStream<SocketFrame, any Error>
+    /// Tells the server where the owner is. A word that cannot be sent is
+    /// lost: the connection that failed it ends, and the next one is told
+    /// afresh.
+    public var say: @Sendable (PresenceFrame) async -> Void
+
+    public init(
+        frames: AsyncThrowingStream<SocketFrame, any Error>, say: @escaping @Sendable (PresenceFrame) async -> Void
+    ) {
+        self.frames = frames
+        self.say = say
+    }
+}
+
 /// Where the sidebar hears what happens on the server.
 public protocol EventsSource: Sendable {
-    /// Opens one connection. Its stream ends by throwing a SocketEnd, or
-    /// quietly; cancelling the reader closes it.
-    @MainActor func open() -> AsyncThrowingStream<SocketFrame, any Error>
+    /// Opens one connection.
+    @MainActor func open() -> EventLine
 }
 
 /// The sidebar of one server: its sessions by project, kept current, and the
@@ -52,8 +69,22 @@ public final class SidebarModel {
     public private(set) var isLoaded = false
     /// The session the window shows.
     public var activeID: SessionID? {
-        didSet { refresh() }
+        didSet {
+            refresh()
+            presence.session = activeID
+            report()
+        }
     }
+    /// Whether the owner sees the window and is at it; the window says.
+    public var attention: Attention {
+        get { presence.attention }
+        set {
+            presence.attention = newValue
+            report()
+        }
+    }
+    /// Where the owner is, as far as this client and the server know.
+    public private(set) var presence: Presence
 
     /// Hears every frame after the sidebar took it: the connection is the
     /// sidebar's, and the open session reads the same stream.
@@ -72,13 +103,18 @@ public final class SidebarModel {
     private var modes: [String: SessionGroup.Mode] = [:]
     private var loads = 0
     private var reloading: Task<Void, Never>?
+    /// The way to speak on the open connection, once the server greeted it.
+    private var speak: AsyncStream<PresenceFrame>.Continuation?
+    /// What the open connection was told last.
+    private var said: PresenceFrame?
 
     public init(
-        sessions: any SessionsSource, events: any EventsSource,
+        sessions: any SessionsSource, events: any EventsSource, presence: Presence = Presence(),
         sleep: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
     ) {
         self.sessions = sessions
         self.events = events
+        self.presence = presence
         self.sleep = sleep
     }
 
@@ -89,17 +125,32 @@ public final class SidebarModel {
         defer { reloading?.cancel() }
         while !Task.isCancelled {
             connection = .connecting
+            let line = events.open()
+            // One at a time, so the server hears the changes in their order.
+            let (words, speak) = AsyncStream<PresenceFrame>.makeStream()
+            let speaking = Task {
+                for await word in words { await line.say(word) }
+            }
+            defer {
+                speak.finish()
+                speaking.cancel()
+            }
             do {
-                for try await frame in events.open() {
-                    if case .serverVersion = frame { backoff.reset() }
+                for try await frame in line.frames {
+                    if case .serverVersion = frame {
+                        backoff.reset()
+                        self.speak = speak
+                    }
                     take(frame)
                 }
             } catch SocketEnd.unauthorized {
+                hangUp()
                 connection = .unauthorized
                 return
             } catch {
                 // Whatever broke it, the cure is the same: connect again.
             }
+            hangUp()
             if Task.isCancelled { return }
             let delay = backoff.next()
             connection = .offline(retryIn: delay)
@@ -205,13 +256,30 @@ public final class SidebarModel {
             // is in the lists, not in the stream.
             live.connected()
             startReload()
-        case .presence:
-            break
+            report()
+        case .presence(let word):
+            presence.hear(word)
         case .event(let event):
             if live.apply(event) { startReload() }
             refresh()
         }
         listener?(frame)
+    }
+
+    /// Tells the server where the owner is, if it has not heard just that.
+    private func report() {
+        guard let speak else { return }
+        let word = presence.frame
+        guard word != said else { return }
+        said = word
+        speak.yield(word)
+    }
+
+    /// The connection is gone, and with it what the server knew of this
+    /// client.
+    private func hangUp() {
+        speak = nil
+        said = nil
     }
 
     private func startReload() {

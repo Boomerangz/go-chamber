@@ -3,6 +3,22 @@ import ChamberWire
 import Foundation
 import Observation
 
+/// Where the window's words for the owner outside it go.
+public protocol OwnerNotifier: Sendable {
+    /// Shows a notice in place of an older one of its tag. aloud is false
+    /// when the owner is at another device, which makes the sound.
+    @MainActor func show(_ notice: Notice, aloud: Bool)
+    /// Takes back what is shown under a tag.
+    @MainActor func withdraw(tag: String)
+}
+
+/// A window that tells nothing outside itself.
+public struct NoNotices: OwnerNotifier {
+    public init() {}
+    public func show(_ notice: Notice, aloud: Bool) {}
+    public func withdraw(tag: String) {}
+}
+
 /// One server's window: the sidebar and the session open beside it. The
 /// sidebar holds the connection; what it hears goes on to the open
 /// transcript and to the composers of the sessions visited.
@@ -28,6 +44,8 @@ public final class WorkspaceModel {
     @ObservationIgnored private let answers: any RequestAnswers
     @ObservationIgnored private let settingsServer: any SessionSettings
     @ObservationIgnored private let catalog: ModelCatalog
+    @ObservationIgnored private let notifier: any OwnerNotifier
+    @ObservationIgnored private var notices = Notices()
     /// The cards of the requests still open, the half-made answers in
     /// them included.
     @ObservationIgnored private var cards: [RequestID: RequestModel] = [:]
@@ -48,7 +66,7 @@ public final class WorkspaceModel {
     public init(
         sidebar: SidebarModel, history: any HistorySource, actions: any SessionActions,
         answers: any RequestAnswers, starter: any SessionStarter, settings: any SessionSettings,
-        startKeeper: any StartKeeper = MemoryStart(),
+        notifier: any OwnerNotifier = NoNotices(), startKeeper: any StartKeeper = MemoryStart(),
         drafts: any DraftKeeper = MemoryDrafts(), lastOpen: SessionID? = nil,
         remember: @escaping @MainActor (SessionID?) -> Void = { _ in },
         sleep: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
@@ -59,6 +77,7 @@ public final class WorkspaceModel {
         self.answers = answers
         settingsServer = settings
         catalog = ModelCatalog(settings: settings)
+        self.notifier = notifier
         self.drafts = drafts
         self.lastOpen = lastOpen
         self.remember = remember
@@ -103,6 +122,13 @@ public final class WorkspaceModel {
         Task { await settings.loadModels() }
         followRequests()
         catchUp(opened)
+        look()
+    }
+
+    /// The window says whether the owner sees it and is at it.
+    public func attend(_ attention: Attention) {
+        sidebar.attention = attention
+        look()
     }
 
     /// The messages of the open session that are on their way: sent, and
@@ -159,10 +185,29 @@ public final class WorkspaceModel {
         case .event(let event):
             transcript?.receive(event)
             follow(event)
+            tell(event)
             if event.request != nil || event.type == .sessionRemoved { followRequests() }
         case .presence:
             break
         }
+    }
+
+    /// Says outside the window what the owner is not looking at.
+    private func tell(_ event: Event) {
+        let id = event.sessionId
+        let watching = sidebar.presence.isWatching(id)
+        switch notices.move(for: event, in: sidebar.session(id), watching: watching) {
+        case .show(let notice): notifier.show(notice, aloud: sidebar.presence.isOwnersLast)
+        case .withdraw(let tag): notifier.withdraw(tag: tag)
+        case nil: break
+        }
+    }
+
+    /// The owner looks at the open session: that its turn ended is no
+    /// news to them any more.
+    private func look() {
+        guard let id = sidebar.activeID, sidebar.presence.isWatching(id) else { return }
+        notifier.withdraw(tag: Notices.turnTag(of: id))
     }
 
     private func catchUp(_ transcript: TranscriptModel) {

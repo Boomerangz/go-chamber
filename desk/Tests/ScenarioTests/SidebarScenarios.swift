@@ -74,3 +74,37 @@ private func sidebar(of address: ServerAddress) -> SidebarModel {
         if case .offline = model.connection { true } else { false }
     }
 }
+
+@MainActor @Test func theServerLearnsWhereTheOwnerIs() async throws {
+    try await withServer { server in
+        // A phone is open too, and hears where the owner was last.
+        let phone = EventSocket(address: server.address).connect()
+        defer { phone.close() }
+        let heard = FrameLog(phone)
+
+        let model = SidebarModel(
+            sessions: APIClient(address: server.address), events: EventSocket(address: server.address),
+            presence: Presence(client: "desk"))
+        let running = Task { await model.run() }
+        defer { running.cancel() }
+        try await eventually("online") { model.connection == .online }
+
+        // The owner comes to the window.
+        model.attention = Attention(visible: true, focused: true)
+        let atTheDesk = try await heard.first { frame -> Bool? in
+            if case .presence(let word) = frame, word.active == "desk" { true } else { nil }
+        }
+        #expect(atTheDesk)
+        try await eventually("the window hears it is the one") { model.presence.active == "desk" }
+        #expect(model.presence.isOwnersLast)
+
+        // Then picks up the phone.
+        try await phone.send(
+            PresenceFrame(type: Wire.framePresence, client: "phone", visible: true, focused: true))
+        try await eventually("the phone took over") { !model.presence.isOwnersLast }
+
+        // And puts it away: the window is the only one open.
+        phone.close()
+        try await eventually("back at the desk") { model.presence.isOwnersLast }
+    }
+}

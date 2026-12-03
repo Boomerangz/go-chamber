@@ -24,6 +24,7 @@ struct Room {
     let drafts = Drafts()
     let sleep = ManualSleep()
     let memory = Memory()
+    let notifier = RecordedNotifier()
     let model: WorkspaceModel
     let running: Task<Void, Never>
 
@@ -38,10 +39,12 @@ struct Room {
         let memory = memory
         server.listed = listed
         server.waiting = waiting
-        let sidebar = SidebarModel(sessions: server, events: events) { await sleep.sleep($0) }
+        let sidebar = SidebarModel(sessions: server, events: events, presence: Presence(client: "desk")) {
+            await sleep.sleep($0)
+        }
         let model = WorkspaceModel(
             sidebar: sidebar, history: history, actions: actions, answers: answers, starter: starter,
-            settings: settings, startKeeper: startMemory, drafts: drafts,
+            settings: settings, notifier: notifier, startKeeper: startMemory, drafts: drafts,
             lastOpen: lastOpen,
             remember: { memory.kept.append($0) },
             sleep: { await sleep.sleep($0) })
@@ -70,6 +73,20 @@ struct Room {
         history.answer(events, before: before, hasMore: hasMore)
         try await eventually("the transcript of \(id) is ready") { model.transcript?.phase == .ready }
     }
+}
+
+/// Keeps what the window told the owner outside it.
+@MainActor
+final class RecordedNotifier: OwnerNotifier {
+    enum Told: Equatable {
+        case shown(Notice, aloud: Bool)
+        case withdrawn(String)
+    }
+
+    private(set) var told: [Told] = []
+
+    func show(_ notice: Notice, aloud: Bool) { told.append(.shown(notice, aloud: aloud)) }
+    func withdraw(tag: String) { told.append(.withdrawn(tag)) }
 }
 
 private func listed(_ id: String) -> SessionSnapshot {
@@ -497,5 +514,92 @@ private func asks(_ seq: Int, _ request: Request, _ type: EventType = .requestOp
             return
         }
         #expect(permission.perSession)
+    }
+}
+
+@MainActor @Suite struct TellingTheOwnerOutsideTheWindow {
+    private let here = Attention(visible: true, focused: true)
+
+    private func named(_ id: String, _ title: String) -> SessionSnapshot {
+        var session = listed(id)
+        session.title = title
+        return session
+    }
+
+    private func ended(_ seq: Int, session: String) -> Event {
+        Event(seq: seq, sessionId: session, type: .turnEnded, result: TurnResult(text: "Done."))
+    }
+
+    @Test func aRequestCallsTheOwnerAndItsAnswerTakesTheCallBack() async throws {
+        let room = try await Room.online(listed: [named("s1", "Fix the build")])
+        defer { room.stop() }
+        var request = permission("r1")
+        request.title = "Run make check?"
+        room.events.send(.event(asks(1, request)))
+        try await eventually("the call") { room.notifier.told.count == 1 }
+        #expect(
+            room.notifier.told == [
+                .shown(
+                    Notice(title: "Fix the build needs you", body: "Run make check?", session: "s1", tag: "request-r1"),
+                    aloud: true)
+            ])
+        room.events.send(.event(asks(2, request, .requestResolved)))
+        try await eventually("the call taken back") { room.notifier.told.count == 2 }
+        #expect(room.notifier.told.last == .withdrawn("request-r1"))
+    }
+
+    @Test func theSessionTheOwnerLooksAtSaysNothingOutside() async throws {
+        let room = try await Room.online(listed: [named("s1", "One"), named("s2", "Two")])
+        defer { room.stop() }
+        room.model.attend(here)
+        try await room.open("s1", with: [])
+        room.events.send(.event(ended(1, session: "s1")))
+        room.events.send(.event(ended(2, session: "s2")))
+        try await eventually("the other session's word") { !room.notifier.told.shown.isEmpty }
+        #expect(room.notifier.told.shown.map(\.title) == ["Two finished"])
+
+        // The owner looks away: the open session speaks up too.
+        room.model.attend(Attention(visible: true, focused: false))
+        room.events.send(.event(ended(3, session: "s1")))
+        try await eventually("the open session's word") { room.notifier.told.shown.count == 2 }
+        #expect(room.notifier.told.shown.last?.title == "One finished")
+    }
+
+    @Test func aWindowTheOwnerLeftForAnotherDeviceKeepsQuiet() async throws {
+        let room = try await Room.online(listed: [named("s1", "One")])
+        defer { room.stop() }
+        room.events.active("phone")
+        try await eventually("the phone") { !room.model.sidebar.presence.isOwnersLast }
+        room.events.send(.event(ended(1, session: "s1")))
+        try await eventually("the word") { room.notifier.told.count == 1 }
+        guard case .shown(let notice, let aloud) = room.notifier.told[0] else {
+            Issue.record("nothing shown")
+            return
+        }
+        #expect(notice.title == "One finished")
+        // The device the owner is at makes the sound.
+        #expect(!aloud)
+    }
+
+    @Test func comingToASessionTakesItsFinishedWordBack() async throws {
+        let room = try await Room.online(listed: [named("s1", "One"), named("s2", "Two")])
+        defer { room.stop() }
+        // A window nobody looks at takes nothing back.
+        try await room.open("s1", with: [])
+        #expect(room.notifier.told.isEmpty)
+        room.model.attend(here)
+        #expect(room.notifier.told == [.withdrawn("turn-s1")])
+        try await room.open("s2", with: [])
+        #expect(room.notifier.told == [.withdrawn("turn-s1"), .withdrawn("turn-s2")])
+        // Looking at nothing is looking at no session.
+        room.model.close()
+        room.model.attend(here)
+        #expect(room.notifier.told.count == 2)
+    }
+}
+
+extension [RecordedNotifier.Told] {
+    fileprivate var shown: [Notice] {
+        compactMap { if case .shown(let notice, _) = $0 { notice } else { nil } }
     }
 }

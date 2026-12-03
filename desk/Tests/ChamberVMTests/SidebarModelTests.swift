@@ -13,11 +13,29 @@ import Testing
 final class ScriptedEvents: EventsSource {
     private var streams: [AsyncThrowingStream<SocketFrame, any Error>.Continuation] = []
     var connections: Int { streams.count }
+    /// What the model told the server, with the connection it said it on.
+    private(set) var said: [Said] = []
 
-    func open() -> AsyncThrowingStream<SocketFrame, any Error> {
+    struct Said: Equatable {
+        var connection: Int
+        var frame: PresenceFrame
+    }
+
+    func open() -> EventLine {
         let (stream, continuation) = AsyncThrowingStream<SocketFrame, any Error>.makeStream()
         streams.append(continuation)
-        return stream
+        let connection = streams.count
+        return EventLine(frames: stream) { [weak self] frame in
+            await self?.hear(frame, on: connection)
+        }
+    }
+
+    private func hear(_ frame: PresenceFrame, on connection: Int) {
+        said.append(Said(connection: connection, frame: frame))
+    }
+
+    func active(_ client: String) {
+        send(.presence(PresenceFrame(type: Wire.framePresence, active: client)))
     }
 
     func send(_ frame: SocketFrame) { streams.last?.yield(frame) }
@@ -84,7 +102,9 @@ struct Bench {
 
     init() {
         let sleep = sleep
-        let model = SidebarModel(sessions: server, events: events) { await sleep.sleep($0) }
+        let model = SidebarModel(sessions: server, events: events, presence: Presence(client: "desk")) {
+            await sleep.sleep($0)
+        }
         self.model = model
         running = Task { await model.run() }
     }
@@ -391,5 +411,104 @@ private func state(_ seq: Int, _ session: SessionSnapshot) -> SocketFrame {
         #expect(first.id == "s3")
         #expect(first.waiting == 1)
         #expect(first.status == .waiting)
+    }
+}
+
+@MainActor @Suite struct SayingWhereTheOwnerIs {
+    private func here(
+        _ session: SessionID? = nil, visible: Bool = false, focused: Bool = false
+    ) -> PresenceFrame {
+        PresenceFrame(
+            type: Wire.framePresence, client: "desk", session: session, visible: visible, focused: focused)
+    }
+
+    private func online() async throws -> Bench {
+        let bench = Bench()
+        try await eventually { bench.events.connections == 1 }
+        bench.events.hello()
+        try await eventually("online") { bench.model.connection == .online }
+        return bench
+    }
+
+    @Test func theWindowSaysWhereItIsOnceTheServerGreetsIt() async throws {
+        let bench = Bench()
+        defer { bench.stop() }
+        bench.model.activeID = "a"
+        bench.model.attention = Attention(visible: true, focused: true)
+        try await eventually { bench.events.connections == 1 }
+        // Nobody listens before the hello.
+        #expect(bench.events.said.isEmpty)
+        bench.events.hello()
+        try await eventually("the first word") { !bench.events.said.isEmpty }
+        #expect(bench.events.said.map(\.frame) == [here("a", visible: true, focused: true)])
+    }
+
+    @Test func itSaysSoWhenTheOwnerOpensAnotherSessionOrLooksAway() async throws {
+        let bench = try await online()
+        defer { bench.stop() }
+        try await eventually("the first word") { bench.events.said.count == 1 }
+        bench.model.attention = Attention(visible: true, focused: true)
+        bench.model.activeID = "a"
+        bench.model.attention = Attention(visible: true, focused: false)
+        bench.model.activeID = nil
+        try await eventually("every change") { bench.events.said.count == 5 }
+        // In the order they happened.
+        #expect(
+            bench.events.said.map(\.frame) == [
+                here(), here(visible: true, focused: true), here("a", visible: true, focused: true),
+                here("a", visible: true), here(visible: true),
+            ])
+    }
+
+    @Test func whatHasNotChangedIsNotSaidAgain() async throws {
+        let bench = try await online()
+        defer { bench.stop() }
+        bench.model.activeID = "a"
+        try await eventually("the session") { bench.events.said.count == 2 }
+        bench.model.activeID = "a"
+        bench.model.attention = Attention()
+        // An event from the server changes nothing about where the owner is.
+        bench.events.send(state(1, s("a", status: .running)))
+        try await eventually { bench.model.sidebar.projects.first?.running == true }
+        #expect(bench.events.said.count == 2)
+    }
+
+    @Test func aNewConnectionIsToldAfresh() async throws {
+        let bench = try await online()
+        defer { bench.stop() }
+        bench.model.activeID = "a"
+        try await eventually { bench.events.said.count == 2 }
+        bench.events.end(.lagged)
+        try await eventually { bench.sleep.asked.count == 1 }
+        // What changes while the line is down waits for the next one.
+        bench.model.attention = Attention(visible: true, focused: true)
+        bench.sleep.wake()
+        try await eventually { bench.events.connections == 2 }
+        #expect(bench.events.said.count == 2)
+        bench.events.hello()
+        try await eventually("the word on the new line") { bench.events.said.count == 3 }
+        #expect(
+            bench.events.said.last
+                == ScriptedEvents.Said(connection: 2, frame: here("a", visible: true, focused: true)))
+    }
+
+    @Test func theServerSaysWhichClientTheOwnerWasAtLast() async throws {
+        let bench = try await online()
+        defer { bench.stop() }
+        #expect(bench.model.presence.isOwnersLast)
+        bench.events.active("phone")
+        try await eventually("the phone") { !bench.model.presence.isOwnersLast }
+        bench.events.active("desk")
+        try await eventually("the desk") { bench.model.presence.isOwnersLast }
+    }
+
+    @Test func aSessionIsWatchedWhileTheOwnerLooksAtItHere() async throws {
+        let bench = try await online()
+        defer { bench.stop() }
+        bench.model.activeID = "a"
+        #expect(!bench.model.presence.isWatching("a"))
+        bench.model.attention = Attention(visible: true, focused: true)
+        #expect(bench.model.presence.isWatching("a"))
+        #expect(!bench.model.presence.isWatching("b"))
     }
 }

@@ -72,7 +72,12 @@ extension APIClient: SessionSettings {
 }
 
 extension EventSocket: EventsSource {
-    public func open() -> AsyncThrowingStream<SocketFrame, any Error> {
-        connect().frames
+    public func open() -> EventLine {
+        let connection = connect()
+        return EventLine(frames: connection.frames) { word in
+            // A socket that cannot take a word is one the reader is about to
+            // find broken.
+            try? await connection.send(word)
+        }
     }
 }
