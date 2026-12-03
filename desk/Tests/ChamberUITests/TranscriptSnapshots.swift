@@ -195,6 +195,11 @@ struct NoActions: SessionActions, RequestAnswers, SessionStarter, SessionSetting
     }
 
     func send(_ text: String, images: [String], to session: SessionID) async throws { try await answer() }
+    func attach(_ image: Data, to session: SessionID) async throws -> String {
+        try await answer()
+        // A name of its own for every picture.
+        return "\(image.reduce(0) { ($0 &* 31) &+ Int($1) }).png"
+    }
     func steer(_ text: String, in session: SessionID) async throws { try await answer() }
     func interrupt(_ session: SessionID) async throws { try await answer() }
     func resume(_ session: SessionID) async throws { try await answer() }

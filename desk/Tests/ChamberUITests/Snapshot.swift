@@ -24,6 +24,17 @@ enum Snapshot {
     /// has none.
     nonisolated static let canRender = CGSessionCopyCurrentDictionary() != nil
 
+    /// With a mouse plugged in the system gives scrollers a gutter of their
+    /// own, 17pt off the width of whatever scrolls, and it tells a process
+    /// so a moment after it starts: the first picture of a run would differ
+    /// from the rest, and all of them from a Mac with a trackpad alone.
+    /// Said once for this process, in defaults that are never written out.
+    static let scrollersOverlaid: Void = {
+        var said = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+        said["AppleShowScrollBars"] = "WhenScrolling"
+        UserDefaults.standard.setVolatileDomain(said, forName: UserDefaults.argumentDomain)
+    }()
+
     nonisolated static let folder = URL(filePath: #filePath).deletingLastPathComponent().appending(
         path: "__Snapshots__")
 
@@ -31,7 +42,7 @@ enum Snapshot {
     /// appearance.
     static func verify(
         _ view: some View, named name: String, size: CGSize, dark: Bool = false, tolerance: Int = 2,
-        allowedFraction: Double = 0.001
+        allowedFraction: Double = 0
     ) throws -> Verdict {
         let hosting = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
         let actual = render(hosting, size: size, appearance: dark ? .darkAqua : .aqua)
@@ -60,6 +71,7 @@ enum Snapshot {
     static func render(_ view: NSView, size: CGSize, scale: CGFloat = 2, appearance: NSAppearance.Name)
         -> NSBitmapImageRep
     {
+        _ = scrollersOverlaid
         let look = NSAppearance(named: appearance)!
         view.appearance = look
         view.frame = NSRect(origin: .zero, size: size)

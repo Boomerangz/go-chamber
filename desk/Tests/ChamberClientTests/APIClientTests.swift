@@ -277,3 +277,26 @@ private func client(_ transport: Canned, base: String = "http://chamber.test:777
         #expect("\(error)" == "session not found")
     }
 }
+
+@Test func aPictureIsUploadedAsItsBytesAndAnsweredWithItsID() async throws {
+    let transport = Canned(status: 201, body: #"{"id":"0123abcd.png","mimeType":"image/png"}"#)
+    let actions: any SessionActions = client(transport)
+    let id = try await actions.attach(Data([0x89, 0x50, 0x4E, 0x47]), to: "s1")
+    #expect(id == "0123abcd.png")
+    let request = try #require(transport.requests.first)
+    #expect(request.httpMethod == "POST")
+    #expect(request.url?.absoluteString == "http://chamber.test:7777/api/sessions/s1/images")
+    #expect(request.httpBody == Data([0x89, 0x50, 0x4E, 0x47]))
+    #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/octet-stream")
+}
+
+@Test func aPictureTheServerDoesNotTakeSaysWhy() async {
+    let transport = Canned(status: 415, body: #"{"error":"only png, jpeg, gif and webp images are accepted"}"#)
+    let actions: any SessionActions = client(transport)
+    do {
+        _ = try await actions.attach(Data([1, 2, 3]), to: "s1")
+        Issue.record("the upload went through")
+    } catch {
+        #expect("\(error)" == "only png, jpeg, gif and webp images are accepted")
+    }
+}

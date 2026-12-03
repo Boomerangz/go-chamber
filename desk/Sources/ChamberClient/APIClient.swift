@@ -129,6 +129,15 @@ public struct APIClient: Sendable {
         return listed ?? []
     }
 
+    /// Stores a picture for a session's next message. The server tells
+    /// what kind it is from its bytes, and takes png, jpeg, gif and webp.
+    public func uploadImage(_ image: Data, to session: SessionID) async throws -> ImageUpload {
+        var request = request("POST", "api/sessions/\(session)/images")
+        request.httpBody = image
+        request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        return try await decode(send(request))
+    }
+
     /// Starts a turn with the message; what the agent does with it arrives
     /// on the event socket.
     public func sendMessage(_ text: String, images: [String]? = nil, to session: SessionID) async throws {

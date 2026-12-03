@@ -80,28 +80,28 @@ struct ComposerTray: View {
     let submit: () -> Void
 
     @State private var focused = false
+    /// Pictures are being dragged over the field.
+    @State private var dragging = false
 
     var body: some View {
         @Bindable var composer = composer
         Hovering { hovered in
-            TrayLayout {
-                ComposerField(
-                    text: $composer.text, placeholder: composer.placeholder,
-                    submit: { if composer.canSubmit { submit() } },
-                    escape: { if composer.text.isEmpty, composer.isBusy { composer.stop() } },
-                    focus: {
-                        focused = $0
-                        if !$0 { composer.leftField() }
-                    }, focusOnAppear: takesFocus, steer: { composer.steer($0) },
-                    caret: { composer.caret(at: $0, in: $1) }, place: composer.caretAsked,
-                    placed: { composer.caretPlaced() })
-                actions
+            VStack(alignment: .leading, spacing: 4) {
+                if !composer.attachments.isEmpty {
+                    AttachmentStrip(composer: composer)
+                        .padding(.top, 8)
+                        .padding(.trailing, 8)
+                }
+                tray(text: $composer.text)
             }
             .padding(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 4))
             .background(RoundedRectangle(cornerRadius: 12).fill(Theme.paper2))
             .overlay(
+                // Dashed while pictures hang over it: not settled yet.
                 RoundedRectangle(cornerRadius: 12)
-                    .strokeBorder(focused || hovered ? Theme.ruleStrong : Theme.rule, lineWidth: 1)
+                    .strokeBorder(
+                        dragging ? Theme.act : focused || hovered ? Theme.ruleStrong : Theme.rule,
+                        style: StrokeStyle(lineWidth: 1, dash: dragging ? [4, 3] : []))
             )
         }
         // The list stands over the transcript, its foot just above the tray.
@@ -111,8 +111,38 @@ struct ComposerTray: View {
         }
     }
 
+    private func tray(text: Binding<String>) -> some View {
+        TrayLayout {
+            ComposerField(
+                text: text, placeholder: composer.placeholder,
+                submit: { if composer.canSubmit { submit() } },
+                escape: { if composer.text.isEmpty, composer.isBusy { composer.stop() } },
+                focus: {
+                    focused = $0
+                    if !$0 { composer.leftField() }
+                }, focusOnAppear: takesFocus, steer: { composer.steer($0) },
+                caret: { composer.caret(at: $0, in: $1) }, place: composer.caretAsked,
+                placed: { composer.caretPlaced() }, files: { composer.attach($0) },
+                dragging: { dragging = $0 })
+            actions
+        }
+    }
+
     private var actions: some View {
         HStack(spacing: 6) {
+            Button {
+                // A running turn takes words only, and the tray says so.
+                if composer.isBusy {
+                    composer.attach([])
+                } else {
+                    PickedFiles.ask { composer.attach($0) }
+                }
+            } label: {
+                Image(systemName: "paperclip").font(.system(size: 14))
+            }
+            .buttonStyle(TrayButton(filled: false, bare: true))
+            .help(composer.isBusy ? "Images go with the next message" : "Attach images (or paste / drop them)")
+            .accessibilityLabel("Attach images")
             if composer.isBusy {
                 Button(action: composer.stop) {
                     Image(systemName: "stop.fill").font(.system(size: 11))
@@ -181,13 +211,17 @@ struct TrayLayout: Layout {
 /// A 32px icon in the composer's tray.
 struct TrayButton: ButtonStyle {
     let filled: Bool
+    /// No frame until pointed at: for what is done now and then.
+    var bare = false
     @Environment(\.isEnabled) private var enabled
 
     func makeBody(configuration: Configuration) -> some View {
         Hovering { hovered in
             let solid = filled && enabled
             configuration.label
-                .foregroundStyle(!enabled ? Theme.ink3 : solid ? Theme.actInk : Theme.ink)
+                .foregroundStyle(
+                    !enabled ? Theme.ink3 : solid ? Theme.actInk : bare && !hovered ? Theme.ink2 : Theme.ink
+                )
                 .frame(width: 32, height: 32)
                 .background(
                     RoundedRectangle(cornerRadius: Theme.corner)
@@ -196,7 +230,9 @@ struct TrayButton: ButtonStyle {
                 .overlay(
                     RoundedRectangle(cornerRadius: Theme.corner)
                         .strokeBorder(
-                            solid ? (hovered ? Theme.ink : Theme.act) : filled ? Theme.rule : Theme.ruleStrong,
+                            bare
+                                ? Color.clear
+                                : solid ? (hovered ? Theme.ink : Theme.act) : filled ? Theme.rule : Theme.ruleStrong,
                             lineWidth: 1)
                 )
                 .opacity(configuration.isPressed ? 0.8 : 1)

@@ -22,6 +22,10 @@ struct ComposerField: NSViewRepresentable {
     /// Where the caret is to go, once: after a completion was taken.
     var place: Int?
     var placed: () -> Void = {}
+    /// Given the files and pictures pasted or dropped into the field.
+    var files: ([PickedFile]) -> Void = { _ in }
+    /// Told while something the field would take is dragged over it.
+    var dragging: (Bool) -> Void = { _ in }
 
     static let font = Theme.Paint.sans(Theme.Size.body)
     /// One line of text with the space above and below it.
@@ -91,6 +95,8 @@ struct ComposerField: NSViewRepresentable {
         view.onEscape = escape
         view.onSteer = steer
         view.onFocus = focus
+        view.onFiles = files
+        view.onDragging = dragging
         view.wantsFocus = focusOnAppear
         if view.placeholder != placeholder {
             view.placeholder = placeholder
@@ -155,6 +161,8 @@ final class ComposerTextView: NSTextView {
     /// The keys the completion list takes while it is up.
     var onSteer: (CompletionKey) -> Bool = { _ in false }
     var onFocus: (Bool) -> Void = { _ in }
+    var onFiles: ([PickedFile]) -> Void = { _ in }
+    var onDragging: (Bool) -> Void = { _ in }
     var wantsFocus = false
     var placeholder = ""
 
@@ -219,6 +227,55 @@ final class ComposerTextView: NSTextView {
         default:
             super.keyDown(with: event)
         }
+    }
+
+    // MARK: Pictures
+
+    // A field of plain text reads no pictures by itself: with only a
+    // screenshot on the pasteboard, Paste would be off.
+    override var readablePasteboardTypes: [NSPasteboard.PasteboardType] {
+        super.readablePasteboardTypes + PickedFiles.carried
+    }
+
+    override var acceptableDragTypes: [NSPasteboard.PasteboardType] {
+        super.acceptableDragTypes + PickedFiles.carried
+    }
+
+    override func paste(_ sender: Any?) {
+        let pasteboard = NSPasteboard.general
+        let files = PickedFiles.read(pasteboard)
+        if !files.isEmpty { onFiles(files) }
+        // Words copied with a picture still go into the field; a copied
+        // file's name does not.
+        if files.isEmpty || pasteboard.availableType(from: [.fileURL]) == nil { super.paste(sender) }
+    }
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        guard PickedFiles.has(sender.draggingPasteboard) else { return super.draggingEntered(sender) }
+        onDragging(true)
+        return .copy
+    }
+
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        PickedFiles.has(sender.draggingPasteboard) ? .copy : super.draggingUpdated(sender)
+    }
+
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) {
+        onDragging(false)
+        super.draggingExited(sender)
+    }
+
+    override func draggingEnded(_ sender: any NSDraggingInfo) {
+        onDragging(false)
+        super.draggingEnded(sender)
+    }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        let files = PickedFiles.read(sender.draggingPasteboard)
+        guard !files.isEmpty else { return super.performDragOperation(sender) }
+        onDragging(false)
+        onFiles(files)
+        return true
     }
 
     override func draw(_ dirtyRect: NSRect) {

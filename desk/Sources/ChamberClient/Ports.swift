@@ -37,6 +37,10 @@ extension APIClient: SessionActions {
     public func send(_ text: String, images: [String], to session: SessionID) async throws {
         try await sendMessage(text, images: images.isEmpty ? nil : images, to: session)
     }
+
+    public func attach(_ image: Data, to session: SessionID) async throws -> String {
+        try await uploadImage(image, to: session).id
+    }
 }
 
 extension APIClient: RequestAnswers {}

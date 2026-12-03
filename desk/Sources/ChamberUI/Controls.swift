@@ -81,38 +81,22 @@ struct BareField: View {
     /// Takes the keyboard when it comes on screen.
     var focusOnAppear = false
     var submit: () -> Void = {}
-    @FocusState private var focused: Bool
-    @Environment(\.marksHoldStill) private var still
+    @State private var focused = false
 
     var body: some View {
-        TextField(label, text: $text, prompt: Text(prompt))
-            .textFieldStyle(.plain)
-            .labelsHidden()
-            .font(mono ? Theme.mono() : Theme.sans(Theme.Size.small))
-            .foregroundStyle(Theme.ink)
-            .focused($focused)
-            .onSubmit(submit)
-            .heldLine(mono ? Theme.Paint.mono() : Theme.Paint.sans(Theme.Size.small))
-            .padding(.horizontal, 10)
-            .frame(height: 30)
-            .background(RoundedRectangle(cornerRadius: Theme.corner).fill(Theme.paper))
-            .overlay(
-                RoundedRectangle(cornerRadius: Theme.corner)
-                    .strokeBorder(
-                        invalid ? Theme.bad : focused ? Theme.act : Theme.ruleStrong, lineWidth: focused ? 2 : 1)
-            )
-            .accessibilityLabel(label)
-            .onAppear { if focusOnAppear, !still { focused = true } }
-    }
-}
-
-extension View {
-    /// Holds a one-line field at the height of its font's line, hung from
-    /// the top. SwiftUI now and then measures a text field before the font
-    /// has reached it, as 16pt of the system face, and a field centred by
-    /// that measure sits a point off; hung from the top it cannot.
-    func heldLine(_ font: NSFont) -> some View {
-        frame(height: ceil(NSLayoutManager().defaultLineHeight(for: font)), alignment: .top)
+        LineField(
+            label: label, text: $text, prompt: prompt,
+            font: mono ? Theme.Paint.mono() : Theme.Paint.sans(Theme.Size.small), focusOnAppear: focusOnAppear,
+            submit: submit
+        ) { focused = $0 }
+        .padding(.horizontal, 10)
+        .frame(height: 30)
+        .background(RoundedRectangle(cornerRadius: Theme.corner).fill(Theme.paper))
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.corner)
+                .strokeBorder(
+                    invalid ? Theme.bad : focused ? Theme.act : Theme.ruleStrong, lineWidth: focused ? 2 : 1)
+        )
     }
 }
 
@@ -123,24 +107,17 @@ struct ChamberField: View {
     var prompt = ""
     var secret = false
     var mono = false
-    @FocusState private var focused: Bool
+    var submit: () -> Void = {}
+    @State private var focused = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label).font(Theme.sans(Theme.Size.label)).foregroundStyle(Theme.ink3)
-            Group {
-                if secret {
-                    SecureField(label, text: $text, prompt: Text(prompt))
-                } else {
-                    TextField(label, text: $text, prompt: Text(prompt))
-                }
-            }
-            .textFieldStyle(.plain)
-            .labelsHidden()
-            .font(mono ? Theme.mono(13) : Theme.sans(Theme.Size.small))
-            .foregroundStyle(Theme.ink)
-            .focused($focused)
-            .heldLine(mono ? Theme.Paint.mono(13) : Theme.Paint.sans(Theme.Size.small))
+            LineField(
+                label: label, text: $text, prompt: prompt,
+                font: mono ? Theme.Paint.mono(13) : Theme.Paint.sans(Theme.Size.small), secret: secret,
+                submit: submit
+            ) { focused = $0 }
             .padding(.horizontal, 10)
             .frame(height: 32)
             .background(RoundedRectangle(cornerRadius: Theme.corner).fill(Theme.paper))

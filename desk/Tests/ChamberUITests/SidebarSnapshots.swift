@@ -1,3 +1,4 @@
+import AppKit
 import ChamberCore
 import ChamberVM
 import ChamberWire
@@ -565,6 +566,53 @@ let filling = [
         _ = try type("look at @sess", in: room.model)
         let verdict = try Snapshot.verify(workspace(room.model), named: "workspace-completing-searching", size: size)
         #expect(verdict.matched, "\(verdict)")
+    }
+
+    /// A picture of one colour, as a PNG.
+    private func swatch(_ red: CGFloat, _ green: CGFloat, _ blue: CGFloat) throws -> Data {
+        let side = 16
+        let pixels = try #require(
+            NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8, samplesPerPixel: 4,
+                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        let colour = NSColor(deviceRed: red, green: green, blue: blue, alpha: 1)
+        for x in 0..<side {
+            for y in 0..<side { pixels.setColor(colour, atX: x, y: y) }
+        }
+        return try #require(pixels.representation(using: .png, properties: [:]))
+    }
+
+    @Test(arguments: [false, true]) func picturesWaitingInTheTray(dark: Bool) async throws {
+        let room = try await room(open: "ask", history: CannedHistory(events: shortTalk), waiting: [])
+        let composer = try #require(room.model.composer)
+        composer.attach([
+            PickedFile(name: "before.png", data: try swatch(0.75, 0.42, 0.2), isImage: true),
+            PickedFile(name: "after.png", data: try swatch(0.2, 0.45, 0.4), isImage: true),
+            PickedFile(name: "notes.txt", data: Data(), isImage: false),
+        ])
+        for _ in 0..<2000 where composer.attachments.isUploading { try await Task.sleep(for: .milliseconds(1)) }
+        composer.text = "Which of the two reads better?"
+        let verdict = try Snapshot.verify(
+            workspace(room.model), named: dark ? "workspace-pictures-dark" : "workspace-pictures", size: size,
+            dark: dark)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    @Test func picturesOnTheirWayAndOneTheServerRefused() async throws {
+        let room = try await room(
+            open: "ask", history: CannedHistory(events: shortTalk),
+            actions: NoActions(manner: .refusing("image is larger than 10 MB")), waiting: [])
+        let composer = try #require(room.model.composer)
+        composer.attach([PickedFile(name: "huge-screenshot.png", data: try swatch(0.3, 0.3, 0.6), isImage: true)])
+        for _ in 0..<2000 where composer.attachments.isUploading { try await Task.sleep(for: .milliseconds(1)) }
+        let silent = try await self.room(
+            open: "ask", history: CannedHistory(events: shortTalk), actions: NoActions(manner: .silent), waiting: [])
+        let waiting = try #require(silent.model.composer)
+        waiting.attach([PickedFile(name: "slow.png", data: try swatch(0.6, 0.3, 0.3), isImage: true)])
+        let refused = try Snapshot.verify(workspace(room.model), named: "workspace-picture-refused", size: size)
+        #expect(refused.matched, "\(refused)")
+        let pending = try Snapshot.verify(workspace(silent.model), named: "workspace-picture-uploading", size: size)
+        #expect(pending.matched, "\(pending)")
     }
 
     @Test func aChoiceTheServerRefused() async throws {

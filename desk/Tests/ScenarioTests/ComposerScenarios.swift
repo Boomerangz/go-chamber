@@ -302,3 +302,40 @@ private func type(_ text: String, into composer: ComposerModel) {
         }
     }
 }
+
+/// A 1x1 transparent PNG.
+private let dot = Data(
+    base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")!
+
+@MainActor @Test func aPictureGoesWithTheMessage() async throws {
+    try await withServer { server in
+        try await desk(on: server) { model, composer in
+            composer.attach([
+                PickedFile(name: "dot.png", data: dot, isImage: true),
+                // Not a picture, whatever it is called: the server looks at the bytes.
+                PickedFile(name: "fake.png", data: Data("just words".utf8), isImage: true),
+            ])
+            try await eventually("the uploads") { !composer.attachments.isUploading }
+            #expect(composer.attachments.pictures.map(\.name) == ["dot.png"])
+            #expect(
+                composer.attachments.failed.map(\.line)
+                    == ["fake.png: only png, jpeg, gif and webp images are accepted"])
+
+            composer.text = "describe"
+            model.submit()
+            try await eventually("the turn") {
+                said(model).contains { $0.hasPrefix("assistant_message: ") && $0.contains("describe") }
+                    && composer.status == .idle
+            }
+            // The agent got the picture's bytes, and the message keeps it.
+            let answer = try #require(said(model).last)
+            #expect(answer.contains("[image image/png \(dot.count) bytes]"))
+            let chat = try #require(model.transcript?.chat)
+            let mine = chat.order.compactMap { chat.items[$0] }.first { $0.kind == .userMessage }
+            #expect(mine?.images?.count == 1)
+            // Nothing is left in the tray, or on its way.
+            #expect(composer.attachments.pictures.isEmpty)
+            #expect(model.pending.isEmpty)
+        }
+    }
+}

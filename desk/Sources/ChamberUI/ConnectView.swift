@@ -22,9 +22,12 @@ public struct ConnectView: View {
             .font(Theme.sans(Theme.Size.small))
             .foregroundStyle(Theme.ink2)
             .fixedSize(horizontal: false, vertical: true)
-            ChamberField(label: "Server", text: $model.urlText, prompt: ConnectModel.localServer, mono: true)
+            ChamberField(label: "Server", text: $model.urlText, prompt: ConnectModel.localServer, mono: true) {
+                Task { await model.connect() }
+            }
             ChamberField(
-                label: "Token", text: $model.tokenText, prompt: "not needed for a server on this Mac", secret: true)
+                label: "Token", text: $model.tokenText, prompt: "not needed for a server on this Mac", secret: true
+            ) { Task { await model.connect() } }
             if case .failed(let reason) = model.state {
                 Text(reason)
                     .font(Theme.sans(Theme.Size.small))
@@ -49,6 +52,5 @@ public struct ConnectView: View {
         .frame(width: 380)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.paper)
-        .onSubmit { Task { await model.connect() } }
     }
 }

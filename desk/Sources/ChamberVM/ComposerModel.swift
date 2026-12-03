@@ -14,6 +14,23 @@ public protocol SessionActions: Sendable {
     func interrupt(_ session: SessionID) async throws
     /// Goes on with a turn that was cut short.
     func resume(_ session: SessionID) async throws
+    /// Hands the server a picture for the next message; the id it goes
+    /// under.
+    func attach(_ image: Data, to session: SessionID) async throws -> String
+}
+
+/// A file the owner picked, pasted or dropped into the composer.
+public struct PickedFile: Equatable, Sendable {
+    public var name: String
+    public var data: Data
+    /// It is a picture of a kind the agents take.
+    public var isImage: Bool
+
+    public init(name: String, data: Data, isImage: Bool) {
+        self.name = name
+        self.data = data
+        self.isImage = isImage
+    }
 }
 
 /// A key the list of completions takes from the field while it is up.
@@ -73,6 +90,8 @@ public final class ComposerModel {
     /// Where the field is to put its caret: after a completion was taken.
     public private(set) var caretAsked: Int?
     public private(set) var outbox = Outbox()
+    /// The pictures of the message being written.
+    public private(set) var attachments = Attachments()
     /// Why the owner's last word did not get through, until the next one.
     public private(set) var failure: String?
     public private(set) var isStopping = false
@@ -93,6 +112,9 @@ public final class ComposerModel {
     @ObservationIgnored private let drafts: any DraftKeeper
     @ObservationIgnored private let sleep: @MainActor (Duration) async -> Void
     @ObservationIgnored private var sending = false
+    /// The pictures in the tray as they were picked, by their keys: for
+    /// their thumbnails, and for a second try.
+    private var picked: [Int: PickedFile] = [:]
     /// Counts the turns seen starting and ending.
     @ObservationIgnored private var turnMoves = 0
     @ObservationIgnored private var startHold: Task<Void, Never>?
@@ -115,9 +137,16 @@ public final class ComposerModel {
     /// A turn is running, or is about to.
     public var isBusy: Bool { status == .running || awaitsTurn }
 
-    public var canSubmit: Bool { Composer.canSubmit(text: text, images: 0, busy: isBusy) }
+    /// A message sent mid-upload would go without the pictures still on
+    /// their way.
+    public var canSubmit: Bool {
+        if attachments.isUploading, !isBusy { return false }
+        return Composer.canSubmit(text: text, images: attachments.ids.count, busy: isBusy)
+    }
 
-    public var sendLabel: String { Composer.label(busy: isBusy, inFlight: outbox.inFlight, uploading: false) }
+    public var sendLabel: String {
+        Composer.label(busy: isBusy, inFlight: outbox.inFlight, uploading: attachments.isUploading)
+    }
 
     public var placeholder: String { Composer.placeholder(busy: isBusy) }
 
@@ -170,11 +199,71 @@ public final class ComposerModel {
     /// Sends what is typed. after is the owner's last message in the
     /// transcript: the echo of this one comes later than that.
     public func submit(after: ItemID?) {
-        guard outbox.enqueue(text, after: after) != nil else { return }
+        // Behind a running turn, or a message on its way that may start
+        // one, this one may well steer: words only.
+        let wordsOnly = isBusy || outbox.hasUnsent
+        if !wordsOnly, attachments.isUploading { return }
+        guard outbox.enqueue(text, images: wordsOnly ? [] : attachments.ids, after: after) != nil else { return }
         text = ""
         caretAsked = nil
         failure = nil
         pump()
+    }
+
+    /// Takes what the owner picked, pasted or dropped: pictures go to the
+    /// server one after another, anything else is said not to be one.
+    public func attach(_ files: [PickedFile]) {
+        attachments.clearFailures()
+        // A running turn takes words only.
+        guard !isBusy else {
+            attachments.refuse("images", Attachments.locked)
+            return
+        }
+        var queue: [Int] = []
+        for file in files {
+            guard file.isImage else {
+                attachments.refuse(file.name, "only images can be attached: \(file.name)")
+                continue
+            }
+            let key = attachments.begin(file.name)
+            picked[key] = file
+            queue.append(key)
+        }
+        Task { [actions, sessionID] in
+            for key in queue {
+                guard let file = picked[key] else { continue }
+                do {
+                    attachments.finish(key, as: try await actions.attach(file.data, to: sessionID))
+                } catch {
+                    attachments.fail(key, "\(error)")
+                }
+            }
+        }
+    }
+
+    /// Sends a picture that failed to upload once more.
+    public func retry(_ key: Int) {
+        guard attachments.failed.contains(where: { $0.key == key && $0.retriable }),
+            let file = picked.removeValue(forKey: key)
+        else { return }
+        attach([file])
+    }
+
+    /// Takes a picture out of the message.
+    public func remove(_ id: String) {
+        attachments.remove(id)
+        tidy()
+    }
+
+    /// Puts a complaint about a picture away.
+    public func dismiss(_ key: Int) {
+        attachments.dismiss(key)
+        tidy()
+    }
+
+    /// The bytes of a picture in the tray, for its thumbnail.
+    public func thumbnail(of key: Int) -> Data? {
+        picked[key]?.data
     }
 
     /// Stops the running turn.
@@ -242,6 +331,9 @@ public final class ComposerModel {
                     try await actions.steer(next.value, in: sessionID)
                 } else {
                     try await actions.send(next.value, images: next.images, to: sessionID)
+                    // The pictures went with it.
+                    attachments.sent(next.images)
+                    tidy()
                 }
                 delivered(next.key, startsTurn: !steer && moves == turnMoves)
             } catch {
@@ -252,6 +344,12 @@ public final class ComposerModel {
             sending = false
             pump()
         }
+    }
+
+    /// Forgets the bytes of pictures that are in the tray no more.
+    private func tidy() {
+        let held = Set(attachments.pictures.map(\.key) + attachments.pending.map(\.key) + attachments.failed.map(\.key))
+        picked = picked.filter { held.contains($0.key) }
     }
 
     private func delivered(_ key: Int, startsTurn: Bool) {
