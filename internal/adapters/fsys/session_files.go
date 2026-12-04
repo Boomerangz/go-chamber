@@ -12,8 +12,8 @@ import (
 )
 
 // SessionFiles erases what go-chamber kept on disk for a session: the
-// images sent with its messages and the handoff transcripts it was forked
-// with. It implements app.SessionEraser.
+// images sent with its messages, its Office attachments, the full outputs of
+// its long shell commands and the handoff transcripts it was forked with. It implements app.SessionEraser.
 type SessionFiles struct{ Root string }
 
 func (f SessionFiles) EraseSession(ctx context.Context, id domain.SessionID) error {
@@ -27,6 +27,7 @@ func (f SessionFiles) EraseSession(ctx context.Context, id domain.SessionID) err
 	return errors.Join(
 		os.RemoveAll(filepath.Join(f.Root, "images", name)),
 		os.RemoveAll(filepath.Join(f.Root, "office", name)),
+		os.RemoveAll(filepath.Join(f.Root, "outputs", name)),
 		os.RemoveAll(filepath.Join(f.Root, "transcripts", name)),
 	)
 }

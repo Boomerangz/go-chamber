@@ -20,14 +20,14 @@ func TestSessionFilesEraseTheSessionsImagesAndHandoffs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{"images/s1/a.png", "images/s10/b.png"} {
+	for _, p := range []string{"images/s1/a.png", "images/s10/b.png", "outputs/s1/shell.txt"} {
 		write(t, filepath.Join(root, p))
 	}
 
 	if err := (SessionFiles{Root: root}).EraseSession(ctx, "s1"); err != nil {
 		t.Fatal(err)
 	}
-	for _, gone := range []string{mine, filepath.Join(root, "images", "s1")} {
+	for _, gone := range []string{mine, filepath.Join(root, "images", "s1"), filepath.Join(root, "outputs", "s1")} {
 		if _, err := os.Stat(gone); !os.IsNotExist(err) {
 			t.Fatalf("%s still there: %v", gone, err)
 		}

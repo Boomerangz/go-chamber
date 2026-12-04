@@ -11,8 +11,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 	"unicode/utf8"
@@ -28,6 +28,9 @@ type Tools struct {
 	Cwd            string
 	ReadRoots      []string
 	StandaloneChat bool
+	// OutputDir keeps the full output of long shell commands; read can open
+	// it, write cannot.
+	OutputDir string
 }
 
 func (t *Tools) Definitions() []domain.ModelTool {
@@ -35,7 +38,7 @@ func (t *Tools) Definitions() []domain.ModelTool {
 		{Name: "read", Description: "Read a UTF-8 file or extract text from an Office document in the workspace or attached to this session. Follow the continuation offsets to read more.", Parameters: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"offset":{"type":"integer","minimum":1,"description":"First line to read, starting at 1."},"byte_offset":{"type":"integer","minimum":1,"description":"First byte within that line, starting at 1. Use the value from the continuation hint for long lines."},"limit":{"type":"integer","minimum":1}},"required":["path"],"additionalProperties":false}`)},
 		{Name: "write", Description: "Create or replace a file inside the workspace.", Parameters: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"}},"required":["path","content"],"additionalProperties":false}`)},
 		{Name: "edit", Description: "Replace exactly one occurrence of old_text with new_text. Ambiguous matches are rejected.", Parameters: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"old_text":{"type":"string"},"new_text":{"type":"string"}},"required":["path","old_text","new_text"],"additionalProperties":false}`)},
-		{Name: "bash", Description: "Run a shell command in the workspace after approval. Output is bounded; timeout defaults to 120 seconds.", Parameters: json.RawMessage(`{"type":"object","properties":{"command":{"type":"string"},"timeout":{"type":"integer","minimum":1,"maximum":600}},"required":["command"],"additionalProperties":false}`)},
+		{Name: "bash", Description: "Run a shell command in the workspace after approval. Long output keeps its start and end; the note in the middle says where the full output is saved. Timeout defaults to 120 seconds.", Parameters: json.RawMessage(`{"type":"object","properties":{"command":{"type":"string"},"timeout":{"type":"integer","minimum":1,"maximum":600}},"required":["command"],"additionalProperties":false}`)},
 	}
 	for _, tool := range discoveryDefinitions() {
 		tools = append(tools, domain.ModelTool{Name: tool.Name, Description: tool.Description, Parameters: tool.Parameters})
@@ -77,7 +80,11 @@ func (t *Tools) Execute(ctx context.Context, call domain.ModelToolCall) (string,
 	rootDir := t.Cwd
 	path, err := t.relative(args.Path)
 	if err != nil && call.Name == "read" && filepath.IsAbs(args.Path) {
-		for _, dir := range t.ReadRoots {
+		roots := t.ReadRoots
+		if t.OutputDir != "" {
+			roots = slices.Concat(roots, []string{t.OutputDir})
+		}
+		for _, dir := range roots {
 			rel, e := filepath.Rel(dir, args.Path)
 			if e == nil && filepath.IsLocal(rel) {
 				rootDir, path, err = dir, rel, nil
@@ -244,20 +251,6 @@ func writeAtomic(root *os.Root, path string, data []byte) error {
 	return root.Rename(temp, path)
 }
 
-type boundedOutput struct {
-	mu        sync.Mutex
-	data      []byte
-	truncated bool
-}
-
-func (b *boundedOutput) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	remaining := maxOutput - len(b.data)
-	b.data = append(b.data, p[:min(len(p), remaining)]...)
-	b.truncated = b.truncated || len(p) > remaining
-	return len(p), nil
-}
 func (t *Tools) shell(ctx context.Context, command string, seconds int) (string, error) {
 	if command == "" {
 		return "", errors.New("command required")
@@ -288,14 +281,11 @@ func (t *Tools) shell(ctx context.Context, command string, seconds int) (string,
 		return err
 	}
 	cmd.WaitDelay = time.Second
-	var output boundedOutput
+	output := shellOutput{dir: t.OutputDir}
 	cmd.Stdout = &output
 	cmd.Stderr = &output
 	err := cmd.Run()
-	text := string(output.data)
-	if output.truncated {
-		text += "\n[output truncated]"
-	}
+	text := output.text()
 	if ctx.Err() != nil {
 		return text, ctx.Err()
 	}

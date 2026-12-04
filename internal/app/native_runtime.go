@@ -431,6 +431,9 @@ func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text st
 		if err := r.persist(); err != nil {
 			return nativeFailure(err)
 		}
+		if err := r.clearOldToolOutputs(ctx); err != nil {
+			return nativeFailure(err)
+		}
 		if r.needsCompaction(ctx) {
 			if err := r.autoCompact(ctx, turn); err != nil {
 				return nativeFailure(err)
