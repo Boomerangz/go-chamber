@@ -285,7 +285,7 @@ test('a count on a mode tab moves no tab', async ({ page, isMobile }) => {
   }
 })
 
-test('"No changes" lines up with the CHANGES label', async ({ page, isMobile }) => {
+test('"No uncommitted changes" lines up with the CHANGES label', async ({ page, isMobile }) => {
   test.skip(isMobile, 'the desktop dock')
   await page.setViewportSize({ width: 1440, height: 900 })
   const repo = realpathSync(mkdtempSync(path.join(tmpdir(), 'gc-e2e-')))
@@ -298,7 +298,7 @@ test('"No changes" lines up with the CHANGES label', async ({ page, isMobile }) 
   await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
   await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: /^Changes/ }).click()
   const panel = page.getByRole('region', { name: 'Changes' })
-  const none = panel.getByText('No changes', { exact: true })
+  const none = panel.getByText('No uncommitted changes', { exact: true })
   await expect(none).toBeVisible()
   const label = await box(panel.locator('.section-title').first())
   expect(Math.abs((await box(none)).left - label.left)).toBeLessThanOrEqual(1)

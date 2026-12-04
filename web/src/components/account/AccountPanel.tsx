@@ -227,11 +227,13 @@ export default function AccountPanel({ agent, quietFailure = false }: { agent: A
           </button>
         </span>
       ) : (
-        !login && (
+        !login && (<>
+          {/* the state reads as Claude's does, the way out beside it */}
+          {agent === 'codex' && <span className="signed-in"><span className="account-agent">{name}</span> not signed in</span>}
           <button ref={signInButton} className="btn sign-in" aria-busy={requesting || undefined} onClick={() => void signIn()}>
             {requesting ? 'Requesting code…' : agent === 'native' ? 'Connect Codex subscription to Native' : 'Sign in to Codex CLI'}
           </button>
-        )
+        </>)
       )}
       {login && (
         <div className="device-code">

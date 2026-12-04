@@ -282,7 +282,9 @@ function Group(props: {
           <ChevronDown {...icon(14)} className="icon chevron" />
           <span className="group-name">{group.name}</span>
           {!chat && <span className="sr-only"> {group.cwd}</span>}
-          <span className="group-count">{group.count}</span>
+          {/* an empty Chats group is only the way to start one: "(0)" there
+              read as no sessions at all */}
+          {!(chat && group.count === 0) && <span className="group-count">{group.count}</span>}
           {group.running && <span className="live-dot" title="A session is running" />}
           {unseen > 0 && (
             <span className="group-unseen" title={`${unseen} changed since you last looked`}>
