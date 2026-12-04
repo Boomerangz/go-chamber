@@ -2,7 +2,7 @@ import { create } from 'zustand'
 
 // Overlay is the keyboard sheet open over the app: the switcher, the
 // shortcut list or the settings.
-export type Overlay = 'switcher' | 'help' | 'settings' | 'multi-run' | 'new-session' | 'scheduled-tasks' | 'project-knowledge' | null
+export type Overlay = 'switcher' | 'help' | 'settings' | 'multi-run' | 'new-session' | 'new-chat' | 'scheduled-tasks' | 'project-knowledge' | null
 
 export const useOverlay = create<{ overlay: Overlay; multiRunFolder: string; multiRunSource?: string; multiRunGroup?: string; knowledgeFolder?: string; knowledgeEntry?: string }>(
   () => ({ overlay: null, multiRunFolder: '' }),
@@ -20,6 +20,10 @@ export function openSettings(): void {
 
 export function openNewSessionDraft(): void {
   useOverlay.setState({ overlay: 'new-session' })
+}
+
+export function openNewChatDraft(): void {
+  useOverlay.setState({ overlay: 'new-chat' })
 }
 
 export function openScheduledTasks(): void {
