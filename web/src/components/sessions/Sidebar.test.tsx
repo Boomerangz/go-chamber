@@ -54,6 +54,23 @@ function setup(onCreate: SidebarProps['onCreate'] = vi.fn(async () => true), ses
 }
 
 describe('Sidebar new session', () => {
+  it('groups the four view links in one navigation strip, so they take lines, not a column', () => {
+    setup()
+    const nav = screen.getByRole('navigation', { name: 'Workspace' })
+    const names = within(nav).getAllByRole('button').map((b) => b.textContent?.trim())
+    expect(names).toEqual(['Overview', 'Issues & PRs', 'Scheduled tasks', 'Project knowledge'])
+    expect(within(nav).getByRole('button', { name: 'Open overview' })).toBeInTheDocument()
+  })
+
+  it('keeps Accounts and Settings on one footer row, under the quotas', () => {
+    setup()
+    const row = document.querySelector('.sidebar-footer .footer-row')!
+    expect(within(row as HTMLElement).getByRole('button', { name: 'Accounts' })).toBeInTheDocument()
+    expect(within(row as HTMLElement).getByRole('button', { name: 'Settings' })).toBeInTheDocument()
+    const quotas = within(document.querySelector('.sidebar-footer') as HTMLElement).getByText(/quotas/)
+    expect(quotas.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('folds account details by default on desktop too and lets them be opened and closed', async () => {
     setup()
     const footer = document.querySelector('.sidebar-footer')!

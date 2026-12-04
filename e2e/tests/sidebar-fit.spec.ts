@@ -237,3 +237,25 @@ test('worktree rows keep their age and branch, removed or not', async ({ page, i
     }
   }
 })
+
+// The sessions own the column: at a laptop's height the chrome around the
+// list (view links above, accounts and settings below) leaves it most of the
+// sidebar. Stacked view links and a second footer row took it under half.
+test('at 1024x768 the session list keeps at least 60% of the sidebar', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'the sidebar beside the chat')
+  await page.route('**/api/quotas', (route) =>
+    route.fulfill({ json: [{ agent: 'claude', windows: [{ name: 'five_hour', usedPct: 30, resetsAt: new Date(Date.now() + 3_600_000).toISOString() }] }] }),
+  )
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await page.goto(`/?token=${token}`)
+  await expect(page.locator('.sidebar-footer .quota-mini')).toHaveCount(1)
+  await expect(page.locator('.new-session-open')).toHaveAttribute('aria-expanded', 'false')
+  const share = () => page.evaluate(() => {
+    const height = (sel: string) => document.querySelector(sel)!.getBoundingClientRect().height
+    return height('.sidebar-body') / height('.sidebar')
+  })
+  await expect.poll(share).toBeGreaterThanOrEqual(0.6)
+  // the view links read as two short columns, none cut
+  const cut = await page.locator('.sidebar-nav button').evaluateAll((all) => all.filter((b) => b.scrollWidth > b.clientWidth).length)
+  expect(cut).toBe(0)
+})
