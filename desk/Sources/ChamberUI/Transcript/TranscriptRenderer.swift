@@ -6,8 +6,11 @@ import ChamberMarkdown
 /// each paragraph carrying its own indent, spacing and decor.
 @MainActor
 struct TranscriptRenderer: Equatable {
-    /// The size the transcript is read at: 14, 15 or 16.
+    /// The size the transcript is read at, in points.
     var readSize: CGFloat = 15
+    var family = ""
+    var lineSpacing: CGFloat = 0
+    var padding: CGFloat = 20
     /// How wide a line of the column is, the margin left out: less in a
     /// window too narrow for the whole column. Text wraps to the window by
     /// itself; a table is cut to its columns here and has to be told.
@@ -102,13 +105,15 @@ struct TranscriptRenderer: Equatable {
             sheet.paragraph(words, lineHeight: 17)
         }
         code(sheet.code)
-        return sheet.finish(gap: gap)
+        return sheet.finish(gap: gap, startsInsideAnswer: startsInsideAnswer)
     }
 
     // MARK: - Rows
 
     private func prose(on sheet: Sheet) -> Prose {
-        Prose(sheet: sheet, size: readSize, color: Paint.ink, lineHeight: (readSize * 1.6).rounded(), indent: 0)
+        Prose(
+            sheet: sheet, size: readSize, color: Paint.ink, lineHeight: (readSize * 1.6).rounded() + lineSpacing,
+            indent: 0, family: family, lineSpacing: lineSpacing)
     }
 
     /// The owner's turn: a rule across the column, the turn's number in the
@@ -116,8 +121,8 @@ struct TranscriptRenderer: Equatable {
     private func user(
         _ text: String, pictures: [ShotLine], viaMCP: Bool, folded: Bool?, turn: Int?, first: Bool, on sheet: Sheet
     ) {
-        let font = Paint.sans(readSize)
-        let lineHeight = (readSize * 1.55).rounded()
+        let font = Paint.readingFont(family, size: readSize)
+        let lineHeight = (readSize * 1.55).rounded() + lineSpacing
         var paragraphs: [NSAttributedString] = []
         if viaMCP { paragraphs.append(tag("via MCP", .quiet)) }
         // A message of pictures alone has no line of words.
@@ -198,9 +203,9 @@ struct TranscriptRenderer: Equatable {
     /// The owner's words the server has not echoed yet: set like a turn
     /// of theirs, paler, beside a dashed rule, with how far they got.
     private func outgoing(_ text: String, note: String, first: Bool, on sheet: Sheet) {
-        let lineHeight = (readSize * 1.55).rounded()
+        let lineHeight = (readSize * 1.55).rounded() + lineSpacing
         var paragraphs = text.split(separator: "\n", omittingEmptySubsequences: false).map {
-            run(String($0), Paint.sans(readSize), Paint.ink2)
+            run(String($0), Paint.readingFont(family, size: readSize), Paint.ink2)
         }
         paragraphs.append(run(note, Paint.sans(Theme.Size.label), Paint.ink3))
         for (index, words) in paragraphs.enumerated() {
@@ -491,7 +496,7 @@ final class Sheet {
 
     /// The row's text; its last paragraph is followed by the gap to the
     /// next row.
-    func finish(gap: CGFloat) -> NSAttributedString {
+    func finish(gap: CGFloat, startsInsideAnswer: Bool = false) -> NSAttributedString {
         if let last {
             // A style is never changed once it is in the text: equal
             // paragraphs share their attributes, so a change would reach
@@ -503,6 +508,14 @@ final class Sheet {
             out.addAttribute(.paragraphStyle, value: style, range: last.range)
             last.decor?.clearBelow += gap
             last.decor?.rowGap = gap
+        }
+        if out.length > 0 {
+            let first = NSRange(location: 0, length: 1)
+            switch row.content {
+            case .user: out.addAttribute(.turnStart, value: row.id, range: first)
+            case .assistant where !startsInsideAnswer: out.addAttribute(.replyStart, value: row.id, range: first)
+            default: break
+            }
         }
         if let copy = row.copy { mark(.rowCopy, copy, from: 0) }
         return out
@@ -520,6 +533,8 @@ struct Prose {
     var indent: CGFloat
     /// The rule beside everything set: a quote's, a thought's.
     var edge: RowDecor.Edge?
+    var family = ""
+    var lineSpacing: CGFloat = 0
 
     private typealias Paint = Theme.Paint
 
@@ -585,11 +600,13 @@ struct Prose {
             paragraph(text(inlines), caret: caret, after: after)
         case .heading(let level, let inlines):
             let scale: CGFloat = level == 1 ? 1.33 : level == 2 ? 1.15 : 1
+            let start = sheet.length
             var heading = self
             heading.size = (size * scale).rounded()
             heading.paragraph(
                 heading.text(inlines, face: Face(bold: true)), caret: caret,
-                lineHeight: (size * scale * 1.35).rounded(), before: first ? 0 : 8, after: min(after, 6))
+                lineHeight: (size * scale * 1.35).rounded() + lineSpacing, before: first ? 0 : 8, after: min(after, 6))
+            sheet.mark(.headingStart, start, from: start)
         case .code(let language, let code):
             self.code(language, code, after: after, highlight: !(caret && sheet.endsInOpenFence))
         case .quote(let blocks):
@@ -661,7 +678,7 @@ struct Prose {
 
     /// A fenced block: mono on pressed paper, its language named above it.
     private func code(_ language: String?, _ written: String, after: CGFloat, highlight: Bool) {
-        let mono = Paint.mono(Theme.Size.small)
+        let mono = Paint.mono((size * 13 / 15).rounded())
         // A line end is one letter, so the lines counted here are the ones
         // the colours were counted in.
         let code = written.replacingOccurrences(of: "\r\n", with: "\n")
@@ -688,7 +705,8 @@ struct Prose {
         for (index, line) in lines.enumerated() {
             let bottom = index == lines.count - 1
             sheet.paragraph(
-                line, indent: indent + 12, lineHeight: 19, after: bottom ? after : 0, padAbove: index == 0 ? 8 : 0,
+                line, indent: indent + 12, lineHeight: (size * 19 / 15).rounded() + lineSpacing,
+                after: bottom ? after : 0, padAbove: index == 0 ? 8 : 0,
                 padBelow: bottom ? 8 : 0
             ) { decor in
                 decorate(decor)
@@ -712,9 +730,9 @@ struct Prose {
         let rows = [table.header] + table.rows
         let count = rows.map(\.count).max() ?? 0
         guard count > 0 else { return }
-        let font = Paint.sans(Theme.Size.small)
         var small = self
-        small.size = Theme.Size.small
+        small.size = (size * 13 / 15).rounded()
+        let font = Paint.readingFont(family, size: small.size)
         let cells: [[NSAttributedString]] = rows.enumerated().map { index, row in
             (0..<count).map { column in
                 column < row.count ? small.text(row[column], face: Face(bold: index == 0)) : NSAttributedString()
@@ -781,7 +799,8 @@ struct Prose {
             }
             let ends = index == cells.count - 1
             sheet.paragraph(
-                words, indent: indent, lineHeight: 18, after: ends ? after : 0, padAbove: 2, padBelow: 2,
+                words, indent: indent, lineHeight: (size * 18 / 15).rounded() + lineSpacing, after: ends ? after : 0,
+                padAbove: 2, padBelow: 2,
                 tabs: stops.map { indent + $0 }, aligned: aligned
             ) { decor in
                 decorate(decor)
@@ -844,7 +863,7 @@ struct Prose {
     }
 
     private func attributes(_ face: Face) -> [NSAttributedString.Key: Any] {
-        var font = Paint.sans(size, face.bold ? .semibold : .regular)
+        var font = Paint.readingFont(family, size: size, bold: face.bold)
         if face.italic { font = TranscriptRenderer.italic(font) }
         var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
         if face.struck { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }

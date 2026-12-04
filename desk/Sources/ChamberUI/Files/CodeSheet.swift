@@ -218,18 +218,19 @@ struct CodeSheet: NSViewRepresentable {
 
     func makeCoordinator() -> FindHold { FindHold() }
 
-    func makeNSView(context: Context) -> CodeSheetView {
+    func makeNSView(context: Context) -> ZoomHost<CodeSheetView> {
         let view = CodeSheetView(frame: .zero)
         view.takesFocus = takesFocus
         context.coordinator.hold(view.textView, in: context.environment.findTargets, asFile: true)
-        return view
+        return ZoomHost(view)
     }
 
-    static func dismantleNSView(_ view: CodeSheetView, coordinator: FindHold) {
+    static func dismantleNSView(_ host: ZoomHost<CodeSheetView>, coordinator: FindHold) {
         coordinator.letGo()
     }
 
-    func updateNSView(_ view: CodeSheetView, context: Context) {
-        view.show(text, marked: line, language: language)
+    func updateNSView(_ host: ZoomHost<CodeSheetView>, context: Context) {
+        host.zoom = context.environment.hostZoom
+        host.content.show(text, marked: line, language: language)
     }
 }

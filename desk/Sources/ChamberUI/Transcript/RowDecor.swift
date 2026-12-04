@@ -8,6 +8,9 @@ extension NSAttributedString.Key {
     static let rowToggle = NSAttributedString.Key("chamber.rowToggle")
     /// What the row gives whole to the pasteboard: a CopyOffer, over all
     /// of the row.
+    static let headingStart = NSAttributedString.Key("chamber.headingStart")
+    static let turnStart = NSAttributedString.Key("chamber.turnStart")
+    static let replyStart = NSAttributedString.Key("chamber.replyStart")
     static let rowCopy = NSAttributedString.Key("chamber.rowCopy")
     /// The code of the block a paragraph is part of: a String, over all of
     /// the block.

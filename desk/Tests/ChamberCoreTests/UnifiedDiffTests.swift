@@ -30,3 +30,13 @@ import Testing
     #expect(rows.last?.newLine == lines)
     #expect(rows.last?.text == "строка")
 }
+
+@Test func aBlankLineGitWroteWithoutItsSpaceIsStillALineOfTheFile() {
+    // diff.suppressBlankEmpty leaves an empty context line with nothing in it.
+    let rows = UnifiedDiff.rows("@@ -1,3 +1,3 @@\n one\n\n-three\n+THREE\n")
+    #expect(rows.map(\.kind) == [.hunk, .context, .context, .deletion, .addition])
+    #expect(rows.map(\.oldLine) == [nil, 1, 2, 3, nil])
+    #expect(rows.map(\.newLine) == [nil, 1, 2, nil, 3])
+    #expect(rows[2].text.isEmpty)
+    #expect(UnifiedDiff.rows("\n\ndiff --git a/x b/x\n").isEmpty)
+}

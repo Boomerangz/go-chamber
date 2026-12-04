@@ -2,19 +2,9 @@ import ChamberVM
 import ChamberWire
 import SwiftUI
 
-struct ServerReportsPresenter: View {
-    @Bindable var model: ServerReportsModel
-    var body: some View {
-        Color.clear.sheet(item: $model.presented) { report in
-            ServerReportsPanel(model: model, report: report)
-        }
-    }
-}
-
-private struct ServerReportsPanel: View {
+struct ServerReportsPanel: View {
     @Bindable var model: ServerReportsModel
     let report: ServerReport
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -22,7 +12,6 @@ private struct ServerReportsPanel: View {
                 Text(report.rawValue).font(Theme.sans(Theme.Size.title, .semibold))
                 Spacer()
                 Button("Refresh") { Task { await model.sample(report) } }
-                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }
             Divider()
             ScrollView {
@@ -76,7 +65,7 @@ private struct ServerReportsPanel: View {
             }
         }
         .padding(16).background(Theme.paper)
-        .frame(minWidth: 560, idealWidth: 680, minHeight: 350, idealHeight: 510)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: report) {
             while !Task.isCancelled {
                 await model.sample(report)

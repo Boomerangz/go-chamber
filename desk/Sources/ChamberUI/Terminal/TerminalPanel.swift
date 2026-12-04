@@ -14,9 +14,9 @@ struct TerminalPanel: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 if let selected = model.selected {
-                    Menu(selected.title) {
+                    Menu(Self.name(selected)) {
                         ForEach(model.shells, id: \.id) { shell in
-                            Button(shell.title) { model.select(shell.id) }
+                            Button(Self.name(shell)) { model.select(shell.id) }
                         }
                         Divider()
                         Button("Rename…") {
@@ -45,12 +45,13 @@ struct TerminalPanel: View {
                     Image(
                         systemName: model.place == .dock
                             ? "arrow.up.left.and.arrow.down.right" : "rectangle.bottomthird.inset.filled")
-                }.help(model.place == .dock ? "Expand terminal" : "Dock terminal")
+                }.accessibilityLabel(model.place == .dock ? "Expand terminal" : "Dock terminal").help(
+                    model.place == .dock ? "Expand terminal" : "Dock terminal")
                 Button {
                     model.place = nil
                 } label: {
                     Image(systemName: "xmark")
-                }.help("Hide terminal")
+                }.accessibilityLabel("Hide terminal").help("Hide terminal")
             }.padding(8)
             Divider()
             if let error = model.error { Text(error).foregroundStyle(Theme.bad).padding(6) }
@@ -63,7 +64,9 @@ struct TerminalPanel: View {
         }
         .background(Theme.paper)
         .task { await model.refresh() }
-        .sheet(item: $history) { TerminalHistorySheet(model: $0) }
+        .sheet(item: $history) {
+            TerminalHistorySheet(model: $0).sheetRoom(CGSize(width: 720, height: 460))
+        }
         .alert("Rename shell", isPresented: $renaming) {
             TextField("Name", text: $name)
             Button("Rename") { if let id = model.selection { Task { await model.rename(id, to: name) } } }
@@ -81,6 +84,13 @@ struct TerminalPanel: View {
     }
 }
 
+extension TerminalPanel {
+    /// A shell by its title, and by how it ended once it has.
+    static func name(_ shell: Terminal) -> String {
+        shell.status == .exited ? "\(shell.title) · exited \(shell.exitCode)" : shell.title
+    }
+}
+
 private struct ShellScreen: View {
     let model: TerminalWorkspaceModel
     let id: TerminalID
@@ -94,10 +104,11 @@ private struct ShellScreen: View {
                     if host.canTakeControl { Button("Take control") { host.pane?.takeControl() } }
                 }.padding(4)
             }
-            TerminalCanvas(host: host)
+            TerminalCanvas(host: host).sharp()
         }.task {
             guard let pane = model.pane(id, model.protocolVersion) else { return }
             host.pane = pane
+            host.ended = { Task { await model.refresh() } }
             let grid = host.view.terminalDimensions
             pane.resize(cols: UInt16(clamping: grid.cols), rows: UInt16(clamping: grid.rows))
             await pane.run { event in host.apply(event) }

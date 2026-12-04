@@ -435,11 +435,68 @@ private let stages: [(String, PictureState)] = [
 // MARK: - What the document does
 
 @MainActor @Suite struct TheTranscriptDocument {
+    @Test func navigateHeadingTurnAndCopyReply() throws {
+        let document = view(
+            rows([item("u", .userMessage, text: "Вопрос"), item("a", .assistantMessage, text: "## Итог\n\nОтвет")]))
+        let text = document.textView
+        #expect(text.navigate(.nextHeading))
+        #expect((text.string as NSString).substring(with: text.selectedRange()).contains("Итог"))
+        text.pasteboard = NSPasteboard.withUniqueName()
+        #expect(text.navigate(.copyReply))
+        #expect(text.pasteboard.string(forType: .string) == "## Итог\n\nОтвет")
+        #expect(text.navigate(.previousTurn))
+        #expect(text.selectedRange().location == 0)
+    }
+
+    // The caret of a talk is not seen, and stands where the talk ends: a
+    // step is taken from what is read, and the next one from the last.
+    @Test func aStepThroughTheTalkStartsFromWhatIsInView() throws {
+        let items = (1...40).flatMap { turn in
+            [
+                item("u\(turn)", .userMessage, text: "Вопрос \(turn)", turn: "t\(turn)"),
+                item("a\(turn)", .assistantMessage, text: "## Итог \(turn)\n\nОтвет \(turn)", turn: "t\(turn)"),
+            ]
+        }
+        let document = view(rows(items))
+        let text = document.textView
+        func chosen() -> Int? {
+            let words = (text.string as NSString).substring(with: text.selectedRange())
+            return Int(words.trimmingCharacters(in: .whitespacesAndNewlines).dropFirst("Итог ".count))
+        }
+        let clip = document.scrollView.contentView
+        clip.scroll(to: CGPoint(x: 0, y: 900))
+        document.scrollView.reflectScrolledClipView(clip)
+
+        #expect(text.navigate(.nextHeading))
+        let first = try #require(chosen())
+        #expect(first > 1 && first < 40)
+        #expect(text.navigate(.nextHeading))
+        #expect(chosen() == first + 1)
+        #expect(text.navigate(.previousHeading))
+        #expect(chosen() == first)
+    }
+
     private func view(_ rows: [TranscriptRow]) -> TranscriptDocumentView {
         let view = TranscriptDocumentView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
         view.layoutSubtreeIfNeeded()
         view.show(rows)
         return view
+    }
+
+    @Test func existingAnswerUsesTheChosenTypographyAndInsets() throws {
+        let answer = rows([item("a", .assistantMessage, text: "Русский текст")])
+        let document = view(answer)
+        let previous = document.textView.textContainerInset
+        document.show(
+            answer, renderer: TranscriptRenderer(readSize: 32, family: "Georgia", lineSpacing: 6, padding: 38))
+        let storage = try #require(document.textView.textStorage)
+        let font = try #require(storage.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)
+        let style = try #require(storage.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)
+        #expect(font.familyName == "Georgia")
+        #expect(font.pointSize == 32)
+        #expect(style.minimumLineHeight == 57)
+        #expect(document.textView.textContainerInset.height == 38)
+        #expect(document.textView.textContainerInset.width == previous.width + 18)
     }
 
     /// The paragraph that holds a piece of the text.

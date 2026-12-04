@@ -29,7 +29,7 @@ struct ChamberDeskApp: App {
 
     var body: some Scene {
         Window("go-chamber", id: "main") {
-            Dressed(by: Self.look) {
+            Dressed(by: Self.look, minimum: CGSize(width: 640, height: 400)) {
                 rootView
             }
             .onChange(of: activeWorkspace?.sidebar.waitingCount, initial: true) { _, waiting in
@@ -51,7 +51,7 @@ struct ChamberDeskApp: App {
             }
         }
         Window("Session Overview", id: "overview") {
-            Dressed(by: Self.look) {
+            Dressed(by: Self.look, minimum: CGSize(width: 330, height: 240)) {
                 if case .connected = connect.state {
                     OverviewWindow(workspace: activeWorkspace)
                 } else {

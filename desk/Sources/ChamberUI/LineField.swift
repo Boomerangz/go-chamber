@@ -33,11 +33,25 @@ struct LineField: NSViewRepresentable {
         ceil(NSLayoutManager().defaultLineHeight(for: font))
     }
 
+    /// How far under its top the field's line of text stands.
+    static func baseline(of font: NSFont) -> CGFloat {
+        NSLayoutManager().defaultBaselineOffset(for: font)
+    }
+
+    /// Sharp at any zoom, and on the line of the words beside it: SwiftUI
+    /// takes that line from a field of AppKit's, and not from the room this
+    /// one is held in.
+    func sharp() -> some View {
+        modifier(Sharp())
+            .alignmentGuide(.firstTextBaseline) { _ in Self.baseline(of: font) }
+            .alignmentGuide(.lastTextBaseline) { _ in Self.baseline(of: font) }
+    }
+
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
     }
 
-    func makeNSView(context: Context) -> NSTextField {
+    func makeNSView(context: Context) -> ZoomHost<NSTextField> {
         let field: NSTextField = secret ? SecretLine() : PlainLine()
         field.isBordered = false
         field.isBezeled = false
@@ -53,10 +67,12 @@ struct LineField: NSViewRepresentable {
         field.delegate = context.coordinator
         field.target = context.coordinator
         field.action = #selector(Coordinator.submitted)
-        return field
+        return ZoomHost(field)
     }
 
-    func updateNSView(_ field: NSTextField, context: Context) {
+    func updateNSView(_ host: ZoomHost<NSTextField>, context: Context) {
+        host.zoom = context.environment.hostZoom
+        let field = host.content
         context.coordinator.parent = self
         if field.stringValue != text { field.stringValue = text }
         if field.font != font { field.font = font }
@@ -81,8 +97,9 @@ struct LineField: NSViewRepresentable {
         }
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSTextField, context: Context) -> CGSize? {
-        CGSize(width: proposal.width ?? 200, height: Self.height(of: font))
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: ZoomHost<NSTextField>, context: Context) -> CGSize? {
+        let zoom = context.environment.hostZoom
+        return CGSize(width: proposal.width ?? 200 * zoom, height: Self.height(of: font) * zoom)
     }
 
     @MainActor

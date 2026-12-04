@@ -44,7 +44,6 @@ public struct OverviewWindow: View {
             Spacer(minLength: 0)
         }
         .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .frame(minWidth: 330, minHeight: 240)
         .background(Theme.paper)
     }
 }

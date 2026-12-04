@@ -25,6 +25,7 @@ public struct NoAccounts: AccountSource {
 /// a sign-in by code from its asking to its end.
 @MainActor @Observable
 public final class AccountsModel {
+    public var isExpanded = false
     /// How often the account is looked at while a code waits.
     public static let pollEvery: Duration = .seconds(3)
     /// Device codes are short-lived: the asking stops well after one could

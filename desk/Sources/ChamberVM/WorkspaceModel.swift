@@ -244,6 +244,8 @@ public final class WorkspaceModel {
     /// Shows a session. The one already open stays as it is, unless its
     /// transcript failed to load: then opening it tries anew.
     public func open(_ id: SessionID) {
+        reports?.presented = nil
+        if terminals?.place == .workspace { terminals?.place = nil }
         if let transcript, transcript.sessionID == id, !transcript.phase.isFailed { return }
         // What the owner picks is where they are, whatever was open before.
         lastOpen = nil

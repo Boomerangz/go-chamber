@@ -574,6 +574,29 @@ let filling = [
         #expect(small.matched, "\(small)")
     }
 
+    // The window at its smallest, and at sizes between: nothing is cut
+    // off, the name of the session keeps the room there is.
+    @Test(arguments: [CGSize(width: 640, height: 400), CGSize(width: 820, height: 520)])
+    func aSessionOpenInASmallWindow(size: CGSize) async throws {
+        let room = try await room(open: "ask", history: CannedHistory(events: shortTalk))
+        let verdict = try Snapshot.verify(workspace(room.model), named: "workspace-\(Int(size.width))", size: size)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
+    // Zoomed, the window is drawn larger in the room of its least size.
+    @Test(arguments: [75, 150, 200]) func aSessionOpenZoomed(percent: Int) async throws {
+        let room = try await room(open: "ask", history: CannedHistory(events: shortTalk))
+        let keeper = MemoryAppearance()
+        keeper.appearance.interfaceZoom = percent
+        let zoom = CGFloat(percent) / 100
+        let view = Dressed(by: AppearanceModel(keeper: keeper), minimum: CGSize(width: 640, height: 400)) {
+            workspace(room.model)
+        }
+        let verdict = try Snapshot.verify(
+            view, named: "workspace-zoom-\(percent)", size: CGSize(width: 760 * zoom, height: 460 * zoom))
+        #expect(verdict.matched, "\(verdict)")
+    }
+
     /// The list put away: the open session has the whole window.
     @Test func theListPutAway() async throws {
         let room = try await room(open: "ask", history: CannedHistory(events: shortTalk))

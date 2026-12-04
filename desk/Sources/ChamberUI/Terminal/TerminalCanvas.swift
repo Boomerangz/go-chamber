@@ -4,20 +4,36 @@ import Observation
 import SwiftTerm
 import SwiftUI
 
+private final class AccessibleTerminalView: TerminalView {
+    override func accessibilityValue() -> Any? {
+        visibleRowsText(0..<terminalDimensions.rows).joined(separator: "\n")
+            .trimmingCharacters(in: .newlines)
+    }
+}
+
 @MainActor @Observable final class TerminalScreenHost: NSObject, TerminalViewDelegate {
     let view: TerminalView
     var pane: (any TerminalPane)?
-    var status = "Connecting…"
+    /// What the shell is doing, or the note over it.
+    var status: String { passingNote ?? standing }
+    private var standing = "Connecting…"
+    /// A note that goes with the next output.
+    private var passingNote: String?
     var canTakeControl = false
+    /// The shell ended: the list of shells is stale.
+    var ended: (() -> Void)?
     private var windowGrid: (cols: Int, rows: Int)?
     private var applyingGrid = false
     private var replaying = true
 
     override init() {
-        view = TerminalView(
+        view = AccessibleTerminalView(
             frame: NSRect(x: 0, y: 0, width: 640, height: 300),
             font: .monospacedSystemFont(ofSize: 13, weight: .regular))
         super.init()
+        view.setAccessibilityElement(true)
+        view.setAccessibilityRole(.textArea)
+        view.setAccessibilityLabel("Terminal output")
         view.terminalDelegate = self
         view.nativeBackgroundColor = Theme.Paint.paper
         view.nativeForegroundColor = Theme.Paint.ink
@@ -35,26 +51,42 @@ import SwiftUI
             if let cols, let rows { setGrid(cols: Int(cols), rows: Int(rows)) }
         case .bytes(let data):
             view.feed(byteArray: Array(data)[...])
+            // The shell goes on: a passing note has been read.
+            passingNote = nil
         case .ready(let owner):
             if owner, let windowGrid {
                 setGrid(cols: windowGrid.cols, rows: windowGrid.rows)
                 pane?.resize(cols: UInt16(clamping: windowGrid.cols), rows: UInt16(clamping: windowGrid.rows))
             }
             replaying = false
-            status = owner ? "" : "Viewing"
+            note(owner ? "" : "Viewing")
             canTakeControl = !owner
         case .exited(let code):
-            replaying = true
-            canTakeControl = false
-            status = "Exited (\(code))"
+            end("Exited (\(code))")
+        case .closed:
+            end("Closed")
         case .reconnecting(let why):
             replaying = true
             canTakeControl = false
-            status = "Reconnecting · \(why)"
+            note("Reconnecting · \(why)")
         case .problem(let why):
-            status = why
+            passingNote = why
+        case .uncertain(let why):
+            note(why)
             canTakeControl = true
         }
+    }
+
+    private func note(_ words: String) {
+        standing = words
+        passingNote = nil
+    }
+
+    private func end(_ words: String) {
+        replaying = true
+        canTakeControl = false
+        note(words)
+        ended?()
     }
 
     private func setGrid(cols: Int, rows: Int) {
@@ -86,9 +118,11 @@ import SwiftUI
 
 struct TerminalCanvas: NSViewRepresentable {
     let host: TerminalScreenHost
-    func makeNSView(context: Context) -> TerminalView { host.view }
-    func updateNSView(_ nsView: TerminalView, context: Context) {}
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: TerminalView, context: Context) -> CGSize? {
+    func makeNSView(context: Context) -> ZoomHost<TerminalView> { ZoomHost(host.view) }
+    func updateNSView(_ room: ZoomHost<TerminalView>, context: Context) {
+        room.zoom = context.environment.hostZoom
+    }
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: ZoomHost<TerminalView>, context: Context) -> CGSize? {
         proposal.replacingUnspecifiedDimensions()
     }
 }

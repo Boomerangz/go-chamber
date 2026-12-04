@@ -21,7 +21,7 @@ struct SettingsPickers: View {
                 showsModels.toggle()
             }
             .popover(isPresented: $showsModels, arrowEdge: .bottom) {
-                ModelMenu(settings: settings)
+                ModelMenu(settings: settings).popoverRoom()
             }
             if !settings.modes.isEmpty {
                 HeadingPicker(
@@ -31,7 +31,7 @@ struct SettingsPickers: View {
                     showsModes.toggle()
                 }
                 .popover(isPresented: $showsModes, arrowEdge: .bottom) {
-                    ModeMenu(settings: settings) { showsModes = false }
+                    ModeMenu(settings: settings) { showsModes = false }.popoverRoom()
                 }
             }
         }
@@ -47,7 +47,7 @@ struct SettingsPickers: View {
 }
 
 /// The mark of a session whose agent acts without asking.
-private struct Unguarded: View {
+struct Unguarded: View {
     let word: String
 
     var body: some View {

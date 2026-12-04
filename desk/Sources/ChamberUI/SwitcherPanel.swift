@@ -68,6 +68,7 @@ struct SwitcherPanel: View {
             cancel: { model.close() },
             move: { model.move($0) }
         )
+        .sharp()
         .padding(.horizontal, 10)
         .frame(height: 36)
         .background(RoundedRectangle(cornerRadius: Theme.corner).fill(Theme.paper))
@@ -263,11 +264,17 @@ public struct GoCommands: Commands {
                 .disabled(workspace?.reports == nil)
         }
         CommandMenu("Terminal") {
-            Button("Show Terminal Panel") { workspace?.terminals?.place = .dock }
-                .keyboardShortcut("`", modifiers: .control)
-                .disabled(workspace?.terminals == nil)
-            Button("Show Terminal Workspace") { workspace?.terminals?.place = .workspace }
-                .disabled(workspace?.terminals == nil)
+            Button("Show Terminal Panel") {
+                workspace?.reports?.presented = nil
+                workspace?.terminals?.place = .dock
+            }
+            .keyboardShortcut("`", modifiers: .control)
+            .disabled(workspace?.terminals == nil)
+            Button("Show Terminal Workspace") {
+                workspace?.reports?.presented = nil
+                workspace?.terminals?.place = .workspace
+            }
+            .disabled(workspace?.terminals == nil)
             Button("Hide Terminal") { workspace?.terminals?.place = nil }
                 .disabled(workspace?.terminals?.place == nil)
         }

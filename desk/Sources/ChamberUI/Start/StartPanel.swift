@@ -59,6 +59,7 @@ struct StartPanel: View {
                             model.take(model.browser)
                             browsing = false
                         }
+                        .popoverRoom()
                     }
                 }
                 if let problem = model.folderProblem {

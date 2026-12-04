@@ -76,6 +76,13 @@ final class TranscriptDocumentView: NSView {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
+        textView.setAccessibilityLabel("Session transcript")
+        textView.setAccessibilityCustomActions(
+            TranscriptAction.allCases.map { action in
+                NSAccessibilityCustomAction(name: action.rawValue) { [weak textView] in
+                    textView?.navigate(action) ?? false
+                }
+            })
         textView.isEditable = false
         textView.isSelectable = true
         textView.isRichText = true
@@ -123,7 +130,7 @@ final class TranscriptDocumentView: NSView {
         guard bounds.size != laidOut else { return }
         laidOut = bounds.size
         // What was cut to the old width (a table) is set again.
-        if measure != renderer.measure, !rows.isEmpty { show(rows, renderer: renderer) }
+        if measure(for: renderer) != renderer.measure, !rows.isEmpty { show(rows, renderer: renderer) }
         if landing {
             land()
         } else if follows, !rows.isEmpty {
@@ -134,16 +141,18 @@ final class TranscriptDocumentView: NSView {
 
     /// How wide a line of the column is in this view: all of it, or what a
     /// narrow window leaves.
-    private var measure: CGFloat {
-        let whole = bounds.width - 2 * Self.side - TranscriptRenderer.margin
-        return min(TranscriptRenderer.fullMeasure(wide: renderer.wide), max(120, whole.rounded(.down)))
+    private func measure(for renderer: TranscriptRenderer) -> CGFloat {
+        let whole = bounds.width - 2 * renderer.padding - TranscriptRenderer.margin
+        return min(
+            TranscriptRenderer.fullMeasure(wide: renderer.wide) + 2 * (Self.side - renderer.padding),
+            max(120, whole.rounded(.down)))
     }
 
     /// Puts the column in the middle of the view.
     private func centre() {
         let column = Self.column(wide: renderer.wide)
-        let side = max(Self.side, ((bounds.width - column) / 2).rounded(.down))
-        let inset = NSSize(width: side, height: 20)
+        let side = max(0, ((bounds.width - column) / 2).rounded(.down) - Self.side) + renderer.padding
+        let inset = NSSize(width: side, height: renderer.padding)
         if textView.textContainerInset != inset { textView.textContainerInset = inset }
     }
 
@@ -234,14 +243,10 @@ final class TranscriptDocumentView: NSView {
         guard let storage = textView.textStorage else { return }
         let hadMark = rows.contains { $0.content == .newMark }
         var renderer = renderer
-        if renderer.wide != self.renderer.wide {
-            // The column moves before its lines are measured.
-            self.renderer.wide = renderer.wide
-            centre()
-        }
-        renderer.measure = measure
+        renderer.measure = measure(for: renderer)
         if renderer != self.renderer {
             self.renderer = renderer
+            centre()
             for row in rows { colours.cancel(row.id) }
             renderedAnswers.removeAll()
             rows = []
@@ -489,6 +494,67 @@ final class TranscriptDocumentView: NSView {
 /// The transcript's text view: presses on a folding line toggle it, and
 /// what is copied has plain line ends.
 final class TranscriptTextView: NSTextView {
+    @discardableResult func navigate(_ action: TranscriptAction) -> Bool {
+        guard let storage = textStorage, storage.length > 0 else { return false }
+        let cursor = min(selectedRange().location, storage.length)
+        if action == .copyReply {
+            guard
+                let offer = storage.attribute(
+                    .rowCopy, at: min(cursor, storage.length - 1),
+                    effectiveRange: nil) as? CopyOffer, offer.title == "Copy Reply"
+            else { return false }
+            take(offer.text)
+            return true
+        }
+        let backward = action == .previousTurn || action == .previousHeading || action == .previousReply
+        let key: NSAttributedString.Key
+        switch action {
+        case .nextHeading, .previousHeading: key = .headingStart
+        case .nextTurn, .previousTurn: key = .turnStart
+        default: key = .replyStart
+        }
+        // A step starts from what the last one chose, while that is in
+        // view. Otherwise from the top of what is read: the caret of a text
+        // nobody types into is not seen, and stands where the last piece
+        // of the talk was put in.
+        let chosen = selectedRange()
+        let stepping = chosen.length > 0 && isInView(chosen.location)
+        let from = stepping ? chosen.location : firstInView()
+        var target: NSRange?
+        storage.enumerateAttribute(
+            key, in: NSRange(location: 0, length: storage.length),
+            options: backward ? [.reverse] : []
+        ) { value, range, stop in
+            let ahead = stepping ? range.location > from : range.location >= from
+            if value != nil && (backward ? range.location < from : ahead) {
+                target = (storage.string as NSString).paragraphRange(for: NSRange(location: range.location, length: 0))
+                stop.pointee = true
+            }
+        }
+        guard let target else { return false }
+        window?.makeFirstResponder(self)
+        setSelectedRange(target)
+        scrollRangeToVisible(target)
+        return true
+    }
+
+    /// Where in the text the first paragraph in view starts.
+    private func firstInView() -> Int {
+        guard let layout = textLayoutManager else { return 0 }
+        let top = CGPoint(x: 0, y: max(0, visibleRect.minY - textContainerOrigin.y))
+        guard let fragment = layout.textLayoutFragment(for: top) else { return 0 }
+        return layout.offset(from: layout.documentRange.location, to: fragment.rangeInElement.location)
+    }
+
+    /// The paragraph a place in the text is in can be seen, or some of it.
+    private func isInView(_ offset: Int) -> Bool {
+        guard let layout = textLayoutManager,
+            let location = layout.location(layout.documentRange.location, offsetBy: offset),
+            let fragment = layout.textLayoutFragment(for: location)
+        else { return false }
+        return fragment.layoutFragmentFrame.offsetBy(dx: 0, dy: textContainerOrigin.y).intersects(visibleRect)
+    }
+
     /// Called with the id a pressed paragraph toggles.
     var pressed: ((String) -> Void)?
     /// Called with the name of a pressed picture.

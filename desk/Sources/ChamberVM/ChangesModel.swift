@@ -53,9 +53,13 @@ public enum RemovalRefusal: Error { case dirty }
     public func select(_ path: String?) async {
         selectionID += 1
         let request = selectionID
+        // The file being read is read again after every turn: its lines stay
+        // until the new ones are here. Another file starts from nothing.
+        if path != selected || path == nil {
+            rows = []
+            raw = ""
+        }
         selected = path
-        rows = []
-        raw = ""
         loadingDiff = false
         failure = nil
         guard let path else { return }
@@ -69,7 +73,11 @@ public enum RemovalRefusal: Error { case dirty }
             raw = diff
             rows = parsed
         } catch {
-            if request == selectionID { failure = String(describing: error) }
+            guard request == selectionID else { return }
+            // What could not be read again is not shown as if it had been.
+            rows = []
+            raw = ""
+            failure = String(describing: error)
         }
     }
 

@@ -22,7 +22,8 @@ struct TerminalHistorySheet: View {
             }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             if model.loading { ProgressView().controlSize(.small) }
         }
-        .padding(12).frame(minWidth: 520, minHeight: 320)
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Theme.paper)
         .task(id: query) {
             do {

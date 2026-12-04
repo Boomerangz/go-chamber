@@ -70,6 +70,28 @@ extension FocusedValues {
     }
 }
 
+enum TranscriptAction: String, CaseIterable {
+    case nextTurn = "Next Turn"
+    case previousTurn = "Previous Turn"
+    case nextHeading = "Next Heading"
+    case previousHeading = "Previous Heading"
+    case nextReply = "Next Reply"
+    case previousReply = "Previous Reply"
+    case copyReply = "Copy Reply"
+
+    var shortcut: KeyEquivalent {
+        switch self {
+        case .nextTurn: .downArrow
+        case .previousTurn: .upArrow
+        case .nextHeading: "]"
+        case .previousHeading: "["
+        case .nextReply: .rightArrow
+        case .previousReply: .leftArrow
+        case .copyReply: "c"
+        }
+    }
+}
+
 /// The Edit menu's Find, as every Mac app has it.
 public struct FindCommands: Commands {
     struct Command {
@@ -88,9 +110,21 @@ public struct FindCommands: Commands {
 
     @FocusedValue(\.findTargets) private var finds
 
+    /// A window with a talk in it can be walked. The talk's view comes and
+    /// goes without the menu hearing of it, so the menu does not ask for
+    /// one: with none there the command does nothing.
+    static func canNavigate(_ finds: FindTargets?) -> Bool { finds != nil }
+
     public init() {}
 
     public var body: some Commands {
+        CommandMenu("Transcript") {
+            ForEach(TranscriptAction.allCases, id: \.self) { action in
+                Button(action.rawValue) { (finds?.talk as? TranscriptTextView)?.navigate(action) }
+                    .keyboardShortcut(action.shortcut, modifiers: [.control, .command])
+                    .disabled(!Self.canNavigate(finds))
+            }
+        }
         CommandGroup(replacing: .textEditing) {
             ForEach(Self.all, id: \.title) { command in
                 Button(command.title) { finds?.perform(command.action) }

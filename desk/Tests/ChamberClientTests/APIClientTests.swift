@@ -205,6 +205,21 @@ private func client(_ transport: Canned, base: String = "http://chamber.test:777
     }
 }
 
+@Test func aWorktreeStartIsRefusedInTheStartFormsWords() async {
+    let gone = Canned(status: 404, body: #"{"error":"folder not found: /gone","code":"folder_gone"}"#)
+    await #expect(throws: StartRefusal.folder("folder not found: /gone")) {
+        try await client(gone).startWorktree(.claude, in: "/gone", branch: "fix", continuing: false)
+    }
+    let taken = Canned(status: 409, body: #"{"error":"branch exists","code":"branch_exists"}"#)
+    await #expect(throws: StartRefusal.existingBranch("branch exists")) {
+        try await client(taken).startWorktree(.claude, in: "/p", branch: "fix", continuing: false)
+    }
+    let other = Canned(status: 400, body: #"{"error":"not a git repository"}"#)
+    await #expect(throws: StartRefusal.other("not a git repository")) {
+        try await client(other).startWorktree(.claude, in: "/p", branch: "fix", continuing: false)
+    }
+}
+
 @Test func aRefusalInPlainTextKeepsTheText() async {
     let transport = Canned(status: 500, body: "boom\n")
     await #expect(throws: APIError.refused(status: 500, message: "boom", code: nil)) {

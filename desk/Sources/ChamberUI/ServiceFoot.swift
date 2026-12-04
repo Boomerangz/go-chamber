@@ -26,11 +26,20 @@ struct ServiceFoot: View {
     }
 
     private var lines: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            if let failure = accounts.failure {
-                FootFailure(text: failure) { Task { await accounts.retry() } }
+        @Bindable var accounts = accounts
+        return VStack(alignment: .leading, spacing: 7) {
+            if !accounts.lines.isEmpty || accounts.failure != nil {
+                DisclosureGroup(isExpanded: $accounts.isExpanded) {
+                    VStack(alignment: .leading, spacing: 7) {
+                        if let failure = accounts.failure {
+                            FootFailure(text: failure) { Task { await accounts.retry() } }
+                        }
+                        ForEach(accounts.lines) { AccountRow(line: $0, model: accounts) }
+                    }
+                } label: {
+                    Text(accounts.failure != nil || accounts.anyFailed ? "Accounts · needs attention" : "Accounts")
+                }
             }
-            ForEach(accounts.lines) { AccountRow(line: $0, model: accounts) }
             if let now {
                 QuotaLines(model: quotas, quiet: accounts.anyFailed, now: now)
             } else {

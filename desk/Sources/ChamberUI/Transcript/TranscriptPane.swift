@@ -81,6 +81,7 @@ private struct OpenTranscript: View {
                             .buttonStyle(ChamberButton(.plain)).padding(.trailing, 8)
                             .sheet(isPresented: $workspace.showsChanges) {
                                 ChangesPanel(model: changes, session: session, removed: sidebar.learn)
+                                    .sheetRoom(CGSize(width: 820, height: 500))
                             }
                     }
                 }
@@ -130,7 +131,9 @@ private struct OpenTranscript: View {
                     picture: { workspace.openPicture($0) },
                     // Told after the view is set: what the owner has read
                     // is not found out in the middle of drawing it.
-                    end: { inView in Task { @MainActor in workspace.reachedEnd(inView) } })
+                    end: { inView in Task { @MainActor in workspace.reachedEnd(inView) } }
+                )
+                .sharp()
             }
         } else {
             switch model.phase {
@@ -170,13 +173,35 @@ private struct SessionHeading: View {
     let settings: SettingsModel?
     let keeping: KeepingModel
 
+    @State private var showsActions = false
+
+    /// The least of a name the whole row is still shown with.
+    static let leastName: CGFloat = 96
+
     var body: some View {
+        // Whole while the pane has the room. In less, the pickers, the fork
+        // and the folder go behind one button, and the name keeps the row.
+        ViewThatFits(in: .horizontal) {
+            row(compact: false)
+            row(compact: true)
+        }
+        .padding(.horizontal, 20)
+        .frame(height: 40)
+        // In a window too narrow even for that the heading loses its right
+        // end, and does not spill over the list.
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .clipped()
+    }
+
+    private func row(compact: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            if keeping.isNaming(session.id, in: .heading) {
-                naming
-            } else {
-                title
+            // The name takes the room the folder leaves, and is cut before
+            // the model and the mode are put away: a short piece of it is
+            // enough to tell the row by.
+            IdealUpTo(width: Self.leastName) {
+                if keeping.isNaming(session.id, in: .heading) { naming } else { title }
             }
+            .layoutPriority(1)
             HStack(spacing: 6) {
                 StateMark(status: status)
                 Text(status.word).font(Theme.sans(Theme.Size.meta)).foregroundStyle(Theme.ink2)
@@ -191,27 +216,47 @@ private struct SessionHeading: View {
                     .help("This session is archived")
             }
             Spacer(minLength: 12)
-            if let settings {
-                SettingsPickers(settings: settings)
+            if compact {
+                // That the agent does not ask is never put away.
+                if let settings, settings.isUnguarded {
+                    Unguarded(word: settings.unguardedWord)
+                }
+                Button {
+                    showsActions.toggle()
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .buttonStyle(.plain).accessibilityLabel("Session actions")
+                .help("Model, mode, fork and folder")
+                .popover(isPresented: $showsActions) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if let settings { SettingsPickers(settings: settings) }
+                        if SessionList.canFork(session) { fork }
+                        folder(session.cwd)
+                    }
+                    .padding()
+                    .popoverRoom()
+                }
+            } else {
+                if let settings {
+                    SettingsPickers(settings: settings)
+                }
+                if SessionList.canFork(session) {
+                    fork
+                }
+                // The folder gives way first: whole, then by its name alone,
+                // then not at all. The sidebar says it too, so the row
+                // fits without it.
+                IdealUpTo(width: 0) {
+                    ViewThatFits(in: .horizontal) {
+                        folder(session.cwd)
+                        folder((session.cwd as NSString).lastPathComponent + "/")
+                        Color.clear.frame(width: 0, height: 0)
+                    }
+                }
+                .layoutPriority(-1)
             }
-            if SessionList.canFork(session) {
-                fork
-            }
-            // The folder gives way first: whole, then by its name alone,
-            // then not at all. The sidebar says it too.
-            ViewThatFits(in: .horizontal) {
-                folder(session.cwd)
-                folder((session.cwd as NSString).lastPathComponent + "/")
-                Color.clear.frame(width: 0, height: 0)
-            }
-            .layoutPriority(-1)
         }
-        .padding(.horizontal, 20)
-        .frame(height: 40)
-        // In a window too narrow for all of it the heading loses its right
-        // end, and does not spill over the list.
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .clipped()
     }
 
     private var title: some View {
@@ -251,6 +296,7 @@ private struct SessionHeading: View {
             focus: { if !$0 { keeping.commitRename() } },
             cancel: { keeping.cancelRename() }
         )
+        .sharp()
         .padding(.horizontal, 6)
         .frame(minWidth: 80, maxWidth: 360, minHeight: 26)
         .background(RoundedRectangle(cornerRadius: Theme.corner).fill(Theme.paper))
@@ -272,7 +318,9 @@ private struct SessionHeading: View {
             if let form = keeping.forkForm {
                 ForkMenu(
                     form: form, pick: { keeping.pickFork($0) }, cancel: { keeping.cancelFork() },
-                    create: { keeping.fork() })
+                    create: { keeping.fork() }
+                )
+                .popoverRoom()
             }
         }
     }
@@ -401,20 +449,22 @@ struct TranscriptDocument: NSViewRepresentable {
 
     func makeCoordinator() -> FindHold { FindHold() }
 
-    func makeNSView(context: Context) -> TranscriptDocumentView {
+    func makeNSView(context: Context) -> ZoomHost<TranscriptDocumentView> {
         let view = TranscriptDocumentView(frame: .zero)
         view.keepsToEnd = !fromStart
         // What is read from its start is a file.
         context.coordinator.hold(view.textView, in: context.environment.findTargets, asFile: fromStart)
-        return view
+        return ZoomHost(view)
     }
 
-    static func dismantleNSView(_ view: TranscriptDocumentView, coordinator: FindHold) {
-        view.stopRevealing()
+    static func dismantleNSView(_ host: ZoomHost<TranscriptDocumentView>, coordinator: FindHold) {
+        host.content.stopRevealing()
         coordinator.letGo()
     }
 
-    func updateNSView(_ view: TranscriptDocumentView, context: Context) {
+    func updateNSView(_ host: ZoomHost<TranscriptDocumentView>, context: Context) {
+        host.zoom = context.environment.hostZoom
+        let view = host.content
         view.onToggle = toggle
         view.onNearTop = nearTop
         view.onLink = link
@@ -423,7 +473,10 @@ struct TranscriptDocument: NSViewRepresentable {
         view.onEnd = end
         let look = context.environment.look
         view.present(
-            rows, renderer: TranscriptRenderer(readSize: look.readSize, wide: look.wide),
+            rows,
+            renderer: TranscriptRenderer(
+                readSize: look.readSize, family: look.family, lineSpacing: look.lineSpacing, padding: look.padding,
+                wide: look.wide),
             animate: !fromStart && !context.environment.accessibilityReduceMotion && !context.environment.marksHoldStill
         )
     }

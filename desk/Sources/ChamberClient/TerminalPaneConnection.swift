@@ -188,7 +188,7 @@ import Foundation
                             render(.ready(owner: input.owner))
                         }
                         if uncertain {
-                            render(.problem(msg.problem ?? "Input is uncertain. Take control to continue."))
+                            render(.uncertain(msg.problem ?? "Input is uncertain. Take control to continue."))
                         }
                         flush()
                     case "snapshot":
@@ -208,7 +208,7 @@ import Foundation
                         render(.exited(msg.code ?? 0))
                         return
                     case "closed":
-                        render(.problem("Terminal closed"))
+                        render(.closed)
                         return
                     default: break
                     }

@@ -37,7 +37,7 @@ struct ComposerDock: View {
             ComposerTray(composer: composer, takesFocus: takesFocus) { workspace.submit() }
         }
         .frame(maxWidth: TranscriptDocumentView.column(wide: look.wide), alignment: .leading)
-        .padding(.horizontal, TranscriptDocumentView.side)
+        .padding(.horizontal, look.padding)
         .padding(.top, 10)
         .padding(.bottom, 14)
         .frame(maxWidth: .infinity)
@@ -124,7 +124,9 @@ struct ComposerTray: View {
                 }, focusOnAppear: takesFocus, steer: { composer.steer($0) },
                 caret: { composer.caret(at: $0, in: $1) }, place: composer.caretAsked,
                 placed: { composer.caretPlaced() }, files: { composer.attach($0) },
-                dragging: { dragging = $0 })
+                dragging: { dragging = $0 }
+            )
+            .sharp()
             actions
         }
     }

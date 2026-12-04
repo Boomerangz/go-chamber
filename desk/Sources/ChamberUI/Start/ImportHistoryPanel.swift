@@ -50,7 +50,7 @@ struct ImportHistoryPanel: View {
             }
         }
         .padding(16)
-        .frame(minWidth: 520, idealWidth: 650, minHeight: 340, idealHeight: 460)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Theme.paper)
     }
 }

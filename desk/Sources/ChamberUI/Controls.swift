@@ -89,6 +89,7 @@ struct BareField: View {
             font: mono ? Theme.Paint.mono() : Theme.Paint.sans(Theme.Size.small), focusOnAppear: focusOnAppear,
             submit: submit
         ) { focused = $0 }
+        .sharp()
         .padding(.horizontal, 10)
         .frame(height: 30)
         .background(RoundedRectangle(cornerRadius: Theme.corner).fill(Theme.paper))
@@ -118,6 +119,7 @@ struct ChamberField: View {
                 font: mono ? Theme.Paint.mono(13) : Theme.Paint.sans(Theme.Size.small), secret: secret,
                 submit: submit
             ) { focused = $0 }
+            .sharp()
             .padding(.horizontal, 10)
             .frame(height: 32)
             .background(RoundedRectangle(cornerRadius: Theme.corner).fill(Theme.paper))

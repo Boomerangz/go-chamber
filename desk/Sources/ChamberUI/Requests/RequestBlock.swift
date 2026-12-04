@@ -97,7 +97,7 @@ private struct PermissionBody: View {
                 .font(Theme.sans(Theme.Size.meta))
         }
         if let plan = permission.plan {
-            ProseView(markdown: plan, link: follow)
+            ProseView(markdown: plan, link: follow).sharp()
         } else {
             if let note = permission.note {
                 Text(note).font(Theme.sans(Theme.Size.small)).foregroundStyle(Theme.ink2)

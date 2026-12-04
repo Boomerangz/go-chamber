@@ -194,7 +194,9 @@ private struct SearchField: View {
                 // Escape in an empty field is the window's.
                 cancel: model.query.isEmpty ? nil : { model.query = "" },
                 called: model.wantsSearch,
-                took: { model.searchTaken() })
+                took: { model.searchTaken() }
+            )
+            .sharp()
             if !model.query.isEmpty {
                 Button {
                     model.query = ""
@@ -473,7 +475,9 @@ struct SessionRowView: View {
                 focusOnAppear: true,
                 submit: { keeping.commitRename() },
                 focus: { if !$0 { keeping.commitRename() } },
-                cancel: { keeping.cancelRename() })
+                cancel: { keeping.cancelRename() }
+            )
+            .sharp()
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)

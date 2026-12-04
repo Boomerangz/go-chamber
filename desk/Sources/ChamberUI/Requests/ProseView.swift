@@ -9,16 +9,18 @@ struct ProseView: NSViewRepresentable {
     /// A link in it was pressed.
     var link: (String) -> Void = { _ in }
 
-    func makeNSView(context: Context) -> ProseHolder { ProseHolder() }
+    func makeNSView(context: Context) -> ZoomHost<ProseHolder> { ZoomHost(ProseHolder()) }
 
-    func updateNSView(_ view: ProseHolder, context: Context) {
-        view.onLink = link
-        view.show(markdown)
+    func updateNSView(_ host: ZoomHost<ProseHolder>, context: Context) {
+        host.zoom = context.environment.hostZoom
+        host.content.onLink = link
+        host.content.show(markdown)
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: ProseHolder, context: Context) -> CGSize? {
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: ZoomHost<ProseHolder>, context: Context) -> CGSize? {
+        let zoom = context.environment.hostZoom
         guard let width = proposal.width, width.isFinite, width > 0 else { return nil }
-        return CGSize(width: width, height: nsView.height(at: width))
+        return CGSize(width: width, height: nsView.content.height(at: width / zoom) * zoom)
     }
 }
 
@@ -78,7 +80,7 @@ final class ProseHolder: NSView {
                         storage.endEditing()
                     }
                 }))
-        invalidateIntrinsicContentSize()
+        superview?.invalidateIntrinsicContentSize()
         needsLayout = true
     }
 

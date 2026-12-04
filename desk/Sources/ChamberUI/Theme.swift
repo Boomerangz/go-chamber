@@ -85,6 +85,17 @@ extension Theme {
             .monospacedDigitSystemFont(ofSize: size, weight: weight)
         }
 
+        @MainActor static func readingFont(_ family: String, size: CGFloat, bold: Bool = false) -> NSFont {
+            if !family.isEmpty,
+                let font = NSFontManager.shared.font(
+                    withFamily: family,
+                    traits: bold ? .boldFontMask : [], weight: bold ? 9 : 5, size: size)
+            {
+                return font
+            }
+            return sans(size, bold ? .semibold : .regular)
+        }
+
         static func mono(_ size: CGFloat = 12) -> NSFont {
             NSFont(name: "PTMono-Regular", size: size) ?? .monospacedSystemFont(ofSize: size, weight: .regular)
         }

@@ -36,6 +36,17 @@ private func read(_ json: String) throws -> Appearance {
         #expect(words["agentIcons"] as? String == "color")
     }
 
+    @Test func customDisplayMetricsSurviveRelaunch() throws {
+        let json = #"{"pointSize":32,"fontFamily":"Georgia","lineSpacing":6,"padding":38,"interfaceZoom":135}"#
+        let kept = try JSONEncoder().encode(read(json))
+        let values = try #require(try JSONSerialization.jsonObject(with: kept) as? [String: Any])
+        #expect(values["pointSize"] as? Int == 32)
+        #expect(values["fontFamily"] as? String == "Georgia")
+        #expect(values["lineSpacing"] as? Int == 6)
+        #expect(values["padding"] as? Int == 38)
+        #expect(values["interfaceZoom"] as? Int == 135)
+    }
+
     @Test func theDefaultSizeIsKeptByTheWebsWord() throws {
         let kept = try JSONEncoder().encode(Appearance())
         let words = try #require(try JSONSerialization.jsonObject(with: kept) as? [String: Any])

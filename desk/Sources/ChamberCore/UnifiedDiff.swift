@@ -15,7 +15,19 @@ public enum UnifiedDiff {
         var newLine = 0
         var inHunk = false
         let header = /^@@ -([0-9]+)(?:,[0-9]+)? \+([0-9]+)(?:,[0-9]+)? @@/
-        for line in diff.split(whereSeparator: { $0 == "\n" || $0 == "\r\n" }) {
+        var lines = diff.split(omittingEmptySubsequences: false, whereSeparator: { $0 == "\n" || $0 == "\r\n" })
+        // What follows the last line break is no line.
+        if lines.last?.isEmpty == true { lines.removeLast() }
+        for line in lines {
+            // Git can write a blank line of the file with nothing in it, not
+            // even the space: it is a line of both sides all the same.
+            if line.isEmpty {
+                guard inHunk else { continue }
+                rows.append(Row(kind: .context, oldLine: oldLine, newLine: newLine, text: line))
+                if oldLine < Int.max { oldLine += 1 }
+                if newLine < Int.max { newLine += 1 }
+                continue
+            }
             if let match = line.prefixMatch(of: header),
                 let old = Int(match.1), let new = Int(match.2)
             {

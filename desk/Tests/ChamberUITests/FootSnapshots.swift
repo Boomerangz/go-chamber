@@ -122,6 +122,7 @@ private let reported = [
         let staged = try await Staged(busyDay)
         let foot = await foot(
             quotas: CannedQuotas(), accounts: CannedAccounts(known: [.claude: signedIn[.claude]!]))
+        foot.accounts.isExpanded = true
         let offered = try Snapshot.verify(sidebar(staged, foot), named: "foot-sign-in", size: size)
         #expect(offered.matched, "\(offered)")
         await foot.accounts.signIn(.codex)
@@ -158,6 +159,7 @@ private let reported = [
             quotas: CannedQuotas(listed: [reported[0]]), accounts: CannedAccounts(known: known),
             clis: [cli(.claude), cli(.codex), cli(.native), cli(.opencode)])
         let tall = CGSize(width: 300, height: 760)
+        foot.accounts.isExpanded = true
         let verdict = try Snapshot.verify(sidebar(staged, foot), named: "foot-agents", size: tall)
         #expect(verdict.matched, "\(verdict)")
     }

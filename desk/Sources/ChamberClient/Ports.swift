@@ -60,6 +60,10 @@ extension APIClient: SessionStarter {
             return try await createWorktree(agent: agent, cwd: folder, branch: branch, continuing: continuing)
         } catch APIError.refused(_, let message, Wire.codeBranchExists) {
             throw StartRefusal.existingBranch(message)
+        } catch APIError.refused(_, let message, Wire.codeFolderGone) {
+            throw StartRefusal.folder(message)
+        } catch let error as APIError {
+            throw StartRefusal.other(error.description)
         }
     }
 

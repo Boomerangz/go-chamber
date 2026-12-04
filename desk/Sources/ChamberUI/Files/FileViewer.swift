@@ -106,9 +106,11 @@ struct FileViewer: View {
                 said("This file is empty.").padding(.horizontal, 20)
             } else if model.kind == .markdown {
                 TranscriptDocument(
-                    rows: [TranscriptRow(id: "file", content: .plan(text: text))], fromStart: true, link: follow)
+                    rows: [TranscriptRow(id: "file", content: .plan(text: text))], fromStart: true, link: follow
+                )
+                .sharp()
             } else {
-                CodeSheet(text: text, line: model.line, language: model.language, takesFocus: !still)
+                CodeSheet(text: text, line: model.line, language: model.language, takesFocus: !still).sharp()
             }
         }
     }

@@ -37,7 +37,7 @@ struct ComposerField: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
-    func makeNSView(context: Context) -> NSScrollView {
+    func makeNSView(context: Context) -> ZoomHost<NSScrollView> {
         let view = ComposerTextView(usingTextLayoutManager: true)
         view.delegate = context.coordinator
         view.isRichText = false
@@ -70,18 +70,23 @@ struct ComposerField: NSViewRepresentable {
         scroll.autohidesScrollers = true
         scroll.documentView = view
         apply(to: view, in: scroll, by: context.coordinator)
-        return scroll
+        return ZoomHost(scroll)
     }
 
     /// As tall as the text is at the width on offer.
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView scroll: NSScrollView, context: Context) -> CGSize? {
-        guard let view = scroll.documentView as? ComposerTextView, let width = proposal.width, width.isFinite,
-            width > 0
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView host: ZoomHost<NSScrollView>, context: Context)
+        -> CGSize?
+    {
+        let zoom = context.environment.hostZoom
+        guard let view = host.content.documentView as? ComposerTextView, let width = proposal.width,
+            width.isFinite, width > 0
         else { return nil }
-        return CGSize(width: width, height: min(view.height(at: width), Self.tallest))
+        return CGSize(width: width, height: min(view.height(at: width / zoom), Self.tallest) * zoom)
     }
 
-    func updateNSView(_ scroll: NSScrollView, context: Context) {
+    func updateNSView(_ host: ZoomHost<NSScrollView>, context: Context) {
+        host.zoom = context.environment.hostZoom
+        let scroll = host.content
         guard let view = scroll.documentView as? ComposerTextView else { return }
         context.coordinator.field = self
         apply(to: view, in: scroll, by: context.coordinator)
@@ -107,7 +112,7 @@ struct ComposerField: NSViewRepresentable {
         if view.string != text {
             view.string = text
             view.needsDisplay = true
-            scroll.invalidateIntrinsicContentSize()
+            scroll.superview?.invalidateIntrinsicContentSize()
         }
         if let place {
             let end = (view.string as NSString).length
@@ -130,7 +135,7 @@ struct ComposerField: NSViewRepresentable {
             guard let view = notification.object as? ComposerTextView else { return }
             if field.text != view.string { field.text = view.string }
             view.needsDisplay = true
-            view.enclosingScrollView?.invalidateIntrinsicContentSize()
+            view.enclosingScrollView?.superview?.invalidateIntrinsicContentSize()
             report(view)
         }
 

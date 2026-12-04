@@ -7,6 +7,15 @@ struct DiffLines: View {
     let rows: [UnifiedDiff.Row]
 
     var body: some View {
+        GeometryReader { room in
+            lines(atLeast: room.size.width)
+        }
+        .background(Theme.paper)
+    }
+
+    /// The lines, each as wide as the widest or as the view: the wash of a
+    /// changed line runs to the edge, not to the end of its words.
+    private func lines(atLeast width: CGFloat) -> some View {
         ScrollView([.vertical, .horizontal]) {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(rows.indices, id: \.self) { index in
@@ -25,9 +34,9 @@ struct DiffLines: View {
             }
             .font(Theme.mono())
             .padding(.vertical, 8)
+            .frame(minWidth: width, alignment: .leading)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Theme.paper)
     }
 
     private func number(_ value: Int?) -> some View {
@@ -98,7 +107,8 @@ struct ChangesPanel: View {
                                     }.disabled(model.raw.isEmpty)
                                 }
                             }
-                            if model.loadingDiff { ProgressView() }
+                            // A diff read again stays in place meanwhile.
+                            if model.loadingDiff && model.rows.isEmpty { ProgressView().controlSize(.small) }
                             DiffLines(rows: model.rows).id(model.selected)
                         }.padding(.leading, 8)
                     }
@@ -115,7 +125,7 @@ struct ChangesPanel: View {
             }
         }
         .padding(16)
-        .frame(minWidth: 630, idealWidth: 820, minHeight: 360, idealHeight: 500)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Theme.paper)
         .task { await model.refresh() }
         .alert(

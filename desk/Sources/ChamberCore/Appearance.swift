@@ -57,6 +57,17 @@ public struct Appearance: Equatable, Sendable, Codable {
     public var text: TextSize = .standard
     /// The transcript runs past the reading measure.
     public var wide = false
+    public var pointSize: Int?
+    public var readingPoints: Int { pointSize ?? Int(text.points) }
+    public var fontFamily = ""
+    public var lineSpacing = 0
+    public var padding = 20
+    public var interfaceZoom = 100
+
+    public static let pointSizes = 10...64
+    public static let lineSpacings = 0...32
+    public static let paddings = 0...96
+    public static let zooms = 75...200
     public var agentIcons: AgentIcons = .mono
 
     public init() {}
@@ -73,7 +84,7 @@ public struct Appearance: Equatable, Sendable, Codable {
     // The keys are the web client's, so the two setups read alike.
     private enum CodingKeys: String, CodingKey {
         case sheet = "theme"
-        case scheme, text, wide, agentIcons
+        case scheme, text, wide, agentIcons, pointSize, fontFamily, lineSpacing, padding, interfaceZoom
     }
 
     /// Reads what was kept. A value this client does not know is left at
@@ -84,6 +95,15 @@ public struct Appearance: Equatable, Sendable, Codable {
         sheet = word(.sheet).flatMap(Sheet.init) ?? .system
         scheme = Schemes.find(word(.scheme) ?? "").id
         text = word(.text).flatMap(TextSize.init) ?? .standard
+        func number(_ key: CodingKeys, in bounds: ClosedRange<Int>) -> Int? {
+            guard let n = try? kept.decode(Int.self, forKey: key) else { return nil }
+            return min(bounds.upperBound, max(bounds.lowerBound, n))
+        }
+        pointSize = number(.pointSize, in: Self.pointSizes)
+        fontFamily = word(.fontFamily) ?? ""
+        lineSpacing = number(.lineSpacing, in: Self.lineSpacings) ?? 0
+        padding = number(.padding, in: Self.paddings) ?? 20
+        interfaceZoom = number(.interfaceZoom, in: Self.zooms) ?? 100
         wide = (try? kept.decode(Bool.self, forKey: .wide)) ?? false
         agentIcons = word(.agentIcons).flatMap(AgentIcons.init) ?? .mono
     }
@@ -93,6 +113,11 @@ public struct Appearance: Equatable, Sendable, Codable {
         try kept.encode(sheet.rawValue, forKey: .sheet)
         try kept.encode(scheme, forKey: .scheme)
         try kept.encode(text.rawValue, forKey: .text)
+        try kept.encodeIfPresent(pointSize, forKey: .pointSize)
+        try kept.encode(fontFamily, forKey: .fontFamily)
+        try kept.encode(lineSpacing, forKey: .lineSpacing)
+        try kept.encode(padding, forKey: .padding)
+        try kept.encode(interfaceZoom, forKey: .interfaceZoom)
         try kept.encode(wide, forKey: .wide)
         try kept.encode(agentIcons.rawValue, forKey: .agentIcons)
     }
