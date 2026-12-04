@@ -54,7 +54,7 @@ export default function NativeHandoffDialog({ session, item, onClose }: {
   }
   return createPortal(
     <dialog ref={dialog} className="fork-dialog native-handoff" aria-label={heading}
-      onCancel={(event) => { if (pending) event.preventDefault(); else onClose() }}
+      onCancel={(event) => { if (pending) event.preventDefault() }}
       onClose={onClose}>
       <form onSubmit={(event) => void submit(event)}>
         <h3>{heading}</h3>
@@ -74,7 +74,7 @@ export default function NativeHandoffDialog({ session, item, onClose }: {
         </label> : <p>Folder <span className="mono">{cwd}</span></p>}
         {error && <p role="alert">{error}</p>}
         <div className="fork-dialog-actions">
-          <button type="button" className="btn btn-ghost" disabled={pending} onClick={onClose}>Cancel</button>
+          <button type="button" className="btn btn-ghost" disabled={pending} onClick={() => dialog.current?.close()}>Cancel</button>
           <button type="submit" className="btn btn-primary" disabled={pending || !valid}>{pending ? 'Starting…' : 'Start session'}</button>
         </div>
       </form>

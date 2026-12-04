@@ -1,3 +1,5 @@
+import { restoreDialogFocus } from '../../lib/dialogFocus'
+import WorkflowDetails from './WorkflowDetails'
 import { Target, X } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { changeNativeGoal, type NativeGoalAction, type SessionGoal } from '../../lib/api'
@@ -50,7 +52,8 @@ export function GoalTarget({ armed, onToggle, disabled }: { armed: boolean; onTo
   </button>
 }
 
-export function GoalStrip({ sessionId, goal, busy, archived }: {
+export function GoalStrip({ compact, sessionId, goal, busy, archived }: {
+  compact: boolean
   sessionId: string
   goal: SessionGoal
   busy: boolean
@@ -63,7 +66,7 @@ export function GoalStrip({ sessionId, goal, busy, archived }: {
   const close = () => {
     setSetting(false)
     setError('')
-    settings.current?.focus()
+    restoreDialogFocus(settings.current)
   }
   const act = async (action: NativeGoalAction) => {
     setError('')
@@ -81,24 +84,26 @@ export function GoalStrip({ sessionId, goal, busy, archived }: {
   const spent = goal.tokensUsed ?? 0
   const exhausted = !!goal.tokenBudget && spent >= goal.tokenBudget
   return <section className="goal-strip" data-goal={goal.status} aria-label="Session goal">
-    <Target {...icon(16)} className="goal-status-icon" />
-    <div className="goal-strip-copy">
-      <strong aria-live="polite">{goal.evaluating ? 'Evaluating…' : goalLabels[goal.status]}</strong>
-      <span className="goal-objective" title={goal.objective}>{goal.objective}</span>
-      <span className="goal-usage">
-        {digits.format(spent)}{goal.tokenBudget ? ` of ${digits.format(goal.tokenBudget)}` : ''} tokens
-      </span>
-      {goal.note && <span className="goal-note">{goal.note}</span>}
-      {!setting && error && <p role="alert">{error}</p>}
-    </div>
-    <div className="goal-strip-actions">
-      {!archived && goal.status === 'active' && <button type="button" className="btn btn-xs"
-        disabled={pending} onClick={() => void act({ action: 'pause' })}>Pause goal</button>}
-      {!archived && goal.status !== 'active' && goal.status !== 'complete' && <button type="button" className="btn btn-xs"
-        disabled={busy || pending || exhausted} onClick={() => void act({ action: 'resume' })}>Resume goal</button>}
-      <button type="button" className="btn btn-ghost btn-icon" ref={settings} aria-label="Goal settings" title="Goal settings"
-        onClick={() => { setError(''); setSetting(true) }}><Target {...icon(16)} /></button>
-    </div>
+    <WorkflowDetails compact={compact} label={`Goal · ${goal.evaluating ? 'Evaluating…' : goalLabels[goal.status]}`}>
+      <Target {...icon(16)} className="goal-status-icon" />
+      <div className="goal-strip-copy">
+        <strong aria-live="polite">{goal.evaluating ? 'Evaluating…' : goalLabels[goal.status]}</strong>
+        <span className="goal-objective" title={goal.objective}>{goal.objective}</span>
+        <span className="goal-usage">
+          {digits.format(spent)}{goal.tokenBudget ? ` of ${digits.format(goal.tokenBudget)}` : ''} tokens
+        </span>
+        {goal.note && <span className="goal-note">{goal.note}</span>}
+        {!setting && error && <p role="alert">{error}</p>}
+      </div>
+      <div className="goal-strip-actions">
+        {!archived && goal.status === 'active' && <button type="button" className="btn btn-xs"
+          disabled={pending} onClick={() => void act({ action: 'pause' })}>Pause goal</button>}
+        {!archived && goal.status !== 'active' && goal.status !== 'complete' && <button type="button" className="btn btn-xs"
+          disabled={busy || pending || exhausted} onClick={() => void act({ action: 'resume' })}>Resume goal</button>}
+        <button type="button" className="btn btn-ghost btn-icon" ref={settings} aria-label="Goal settings" title="Goal settings"
+          onClick={() => { setError(''); setSetting(true) }}><Target {...icon(16)} /></button>
+      </div>
+    </WorkflowDetails>
     {setting && <GoalSettings goal={goal} readOnly={archived || busy || goal.status === 'active'} pending={pending}
       error={error} onClose={close} onAction={act} />}
   </section>
@@ -135,6 +140,7 @@ function GoalSettings({ goal, readOnly, pending, error, onClose, onAction }: {
         <label>Objective <textarea className="field" rows={5} value={objective} maxLength={Math.max(5000, goal.objective.length)} onChange={(event) => setObjective(event.target.value)} /></label>
         <BudgetField budget={budget} onChange={setBudget} />
       </fieldset>
+      {goal.note && <p className="goal-detail-note">{goal.note}</p>}
       {tokens === undefined && <p role="alert">Enter a whole number of tokens or leave the budget blank.</p>}
       {error && <p role="alert">{error}</p>}
       <div className="goal-settings-actions">

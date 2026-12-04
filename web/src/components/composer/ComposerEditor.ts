@@ -62,7 +62,7 @@ export function composerReferences(text: string, git: GitReferenceSnapshot[] | u
   for (const { url, from, to } of byURL.size ? gitReferenceSpans(text) : []) {
     const item = byURL.get(url)
     if (item && !entries.some((entry) => entry.from < to && from < entry.to)) {
-      entries.push({ kind: 'git', id: url, label: gitReferenceLabel(item), from, to })
+      entries.push({ kind: 'git', id: url, label: gitReferenceLabel(item) + (item.diff ? ' · diff' : ''), from, to })
     }
   }
   return entries.sort((a, b) => a.from - b.from)

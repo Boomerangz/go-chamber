@@ -218,3 +218,23 @@
 /* a command or a path is cut to one line; the whole of it shows on hover */
 .item code.line-cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item.file > code.line-cut { min-width: 0; }
+
+.item.has-reply-actions { position: relative; padding-inline-end: 32px; }
+.reply-more { position: absolute; inset: -3px 0 auto auto; width: 28px; height: 28px; color: var(--ink-3); }
+@media (hover: hover) and (pointer: fine) {
+  .reply-more { opacity: 0; }
+  .row:hover .reply-more, .reply-more:focus-visible, .item:has(.reply-actions:popover-open) .reply-more { opacity: 1; }
+}
+@media (pointer: coarse) {
+  .item.has-reply-actions { padding-inline-end: 44px; }
+  .reply-more { inset-block-start: -8px; width: 44px; height: 44px; }
+}
+.reply-actions {
+  padding: 4px; color: var(--ink); background: var(--paper);
+  border: 1px solid var(--rule-strong); border-radius: var(--r);
+}
+.reply-actions:popover-open { display: grid; }
+.reply-actions .btn { justify-content: flex-start; margin: 0; color: var(--ink); min-height: 32px; }
+@supports (position-area: bottom) {
+  .reply-actions { inset: auto; margin: 0; position-area: bottom span-left; justify-self: end; position-try-fallbacks: flip-block; }
+}

@@ -105,3 +105,12 @@
   /* a running turn only takes text: Attach comes back with the next message */
   .composer:has(.stop) .attach { display: none; }
 }
+
+/* A short landscape window keeps multiline editing and Send side by side. */
+@media (min-width: 721px) and (max-height: 500px) {
+  @container composer (min-width: 360px) {
+    .composer.multiline .composer-input { flex: 1 1 0; }
+    .composer.multiline .composer-actions { width: auto; align-self: flex-end; }
+  }
+  .composer :is(textarea, .composer-editor) { max-height: max(var(--composer-line), 22dvh); }
+}

@@ -1,6 +1,7 @@
+import { restoreDialogFocus } from '../../lib/dialogFocus'
 import { useCapabilities } from '../../lib/clis'
 import { useId, useRef, useState } from 'react'
-import { Copy, MoreHorizontal, ShieldOff } from 'lucide-react'
+import { Copy, MoreHorizontal, ShieldOff, X } from 'lucide-react'
 import AgentAvatar from '../AgentAvatar'
 import ForkDialog from './ForkDialog'
 import NativeDelegateDialog from './NativeDelegateDialog'
@@ -17,6 +18,7 @@ import { sessionTitle } from '../../lib/sessions'
 import { basename } from '../../lib/format'
 import { usePending } from '../../lib/pending'
 import { notify } from '../../stores/notices'
+import { useMedia } from './useMedia'
 import { useHeaderFold } from './useHeaderFold'
 import { useSessionStore } from '../../stores/session'
 
@@ -156,19 +158,22 @@ export default function ChatHeader({ session, status, unsettled, loading, notFou
   const caps = useCapabilities(session?.agent ?? 'claude')
   const renameSession = useSessionStore((s) => s.renameSession)
   const [open, setOpen] = useState(false)
+  const phone = useMedia('(max-width: 720px)')
+  const nativeSheet = phone && session?.agent === 'native'
   const toolsId = useId()
   const [forkOpen, setForkOpen] = useState(false)
   const [delegating, setDelegating] = useState<string | null>(null)
-  const forkButton = useRef<HTMLButtonElement>(null)
-  const closeFork = () => {
+  const dialogOpener = useRef<HTMLButtonElement>(null)
+  const closeSessionDialog = () => {
     setForkOpen(false)
-    forkButton.current?.focus()
+    setDelegating(null)
+    restoreDialogFocus(dialogOpener.current)
   }
   const unguarded = isDangerousMode(session?.permissionMode)
   const header = useRef<HTMLElement>(null)
   const fold = useHeaderFold(header)
   return (
-    <header ref={header} className="chat-header" data-details={open ? 'open' : undefined} data-fold={fold || undefined}>
+    <header ref={header} className="chat-header" data-details={open && !nativeSheet ? 'open' : undefined} data-fold={fold || undefined}>
       {session && <AgentAvatar agent={session.agent} />}
       <div className="chat-heading">
         {session ? (
@@ -190,7 +195,8 @@ export default function ChatHeader({ session, status, unsettled, loading, notFou
           aria-label="Session details"
           aria-expanded={open}
           aria-controls={toolsId}
-          onClick={() => setOpen(!open)}
+          popoverTarget={nativeSheet ? toolsId : undefined}
+          onClick={nativeSheet ? undefined : () => setOpen(!open)}
         >
           <MoreHorizontal {...icon(16)} />
         </button>
@@ -221,9 +227,24 @@ export default function ChatHeader({ session, status, unsettled, loading, notFou
         )}
         {session?.archivedAt && <span className="archived-tag">archived</span>}
         {session?.agent === 'native' && <ContextGauge />}
-        <SessionUsage />
+        {!nativeSheet && <SessionUsage />}
         {session && (
-          <div className="chat-tools" id={toolsId}>
+          <div className="chat-tools" id={toolsId} popover={nativeSheet ? 'auto' : undefined}
+            role={nativeSheet ? 'group' : undefined} aria-label={nativeSheet ? 'Session details' : undefined}
+            onToggle={nativeSheet ? (event) => setOpen(event.newState === 'open') : undefined}>
+            {nativeSheet && <header className="native-details-heading">
+              <EditableTitle heading value={sessionTitle(session)} label="session" onRename={(title) => renameSession(session.id, title)} />
+              <button type="button" className="btn btn-ghost btn-icon" aria-label="Close session details"
+                popoverTarget={toolsId} popoverTargetAction="hide"><X {...icon(16)} /></button>
+            </header>}
+            {nativeSheet && <ChatPath cwd={session.cwd} worktree={session.worktree} />}
+            {nativeSheet && <div className="native-details-status">
+              <span>{statusWord(status)}</span>
+              {session.archivedAt && <span>archived</span>}
+              {unguarded && <span>no approvals</span>}
+              {!!session.backgroundTasks && <span>{session.backgroundTasks} background</span>}
+              <SessionUsage />
+            </div>}
             {session.archivedAt && <UnarchiveButton id={session.id} />}
             {/* The word shows only where the settings stack, on a phone. */}
             <span className="tool-row">
@@ -241,21 +262,25 @@ export default function ChatHeader({ session, status, unsettled, loading, notFou
               </span>
             )}
             {session.agent === 'native' && !session.parentId && !session.archivedAt && !session.folderGone && (
-              <button type="button" className="btn btn-ghost chat-fork" aria-haspopup="dialog" onClick={() => setDelegating(session.id)}>
+              <button type="button" className="btn btn-ghost chat-fork" aria-haspopup="dialog" onClick={(event) => { dialogOpener.current = event.currentTarget; setDelegating(session.id) }}>
                 Delegate task
               </button>
             )}
             {/* A fork starts in the session's folder: none once it's gone. */}
             {session.nativeId && !session.folderGone && (
-              <button ref={forkButton} disabled={forking} type="button" className="btn btn-ghost chat-fork" aria-busy={forking} aria-haspopup="dialog" onClick={() => setForkOpen(true)}>
+              <button disabled={forking} type="button" className="btn btn-ghost chat-fork" aria-busy={forking} aria-haspopup="dialog" onClick={(event) => { dialogOpener.current = event.currentTarget; setForkOpen(true) }}>
                 {forking ? 'Forking…' : 'Fork'}
               </button>
             )}
+            {nativeSheet && <button type="button" className="btn btn-ghost native-app-controls" onClick={() => {
+              document.getElementById(toolsId)?.hidePopover()
+              useSessionStore.getState().setPane('sessions')
+            }}>Sessions and app controls</button>}
           </div>
         )}
       </div>
-      {session && forkOpen && <ForkDialog key={session.id} session={session} onFork={onFork} onClose={closeFork} />}
-      {session && delegating === session.id && <NativeDelegateDialog session={session} onClose={() => setDelegating(null)} />}
+      {session && forkOpen && <ForkDialog key={session.id} session={session} onFork={onFork} onClose={closeSessionDialog} />}
+      {session && delegating === session.id && <NativeDelegateDialog session={session} onClose={closeSessionDialog} />}
     </header>
   )
 }

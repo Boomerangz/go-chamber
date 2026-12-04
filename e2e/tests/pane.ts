@@ -33,7 +33,7 @@ export function narrow(page: Page): boolean {
 export async function showSessionDetails(page: Page) {
   // The composer can mount before the session data and its header arrive.
   await page.getByLabel('Message', { exact: true }).waitFor()
-  const more = page.getByRole('button', { name: 'Session details', includeHidden: true })
+  const more = page.getByRole('button', { name: 'Session details', exact: true, includeHidden: true })
   await more.waitFor({ state: 'attached' })
   if ((await more.isVisible()) && (await more.getAttribute('aria-expanded')) !== 'true') await more.click()
 }
@@ -41,9 +41,11 @@ export async function showSessionDetails(page: Page) {
 // A phone's open chat keeps app-wide controls behind its details button.
 export async function showAppControls(page: Page) {
   if (!narrow(page) || await page.locator('.topbar').isVisible()) return
-  const more = page.getByRole('button', { name: 'Session details' })
+  const more = page.getByRole('button', { name: 'Session details', exact: true })
   await more.waitFor({ state: 'visible' })
   if (await more.getAttribute('aria-expanded') !== 'true') await more.click()
+  const appControls = page.getByRole('button', { name: 'Sessions and app controls' })
+  if (await appControls.isVisible()) await appControls.click()
 }
 
 // openNewSession unfolds the new-session form on a phone, where it folds to

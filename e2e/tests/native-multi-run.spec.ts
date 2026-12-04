@@ -296,8 +296,8 @@ test('Native starts automatic fusion after all runs finish with the comparison c
     expect(response.ok()).toBe(true)
     const source = await response.json()
     await page.goto(`/s/${source.id}?token=${token}`)
-    await showSessionDetails(page)
     const openMultiRun = async () => {
+      await showSessionDetails(page)
       await page.getByRole('button', { name: /^Model:/ }).click()
       await page.getByRole('button', { name: 'Run on several models' }).click()
     }

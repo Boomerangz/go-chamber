@@ -46,6 +46,7 @@ test('saves a project note from a message and returns to the exact older reply',
     return reply
   }
   const reply = await send('Message that becomes a project note')
+  await reply.getByRole('button', { name: 'Reply actions' }).click()
   await reply.getByRole('button', { name: 'Save as note', exact: true }).click({ timeout: 3_000 })
   const knowledge = page.getByRole('dialog', { name: 'Project knowledge' })
   await expect(knowledge.getByRole('heading', { name: 'native: Message that becomes a project note' })).toBeVisible()

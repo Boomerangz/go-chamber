@@ -1,6 +1,6 @@
-import { Fragment, memo, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, memo, useId, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { motion } from 'motion/react'
-import { ArrowUpRight, FilePen, ListTree, Terminal, Webhook, Workflow, Wrench } from 'lucide-react'
+import { ArrowUpRight, MoreHorizontal, FilePen, ListTree, Terminal, Webhook, Workflow, Wrench } from 'lucide-react'
 import { icon } from '../icon'
 import Markdown from '../markdown/Markdown'
 import CopyButton from '../markdown/CopyButton'
@@ -385,12 +385,26 @@ function AssistantMessage({ item, onHandoff, onSaveNote }: { item: Item; onHando
   const streaming = live(item)
   const text = item.text ?? ''
   const [actions, tap] = useTapActions()
+  const actionsId = useId()
+  const trigger = useRef<HTMLButtonElement>(null)
+  const popover = useRef<HTMLDivElement>(null)
+  const available = !item.parentItemId && (onHandoff || onSaveNote)
   return (
-    <div className={`item assistant${streaming ? ' streaming' : ''}${actions ? ' actions-shown' : ''}`} onClick={tap}>
+    <div className={`item assistant${available ? ' has-reply-actions' : ''}${streaming ? ' streaming' : ''}${actions ? ' actions-shown' : ''}`} onClick={tap}>
       <Markdown text={text} />
-      <HandoffAction item={item} onHandoff={onHandoff} />
-      {onSaveNote && <SaveNoteAction item={item} onSaveNote={onSaveNote} className="msg-handoff" />}
       {!streaming && text.trim() && <CopyButton text={text} label="Copy reply" iconOnly className="msg-copy" />}
+      {available && item.status === 'completed' && text.trim() && <>
+        <button ref={trigger} type="button" className="btn btn-ghost btn-icon reply-more" popoverTarget={actionsId}
+          aria-label="Reply actions" title="Reply actions"><MoreHorizontal {...icon(16)} /></button>
+        <div id={actionsId} ref={popover} popover="auto" className="reply-actions" role="group" aria-label="Reply actions"
+          onClickCapture={() => {
+            popover.current?.hidePopover()
+            trigger.current?.focus({ preventScroll: true })
+          }}>
+          <HandoffAction item={item} onHandoff={onHandoff} />
+          {onSaveNote && <SaveNoteAction item={item} onSaveNote={onSaveNote} className="msg-action" />}
+        </div>
+      </>}
     </div>
   )
 }

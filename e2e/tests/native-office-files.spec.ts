@@ -231,6 +231,7 @@ for (const goal of [false, true]) {
       await expect(page.getByText('Unrelated document received', { exact: true })).toBeVisible()
 
       const row = page.getByRole('listitem').filter({ has: page.getByText(assignment, { exact: true }) })
+      await row.getByRole('button', { name: 'Reply actions' }).click()
       await row.getByRole('button', { name: 'Start new session from this answer' }).click()
       const dialog = page.getByRole('dialog', { name: 'Start new session from this answer' })
       if (goal) await dialog.getByLabel('Run as goal').check()

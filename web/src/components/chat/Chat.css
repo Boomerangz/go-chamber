@@ -281,3 +281,35 @@
   @media (hover: hover) { .chat-tools select.field:hover { border-color: var(--rule-strong); color: var(--ink); } }
   .chat-tools select.field:focus-visible { border-color: var(--act); }
 }
+
+@media (max-width: 720px) {
+  .chat-header .chat-tools[popover]:popover-open {
+    position: fixed; inset: calc(46px + env(safe-area-inset-top)) 8px auto auto; margin: 0;
+    display: grid; gap: 10px; padding: 12px; width: min(360px, calc(100vw - 16px));
+    max-height: calc(100dvh - 108px); overflow: auto;
+    border: 1px solid var(--rule-strong); border-radius: var(--r); background: var(--paper); color: var(--ink);
+  }
+  .native-details-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .native-details-status { display: flex; gap: 8px; flex-wrap: wrap; color: var(--ink-2); font-size: var(--t-meta); }
+  .native-details-heading h2 { white-space: normal; overflow-wrap: anywhere; }
+  .chat-header .chat-tools[popover] :is(.chat-path-line, .rename-btn, .usage) { display: inline-flex; }
+  .chat-tools[popover] .chat-fork { justify-self: start; }
+  .native-app-controls { border-top: 1px solid var(--rule); justify-content: flex-start; }
+}
+
+.native-workflows { display: contents; }
+@media (max-height: 700px) {
+  .native-workflows { display: flex; flex: none; min-width: 0; }
+  .native-workflows > * { min-width: 0; max-width: 100%; padding: 0; margin: 0; border: 0; width: auto; flex: 0 1 auto; }
+  .workflow-trigger { max-width: 100%; gap: 4px; min-height: 32px; font-size: var(--t-meta); }
+  .workflow-trigger span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .workflow-details {
+    width: min(400px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); overflow: auto;
+    padding: 12px; background: var(--paper); color: var(--ink); border: 1px solid var(--rule-strong); border-radius: var(--r);
+  }
+  .workflow-details:popover-open { display: grid; gap: 8px; }
+  .workflow-details > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .workflow-details .review-dispute { max-height: none; }
+  .workflow-details .goal-note { display: block; }
+  .workflow-details .goal-objective { white-space: normal; overflow-wrap: anywhere; }
+}

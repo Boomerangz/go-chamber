@@ -3,7 +3,7 @@ import { modelCatalogKey } from '../../stores/session'
 import { useCapabilities } from '../../lib/clis'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion, type TargetAndTransition } from 'motion/react'
-import { ArrowDown, ArrowUp, Square } from 'lucide-react'
+import { ArrowDown, ArrowUp, Square, X } from 'lucide-react'
 import ComposerInput, { type ComposerHandle } from '../composer/ComposerInput'
 import Attachments from '../composer/Attachments'
 import GitReferenceCards from '../composer/GitReferenceCards'
@@ -184,7 +184,7 @@ export default function Chat() {
   const pickingReference = referencePicker?.session === referenceSession ? referencePicker : undefined
   const previewed = references.items.find((item) => item.url === gitPreview)
   if (gitPreview && !previewed) setGitPreview(undefined)
-  const showReferences = !!previewed || references.errors.length > 0 || references.loading || references.extra > 0 || oversizedDiffs
+  const showReferences = references.errors.length > 0 || references.loading || references.extra > 0 || oversizedDiffs
   // A message a reload caught on its way is back in the draft.
   useLayoutEffect(() => {
     removedDiffs.current.clear()
@@ -256,6 +256,7 @@ export default function Chat() {
   })
   const running = status === 'running'
   const reduced = useReducedMotion() ?? false
+  const compactWorkflows = useMedia('(max-height: 700px)')
   const narrow = useMedia('(max-width: 720px)')
   // On a touch screen Enter is the keyboard's newline; Send is a tap away.
   const touch = useMedia('(pointer: coarse)')
@@ -680,6 +681,8 @@ export default function Chat() {
   const section = useRef<HTMLElement>(null)
   useTypingMark(section)
 
+  const goalStrip = !notFound && session?.agent === 'native' && session.goal && !session.parentId &&
+    <GoalStrip compact={compactWorkflows} sessionId={session.id} goal={session.goal} busy={busy} archived={!!session.archivedAt || !!gone || !!folderGone} />
   return (
     <main className="chat panel" aria-label="Chat" ref={section}>
       <ChatHeader
@@ -691,11 +694,13 @@ export default function Chat() {
         forking={forking}
         onFork={(agent) => void fork(agent)}
       />
-      {session?.agent === 'native' && <NativeReviewExchange key={session.id} sessionId={session.id}
-        onRunningChange={onReviewRunningChange}
-        response={history === 'ready' && !busy && !failedTurn && !chat.result?.stopped ? lastReviewResponse : undefined} />}
-      {session?.agent === 'native' && <NativeMessageQueue key={session.id} sessionId={session.id}
-        messages={serverQueue.messages} onEdit={editQueued} refresh={serverQueue.refresh} />}
+      {session?.agent === 'native' && <div className="native-workflows">
+        <NativeReviewExchange key={session.id} compact={compactWorkflows} sessionId={session.id} onRunningChange={onReviewRunningChange}
+          response={history === 'ready' && !busy && !failedTurn && !chat.result?.stopped ? lastReviewResponse : undefined} />
+        <NativeMessageQueue compact={compactWorkflows} sessionId={session.id}
+          messages={serverQueue.messages} onEdit={editQueued} focusComposer={() => input.current?.focus()} refresh={serverQueue.refresh} />
+        {compactWorkflows && goalStrip}
+      </div>}
       <div className="sr-only chat-announce" role="status" aria-live="polite">
         <span key={announcement.n}>{announcement.text}</span>
       </div>
@@ -812,8 +817,7 @@ export default function Chat() {
       {!notFound && session && gone && <WorktreeGone session={session} worktree={gone} />}
       {!notFound && session && folderGone && <FolderGone session={session} />}
       {!notFound && session && cliMissing && <CLIMissing cli={cliMissing} />}
-      {!notFound && session?.agent === 'native' && session.goal && !session.parentId &&
-        <GoalStrip sessionId={session.id} goal={session.goal} busy={busy} archived={!!session.archivedAt || !!gone || !!folderGone} />}
+      {!compactWorkflows && goalStrip}
       {goalArmed && !gone && !folderGone && !cliMissing && <GoalDraftField budget={goalDraft} onChange={changeGoalDraft} />}
       {!notFound && !gone && !folderGone && !cliMissing && (
       <form
@@ -846,16 +850,6 @@ export default function Chat() {
         {imageModelBlocked && <p className="git-reference-status" role="alert">Choose a model that accepts images or remove the image cards.</p>}
         {oversizedLocalText && <p className="git-reference-status" role="alert">Attach up to eight local text files and 64 KiB total.</p>}
         {showReferences && <div className="git-reference-cards" role="group" aria-label="Git references in draft">
-          {previewed && <>
-            <GitReferenceCards items={[previewed]} diffs={referenceDiffs} initiallyOpen onRemove={(url) => {
-              setText(removeGitReference(text, url))
-              input.current?.focus()
-            }} />
-            <button type="button" className="btn btn-ghost btn-xs" onClick={() => {
-              setGitPreview(undefined)
-              input.current?.focus()
-            }}>Close preview</button>
-          </>}
           {references.loading && <span className="git-reference-status" role="status">Reading Git references…</span>}
           {references.errors.map(({ url, message }) => <span key={url} className="git-reference-status" role="status" title={message}>
             Couldn’t read {url}. The link will be sent as text.
@@ -896,6 +890,20 @@ export default function Chat() {
         </div>
       </form>
       )}
+      {previewed && <dialog className="settings git-draft-preview" aria-label="Git reference"
+        ref={(node) => { if (node && !node.open) node.showModal() }}
+        onClose={() => { setGitPreview(undefined); input.current?.focus({ preventScroll: true }) }}>
+        <header className="shortcut-head">
+          <h2>Git reference</h2>
+          <button type="button" className="btn btn-ghost btn-icon" aria-label="Close preview"
+            onClick={(event) => event.currentTarget.closest('dialog')?.close()}><X {...icon(16)} /></button>
+        </header>
+        <div className="settings-body"><GitReferenceCards items={[previewed]} diffs={referenceDiffs} initiallyOpen onRemove={(url) => {
+          setText(removeGitReference(text, url))
+          setGitPreview(undefined)
+          requestAnimationFrame(() => input.current?.focus({ preventScroll: true }))
+        }} /></div>
+      </dialog>}
       {referenceSession && filePreview && <FileViewer sessionId={referenceSession} path={filePreview}
         restoreFocus={restorePreviewFocus} onClose={() => setFilePreview(undefined)} />}
       {sessionId && previewedImage && <FileViewer sessionId={sessionId} path={previewedImage.name} imageId={previewedImage.id}

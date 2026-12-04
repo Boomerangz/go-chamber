@@ -1,6 +1,4 @@
-import { X } from 'lucide-react'
 import { gitReferenceLabel, type GitReferenceSnapshot } from '../../lib/git-references'
-import { icon } from '../icon'
 import './GitReferenceCards.css'
 
 export default function GitReferenceCards({ items, onRemove, diffs, initiallyOpen = false }: {
@@ -43,8 +41,8 @@ export default function GitReferenceCards({ items, onRemove, diffs, initiallyOpe
           </div>}
         </div>
       </details>
-      {onRemove && <button type="button" className="btn btn-ghost btn-icon" aria-label={`Remove ${label}`} onClick={() => onRemove(item.url)}>
-        <X {...icon(14)} />
+      {onRemove && <button type="button" className="btn btn-ghost btn-xs" aria-label={`Remove ${label}`} onClick={() => onRemove(item.url)}>
+        Remove reference
       </button>}
     </div>
   })

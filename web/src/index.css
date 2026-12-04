@@ -424,7 +424,7 @@ button.health { border: 0; background: none; padding: 0; }
   grid-template-columns: var(--sb) minmax(0, 1fr) auto;
 }
 /* --dock is each dock's default width; --dock-w a dragged one */
-.layout[data-dock='requests'] { --dock: max(300px, 26%); }
+.layout[data-dock='context'], .layout[data-dock='requests'] { --dock: max(300px, 26%); }
 .layout[data-dock='terminal'] { --dock: max(420px, 38%); }
 @media (min-width: 721px) {
   .layout:not([data-dock='closed']) {
