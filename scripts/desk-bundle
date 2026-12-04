@@ -1,15 +1,15 @@
 #!/bin/sh
-# Assembles "go-chamber.app" from the SwiftPM build of desk/: the binary, an
+# Assembles "DSX.app" from the SwiftPM build of desk/: the binary, an
 # Info.plist with a fixed bundle id, SwiftPM resource bundles, and an ad-hoc
 # signature. No Xcode project is involved.
 #
-# Usage: scripts/desk-bundle [release|debug]   → desk/out/go-chamber.app
+# Usage: scripts/desk-bundle [release|debug]   → desk/out/DSX.app
 set -eu
 
 config=${1:-release}
 root=$(cd "$(dirname "$0")/.." && pwd)
 desk="$root/desk"
-app="$desk/out/go-chamber.app"
+app="$desk/out/DSX.app"
 bundle_id=dev.go-chamber.desk
 
 cd "$desk"
@@ -19,6 +19,7 @@ version=$(git -C "$root" describe --tags --always --dirty 2>/dev/null || echo de
 
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp "$desk/DSX.icns" "$app/Contents/Resources/"
 cp "$bin/ChamberDesk" "$app/Contents/MacOS/go-chamber"
 for resources in "$bin"/*.bundle; do
 	[ -e "$resources" ] && cp -R "$resources" "$app/Contents/Resources/"
@@ -30,8 +31,9 @@ cat >"$app/Contents/Info.plist" <<PLIST
 <plist version="1.0">
 <dict>
 	<key>CFBundleIdentifier</key><string>$bundle_id</string>
-	<key>CFBundleName</key><string>go-chamber</string>
-	<key>CFBundleDisplayName</key><string>go-chamber</string>
+	<key>CFBundleIconFile</key><string>DSX.icns</string>
+	<key>CFBundleName</key><string>DSX</string>
+	<key>CFBundleDisplayName</key><string>DSX</string>
 	<key>CFBundleExecutable</key><string>go-chamber</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleShortVersionString</key><string>$version</string>

@@ -159,7 +159,7 @@ public enum Composer {
             switch interruption?.reason {
             case .crashed: "the agent process exited unexpectedly"
             case .idleTimeout: "the agent was stopped after being idle"
-            case .serverRestart: "go-chamber restarted mid-turn"
+            case .serverRestart: "DSX restarted mid-turn"
             case .quota: "the subscription limit was reached"
             case .unknown(let reason): reason
             case nil: "the turn ended abnormally"
@@ -172,7 +172,7 @@ public enum Composer {
     public static func note(for outgoing: Outgoing, offline: Bool) -> String {
         switch outgoing.state {
         case .sending: "sending…"
-        case .queued: offline ? "queued · waits for go-chamber" : "queued"
+        case .queued: offline ? "queued · waits for DSX" : "queued"
         case .sent: "sent"
         }
     }

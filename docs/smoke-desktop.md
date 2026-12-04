@@ -4,12 +4,12 @@
 CLI и подписку не тратят; остальные — на живом сервере (`127.0.0.1:7777`).
 
 ```bash
-make desk-app                                    # desk/out/go-chamber.app
+make desk-app                                    # desk/out/DSX.app
 cd desk && swift test --filter ScenarioTests     # заодно собирает сервер и фейки в .build/scenario
 S=/tmp/gc-desk-smoke && mkdir -p $S/data $S/proj && printf smoke > $S/data/token
 PATH="$PWD/.build/scenario/fakes:$PATH" .build/scenario/go-chamber -addr 127.0.0.1:7798 -data $S/data -tmux=false
 # в другом терминале:
-open -n out/go-chamber.app --args -serverURL http://127.0.0.1:7798 -dataFolder $S/data
+open -n out/DSX.app --args -serverURL http://127.0.0.1:7798 -dataFolder $S/data
 ```
 
 Аргументы `-serverURL` и `-dataFolder` подменяют настройки приложения на один запуск. После первого

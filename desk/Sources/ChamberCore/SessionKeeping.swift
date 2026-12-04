@@ -48,7 +48,7 @@ extension SessionList {
     /// What is asked before a session is deleted. The question may cover
     /// the row it is about, so it names it.
     public static func deleteQuestion(_ session: SessionSnapshot) -> String {
-        "Delete “\(title(of: session))” from go-chamber?"
+        "Delete “\(title(of: session))” from DSX?"
     }
 }
 

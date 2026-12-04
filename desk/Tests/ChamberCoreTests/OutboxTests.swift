@@ -181,7 +181,7 @@ private func chat(_ items: Item...) -> ChatState {
         #expect(Composer.interrupted(Interruption(reason: .crashed)) == "the agent process exited unexpectedly.")
         #expect(
             Composer.interrupted(Interruption(reason: .idleTimeout)) == "the agent was stopped after being idle.")
-        #expect(Composer.interrupted(Interruption(reason: .serverRestart)) == "go-chamber restarted mid-turn.")
+        #expect(Composer.interrupted(Interruption(reason: .serverRestart)) == "DSX restarted mid-turn.")
         #expect(Composer.interrupted(Interruption(reason: .quota)) == "the subscription limit was reached.")
         #expect(Composer.interrupted(Interruption(reason: .unknown("moon_phase"))) == "moon_phase.")
         #expect(
@@ -194,7 +194,7 @@ private func chat(_ items: Item...) -> ChatState {
         var outbox = Outbox()
         let key = outbox.enqueue("hi", after: nil)!
         #expect(Composer.note(for: outbox.entries[0], offline: false) == "queued")
-        #expect(Composer.note(for: outbox.entries[0], offline: true) == "queued · waits for go-chamber")
+        #expect(Composer.note(for: outbox.entries[0], offline: true) == "queued · waits for DSX")
         outbox.begin(key, steer: false)
         #expect(Composer.note(for: outbox.entries[0], offline: false) == "sending…")
         outbox.delivered(key)
@@ -216,7 +216,7 @@ private func chat(_ items: Item...) -> ChatState {
             ])
         #expect(rows.allSatisfy { $0.toggles == nil })
         let waiting = TranscriptRows.outgoing(outbox.entries, offline: true)
-        #expect(waiting.map(\.content).last == .outgoing(text: "[2 images]", note: "queued · waits for go-chamber"))
+        #expect(waiting.map(\.content).last == .outgoing(text: "[2 images]", note: "queued · waits for DSX"))
         #expect(TranscriptRows.outgoing([], offline: false).isEmpty)
     }
 }

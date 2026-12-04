@@ -13,11 +13,11 @@ public struct ConnectView: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Connect to go-chamber")
+            Text("Connect to DSX")
                 .font(Theme.sans(Theme.Size.title, .semibold))
                 .foregroundStyle(Theme.ink)
             Text(
-                "A go-chamber on this Mac is found by itself. For one elsewhere, paste the address it printed when it started."
+                "A DSX server on this Mac is found by itself. For one elsewhere, paste the address it printed when it started."
             )
             .font(Theme.sans(Theme.Size.small))
             .foregroundStyle(Theme.ink2)

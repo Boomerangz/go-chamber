@@ -28,7 +28,7 @@ struct ChamberDeskApp: App {
     }
 
     var body: some Scene {
-        Window("go-chamber", id: "main") {
+        Window("DSX", id: "main") {
             Dressed(by: Self.look, minimum: CGSize(width: 640, height: 400)) {
                 rootView
             }

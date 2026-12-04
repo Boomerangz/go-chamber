@@ -455,7 +455,7 @@ private func line(_ row: TranscriptRow?) -> TranscriptLine? {
                 == .foot(keyword: "turn interrupted", text: "the agent exited"))
         #expect(
             foot(TurnResult(interruptionReason: .serverRestart, outputTokens: 2))
-                == .foot(keyword: "turn interrupted", text: "go-chamber restarted · 2 out"))
+                == .foot(keyword: "turn interrupted", text: "DSX restarted · 2 out"))
         #expect(
             foot(TurnResult(interruptionReason: .quota))
                 == .foot(keyword: "turn interrupted", text: "the subscription limit was reached"))

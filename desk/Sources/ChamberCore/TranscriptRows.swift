@@ -226,7 +226,7 @@ public enum TranscriptRows {
     private static func cutOff(_ reason: ExitReason) -> String? {
         switch reason {
         case .crashed: "the agent exited"
-        case .serverRestart: "go-chamber restarted"
+        case .serverRestart: "DSX restarted"
         case .quota: "the subscription limit was reached"
         default: nil
         }

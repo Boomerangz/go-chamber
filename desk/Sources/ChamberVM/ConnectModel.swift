@@ -109,7 +109,7 @@ public final class ConnectModel {
             // opens and keeps trying.
             state = returning ? .connected(address) : .failed("The server does not answer: \(why)")
         case .notChamber(let why):
-            state = .failed("That address is not a go-chamber server: \(why)")
+            state = .failed("That address is not a DSX server: \(why)")
         }
     }
 

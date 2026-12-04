@@ -62,7 +62,7 @@ private func s(
     }
 
     @Test func theQuestionBeforeDeletingNamesItToo() {
-        #expect(SessionList.deleteQuestion(s(title: "The plan")) == "Delete “The plan” from go-chamber?")
+        #expect(SessionList.deleteQuestion(s(title: "The plan")) == "Delete “The plan” from DSX?")
     }
 }
 

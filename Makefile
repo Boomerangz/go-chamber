@@ -104,7 +104,7 @@ cover-gate-desk: test-desk
 
 check-desk: lint-desk cover-gate-desk
 
-# desk/out/go-chamber.app, a release build signed ad hoc.
+# desk/out/DSX.app, a release build signed ad hoc.
 desk-app:
 	scripts/desk-bundle release
 

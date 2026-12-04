@@ -140,7 +140,7 @@ private func address(_ url: String, _ token: String) -> ServerAddress {
         model.urlText = "example.com"
         model.tokenText = "good"
         await model.connect()
-        #expect(model.state == .failed("That address is not a go-chamber server: unexpected page"))
+        #expect(model.state == .failed("That address is not a DSX server: unexpected page"))
     }
 
     @Test func aTokenThatCannotBeStoredStillConnects() async {
