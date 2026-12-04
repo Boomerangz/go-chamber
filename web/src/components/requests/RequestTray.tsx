@@ -13,7 +13,7 @@ import { useSessionStore } from '../../stores/session'
 import { LoadFailed, Skeleton } from '../ui/Loading'
 import { notSent, shortcut } from './answer'
 import { requestGist } from './gist'
-import { describeSuggestions } from './suggestions'
+import { describeSuggestions, sessionGrantLabel } from './suggestions'
 import './RequestTray.css'
 import LiveStrip from '../chat/LiveStrip'
 import { failedTo } from '../../lib/failed'
@@ -247,9 +247,7 @@ function TrayLine({
       {r.kind === 'permission' && (
         <TrayActions
           perSession={perSession}
-          sessionLabel={suggestions.some((grant) => !grant.startsWith('adds rule'))
-            ? 'Apply permission changes'
-            : tool ? `Allow ${tool} for session` : 'Allow for session'}
+          sessionLabel={sessionGrantLabel(suggestions, tool)}
           details={details}
           disabled={batchLocked}
           grants={grants}

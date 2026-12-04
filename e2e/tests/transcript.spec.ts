@@ -79,7 +79,7 @@ test('a request takes focus so its keys answer, and says what a session grant ad
   const card = page.locator('.request.permission')
   await expect(card).toBeFocused()
   await expect(card.locator('.request-command')).toHaveText('please permission')
-  await expect(card.locator('.request-grants')).toHaveText('for session: adds rule: Bash')
+  await expect(card.locator('.request-grants')).toHaveText('adds rule: Bash')
   // Keys typed right after the card took focus from the composer don't count.
   await page.waitForTimeout(700)
   await page.keyboard.press('a')

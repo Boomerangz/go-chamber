@@ -62,7 +62,7 @@ test('Native settings apply personal and project MCP servers to existing session
     await expect(list).toContainText(`mcp_${project}_lookup`)
     await expect(list).toContainText(`mcp_${personal}_lookup`)
     await send(`native lookup mcp mcp_${project}_lookup`)
-    await page.locator('.chat .request.permission').getByRole('button', { name: 'Allow for session' }).click()
+    await page.locator('.chat .request.permission').getByRole('button', { name: /^Allow (\S+ )?for session$/ }).click()
     await expect(page.getByText('MCP returned first value', { exact: true })).toBeVisible()
     await openMCP()
     await projectRow.getByRole('button', { name: 'Edit' }).click()
