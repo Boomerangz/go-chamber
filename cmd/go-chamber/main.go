@@ -100,6 +100,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	mcpApprovals := fl.Bool("mcp-allow-approvals", false, "let MCP clients grant agents' permission requests (they can always deny)")
 	mcpCommands := fl.Bool("mcp-allow-commands", false, "let authenticated MCP clients run bounded commands as the go-chamber server user (unsafe; off by default)")
 	mcpAutoReview := fl.Bool("mcp-allow-auto-review", false, "let MCP clients delegate Codex approval requests to its reviewer agent (off by default)")
+	noOpenCode := fl.Bool("no-opencode", false, "disable the OpenCode agent: its server is never started")
 	publicURL := fl.String("public-url", "", "public origin OAuth clients reach (https://host); empty follows each request")
 	if err := fl.Parse(args); err != nil {
 		return err
@@ -211,9 +212,11 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		Native:   nativeFactory,
 		Claude:   &claude.Factory{},
 		Codex:    codexFactory,
-		OpenCode: openCodeFactory,
 		Accounts: codexFactory,
 		Quotas:   codexFactory,
+	}
+	if !*noOpenCode {
+		runtimes.OpenCode = openCodeFactory
 	}
 	var screens app.TerminalScreenFactory
 	if *terminalV2 {
