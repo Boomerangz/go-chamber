@@ -48,6 +48,24 @@ test('opening a session low in a long list leaves the page where it is', async (
   expect((await page_()).top).toBe(0)
 })
 
+// The quota bars in the sidebar footer carry off-screen labels too: with
+// Accounts open the footer scrolls inside the sidebar, and those labels must
+// not reach past the window, where the masthead slid out of view.
+test('opening Accounts beside the quotas leaves the page where it is', async ({ page }) => {
+  test.skip(page.viewportSize()!.width <= 720, 'a phone shows one pane at a time')
+  await page.setViewportSize({ width: 1280, height: 820 })
+  await page.route('**/api/quotas', (route) => route.fulfill({ json: [
+    { agent: 'claude', windows: [{ name: 'five_hour', usedPct: 30, resetsAt: new Date(Date.now() + 3_600_000).toISOString() }] },
+    { agent: 'codex', windows: [{ name: 'five_hour', usedPct: 25, resetsAt: new Date(Date.now() + 3_600_000).toISOString() }] },
+  ] }))
+  await page.goto(`/?token=${token}`)
+  await expect(page.locator('.sidebar-footer .quota-mini')).toHaveCount(2)
+  await page.getByRole('button', { name: 'Accounts', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Accounts', exact: true })).toHaveAttribute('aria-expanded', 'true')
+  const over = await page.evaluate(() => document.scrollingElement!.scrollHeight - innerHeight)
+  expect(over).toBe(0)
+})
+
 // On a phone the turn number sits inline before the message: from turn 10
 // it must not push the message and its rule further right than turns 1–9.
 test('on a phone, two-digit turn numbers keep the messages aligned', async ({ page, isMobile }) => {

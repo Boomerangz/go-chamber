@@ -445,6 +445,9 @@ button.health { border: 0; background: none; padding: 0; }
 
 /* ---------- sidebar: the table of contents ---------- */
 .sidebar {
+  /* positioned for the same reason as .sidebar-body below: the footer's
+     quota labels (.sr-only) stay inside it when the sidebar scrolls */
+  position: relative;
   display: flex; flex-direction: column; gap: 12px; min-height: 0; min-width: 0;
   padding: 14px 0 0; background: var(--paper); border-right: 1px solid var(--rule);
 }
