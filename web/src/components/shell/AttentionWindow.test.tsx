@@ -334,3 +334,22 @@ it("times a wait from the request's own opening and points to it in the inbox", 
   fireEvent.click(screen.getByRole('button', { name: /Waiting for you/ }))
   expect(document.activeElement).toHaveClass('tray-row')
 })
+
+it('says a working session runs with the square mark and its word, and marks resting ones', () => {
+  useSessionStore.setState({ sessions: [
+    { id: 'a', agent: 'claude', cwd: '/tmp/a', status: 'running', title: 'Build it' },
+    { id: 'b', agent: 'codex', cwd: '/tmp/b', status: 'idle', title: 'Rest' },
+  ] })
+  render(<AttentionPanel standalone />)
+  const working = screen.getByRole('button', { name: 'Build it' }).closest('article')!
+  expect(working.querySelector('.session-status-running')).toHaveTextContent('running')
+  const resting = screen.getByRole('button', { name: 'Rest' }).closest('article')!
+  expect(within(resting).getByRole('img', { name: 'idle' })).toBeInTheDocument()
+})
+
+it("names a failed session's agent as every other row does", () => {
+  useSessionStore.setState({ sessions: [ended({ agent: 'codex', lastTurnFailed: true })] })
+  render(<AttentionPanel standalone />)
+  const row = screen.getByRole('region', { name: 'Needs a look' })
+  expect(within(row).getByText(/project · Codex/)).toBeInTheDocument()
+})
