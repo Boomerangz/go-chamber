@@ -1031,8 +1031,11 @@ span.plan::before { content: '· '; }
   grid-row: span 2; font-family: var(--font-ui); font-size: var(--t-label); color: var(--req); overflow-wrap: anywhere;
 }
 .request-label { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+/* a command is what Allow runs: three lines of it, not two, before it clips */
+.request-label:has(> code) { -webkit-line-clamp: 3; }
 .request-label code { font-family: var(--font-mono); font-size: var(--t-meta); white-space: pre-wrap; }
 .request-session { font-family: var(--font-ui); font-size: var(--t-meta); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.request-session > .avatar { display: inline-block; vertical-align: -3px; margin-right: 5px; }
 .tray-empty { display: none; }
 
 /* ---------- dock ---------- */

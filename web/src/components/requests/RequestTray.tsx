@@ -3,6 +3,8 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { enter } from '../../lib/motion'
 import { basename } from '../../lib/format'
+import { agentName } from '../../lib/sessions'
+import AgentAvatar from '../AgentAvatar'
 import { usePending } from '../../lib/pending'
 import { continueSession, type RequestAnswerInput, type Session, type SessionRequest } from '../../lib/api'
 import { owesAnswer } from '../../lib/status'
@@ -20,6 +22,20 @@ import { failedTo } from '../../lib/failed'
 const kindLabel: Record<string, string> = { permission: 'Approval', question: 'Answer', elicitation: 'Input' }
 
 const keyOf = (r: SessionRequest) => `${r.sessionId}/${r.id}`
+
+// whereOf names the asking session as the owner finds it among several
+// agents: which agent, in which project, then its title.
+const whereOf = (s: Session) => [agentName[s.agent], basename(s.cwd), s.title].filter(Boolean).join(' · ')
+
+function SessionPlace({ session }: { session: Session }) {
+  const where = whereOf(session)
+  return (
+    <span className="request-session" title={where}>
+      <AgentAvatar agent={session.agent} small />
+      {where}
+    </span>
+  )
+}
 
 // Action names the control that sent the answer, so only it reads "…ing".
 type Action = 'allow' | 'session' | 'deny'
@@ -205,7 +221,6 @@ function TrayLine({
   }
 
   const key = keyOf(r)
-  const where = session ? session.title || basename(session.cwd) : null
   const tool = r.payload?.toolName
   const input = r.payload?.input
   const target = input?.command || input?.file_path || input?.path
@@ -223,15 +238,11 @@ function TrayLine({
           if (onTrayKey(e, r, perSession, answer, batchLocked || sending)) e.preventDefault()
         }}
       >
-        <span className={`request-kind kind-${r.kind}`}>{kindLabel[r.kind] ?? r.kind}{tool && ` · ${tool}`}</span>
+        <span className={`request-kind kind-${r.kind}`}>{kindLabel[r.kind] ?? r.kind}{r.kind === 'permission' && tool && ` · ${tool}`}</span>
         <span className="request-label" title={gist} id={details}>
           {r.kind === 'permission' && target ? <code dir="auto">{gist}</code> : gist}
         </span>
-        {where && (
-          <span className="request-session" title={where}>
-            {where}
-          </span>
-        )}
+        {session && <SessionPlace session={session} />}
       </button>
       {r.kind === 'permission' && (
         <TrayActions
@@ -285,7 +296,6 @@ function OwedLine({ session }: { session: Session }) {
     },
     { holdOnSuccess: true },
   )
-  const name = session.title || basename(session.cwd)
   // What the stopped request asked leads, as a live one's gist does.
   const asked = session.interruption?.request?.trim() || 'stopped while waiting for you'
   return (
@@ -295,9 +305,7 @@ function OwedLine({ session }: { session: Session }) {
         <span className="request-label" title={asked}>
           {asked}
         </span>
-        <span className="request-session" title={name}>
-          {name}
-        </span>
+        <SessionPlace session={session} />
       </button>
       <div className="tray-actions">
         <button className="btn btn-xs btn-primary" aria-busy={continuing} onClick={() => void resume()}>
