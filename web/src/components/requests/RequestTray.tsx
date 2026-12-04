@@ -396,9 +396,10 @@ function useTrayFocus(none: boolean) {
 // grant asks for) is on its own block.
 function shownWhole(r: SessionRequest): boolean {
   const input = r.payload?.input as Record<string, unknown> | undefined
-  if (typeof input?.command === 'string' && input.command.trim()) return true
-  // A grant of permissions lists what it grants on its own block.
+  // Permissions asked for (a grant, or a command that wants more than its
+  // sandbox) are listed on the request's own block.
   if (r.payload?.permissions != null) return false
+  if (typeof input?.command === 'string' && input.command.trim()) return true
   return Object.keys(input ?? {}).length === 0
 }
 

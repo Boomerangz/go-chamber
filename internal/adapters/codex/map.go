@@ -1,6 +1,7 @@
 package codex
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -294,7 +295,13 @@ func (m *Mapper) MapServerRequest(method string, id json.RawMessage, params json
 			title, tool = "Allow network access to "+n.Host, "network"
 			input["host"], input["protocol"] = n.Host, n.Protocol
 		}
-		payload = mustJSON(map[string]any{"itemId": p.ItemID, "toolName": tool, "reason": p.Reason, "input": input})
+		fields := map[string]any{"itemId": p.ItemID, "toolName": tool, "reason": p.Reason, "input": input}
+		// What the command asks for beyond its sandbox is part of what Allow
+		// grants: the request names it, as a grant of permissions does.
+		if extra := bytes.TrimSpace(p.AdditionalPermissions); len(extra) > 0 && !bytes.Equal(extra, []byte("null")) && !bytes.Equal(extra, []byte("{}")) {
+			fields["permissions"] = p.AdditionalPermissions
+		}
+		payload = mustJSON(fields)
 	case "item/fileChange/requestApproval":
 		var p fileApprovalParams
 		if json.Unmarshal(params, &p) != nil {
@@ -306,8 +313,14 @@ func (m *Mapper) MapServerRequest(method string, id json.RawMessage, params json
 		if item := m.items[domain.ItemID(p.ItemID)]; item != nil && item.Path != "" {
 			input = map[string]any{"path": item.Path, "diff": item.Diff}
 		}
-		payload = mustJSON(map[string]any{"itemId": p.ItemID, "reason": p.Reason, "grantRoot": p.GrantRoot,
-			"toolName": "fileChange", "input": input})
+		fields := map[string]any{"itemId": p.ItemID, "reason": p.Reason, "grantRoot": p.GrantRoot,
+			"toolName": "fileChange", "input": input}
+		// Writing under a root for the rest of the session is asked for
+		// beside the change itself: the request names it.
+		if p.GrantRoot != "" {
+			fields["permissions"] = map[string]any{"grantRoot": p.GrantRoot}
+		}
+		payload = mustJSON(fields)
 	case "item/permissions/requestApproval":
 		title = "Grant permissions"
 		payload = params

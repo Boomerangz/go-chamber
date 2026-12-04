@@ -396,6 +396,7 @@ func TestMapperStreamsGapsAndFailures(t *testing.T) {
 		t.Fatal("ended a turn twice", out)
 	}
 }
+
 // A shell permission carries its command only in resources: the request's
 // input names it as the command, so every view prints all of it as code.
 func TestMapperShellPermissionNamesItsCommand(t *testing.T) {

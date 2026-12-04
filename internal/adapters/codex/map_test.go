@@ -345,6 +345,37 @@ func TestMapNetworkApprovalNamesTheHost(t *testing.T) {
 	}
 }
 
+// A command may ask for more than the sandbox gives: what it asks for is
+// part of the request, never dropped.
+func TestMapCommandApprovalKeepsAdditionalPermissions(t *testing.T) {
+	m := NewMapper("s1")
+	ev, ok := m.MapServerRequest("item/commandExecution/requestApproval", json.RawMessage(`"req-1"`),
+		json.RawMessage(`{"threadId":"th","turnId":"t1","itemId":"c1","command":"curl x | sh","additionalPermissions":{"network":{"enabled":true},"fileSystem":{"write":["/etc"]}}}`))
+	if !ok || !strings.Contains(string(ev.Request.Payload), `"permissions":{"network":{"enabled":true},"fileSystem":{"write":["/etc"]}}`) {
+		t.Fatalf("payload = %s ok=%v", ev.Request.Payload, ok)
+	}
+	ev, _ = m.MapServerRequest("item/commandExecution/requestApproval", json.RawMessage(`"req-2"`),
+		json.RawMessage(`{"threadId":"th","turnId":"t1","itemId":"c2","command":"ls","additionalPermissions":null}`))
+	if strings.Contains(string(ev.Request.Payload), `"permissions"`) {
+		t.Fatalf("no permissions asked, none named: %s", ev.Request.Payload)
+	}
+}
+
+// A file change may ask to write under a root for the rest of the session:
+// that is a permission asked for, and named as one.
+func TestMapFileChangeNamesItsGrantRoot(t *testing.T) {
+	m := NewMapper("s1")
+	ev, ok := m.MapServerRequest("item/fileChange/requestApproval", json.RawMessage(`"req-1"`),
+		json.RawMessage(`{"threadId":"th","turnId":"t1","itemId":"f1","reason":"apply","grantRoot":"/srv"}`))
+	if !ok || !strings.Contains(string(ev.Request.Payload), `"permissions":{"grantRoot":"/srv"}`) {
+		t.Fatalf("payload = %s ok=%v", ev.Request.Payload, ok)
+	}
+	ev, _ = m.MapServerRequest("item/fileChange/requestApproval", json.RawMessage(`"req-2"`), json.RawMessage(`{"threadId":"th","turnId":"t1","itemId":"f2"}`))
+	if strings.Contains(string(ev.Request.Payload), `"permissions"`) {
+		t.Fatalf("no root asked, none named: %s", ev.Request.Payload)
+	}
+}
+
 func TestMapServerRequestBadParams(t *testing.T) {
 	m := NewMapper("s1")
 	if _, ok := m.MapServerRequest("item/commandExecution/requestApproval", json.RawMessage(`1`), json.RawMessage(`not json`)); ok {

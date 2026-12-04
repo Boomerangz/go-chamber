@@ -143,6 +143,8 @@ type commandApprovalParams struct {
 	Cwd         string `json:"cwd"`
 	Reason      string `json:"reason"`
 	StartedAtMs int64  `json:"startedAtMs"`
+	// AdditionalPermissions is what the command asks for beyond its sandbox.
+	AdditionalPermissions json.RawMessage `json:"additionalPermissions"`
 	// NetworkApprovalContext is set for a managed-network prompt, which
 	// carries no command.
 	NetworkApprovalContext *struct {
