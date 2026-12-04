@@ -10,6 +10,7 @@ vi.mock('../../lib/api', async (orig) => ({
 }))
 
 import Hotkeys from './Hotkeys'
+import RequestCard from '../requests/RequestCard'
 import { openShortcuts } from './overlay'
 import { resetStore, useSessionStore } from '../../stores/session'
 import { useLayoutStore } from '../../stores/layout'
@@ -149,6 +150,30 @@ describe('Hotkeys', () => {
     expect(useSessionStore.getState().activeId).toBe('b')
     // The chat leaves the focus to the request card, so a digit answers it at once.
     expect(browsedTo('b')).toBe(true)
+  })
+
+  it('a digit answers the question that waits, wherever the focus is, and switches no mode', async () => {
+    const question = {
+      id: 'q1', sessionId: 's1', kind: 'question', state: 'pending',
+      payload: { input: { questions: [{ question: 'Which one?', header: 'Pick', options: [{ label: 'Red' }, { label: 'Green' }] }] } },
+    } as never
+    render(
+      <>
+        <Hotkeys />
+        <RequestCard request={question} onRespond={vi.fn()} />
+      </>,
+    )
+    // The focus left the card (a click on the page, say): its digits still mean its options.
+    act(() => (document.activeElement as HTMLElement | null)?.blur())
+    await userEvent.keyboard('2')
+    expect(useLayoutStore.getState().mode).toBe('agents')
+    expect(screen.getByRole('radio', { name: /Green/ })).toBeChecked()
+    // A digit past the last option is no mode key either while the question waits.
+    await userEvent.keyboard('4')
+    expect(useLayoutStore.getState().mode).toBe('agents')
+    act(() => (document.activeElement as HTMLElement | null)?.blur())
+    await userEvent.keyboard('3')
+    expect(useLayoutStore.getState().mode).toBe('agents')
   })
 
   it('opens and closes the changes dock with d', async () => {

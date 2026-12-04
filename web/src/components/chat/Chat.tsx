@@ -845,7 +845,14 @@ export default function Chat() {
           onChange={setText}
           onSubmit={() => submit()}
           onEscape={() => {
-            if (!text) stopRef.current(true)
+            if (text) return
+            // The agent waits for an answer: Escape goes to the request and
+            // stops nothing (Stop and its own chord still do). Stopping here
+            // would throw the turn away on the way to answering it.
+            const slot = document.querySelector<HTMLElement>('.request-slot[data-request-id]')
+            const card = slot?.querySelector<HTMLElement>('.option input, .request[tabindex]') ?? slot
+            if (card) card.focus()
+            else stopRef.current(true)
           }}
           history={sent}
           enterSends={!touch}

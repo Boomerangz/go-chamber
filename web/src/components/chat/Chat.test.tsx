@@ -594,6 +594,17 @@ describe('stopping', () => {
     expect(fns.interrupt).not.toHaveBeenCalled()
   })
 
+  it('Escape in an empty composer goes to the request that waits, and stops nothing', async () => {
+    setup({ chat: running([item('u1', 'user_message')], { requests: { r1: permission('r1') } }) })
+    box().focus()
+    await userEvent.keyboard('{Escape}')
+    expect(fns.interrupt).not.toHaveBeenCalled()
+    expect(document.activeElement?.closest('[data-request-id]')).toHaveAttribute('data-request-id', 'r1')
+    // Stop itself, and its own chord, still stop the turn.
+    fireEvent.keyDown(window, { key: '.', ctrlKey: true })
+    expect(fns.interrupt).toHaveBeenCalledTimes(1)
+  })
+
   it('stops with Ctrl+. anywhere', () => {
     setup({ chat: running() })
     fireEvent.keyDown(window, { key: '.', ctrlKey: true })

@@ -21,5 +21,5 @@ export default function StatusMark({ shown }: { shown: ShownStatus }) {
       </span>
     )
   }
-  return <span className={`session-status session-status-${shown}`}>{statusWord(shown)}</span>
+  return <span className={`session-status session-status-${shown}`} title={statusWord(shown)}>{statusWord(shown)}</span>
 }

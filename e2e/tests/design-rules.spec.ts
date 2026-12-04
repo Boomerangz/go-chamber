@@ -132,6 +132,11 @@ test('a failed offscreen session remains visible after reload', async ({ page, i
   const row = page.locator(`button[data-session="${failed}"]`)
   await expect(row).toHaveAccessibleName(/fail this turn.*Claude/)
   await expect(row.getByText('failed', { exact: true })).toBeVisible()
+  // The word itself is on the row, not clipped behind the mark: a failed
+  // session must not differ from an idle one by colour alone.
+  const word = row.locator('.session-status-failed')
+  expect(await word.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().width > 30)).toBe(true)
+  await expect(word).toHaveAttribute('title', /failed/)
   if (isMobile) await showPane(page, 'Overview')
   else {
     await page.keyboard.press('ControlOrMeta+k')

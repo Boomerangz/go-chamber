@@ -68,6 +68,44 @@ test('approves a permission from the requests tray without opening the session c
   await expect(page.locator('.request')).toHaveCount(0)
 })
 
+test('the requests tray shows a long command whole: nothing is clipped out of reach', async ({ page }, info) => {
+  const lines = Array.from({ length: 14 }, (_, i) => `echo step-${i} && sleep 1 \\`).join('\n')
+  const tailMark = `tail-${info.project.name}-${info.repeatEachIndex}-${Date.now()}`
+  const text = `long permission\n${lines}\nrm -rf ./${tailMark}`
+  await newSession(page)
+  await page.getByLabel('Message', { exact: true }).fill(text)
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(page.locator('.request-title', { hasText: 'Run command' })).toBeVisible()
+
+  const bar = page.getByRole('navigation', { name: 'Views' })
+  const dock = page.getByRole('toolbar', { name: 'Dock' })
+  await expect(bar.or(dock).first()).toBeVisible()
+  if (await bar.isVisible()) await bar.getByRole('button', { name: /^Requests/ }).click()
+  else await dock.getByRole('button', { name: /^Requests/ }).click()
+  const line = page.getByRole('complementary', { name: 'Pending requests' }).getByRole('listitem').filter({ hasText: tailMark })
+  const label = line.locator('.request-label')
+  await expect(label).toBeVisible()
+  // Either all of it is on the page, or the rest scrolls into view; a line
+  // clamp would hide the tail with no way to reach it.
+  const state = await label.evaluate((el) => {
+    const cs = getComputedStyle(el)
+    return { clamp: cs.webkitLineClamp, reachable: el.scrollHeight <= el.clientHeight + 1 || ['auto', 'scroll'].includes(cs.overflowY) }
+  })
+  expect(state.clamp).toBe('none')
+  expect(state.reachable).toBe(true)
+  await label.evaluate((el) => el.scrollTo(0, el.scrollHeight))
+  const tail = await label.evaluate((el) => {
+    const range = document.createRange()
+    const node = el.querySelector('code')!.firstChild!
+    range.setStart(node, node.textContent!.length - 10)
+    range.setEnd(node, node.textContent!.length)
+    const r = range.getBoundingClientRect()
+    const box = el.getBoundingClientRect()
+    return r.bottom <= box.bottom + 1 && r.top >= box.top - 1
+  })
+  expect(tail).toBe(true)
+})
+
 test('approves a permission from the requests tray with the keyboard', async ({ page }, info) => {
   const text = `tray key ${info.project.name} ${info.repeatEachIndex} ${Date.now()}: please permission`
   await newSession(page)

@@ -595,11 +595,12 @@ button.health { border: 0; background: none; padding: 0; }
    right; a row with more to say (waiting, a branch) takes a second line */
 .session-meta { flex: 0 1 auto; margin-left: auto; display: flex; align-items: center; gap: 6px; font-family: var(--font-ui); font-size: var(--t-label); color: var(--ink-3); min-width: 0; }
 /* the row's state is its mark alone, the word clipped behind it (screen
-   readers and the tooltip still have it); waiting for you keeps its word */
-.session-meta .session-status:not(.session-status-waiting) { width: 7px; overflow: hidden; white-space: nowrap; }
+   readers and the tooltip still have it); what needs the owner keeps its
+   word: waiting for you, and failed, which colour alone must not carry */
+.session-meta .session-status:not(.session-status-waiting, .session-status-failed) { width: 7px; overflow: hidden; white-space: nowrap; }
 .session-status { display: inline-flex; align-items: center; gap: 5px; text-transform: lowercase; flex: none; white-space: nowrap; }
 .session-status::before { content: ''; flex: none; width: 7px; height: 7px; border: 1px solid currentColor; border-radius: 1px; }
-.session-meta > .session-status-waiting { flex: none; }
+.session-meta > :is(.session-status-waiting, .session-status-failed) { flex: none; }
 .session-status-running { color: var(--ink); }
 .session-status-running::before { background: currentColor; }
 .session-fork { flex: none; border: 1px dashed currentColor; padding: 0 4px; line-height: 1.3; text-transform: lowercase; }
@@ -1031,8 +1032,9 @@ span.plan::before { content: '· '; }
   grid-row: span 2; font-family: var(--font-ui); font-size: var(--t-label); color: var(--req); overflow-wrap: anywhere;
 }
 .request-label { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-/* a command is what Allow runs: three lines of it, not two, before it clips */
-.request-label:has(> code) { -webkit-line-clamp: 3; }
+/* a command is what Allow runs: all of it is here, never clipped out of
+   reach; a long one scrolls in place, as it does on the request's own card */
+.request-label:has(> code) { display: block; -webkit-line-clamp: none; max-height: 220px; overflow-y: auto; }
 .request-label code { font-family: var(--font-mono); font-size: var(--t-meta); white-space: pre-wrap; }
 .request-session { font-family: var(--font-ui); font-size: var(--t-meta); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .request-session > .avatar { display: inline-block; vertical-align: -3px; margin-right: 5px; }

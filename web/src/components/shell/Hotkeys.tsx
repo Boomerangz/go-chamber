@@ -117,6 +117,29 @@ function toggleDockByKey(tab: 'changes' | 'terminal') {
   requestAnimationFrame(seek)
 }
 
+// While a question waits in the open chat its options carry the digits as
+// their hints, so a digit is an answer wherever the focus is, never a mode
+// key: one pressed outside the card is handed to it.
+let handing = false
+function answersQuestion(e: KeyboardEvent): boolean {
+  if (!/^[1-9]$/.test(e.key) || e.metaKey || e.ctrlKey || e.altKey) return false
+  if (!useLayoutStore.getState().characterShortcuts || useLayoutStore.getState().mode !== 'agents') return false
+  const card = document.querySelector<HTMLElement>('.request.question')
+  if (!card) return false
+  if (e.target instanceof Node && card.contains(e.target)) return true
+  if (isStrayFocus(e.target)) return false
+  const option = card.querySelector<HTMLElement>('.option input')
+  if (!option) return true
+  option.focus({ preventScroll: true })
+  handing = true
+  try {
+    option.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, bubbles: true, cancelable: true }))
+  } finally {
+    handing = false
+  }
+  return true
+}
+
 const modeKeys: [string, Mode][] = [['1', 'agents'], ['2', 'terminal'], ['3', 'diagnostics'], ['4', 'server']]
 
 type SetOverlay = (update: (o: Overlay) => Overlay) => void
@@ -184,12 +207,17 @@ export default function Hotkeys() {
     const onKey = (e: KeyboardEvent) => {
       // Tab moves focus by the keyboard: whatever it lands on is no stray.
       if (e.key === 'Tab') notePointer(null)
-      if (e.defaultPrevented || e.isComposing) return
+      // handing: a digit on its way to the question's card is not ours twice.
+      if (e.defaultPrevented || e.isComposing || handing) return
       const typing = isTypingTarget(e.target)
       if (document.querySelector('dialog[open]') && !e.metaKey && !e.ctrlKey) return
       if (e.key === 'Escape' && !typing && leavesOverview(e.target)) {
         e.preventDefault()
         leaveOverview()
+        return
+      }
+      if (!typing && answersQuestion(e)) {
+        e.preventDefault()
         return
       }
       for (const s of shortcuts) {
