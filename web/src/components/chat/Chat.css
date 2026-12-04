@@ -212,6 +212,11 @@
   .chat-header:not([data-details='open']) .no-approvals::before,
   .chat-header:not([data-details='open']) .no-approvals::after { content: none; }
   .chat-header:not([data-details='open']) :is(.usage, .rename-btn, .archived-tag) { display: none; }
+  /* Stop's glyph is a square, and so is the running mark: beside it the
+     mark read as a second control. Stop says the turn runs already, so the
+     mark goes and its word stays for screen readers. A waiting mark stays:
+     it is the one that says the agent needs the owner. */
+  .chat-header:not([data-details='open']):has(> .stop) .status-running::before { display: none; }
   .chat-header:not([data-details='open']) :is(.status-word, .no-approvals-text) {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   }

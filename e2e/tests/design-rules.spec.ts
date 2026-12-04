@@ -426,6 +426,23 @@ test('on a phone Stop stays away from Steer', async ({ page, isMobile }) => {
   expect(steer.height).toBeGreaterThanOrEqual(44)
 })
 
+// The running mark is a square, and so is Stop's glyph: on a phone's one
+// header row, the square beside Stop read as a second control. Stop says
+// the turn runs already; the state's word stays for screen readers. (A
+// waiting mark stays: the tests above keep it visible.)
+test('on a phone a running turn shows Stop, not a second square beside it', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'the phone header')
+  // the fake Codex leaves a turn with a busy child running
+  const made = await page.request.post('/api/sessions', { headers: { Authorization: `Bearer ${token}` }, data: { agent: 'codex', cwd: '/tmp' } })
+  await page.goto(`/s/${((await made.json()) as { id: string }).id}?token=${token}`)
+  await say(page, 'start a busy child')
+  await expect(page.locator('.chat-header').getByRole('button', { name: 'Stop' })).toBeVisible()
+  const status = page.locator('.chat-header .status-running')
+  await expect(status).toBeAttached()
+  await expect(status.locator('.status-word')).toHaveText('running')
+  expect(await status.evaluate((el) => getComputedStyle(el, '::before').display)).toBe('none')
+})
+
 // The REQUIRES block's signature: a request that arrives draws its amber
 // rule across from the margin; one already there when the session opens
 // simply is there.

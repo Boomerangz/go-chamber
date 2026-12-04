@@ -19,7 +19,7 @@ function clashes(page: Page) {
     for (const b of document.querySelectorAll<HTMLElement>('.mode-switch [role="radio"]')) {
       const r = b.getBoundingClientRect()
       const name = b.textContent
-      const painted = [...b.querySelectorAll('.mode-glyph, .badge, .count')].map((part) => part.getBoundingClientRect())
+      const painted = [...b.querySelectorAll('.mode-glyph, .mode-label, .badge, .count')].filter((part) => part.getBoundingClientRect().width > 1).map((part) => part.getBoundingClientRect())
       if (painted.some((part) => part.right > r.right + 0.5 || part.left < r.left - 0.5)) out.push(`${name} cut`)
       if (r.right > sw.getBoundingClientRect().right + 0.5) out.push(`${name} past the modes`)
       if (r.right > health.left + 0.5 && r.left < health.right - 0.5) out.push(`${name} under the health status`)
@@ -80,4 +80,31 @@ test('while live updates are down, the Diagnostics tab stays in reach on a phone
   await showAppControls(page)
   await page.getByRole('radio', { name: /^Diagnostics/ }).click()
   await expect(page.getByRole('radio', { name: /^Diagnostics/ })).toHaveAttribute('aria-checked', 'true')
+})
+
+// A touch screen has no hover to read an icon's name: the mode you are in
+// says its word beside its glyph, the others stay glyphs, and all still fit.
+test('on a phone the current mode names itself, and the row still fits', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(window, 'RTCPeerConnection', { value: undefined }))
+  const made = await page.request.post('/api/sessions', { headers, data: { agent: 'claude', cwd: '/tmp' } })
+  const { id } = (await made.json()) as { id: string }
+  await page.request.post(`/api/sessions/${id}/messages`, { headers, data: { text: 'please permission' } })
+  await page.setViewportSize({ width: 390, height: 800 })
+  await page.goto(`/?token=${token}`)
+  await showAppControls(page)
+  const modes = page.getByRole('radiogroup', { name: 'Mode' })
+  for (const name of ['Terminal', 'Diagnostics', 'Server', 'Agents']) {
+    await page.getByRole('radio', { name: new RegExp(`^${name}`) }).click()
+    // away from Agents, its tab carries the waiting count too
+    if (name !== 'Agents') await expect(modes.locator('.badge')).toBeVisible()
+    const label = modes.getByRole('radio', { checked: true }).locator('.mode-label')
+    for (const width of [360, 375, 390, 430]) {
+      await page.setViewportSize({ width, height: 800 })
+      await expect.poll(() => label.evaluate((el) => el.getBoundingClientRect().width), { message: `${name} ${width}` }).toBeGreaterThan(20)
+      await expect.poll(() => clashes(page), { message: `${name} ${width}` }).toEqual([])
+    }
+    // the other modes stay glyphs
+    for (const other of await modes.getByRole('radio', { checked: false }).all())
+      expect(await other.locator('.mode-label').evaluate((el) => el.getBoundingClientRect().width)).toBeLessThanOrEqual(1)
+  }
 })

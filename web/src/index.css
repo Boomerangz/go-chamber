@@ -1498,4 +1498,11 @@ pre.md-code { tab-size: 4; }
   .mode-glyph { display: block; }
   .mode-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .mode-switch :is(.badge, .count) { position: absolute; inset: 0 0 auto auto; }
+  /* a touch screen has no hover to name an icon: the mode you are in says
+     its word beside its glyph, the others stay glyphs */
+  .segmented.mode-switch button[aria-checked='true'] { gap: 6px; padding-inline: 6px 8px; }
+  .segmented.mode-switch button[aria-checked='true'] .mode-label {
+    position: static; width: auto; height: auto; overflow: visible; clip-path: none; font-size: var(--t-meta);
+  }
+  .segmented.mode-switch button[aria-checked='true'] :is(.badge, .count) { position: static; }
 }
