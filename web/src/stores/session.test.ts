@@ -1469,6 +1469,23 @@ describe('transcript downloads', () => {
     expect(store().chat.order).toEqual(['one', 'two'])
   })
 
+  it('does not bring back a request that was answered while its chat was away', async () => {
+    const server = fakeServer()
+    const request = { id: 'r1', sessionId: 'a', kind: 'permission', state: 'pending', title: 'Run' } as SessionRequest
+    server.publish({ type: 'request.opened', request, item: undefined })
+    const selected = store().selectSession('a')
+    server.openSocket()
+    await selected
+    await settle()
+    expect(Object.keys(store().chat.requests)).toEqual(['r1'])
+    await store().selectSession('b')
+    server.publish({ type: 'request.resolved', request: { ...request, state: 'resolved' } as SessionRequest, item: undefined })
+
+    void store().selectSession('a')
+    // from memory, before anything is fetched
+    expect(store().chat.requests).toEqual({})
+  })
+
   it('keeps the last five chats in memory', async () => {
     const server = fakeServer()
     const ids = ['s1', 's2', 's3', 's4', 's5', 's6', 's7']

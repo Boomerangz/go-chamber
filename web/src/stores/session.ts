@@ -878,6 +878,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
       requestLists.update(key, null)
       forgetAnswer(key)
       set({ pendingRequests: get().pendingRequests.filter((r) => requestKey(r) !== key) })
+      forgetCachedRequest(ev.request)
     }
     const id = get().activeId
     if (!id || ev.sessionId !== id) return
@@ -903,6 +904,16 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
 function keepChat(get: () => SessionStore): void {
   const { activeId, chat, history } = get()
   if (activeId && history === 'ready') chats.put(activeId, { chat, before: get().olderBefore })
+}
+
+// forgetCachedRequest drops an answered request from a remembered chat, so a
+// revisit never shows it again as a card still asking.
+function forgetCachedRequest(request: api.SessionRequest): void {
+  const kept = chats.get(request.sessionId)
+  if (!kept?.chat.requests[request.id]) return
+  const requests = { ...kept.chat.requests }
+  delete requests[request.id]
+  kept.chat = { ...kept.chat, requests }
 }
 
 // closeChat empties the workspace, superseding the open chat's history

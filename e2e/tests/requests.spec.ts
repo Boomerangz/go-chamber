@@ -143,6 +143,44 @@ test('in a narrow tray the command has the whole line, not a column beside its k
   expect(share).toBeGreaterThan(0.85)
 })
 
+test('a request answered while another session is open leaves no card behind', async ({ page }, info) => {
+  const text = `away ${info.project.name} ${info.repeatEachIndex} ${Date.now()}: please permission`
+  await newSession(page)
+  await page.getByLabel('Message', { exact: true }).fill(text)
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(page.locator('.request-title', { hasText: 'Run command' })).toBeVisible()
+  const first = page.url().match(/\/s\/([^/?]+)/)![1]!
+
+  // another session, in the same page: the first chat stays remembered
+  await showPane(page, 'Sessions')
+  await openNewSession(page)
+  await page.getByLabel('Working directory').fill('/tmp')
+  await page.getByRole('button', { name: 'New session', exact: true }).click()
+  await expect(page).not.toHaveURL(new RegExp(first))
+  const bar = page.getByRole('navigation', { name: 'Views' })
+  const dock = page.getByRole('toolbar', { name: 'Dock' })
+  await expect(bar.or(dock).first()).toBeVisible()
+  if (await bar.isVisible()) await bar.getByRole('button', { name: /^Requests/ }).click()
+  else await dock.getByRole('button', { name: /^Requests/ }).click()
+  const line = page.getByRole('complementary', { name: 'Pending requests' }).getByRole('listitem').filter({ hasText: text })
+  await line.getByRole('button', { name: 'Allow', exact: true }).click()
+  await expect(line).toHaveCount(0)
+
+  // from here on, no answered request may come back as a card, even briefly
+  await page.evaluate(() => {
+    const w = window as unknown as { sawCard: boolean }
+    w.sawCard = false
+    new MutationObserver(() => { if (document.querySelector('.request-slot .request.permission')) w.sawCard = true })
+      .observe(document.body, { childList: true, subtree: true })
+  })
+  await showPane(page, 'Sessions')
+  await page.locator(`button[data-session="${first}"]`).click()
+  await showPane(page, 'Chat')
+  await expect(page.locator('.item.assistant', { hasText: /approved: run/ })).toBeVisible()
+  await expect(page.locator('.request')).toHaveCount(0)
+  expect(await page.evaluate(() => (window as unknown as { sawCard: boolean }).sawCard)).toBe(false)
+})
+
 test('approves a permission from the requests tray with the keyboard', async ({ page }, info) => {
   const text = `tray key ${info.project.name} ${info.repeatEachIndex} ${Date.now()}: please permission`
   await newSession(page)
