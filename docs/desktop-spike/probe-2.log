@@ -1,0 +1,10 @@
+2026-12-02T21:38:58Z bundle=dev.go-chamber.desk-spike path=/Users/igorzygin/Develop/go-chamber/.claude/worktrees/desk-spike-67164d/spike/desk/out/DeskSpike.app
+2026-12-02T21:38:58Z signature: identifier=dev.go-chamber.desk-spike cdhash=4d0c07faa2ec7b50…
+2026-12-02T21:39:04Z login keychain: read OK value=spike-1796247440 created=2026-12-02 21:37:20 +0000
+2026-12-02T21:39:04Z data-protection keychain: read status -25300 (The specified item could not be found in the keychain.); add status -34018 (A required entitlement is not present.)
+2026-12-02T21:39:04Z notifications before request: authorized
+2026-12-02T21:39:04Z requestAuthorization returned granted=true
+2026-12-02T21:39:04Z notifications after request: authorized
+2026-12-02T21:39:04Z notification posted
+2026-12-02T21:39:07Z delivered notifications in center: 1
+2026-12-02T21:39:07Z done

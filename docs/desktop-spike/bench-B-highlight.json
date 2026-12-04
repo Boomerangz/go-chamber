@@ -1,0 +1,76 @@
+{
+  "blocks" : 5000,
+  "copy4BlocksMs" : 0.62454099679598585,
+  "copy4BlocksSample" : "Раздел 2: heading\nA link to the docs and strikethrough text, with an inline let x = 42 and a long word: Donaudampfschifffahrtsgesellschaftskapitän.\n•\tпервый пун",
+  "copyAllChars" : 636072,
+  "copyAllMs" : 33.6568749989965,
+  "documentHeightPx" : {
+    "afterScroll" : 252461,
+    "beforeScroll" : 239199
+  },
+  "fellBackToTextKit1" : false,
+  "footprintAfterStreamMiB" : 37.282279968261719,
+  "footprintEndMiB" : 42.079452514648438,
+  "footprintLoadedMiB" : 33.813507080078125,
+  "footprintStartMiB" : 8.5790176391601562,
+  "highlightMainStall" : {
+    "max" : 3407.8642499973648,
+    "mean" : 4.5627941960076432,
+    "n" : 1118,
+    "p50" : 0.010708007030188829,
+    "p95" : 0.77420899673597865,
+    "p99" : 0.9567499966942703
+  },
+  "highlightWindowS" : 15.9826627500006,
+  "idleCpuPercent" : 0.019612753631973512,
+  "loadAndFirstFrameMs" : 59.553209001023788,
+  "parseRenderMs" : 228.56112499721348,
+  "renderedBlocks" : 5000,
+  "rssEndMiB" : 28.6875,
+  "rssLoadedMiB" : 132.046875,
+  "scrollFrame" : {
+    "max" : 4.728374995465856,
+    "mean" : 1.3517166881259375,
+    "n" : 600,
+    "p50" : 1.284250000026077,
+    "p95" : 2.839834000042174,
+    "p99" : 3.9497079997090623
+  },
+  "scrollFramesOver16ms" : 0,
+  "scrollJump" : {
+    "max" : 13.739250003709458,
+    "mean" : 6.2873885746739688,
+    "n" : 40,
+    "p50" : 5.5493750041932799,
+    "p95" : 12.523584002337884,
+    "p99" : 13.739250003709458
+  },
+  "scrollMainStall" : {
+    "max" : 13.235917004058138,
+    "mean" : 1.2898889284406323,
+    "n" : 266,
+    "p50" : 0.13358400086872257,
+    "p95" : 6.9307499963906594,
+    "p99" : 12.176332997332793
+  },
+  "scrollToBottomMs" : 14.224375001504086,
+  "streamCpuPercent" : 17.690904188557145,
+  "streamMainStall" : {
+    "max" : 5.3649999992921948,
+    "mean" : 0.33209058805368841,
+    "n" : 500,
+    "p50" : 0.097541999130043924,
+    "p95" : 0.98370899853762217,
+    "p99" : 3.7381250024191104
+  },
+  "streamStillAtBottom" : true,
+  "streamUpdate" : {
+    "max" : 4.7199580003507435,
+    "mean" : 1.4037926401069853,
+    "n" : 250,
+    "p50" : 1.387041003908962,
+    "p95" : 2.6991670019924641,
+    "p99" : 4.0296250008395873
+  },
+  "variant" : "B"
+}
