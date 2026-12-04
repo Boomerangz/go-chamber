@@ -9,7 +9,7 @@ export interface ServerMetrics {
   memoryUsed: number
   load: [number, number, number]
   processesPartial: boolean
-  processes: { pid: number; name: string; cpuPercent: number | null; memoryBytes: number }[]
+  processes: { pid: number; name: string; cpuPercent: number | null; memoryBytes: number; sessionIds?: string[] }[]
 }
 export interface State { data: ServerMetrics | null; error: boolean }
 

@@ -3,6 +3,7 @@ import { HOLD_TIMEOUT_MS } from '../../lib/pending'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import RequestTray from './RequestTray'
+import { resetLayout, useLayoutStore } from '../../stores/layout'
 import { resetStore, useSessionStore } from '../../stores/session'
 import { fail, useNotices } from '../../stores/notices'
 import * as api from '../../lib/api'
@@ -84,6 +85,52 @@ describe('RequestTray', () => {
     expect(labels).toEqual(['make test', 'Which option?'])
     expect(document.querySelector('.request-label')).toHaveAttribute('title', 'make test')
     expect(screen.getAllByText('hello from the worktree')).toHaveLength(2)
+  })
+
+  it('shows the tool, command and scope before granting a session permission', () => {
+    useSessionStore.setState({
+      sessions: [{ id: 's1', agent: 'claude', cwd: '/tmp/proj', status: 'running' }],
+      pendingRequests: [{
+        id: 'r1', sessionId: 's1', kind: 'permission', state: 'pending',
+        payload: { toolName: 'Bash', input: { command: 'make test' }, suggestions: [
+          { type: 'addRules', destination: 'session', rules: [{ toolName: 'Bash' }] },
+        ] },
+      }],
+    })
+    render(<RequestTray />)
+    expect(screen.getByRole('button', { name: /Approval.*Bash.*make test/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Allow Bash for session' })).toHaveAccessibleDescription('adds rule: Bash')
+  })
+
+  it('keeps buttons usable when single-key shortcuts are disabled', async () => {
+    const respond = vi.fn().mockResolvedValue(true)
+    useLayoutStore.setState({ characterShortcuts: false })
+    try {
+      useSessionStore.setState({ respond, pendingRequests: [{ id: 'r1', sessionId: 's1', kind: 'permission', state: 'pending', title: 'Run command' }] })
+      render(<RequestTray />)
+      screen.getByRole('button', { name: /Run command/ }).focus()
+      await userEvent.keyboard('a')
+      expect(respond).not.toHaveBeenCalled()
+      await userEvent.click(screen.getByRole('button', { name: 'Allow' }))
+      expect(respond).toHaveBeenCalledExactlyOnceWith('s1', 'r1', { behavior: 'allow' })
+    } finally {
+      resetLayout()
+    }
+  })
+
+  it('allows only the selected request once and leaves other approvals pending', async () => {
+    const respond = vi.fn().mockResolvedValue(true)
+    useSessionStore.setState({
+      respond,
+      pendingRequests: ['r1', 'r2'].map((id) => ({
+        id, sessionId: 's1', kind: 'permission', state: 'pending',
+        payload: { toolName: 'Bash', input: { command: `echo ${id}` } },
+      })),
+    })
+    render(<RequestTray batch />)
+    await userEvent.click(screen.getByRole('checkbox', { description: 'echo r2' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Allow once (1 selected)' }))
+    expect(respond).toHaveBeenCalledExactlyOnceWith('s1', 'r2', { behavior: 'allow' })
   })
 
   it('names each kind as the request block does: what it requires', () => {

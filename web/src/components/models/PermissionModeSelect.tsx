@@ -4,23 +4,29 @@ import { isDangerousMode } from '../../lib/models'
 import { useSessionStore } from '../../stores/session'
 import './PermissionModeSelect.css'
 
-// modes are each agent's approval behaviours: Claude's permission modes and
-// Codex's approval-and-sandbox presets. Empty defers to the agent's config.
-const modes: Record<Session['agent'], [string, string][]> = {
-  claude: [
-    ['default', 'ask before edits'],
-    ['acceptEdits', 'accept edits'],
-    ['plan', 'plan only'],
-    ['bypassPermissions', 'bypass permissions'],
-  ],
-  opencode: [],
-  native: [['read-only', 'read only'], ['auto', 'ask before changes'], ['full-access', 'full access']],
-  codex: [
-    ['read-only', 'read only'],
-    ['auto', 'auto'],
-    ['full-access', 'full access'],
-  ],
-}
+// Levels go from inspection to unrestricted execution. Each preset keeps
+// its adapter's own wire value and exact capability.
+type AutonomyPreset = [value: string, label: string, summary: string]
+const autonomy: Partial<Record<Session['agent'], AutonomyPreset>>[] = [
+  {
+    claude: ['plan', 'Plan only', 'Inspect the project and propose a plan'],
+    codex: ['read-only', 'Read only', 'Inspect files in the read-only sandbox'],
+    native: ['read-only', 'Read only', 'Use read-only tools'],
+  },
+  {
+    claude: ['default', 'Ask before changes', 'Ask for approval when Claude requires it'],
+    native: ['auto', 'Ask before changes', 'Ask before running tools that require approval'],
+  },
+  {
+    claude: ['acceptEdits', 'Allow edits', 'Accept edits automatically and keep other approval checks'],
+    codex: ['auto', 'Workspace', 'Allow workspace writes and ask for escalated access'],
+  },
+  {
+    claude: ['bypassPermissions', 'Full access', 'Skip Claude permission checks'],
+    codex: ['full-access', 'Full access', 'Run without sandbox or approvals'],
+    native: ['full-access', 'Full access', 'Run tools without approval prompts'],
+  },
+]
 
 const dangerTitle = "The agent won't ask before running commands or editing files"
 
@@ -40,8 +46,10 @@ export default function PermissionModeSelect({ session }: { session: Session }) 
   }, [confirming])
   const value = pending ?? session.permissionMode ?? ''
   const danger = isDangerousMode(value)
-  const label = (mode: string) => modes[session.agent].find(([v]) => v === mode)?.[1] ?? mode
-  const config = session.agent === 'codex' ? 'Codex' : 'Claude'
+  const presets = autonomy.flatMap((level) => level[session.agent] ? [level[session.agent]!] : [])
+  const selected = presets.find(([mode]) => mode === value)
+  const label = (mode: string) => presets.find(([v]) => v === mode)?.[1] ?? mode
+  const config = { claude: 'Claude', codex: 'Codex', native: 'Native', opencode: 'OpenCode' }[session.agent]
 
   const change = async (mode: string) => {
     const ticket = ++latest.current
@@ -66,20 +74,20 @@ export default function PermissionModeSelect({ session }: { session: Session }) 
         {/* The word shows only where the settings stack, on a phone; inline,
             the choice names itself ("Default mode", "plan only"). */}
         <span className="tool-label" aria-hidden="true">
-          Mode
+          Autonomy
         </span>
         <select
           ref={select}
           className={`field field-sm${danger ? ' mode-danger' : ''}`}
           aria-label="Permission mode"
           aria-busy={pending !== null || undefined}
-          title={danger ? dangerTitle : `Permission mode · default: as the ${config} config sets it`}
+          title={danger ? dangerTitle : selected?.[2] ?? `Permission mode · default: as the ${config} config sets it`}
           value={value}
           onChange={(e) => choose(e.target.value)}
         >
           <option value="">Default mode</option>
-          {modes[session.agent].map(([v, text]) => (
-            <option key={v} value={v} title={isDangerousMode(v) ? dangerTitle : undefined}>
+          {presets.map(([v, text, summary]) => (
+            <option key={v} value={v} title={summary}>
               {text}
             </option>
           ))}

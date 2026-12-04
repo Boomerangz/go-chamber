@@ -199,7 +199,7 @@ export default function Hotkeys() {
         const shell = (e.target as HTMLElement).closest('.xterm') && terminalAction(e, isMac) !== 'app'
         if (typing && (!s.anywhere || shell)) return
         // A word typed at a button a click left focused is not a command.
-        if (!s.combo.mod && isStrayFocus(e.target)) return
+        if (!s.combo.mod && (!useLayoutStore.getState().characterShortcuts || isStrayFocus(e.target))) return
         e.preventDefault()
         s.run()
         return
@@ -228,12 +228,13 @@ export default function Hotkeys() {
 }
 
 function ShortcutHelp({ shortcuts, onClose }: { shortcuts: Shortcut[]; onClose: () => void }) {
+  const characterShortcuts = useLayoutStore((s) => s.characterShortcuts)
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const d = ref.current
     if (d && !d.open) d.showModal()
   }, [])
-  const all = [...shortcuts.map((s) => ({ keys: formatCombo(s.combo), label: s.label, group: s.group })), ...local]
+  const all = [...shortcuts.filter((s) => s.combo.mod || characterShortcuts).map((s) => ({ keys: formatCombo(s.combo), label: s.label, group: s.group })), ...local.filter((s) => characterShortcuts || !['a · s · d', 'j · k'].includes(s.keys))]
   return (
     <dialog
       ref={ref}

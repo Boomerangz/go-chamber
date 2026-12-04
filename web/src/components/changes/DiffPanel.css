@@ -144,8 +144,8 @@ button.diff-comment-gutter { padding: 0; border: 0; background: transparent; col
 .diff-view[data-wrap] { grid-template-columns: minmax(0, 1fr); }
 .diff-view[data-wrap] .diff-code { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* added lines are ink on the sheet with a strong hairline; blue is for pressable only */
-.diff-view > .diff-add { color: var(--ink); border-left-color: var(--rule-strong); background: var(--paper-2); }
-.diff-del { background: var(--bad-wash); }
+.diff-view > .diff-add { color: var(--ink); border-left: 3px solid var(--ink-2); background: var(--paper-3); }
+.diff-view > .diff-del { border-left: 3px dotted var(--ink-3); background: var(--paper-2); }
 .diff-hunk { color: var(--ink-3); }
 .diff-meta { color: var(--ink-3); }
 .diff-ctx { color: var(--ink-2); }

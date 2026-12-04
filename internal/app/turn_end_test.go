@@ -54,7 +54,7 @@ func TestTurnEndStopsWhatItLeftRunning(t *testing.T) {
 		"stopped":     {Stopped: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, bus, rt, id := runTurn(t, domain.AgentCodex)
+			m, bus, rt, id := runTurn(t, domain.AgentCodex)
 			rt.events <- itemEvent(id, "sub", domain.ItemSubagent, domain.ItemStreaming)
 			rt.events <- itemEvent(id, "tool", domain.ItemCommand, domain.ItemStreaming)
 			rt.events <- itemEvent(id, "done", domain.ItemCommand, domain.ItemStreaming)
@@ -66,6 +66,11 @@ func TestTurnEndStopsWhatItLeftRunning(t *testing.T) {
 			// The stopped items go out before the turn's end, after the
 			// status changes: wait for the end itself.
 			eventually(t, "turn end published", func() bool { return turnEnded(bus, id) })
+			eventually(t, "turn outcome persisted", func() bool {
+				sessions, err := m.ListSessions(context.Background())
+				return err == nil && len(sessions) == 1 && !sessions[0].EndedAt.IsZero() &&
+					sessions[0].LastTurnFailed == (name == "failed")
+			})
 			ids, before := stoppedItems(bus)
 			if len(ids) != 2 || ids[0] != "sub" || ids[1] != "tool" || !before {
 				t.Fatalf("stopped %v (before end: %v)", ids, before)

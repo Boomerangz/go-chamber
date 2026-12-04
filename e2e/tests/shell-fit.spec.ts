@@ -123,7 +123,7 @@ test('a session opened by its link is in view in the list, also on a phone', asy
   if (await bar.isVisible()) expect((await box(row)).y + (await box(row)).height).toBeLessThanOrEqual((await box(bar)).y + 1)
 })
 
-test("the open session's row stays put when a session below it gets busy and moves up", async ({ page }) => {
+test("the open session and its neighbor stay put when the neighbor gets busy", async ({ page }) => {
   const dir = fs.realpathSync(fs.mkdtempSync(`${os.tmpdir()}/gc-stay-`))
   const headers = { Authorization: `Bearer ${token}` }
   const create = async (cwd: string) => {
@@ -143,12 +143,11 @@ test("the open session's row stays put when a session below it gets busy and mov
   const row = page.locator('.sidebar button.session[aria-current="true"]')
   await expect(row).toBeInViewport({ ratio: 0.9 })
   const before = (await box(row)).y
-  await page.request.post(`/api/sessions/${busy}/messages`, { headers, data: { text: 'busy now' } })
-  // sessions in a group follow activity: the busy one moves above the open row...
   const busyRow = page.locator(`.sidebar button.session[data-session="${busy}"]`)
-  await expect.poll(async () => (await box(busyRow)).y < (await box(row)).y).toBe(true)
-  // ...and the open row is still where it was on screen, not pushed down
-  // (a scroll lands on whole pixels, rows don't)
+  expect((await box(busyRow)).y).toBeGreaterThan(before)
+  await page.request.post(`/api/sessions/${busy}/messages`, { headers, data: { text: 'please permission' } })
+  await expect(busyRow).toContainText('waiting')
+  expect((await box(busyRow)).y).toBeGreaterThan((await box(row)).y)
   await expect.poll(async () => Math.abs((await box(row)).y - before)).toBeLessThan(2)
 })
 

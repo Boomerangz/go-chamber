@@ -92,18 +92,15 @@
 .composer-actions .btn:has(.btn-glyph) { width: 32px; padding: 0; display: inline-grid; place-items: center; }
 @media (pointer: coarse) { .composer-actions .btn:has(.btn-glyph) { width: 36px; } }
 
-/* a phone: a one-line draft keeps one row, icons beside the text, and Stop
-   at the row's start, the whole field away from Steer. A longer draft takes
-   the whole width with the actions beneath it, as anywhere. */
+/* A phone keeps a one-line draft and its send control on one row. */
 @media (max-width: 720px) {
   .composer { --composer-line: 44px; margin-top: 6px; margin-bottom: 6px; padding: 0 0 0 12px; }
   .composer:not(.multiline) { flex-wrap: nowrap; gap: 6px; }
-  .composer:not(.multiline):has(.stop) { padding-left: 0; }
   .composer:not(.multiline) .composer-input { flex: 1 1 0; }
   .composer:not(.multiline) .composer-actions { display: contents; }
   .composer-actions .btn:has(.btn-glyph) { width: 44px; }
   /* a running turn only takes text: Attach comes back with the next message */
-  .composer:has(.stop) .attach { display: none; }
+  .chat:has(.chat-header .stop) .composer .attach { display: none; }
 }
 
 /* A short landscape window keeps multiline editing and Send side by side. */

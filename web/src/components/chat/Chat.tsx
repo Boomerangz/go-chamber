@@ -246,7 +246,7 @@ export default function Chat() {
     `${pickingReference.draft.slice(0, pickingReference.from)} ${pickingReference.draft.slice(pickingReference.to)}`,
   ) : []
   const status = displayStatus(chat, session)
-  const failedTurn = !!chat.lastTurnFailed && (status === 'idle' || status === 'detached')
+  const failedTurn = !!(chat.lastTurnFailed ?? session?.lastTurnFailed) && (status === 'idle' || status === 'detached')
   const finished = useJustFinished(status, failedTurn)
   // The header shows what the sessions list shows: a waiting request first;
   // a failed turn doesn't flash "done", it says it failed until the next turn.
@@ -674,12 +674,20 @@ export default function Chat() {
   // the keys are told in the empty field, where they are needed, not as a
   // standing line beside it (a touch screen's Enter is the newline)
   const keys = narrow || touch ? '' : queueMessageNow ? '  ↵ queue · ⇧↵ newline' : busy ? '  ↵ steer · ⇧↵ newline' : '  ↵ send · ⇧↵ newline'
-  const placeholder = (queueMessageNow ? 'Queue a follow-up…' : busy ? 'Steer the running turn…' : 'Message the agent…') + keys
+  const placeholder = shown === 'waiting' ? 'Respond in the request above' : (queueMessageNow ? 'Queue a follow-up…' : busy ? 'Steer the running turn…' : 'Message the agent…') + keys
   // A long message says how long it is; the box itself stops growing.
   const lines = text ? text.split('\n').length : 0
   const multiline = useMultiline(input, text)
   const section = useRef<HTMLElement>(null)
   useTypingMark(section)
+
+  const stopControl = busy && (
+    <button type="button" className="btn btn-danger stop" aria-busy={stopping}
+      title={`Stop (Esc, ${mod}.)`} onClick={() => stopRef.current()}>
+      <span className="btn-label">{stopping ? 'Stopping…' : 'Stop'}</span>
+      <Square {...icon(16)} className="btn-glyph" />
+    </button>
+  )
 
   const goalStrip = !notFound && session?.agent === 'native' && session.goal && !session.parentId &&
     <GoalStrip compact={compactWorkflows} sessionId={session.id} goal={session.goal} busy={busy} archived={!!session.archivedAt || !!gone || !!folderGone} />
@@ -693,6 +701,7 @@ export default function Chat() {
         notFound={notFound}
         forking={forking}
         onFork={(agent) => void fork(agent)}
+        stopControl={narrow && stopControl}
       />
       {session?.agent === 'native' && <div className="native-workflows">
         <NativeReviewExchange key={session.id} compact={compactWorkflows} sessionId={session.id} onRunningChange={onReviewRunningChange}
@@ -863,18 +872,7 @@ export default function Chat() {
             onProjectFile={referenceSession ? () => openReferencePicker('file') : undefined} />}
           {canStartGoal && <GoalTarget armed={goalArmed} disabled={submitting || ((busy || queueMode) && !goalArmed)}
             onToggle={() => changeGoalDraft(goalArmed ? null : loadDefaultGoalBudget())} />}
-          {busy && (
-            <button
-              type="button"
-              className="btn btn-danger stop"
-              aria-busy={stopping}
-              title={`Stop (Esc, ${mod}.)`}
-              onClick={() => stopRef.current()}
-            >
-              <span className="btn-label">{stopping ? 'Stopping…' : 'Stop'}</span>
-              <Square {...icon(16)} className="btn-glyph" />
-            </button>
-          )}
+          {!narrow && stopControl}
           {lines > LONG_DRAFT_LINES && <span className="composer-note composer-lines">{lines} lines</span>}
           <button
             type="submit"
@@ -953,7 +951,7 @@ function WorkingTail({ since, waiting, streaming, action, live }: { since: numbe
   const text = waiting ? 'waiting for you' : !live ? 'working · paused' : streaming ? clock : action ? `working · ${action} · ${clock}` : `working · ${clock}`
   const cls = ['working-tail', waiting && 'waiting', !live && !waiting && 'stale', streaming && !waiting && live && 'streaming']
   return (
-    <div className={cls.filter(Boolean).join(' ')} aria-hidden={waiting ? undefined : true}>
+    <div className={cls.filter(Boolean).join(' ')} aria-hidden="true">
       {text}
     </div>
   )
@@ -1038,6 +1036,7 @@ function RequestSlot({ id, arriving, reduced, children }: { id: string; arriving
     <motion.div
       className="request-slot"
       {...enter(reduced, 'margin')}
+      initial={arrived ? enter(reduced, 'margin').initial : false}
       exit={reduced ? { opacity: 0 } : resolve}
       ref={scrollOnMount}
       data-request-id={id}

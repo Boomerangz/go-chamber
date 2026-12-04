@@ -123,6 +123,7 @@ export default function QuickSwitcher({ onClose }: { onClose: () => void }) {
               )}
               <span className="switcher-title" title={entry.title}>
                 <span className="switcher-title-text">
+                  {entry.kind === 'session' && <span className="sr-only">{entry.agent} · </span>}
                   {entry.kind === 'terminal' ? <NumberedTitle text={entry.title} hits={entry.titleHits} /> : <Marked text={entry.title} hits={entry.titleHits} />}
                 </span>
                 {entry.current && <span className="switcher-current">current</span>}
@@ -135,7 +136,7 @@ export default function QuickSwitcher({ onClose }: { onClose: () => void }) {
                 )}
                 {entry.at && <span className="switcher-time">{relativeTime(entry.at, new Date(now))}</span>}
               </span>
-              {entry.waiting > 0 ? <span className="badge">{entry.waiting}</span> : <span />}
+              {entry.waiting > 0 ? <span className="badge">{entry.waiting}</span> : entry.status === 'failed' ? <span className="status-failed">failed</span> : <span />}
             </li>
           </Fragment>
         ))}

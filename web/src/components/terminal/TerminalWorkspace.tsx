@@ -215,7 +215,7 @@ export default function TerminalWorkspace({ sessions }: { sessions: Session[] })
             <h2>Terminal</h2>
             {missingId && <p className="term-missing">terminal no longer exists</p>}
             <p>{terminals.length > 0 ? 'Pick a terminal to attach.' : 'Open a terminal in a folder or one of your projects.'}</p>
-            <button type="button" className="btn btn-primary" aria-busy={opening.home || undefined} onClick={() => void open({})}>
+            <button type="button" className="btn" aria-busy={opening.home || undefined} onClick={() => void open({})}>
               {opening.home ? 'Opening…' : 'Open terminal in ~'}
             </button>
           </div>

@@ -68,7 +68,9 @@ for (const agent of ['Claude', 'Codex'] as const) {
         await settle(page)
         await expectOneRow(page, what)
         const more = page.getByRole('button', { name: 'Session details' })
-        if (await more.isVisible()) {
+        if (name === 'Changes') {
+          await expect(page.locator('.chat-header').getByLabel('Permission mode')).toBeVisible()
+        } else if (await more.isVisible()) {
           await more.click()
           await settle(page)
           await expectOneRow(page, `${what}, details open`)

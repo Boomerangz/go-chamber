@@ -122,6 +122,7 @@ type Session struct {
 	archivedAt       time.Time
 	seen             Seen
 	endedAt          time.Time
+	lastTurnFailed   bool
 	backgroundTasks  int
 	goal             *Goal
 }
@@ -164,7 +165,8 @@ type SessionSnapshot struct {
 	// Seen is where the owner last looked, on any device.
 	Seen Seen `json:"seen,omitzero"`
 	// EndedAt is when a turn last ended.
-	EndedAt time.Time `json:"endedAt,omitzero"`
+	EndedAt        time.Time `json:"endedAt,omitzero"`
+	LastTurnFailed bool      `json:"lastTurnFailed,omitempty"`
 	// BackgroundTasks is live runtime state and is cleared on restart.
 	BackgroundTasks int `json:"backgroundTasks,omitempty"`
 	// Goal is the runtime's last report of the session goal; like
@@ -246,7 +248,7 @@ func RestoreSession(snap SessionSnapshot) (*Session, error) {
 		chatWorkspace: snap.ChatWorkspace,
 		reviewer:      snap.ApprovalReviewer, mode: snap.PermissionMode, createdAt: snap.CreatedAt, activeAt: snap.ActiveAt,
 		model: snap.Model, effort: snap.Effort, archivedAt: snap.ArchivedAt,
-		seen: snap.Seen, endedAt: snap.EndedAt, pinned: snap.Pinned, pinRevision: snap.PinRevision,
+		seen: snap.Seen, endedAt: snap.EndedAt, lastTurnFailed: snap.LastTurnFailed, pinned: snap.Pinned, pinRevision: snap.PinRevision,
 	}
 	if snap.Worktree != nil {
 		wt := *snap.Worktree
@@ -445,7 +447,7 @@ func (s *Session) Snapshot() SessionSnapshot {
 		Status:        s.status, Title: s.title, Interruption: s.interruption, AutoContinue: s.autoContinue,
 		ApprovalReviewer: s.reviewer, PermissionMode: s.mode, CreatedAt: s.createdAt, ActiveAt: s.activeAt,
 		Model: s.model, Effort: s.effort, Worktree: s.Worktree(), ArchivedAt: s.archivedAt,
-		Seen: s.seen, EndedAt: s.endedAt, BackgroundTasks: s.backgroundTasks, Goal: s.goal,
+		Seen: s.seen, EndedAt: s.endedAt, LastTurnFailed: s.lastTurnFailed, BackgroundTasks: s.backgroundTasks, Goal: s.goal,
 	}
 }
 

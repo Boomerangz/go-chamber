@@ -265,11 +265,11 @@ function useAttentionTitle() {
     const active = s.sessions.find((x) => x.id === s.activeId)
     return active ? sessionTitle(active) : undefined
   })
-  // Terminal and Diagnostics name themselves, not the session left behind.
+  // Each workspace names itself in the tab title.
   const mode = useLayoutStore((s) => s.mode)
   const terminalName = useTerminalStore((s) => s.terminals.find((t) => t.id === s.activeId)?.title)
   const session =
-    mode === 'terminal' ? (terminalName ? `${terminalName} · Terminal` : 'Terminal') : mode === 'diagnostics' ? 'Diagnostics' : sessionName
+    mode === 'terminal' ? (terminalName ? `${terminalName} · Terminal` : 'Terminal') : mode === 'diagnostics' ? 'Diagnostics' : mode === 'server' ? 'Server' : sessionName
   const unseen = useSessionStore((s) => unseenCount(s.sessions, s.activeId))
   useEffect(() => {
     document.title = attentionTitle({ pending, running, session, unseen })

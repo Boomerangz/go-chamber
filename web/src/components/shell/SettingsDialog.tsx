@@ -103,6 +103,10 @@ function TerminalFont() {
 export default function SettingsDialog({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   const { theme, text, wide, agentIcons, smoothing, termSmoothing, setTheme, setText, setWide, setAgentIcons, setSmoothing, setTermSmoothing } = useAppearanceStore()
+  const keys = useLayoutStore((s) => s.characterShortcuts)
+  const setKeys = useLayoutStore((s) => s.setCharacterShortcuts)
+  const sections = ['Appearance', 'Transcript', 'Terminal', 'Keyboard', 'Chat defaults', 'Native']
+  const body = useRef<HTMLDivElement>(null)
   const hooks = useLayoutStore((s) => s.hooks)
   const setHooks = useLayoutStore((s) => s.setHooks)
   useEffect(() => {
@@ -124,8 +128,15 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
           <X {...icon(16)} />
         </button>
       </header>
-      <div className="settings-body">
-        <section aria-label="Appearance">
+      <nav className="settings-nav" aria-label="Settings sections">
+        {sections.map((name) => <button type="button" className="btn btn-xs" key={name} onClick={() => {
+          const section = body.current?.querySelector<HTMLElement>(`[aria-label="${name}"]`)
+          section?.focus({ preventScroll: true })
+          section?.scrollIntoView?.({ block: 'start' })
+        }}>{name}</button>)}
+      </nav>
+      <div className="settings-body" ref={body}>
+        <section aria-label="Appearance" tabIndex={-1}>
           <h3 className="section-title">Appearance</h3>
           <Choice label="Sheet" options={modes} value={theme} onChange={setTheme} />
           <div className="settings-row settings-row-top">
@@ -143,11 +154,11 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
             System font smoothing
           </label>
         </section>
-        <section aria-label="Transcript">
+        <section aria-label="Transcript" tabIndex={-1}>
           <h3 className="section-title">Transcript</h3>
           <Choice label="Hooks" options={hookChoices} value={hooks} onChange={setHooks} />
         </section>
-        <section aria-label="Terminal">
+        <section aria-label="Terminal" tabIndex={-1}>
           <h3 className="section-title">Terminal</h3>
           <TerminalFont />
           <label className="settings-check">
@@ -155,13 +166,23 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
             System font smoothing in the terminal
           </label>
         </section>
+        <section aria-label="Keyboard" tabIndex={-1}>
+          <h3 className="section-title">Keyboard</h3>
+          <label className="settings-check">
+            <input type="checkbox" checked={keys} onChange={(e) => setKeys(e.target.checked)} />
+            Single-key shortcuts
+          </label>
+        </section>
         <ChatDefaultsSettings />
         <GoalDefaults />
         <OfficeDefaults />
         <WalkthroughDefaults />
-        <NativeMCPSettings />
-        <NativePermissionSettings />
-        <NativeUsageSettings />
+        <section aria-label="Native" tabIndex={-1}>
+          <h3 className="section-title">Native</h3>
+          <NativeMCPSettings />
+          <NativePermissionSettings />
+          <NativeUsageSettings />
+        </section>
       </div>
     </dialog>
   )

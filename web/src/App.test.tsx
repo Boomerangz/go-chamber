@@ -208,6 +208,8 @@ describe('App', () => {
     await waitFor(() => expect(document.title).toBe('(1) Terminal · DSX'))
     act(() => useLayoutStore.getState().setMode('diagnostics'))
     await waitFor(() => expect(document.title).toBe('(1) Diagnostics · DSX'))
+    act(() => useLayoutStore.getState().setMode('server'))
+    await waitFor(() => expect(document.title).toBe('(1) Server · DSX'))
   })
 
   it('counts a turn cut off while asking in the tab title, as the tray lists it', async () => {
@@ -551,7 +553,7 @@ describe('App', () => {
     render(<App />)
     const alpha = await screen.findByRole('region', { name: 'Project alpha' })
     expect(alpha.querySelectorAll('.session')).toHaveLength(5)
-    screen.getByRole('button', { name: 'Show 2 older' }).click()
+    screen.getByRole('button', { name: 'Show 2 idle' }).click()
     expect(await screen.findByRole('button', { name: 'Show less' })).toBeInTheDocument()
     expect(alpha.querySelectorAll('.session')).toHaveLength(7)
     const toggle = screen.getByRole('button', { name: /^alpha\s*\/w\/alpha/ })

@@ -1,3 +1,4 @@
+import { useLayoutStore } from '../../stores/layout'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { AgentKind, Question, RequestAnswerInput, SessionRequest } from '../../lib/api'
 import { editDiff } from '../../lib/diff'
@@ -180,12 +181,13 @@ function PermissionCard({ request, agent, position, acting, error, answer }: Car
   const plan = toolName === 'ExitPlanMode' && typeof input?.plan === 'string' ? input.plan : null
   const perSession = request.payload?.suggestions != null || agent === 'codex' || agent === 'native'
   const grants = describeSuggestions(request.payload?.suggestions)
+  const keys = useLayoutStore((s) => s.characterShortcuts)
   const allowing = acting === 'allow' || acting === 'session'
 
   // The same keys as the tray: A allow, S allow for the session, D deny
   // (here it opens the reason, as the button does).
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (typing(e.target) || acting !== null || !armed()) return
+    if (!keys || e.repeat || typing(e.target) || acting !== null || !armed()) return
     const key = shortcut(e)
     if (key === 'a') void answer('allow', { behavior: 'allow' })
     else if (key === 's' && perSession) void answer('session', { behavior: 'allow', allowForSession: true })
@@ -215,34 +217,34 @@ function PermissionCard({ request, agent, position, acting, error, answer }: Car
       <div className="request-actions">
         <button
           className="btn btn-primary"
-          aria-keyshortcuts="A"
+          aria-keyshortcuts={keys ? 'A' : undefined}
           {...busyProps(acting, 'allow')}
           onClick={() => void answer('allow', { behavior: 'allow' })}
         >
           {acting === 'allow' ? 'Allowing…' : 'Allow'}
-          {!allowing && <kbd aria-hidden="true">a</kbd>}
+          {keys && !allowing && <kbd aria-hidden="true">a</kbd>}
         </button>
         {perSession && (
           <button
             className="btn"
-            aria-keyshortcuts="S"
+            aria-keyshortcuts={keys ? 'S' : undefined}
             aria-describedby={grants.length ? `${request.id}-grants` : undefined}
             {...busyProps(acting, 'session')}
             onClick={() => void answer('session', { behavior: 'allow', allowForSession: true })}
           >
             {acting === 'session' ? 'Allowing…' : 'Allow for session'}
-            {!allowing && <kbd aria-hidden="true">s</kbd>}
+            {keys && !allowing && <kbd aria-hidden="true">s</kbd>}
           </button>
         )}
         <button
           ref={denyButton}
           className="btn btn-danger deny"
-          aria-keyshortcuts="D"
+          aria-keyshortcuts={keys ? 'D' : undefined}
           aria-expanded={denying}
           disabled={acting !== null}
           onClick={() => setDenying((v) => !v)}
         >
-          Deny <kbd aria-hidden="true">d</kbd>
+          Deny {keys && <kbd aria-hidden="true">d</kbd>}
         </button>
       </div>
       {perSession && grants.length > 0 && (
@@ -328,12 +330,13 @@ function QuestionCard({ request, position, acting, error, answer }: CardProps) {
     void answer('submit', { behavior: 'allow', answers })
   }
 
+  const keys = useLayoutStore((s) => s.characterShortcuts)
   const form = useRef<HTMLFormElement>(null)
   const armed = useFocusOnArrival(form, () => form.current?.querySelector<HTMLElement>('.option input') ?? null)
 
   // 1–9 pick an option of the question that has focus (or the first one).
   const onKey = (e: KeyboardEvent<HTMLFormElement>) => {
-    if (typing(e.target) || acting !== null || !armed() || e.altKey || e.ctrlKey || e.metaKey) return
+    if (!keys || e.repeat || typing(e.target) || acting !== null || !armed() || e.altKey || e.ctrlKey || e.metaKey) return
     const n = Number(e.key)
     if (!Number.isInteger(n) || n < 1 || n > 9) return
     const fieldset = (e.target as HTMLElement).closest('fieldset.question') ?? form.current?.querySelector('fieldset.question')
@@ -373,13 +376,13 @@ function QuestionCard({ request, position, acting, error, answer }: CardProps) {
               <input
                 type={q.multiSelect ? 'checkbox' : 'radio'}
                 name={`${request.id}:${q.question}`}
-                aria-keyshortcuts={i < 9 ? String(i + 1) : undefined}
+                aria-keyshortcuts={keys && i < 9 ? String(i + 1) : undefined}
                 checked={(selected[q.question] ?? []).includes(opt.label)}
                 onChange={() => toggle(q.question, opt.label, !!q.multiSelect)}
               />
               <span className="option-label">
                 {opt.label}
-                {i < 9 && <kbd aria-hidden="true">{i + 1}</kbd>}
+                {keys && i < 9 && <kbd aria-hidden="true">{i + 1}</kbd>}
               </span>
               {opt.description && <small>{opt.description}</small>}
               {opt.preview && <pre className="option-preview">{opt.preview}</pre>}

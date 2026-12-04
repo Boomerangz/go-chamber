@@ -11,7 +11,10 @@ test('a folderless Native chat keeps its files until the last fork is deleted', 
   await page.goto(`/?token=${token}`)
   await showPane(page, 'Sessions')
   const chats = page.getByRole('region', { name: 'Chats', exact: true })
-  await chats.getByRole('button', { name: 'New chat', exact: true }).click()
+  await expect(chats.getByRole('button', { name: 'New chat', exact: true })).toBeVisible()
+  const created = await page.request.post('/api/chats', { headers, data: { agent: 'native' } })
+  expect(created.ok()).toBe(true)
+  await page.goto(`/s/${(await created.json()).id}`)
   const composer = page.getByRole('combobox', { name: 'Message' })
   await expect(composer).toBeVisible()
   const firstID = sessionID()
@@ -46,6 +49,19 @@ test('a folderless Native chat keeps its files until the last fork is deleted', 
   expect(existsSync(first.cwd)).toBe(false)
 })
 
+test('Native suggests a short title after the first reply', async ({ page }, info) => {
+  const headers = { Authorization: `Bearer ${token}` }
+  const response = await page.request.post('/api/chats', { headers, data: { agent: 'native' } })
+  expect(response.ok()).toBe(true)
+  const { id } = await response.json()
+  await page.goto(`/s/${id}?token=${token}`)
+  await page.getByLabel('Message', { exact: true }).fill(`native title probe ${info.project.name}`)
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Workspace title', exact: true })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Workspace title', exact: true })).toBeVisible()
+})
+
 test('settings give Chats their own model and reasoning', async ({ page, isMobile }) => {
   test.skip(isMobile, 'The chat defaults are shared by both browser projects')
   const headers = { Authorization: `Bearer ${token}` }
@@ -67,7 +83,9 @@ test('settings give Chats their own model and reasoning', async ({ page, isMobil
     await page.getByRole('button', { name: 'Settings', exact: true }).click()
     const settings = page.getByRole('dialog', { name: 'Settings' })
     const defaults = settings.getByRole('region', { name: 'Chat defaults', exact: true })
-    await expect(defaults.getByRole('combobox', { name: 'Agent', exact: true })).toHaveValue('native')
+    await defaults.getByRole('combobox', { name: 'Agent', exact: true }).selectOption('native')
+    await defaults.getByRole('searchbox', { name: 'Search models' }).fill('test/reviewer')
+    await expect(defaults.getByRole('combobox', { name: 'Model', exact: true }).getByRole('option')).toHaveCount(2)
     await defaults.getByRole('combobox', { name: 'Model', exact: true }).selectOption('openrouter:test/reviewer')
     await defaults.getByRole('combobox', { name: 'Reasoning effort', exact: true }).selectOption('high')
     await defaults.getByRole('button', { name: 'Save chat defaults' }).click()
@@ -114,11 +132,11 @@ test('new session shortcuts remember the last destination and allow switching be
     await expect(draft.getByLabel('First message')).toHaveValue('new draft chat probe')
     expect(created).toEqual([])
     await draft.getByRole('button', { name: 'Send and start', exact: true }).click()
-    await expect(page.getByText('native: new draft chat probe', { exact: true })).toBeVisible()
+    await expect(page.getByText(/^(?:native|echo): new draft chat probe$/)).toBeVisible()
     expect(created).toEqual(['/api/chats'])
 
     await page.reload()
-    await expect(page.getByText('native: new draft chat probe', { exact: true })).toBeVisible()
+    await expect(page.getByText(/^(?:native|echo): new draft chat probe$/)).toBeVisible()
     await page.keyboard.press('ControlOrMeta+k')
     const palette = page.getByRole('dialog', { name: 'Go to session or terminal' })
     await palette.getByRole('combobox', { name: 'Go to' }).fill('new session')

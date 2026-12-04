@@ -11,12 +11,15 @@ func (m *Manager) LaunchScheduledTask(ctx context.Context, task ScheduledTask, w
 	input := ChatInput{Agent: task.Agent, Model: task.Model, Effort: task.Effort, PermissionMode: task.PermissionMode}
 	if input.Agent == "" {
 		input.Agent = domain.AgentNative
-		if task.Cwd == "" {
-			defaults, err := m.GetChatDefaults(ctx)
+		if task.Cwd == "" && m.cfg.ChatDefaults != nil {
+			// Only saved choices override the scheduler's Native fallback.
+			defaults, err := m.cfg.ChatDefaults.LoadChatDefaults(ctx)
 			if err != nil {
 				return "", err
 			}
-			input.Agent = defaults.Agent
+			if defaults.Agent != "" {
+				input.Agent = defaults.Agent
+			}
 			if input.Model == "" && input.Effort == "" {
 				input.Model, input.Effort = defaults.Model, defaults.Effort
 			}

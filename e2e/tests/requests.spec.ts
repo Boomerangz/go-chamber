@@ -79,8 +79,7 @@ test('approves a permission from the requests tray with the keyboard', async ({ 
   if (await bar.isVisible()) await bar.getByRole('button', { name: /^Requests/ }).click()
   else await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: /^Requests/ }).click()
   const line = page.getByRole('complementary', { name: 'Pending requests' }).getByRole('listitem').filter({ hasText: text })
-  // The answers sit in the line, not on a rule under it: as much room above
-  // them as below.
+  // Leave space on both sides of the answer controls, including before the grant description.
   expect(await line.locator('.tray-row').evaluate((el) => getComputedStyle(el).borderBottomWidth)).toBe('0px')
   // Measured once the line has sprung in.
   await expect
@@ -88,10 +87,11 @@ test('approves a permission from the requests tray with the keyboard', async ({ 
       line.evaluate((li) => {
         const text = Math.max(...[...li.querySelectorAll('.tray-row > *')].map((el) => el.getBoundingClientRect().bottom))
         const actions = li.querySelector('.tray-actions')!.getBoundingClientRect()
+        const grants = li.querySelector('.tray-grants')?.getBoundingClientRect()
         const buttons = [...li.querySelectorAll('.tray-actions .btn')].map((el) => el.getBoundingClientRect())
         const top = Math.min(...buttons.map((r) => r.top))
         const bottom = Math.max(...buttons.map((r) => r.bottom))
-        return Math.abs(top - text - (actions.bottom - bottom)) <= 3
+        return top - text >= 5 && (grants?.top ?? actions.bottom) - bottom >= 5
       }),
     )
     .toBe(true)
@@ -164,7 +164,7 @@ test('a turn cut off with a permission open still waits in the inbox', async ({ 
   await expect(page.locator('.banner', { hasText: 'Turn interrupted' })).toContainText('waiting for your answer')
   await expect(page.locator('.chat-meta .status')).toHaveText(/waiting for you/)
   // Nothing of the cut-off turn still reads as running.
-  await expect(page.locator('form.composer').getByRole('button', { name: /^Stop/ })).toHaveCount(0)
+  await expect(page.locator('main.chat .stop')).toHaveCount(0)
   // It is kept: a reload (a fresh list from the server) still knows.
   await page.reload()
   await expect(page.locator('.chat-meta .status')).toHaveText(/waiting for you/)

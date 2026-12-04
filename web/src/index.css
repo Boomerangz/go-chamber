@@ -248,7 +248,7 @@ select.field option { background: var(--paper); color: var(--ink); }
 .status-running::before, .session-status-running::before { animation: mark-breathe 2.4s ease-in-out infinite; }
 .status-done, .session-status-done { color: var(--ink); }
 /* the last turn failed: the word says so in ink; the transcript shows why */
-.status-failed, .session-status-failed { color: var(--ink); }
+.status-failed, .session-status-failed { color: var(--bad); }
 .status-done::before, .session-status-done::before { animation: mark-land 450ms var(--ease-out); }
 /* the live socket dropped: the header's state is not settled (a dashed, breathing mark, the word in ink-3) */
 .chat-meta .status.unsettled { color: var(--ink-3); }
@@ -453,7 +453,7 @@ button.health { border: 0; background: none; padding: 0; }
 .new-session .btn-primary { width: 100%; }
 /* the form folds to this one line until asked for (a click, n, a chip's
    folder), so the sessions own the column and no filled button shouts on
-   every screen; it folds again once a session starts */
+   every screen */
 .new-session-open {
   display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 2px;
   border: 0; border-bottom: 1px solid var(--rule); background: none; text-align: left;
@@ -665,13 +665,11 @@ button.health { border: 0; background: none; padding: 0; }
   .sidebar-body { flex: none; overflow: visible; }
   .sidebar-footer { flex: none; }
 }
-/* History open: the sidebar scrolls as a whole too, so the form and the
-   footer give their room before the sessions do (HistoryPanel keeps the
-   sessions in view when it reveals itself) */
-.sidebar:has(.history:not(.archived)[open]) { overflow-y: auto; scroll-padding-top: 52px; }
-.sidebar:has(.history:not(.archived)[open]) .sidebar-body > .session-search { top: -14px; }
-.sidebar:has(.history:not(.archived)[open]) .sidebar-body { flex: none; overflow: visible; }
-.sidebar:has(.history:not(.archived)[open]) .sidebar-footer { flex: none; }
+/* Expanded sections scroll with the sidebar so the session list keeps room. */
+.sidebar:has(.history:not(.archived)[open], .accounts-fold[aria-expanded='true'], .new-session-open[aria-expanded='true']) { overflow-y: auto; scroll-padding-top: 52px; }
+.sidebar:has(.history:not(.archived)[open], .accounts-fold[aria-expanded='true'], .new-session-open[aria-expanded='true']) .sidebar-body > .session-search { top: -14px; }
+.sidebar:has(.history:not(.archived)[open], .accounts-fold[aria-expanded='true'], .new-session-open[aria-expanded='true']) .sidebar-body { flex: none; overflow: visible; }
+.sidebar:has(.history:not(.archived)[open], .accounts-fold[aria-expanded='true'], .new-session-open[aria-expanded='true']) .sidebar-footer { flex: none; }
 @media (max-width: 720px) { .sidebar-signout { display: block; } }
 /* a finger's targets: on a phone by its width, and on any touch screen (a
    tablet keeps the wide layout but not a mouse's precision) */
@@ -949,12 +947,10 @@ span.plan::before { content: '· '; }
 .request::before {
   content: ''; position: absolute; left: -1px; right: -1px; top: -1px; height: 3px; background: var(--req-mark);
 }
-.request.question { border-color: var(--act); }
 /* a permission card holds focus as a whole so A/S/D answer it: its focus is
    its own frame drawn twice as heavy, not the blue ring a pixel outside the
    amber one (a double frame); a question's focus is on its first option */
 .request.permission:focus { outline: none; box-shadow: 0 0 0 1px var(--req-mark); }
-.request.question::before { background: var(--act); }
 /* the signature's entrance: a request that arrives while the owner reads
    draws its rule across from the margin, as a pen would, after the block
    has settled in (the strike that records the answer is its rhyme). The
@@ -979,7 +975,6 @@ span.plan::before { content: '· '; }
 .request-kw {
   font-family: var(--font-ui); font-size: var(--t-small); font-weight: 400; color: var(--req);
 }
-.request.question .request-kw { color: var(--act); }
 .request-title::after {
   content: ''; position: absolute; left: 0; right: 0; top: 55%; height: 1px; background: var(--ink);
   transform: scaleX(var(--strike, 0)); transform-origin: left;
@@ -1014,7 +1009,7 @@ span.plan::before { content: '· '; }
 .request-tray ul { list-style: none; margin: 0; padding: 0; display: grid; }
 .request-tray li + li > button { border-top: 0; }
 .request-tray li > button {
-  width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; row-gap: 1px; align-items: baseline;
+  width: 100%; display: grid; grid-template-columns: fit-content(42%) minmax(0, 1fr); column-gap: 10px; row-gap: 1px; align-items: baseline;
   padding: 9px 10px; border: 1px solid var(--rule); background: var(--paper); text-align: left; color: inherit;
   transition: background var(--dur-fast);
 }
@@ -1030,10 +1025,10 @@ span.plan::before { content: '· '; }
 @container tray-line (width < 360px) { .tray-actions kbd { display: none; } }
 .tray-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 10px 9px; border: 1px solid var(--rule); border-top: 0; background: var(--paper); }
 .request-kind {
-  grid-row: span 2; font-family: var(--font-ui); font-size: var(--t-label); color: var(--req);
+  grid-row: span 2; font-family: var(--font-ui); font-size: var(--t-label); color: var(--req); overflow-wrap: anywhere;
 }
-.request-kind.kind-question { color: var(--act); }
-.request-label { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.request-label { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.request-label code { font-family: var(--font-mono); font-size: var(--t-meta); white-space: pre-wrap; }
 .request-session { font-family: var(--font-ui); font-size: var(--t-meta); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tray-empty { display: none; }
 
@@ -1133,7 +1128,7 @@ span.plan::before { content: '· '; }
 }
 .term-text { display: grid; min-width: 0; }
 .term-title { font-weight: 500; font-size: var(--t-small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.term-cwd { font-family: var(--font-mono); font-size: var(--t-label); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.term-cwd { font-family: var(--font-mono); font-size: var(--t-meta); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* the terminal's mark: solid running, dashed connecting, struck lost or exited */
 .term-dot { flex: none; width: 8px; height: 8px; border: 1px solid var(--ink-3); border-radius: 1px; }
 .term-dot[data-mark='running'] { background: var(--ink); border-color: var(--ink); }
@@ -1314,7 +1309,7 @@ span.plan::before { content: '· '; }
   .mode-switch { grid-column: 1; grid-row: 1; justify-self: start; min-width: 0; overflow-x: auto; scrollbar-width: none; }
   .segmented.mode-switch button { flex: none; padding: 0 10px; }
   .mode-switch { max-width: 100%; }
-  .layout { grid-template-columns: minmax(0, 1fr); padding-bottom: calc(56px + env(safe-area-inset-bottom)); }
+  .layout { grid-template-columns: minmax(0, 1fr); padding-bottom: calc(44px + env(safe-area-inset-bottom)); }
   .layout > *, .layout > .chat, .layout > .chat.empty, .layout > .dock { display: none; }
   .layout[data-pane='sessions'] > .sidebar,
   .layout[data-pane='chat'] > .chat,
@@ -1350,12 +1345,12 @@ span.plan::before { content: '· '; }
   }
   .panebar button {
     position: relative; display: grid; justify-items: center; align-content: center; gap: 3px;
-    height: 56px; border: 0; border-top: 2px solid transparent; margin-top: -1px;
+    height: 44px; border: 0; border-top: 2px solid transparent; margin-top: -1px;
     background: none; color: var(--ink-3); font-size: var(--t-label); font-weight: 500;
   }
   .panebar button[aria-pressed='true'] { color: var(--ink); border-top-color: var(--ink); }
   /* anchored by its left edge past the icon, so a wider count grows away from it */
-  .panebar .badge { position: absolute; top: 6px; left: calc(50% + 6px); }
+  .panebar .badge { position: absolute; top: 2px; left: calc(50% + 6px); }
   /* while the owner types (the chat marks it on the root; a sidebar field
      says it by its focus), the keyboard has the bottom: the pane bar steps
      aside so the transcript keeps its room */
@@ -1384,12 +1379,9 @@ span.plan::before { content: '· '; }
   .rail-btn { width: 36px; height: 36px; }
   .show-sessions { min-width: 36px; height: 36px; }
 }
-/* a phone's two hot rows, the composer's and a request's answers, take a
-   thumb's full 44px; Stop moves to the row's far end from Steer, so the
-   thumb that steers can't end the turn by a slip */
+/* A phone's composer and request answers keep 44px touch targets. */
 @media (max-width: 720px) {
   .composer-actions .btn, .request .btn { height: 44px; }
-  .composer-actions .stop { order: -1; }
 }
 
 /* a narrow tablet: Show sessions beside the masthead (a dock open) and a
@@ -1492,4 +1484,12 @@ pre.md-code { tab-size: 4; }
   .file-viewer-tools { margin-left: auto; }
   .file-viewer-tools .btn-icon { width: 36px; height: 36px; }
   .file-viewer-body { padding: 10px var(--gutter); }
+}
+
+.mode-glyph { display: none; }
+@media (max-width: 720px) {
+  .segmented.mode-switch button { position: relative; padding-inline: 0; min-width: 44px; justify-content: center; }
+  .mode-glyph { display: block; }
+  .mode-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .mode-switch :is(.badge, .count) { position: absolute; inset: 0 0 auto auto; }
 }

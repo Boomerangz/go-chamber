@@ -9,7 +9,7 @@ import { icon } from '../icon'
 import SessionMenu from './SessionMenu'
 import SessionGitContext from './SessionGitContext'
 import StatusMark from './StatusMark'
-import { owesAnswer, shownStatus } from '../../lib/status'
+import { owesAnswer, sessionFailed, shownStatus } from '../../lib/status'
 import './HistoryPanel.css'
 import './ArchivedSessions.css'
 
@@ -101,8 +101,9 @@ function ArchivedRow(props: {
           <span className="session-title" title={title}>
             {title}
           </span>
+          <span className="sr-only"> · {s.agent}</span>
           <span className="session-meta">
-            <StatusMark shown={shownStatus({ status: s.status, started: !!s.nativeId, waiting, owed: owesAnswer(s) })} />
+            <StatusMark shown={shownStatus({ status: s.status, started: !!s.nativeId, waiting, failed: sessionFailed(s), owed: owesAnswer(s) })} />
             {waiting > 0 && (
               <span className="badge" title="Requests waiting for you">
                 {waiting}

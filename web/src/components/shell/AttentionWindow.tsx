@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type MouseEvent, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { PictureInPicture2 } from 'lucide-react'
-import { sessionTitle } from '../../lib/sessions'
+import { sessionTitle, shelvedIds } from '../../lib/sessions'
 import { basename } from '../../lib/format'
 import { markSeen, type Session } from '../../lib/api'
 import { failedTo } from '../../lib/failed'
+import { sessionFailed } from '../../lib/status'
 import { isUnseen } from '../../lib/visits'
 import { useWaitingCount } from '../../lib/waiting'
 import { fleet } from '../../lib/fleet'
@@ -156,12 +157,17 @@ export function AttentionPanel({ standalone = false }: { standalone?: boolean })
     dropped.current = false
     void useAttention.getState().refresh(useSessionStore.getState().sessions, { catchUp })
   }, [connection, refreshKey])
+  const archived = shelvedIds(sessions)
   const top = sessions.filter((s) => !s.parentId)
   const { running } = fleet(sessions, requests, waitingCount)
   // A result is news until the owner looks at the session on any device.
   const isResult = (s: Session) => s.status !== 'running' && isUnseen(s) && !entries[s.id]?.dismissed
-  const visible = top.filter((s) => s.status === 'running' || isResult(s))
-  const priority = (s: Session) => requests.some((r) => r.sessionId === s.id) ? 0 : isResult(s) && entries[s.id]?.outcome === 'Failed' ? 1 : isResult(s) ? 3 : 2
+  const failed = standalone ? sessions.filter((s) => sessionFailed(s) && !archived.has(s.id)) : []
+  const failedIds = new Set(failed.map((s) => s.id))
+  const visible = top.filter((s) => !failedIds.has(s.id) && (s.status === 'running' || isResult(s)))
+  const visibleIds = new Set(visible.map((s) => s.id))
+  const idle = standalone ? top.filter((s) => !archived.has(s.id) && !failedIds.has(s.id) && !visibleIds.has(s.id)) : []
+  const priority = (s: Session) => requests.some((r) => r.sessionId === s.id) ? 0 : isResult(s) && sessionFailed(s) ? 1 : isResult(s) ? 3 : 2
   visible.sort((a, b) => priority(a) - priority(b))
   const returnToChat = () => {
     useLayoutStore.getState().setMode('agents')
@@ -179,7 +185,14 @@ export function AttentionPanel({ standalone = false }: { standalone?: boolean })
       // Use the child's DOM realm: instanceof HTMLElement would reject its nodes.
       const target = event.target as Element
       if (target.closest('.tray-row')) returnToChat()
-    }}><RequestTray /></div>
+    }}><RequestTray batch={standalone} /></div>
+    {failed.length > 0 && <section aria-label="Needs a look">
+      <h2 className="section-title">Needs a look</h2>
+      {failed.map((s) => <article className="attention-session" key={s.id} data-outcome="Failed">
+        <div className="attention-session-head"><span>{basename(s.cwd)} · {s.agent}</span><strong className="attention-outcome">Failed</strong></div>
+        <button className="attention-task" onClick={() => open(s)}>{sessionTitle(s)}</button>
+      </article>)}
+    </section>}
     <section aria-label="Session activity">
       <h2 className="section-title">Session activity</h2>
       {sessionsStatus === 'loading' && <LoadingLine>loading sessions…</LoadingLine>}
@@ -198,7 +211,7 @@ export function AttentionPanel({ standalone = false }: { standalone?: boolean })
         // A wait that began with the task is the header's clock already;
         // only one that began later has a clock of its own.
         const waitClock = waitSince !== undefined && (start === undefined || waitSince - start >= SAME_TIMER_MS)
-        const outcome = entry?.outcome ?? 'Finished'
+        const outcome = sessionFailed(s) ? 'Failed' : entry?.outcome ?? 'Finished'
         const task = entry?.summary || sessionTitle(s)
         return <article className="attention-session" key={s.id} data-outcome={done ? outcome : undefined}>
           <div className="attention-session-head"><span>{basename(s.cwd)} · {s.agent}</span><span aria-label="Task elapsed" title={done ? 'Task duration' : 'Time since the task started'}>{clock}</span></div>
@@ -225,6 +238,13 @@ export function AttentionPanel({ standalone = false }: { standalone?: boolean })
       })}
       {sessionsStatus === 'ready' && visible.length === 0 && <p className="attention-empty">No active tasks or new results</p>}
     </section>
+    {idle.length > 0 && <section aria-label="Idle sessions">
+      <h2 className="section-title">Idle sessions</h2>
+      {idle.map((s) => <article className="attention-session" key={s.id}>
+        <div className="attention-session-head">{basename(s.cwd)} · {s.agent}</div>
+        <button className="attention-task" onClick={() => open(s)}>{sessionTitle(s)}</button>
+      </article>)}
+    </section>}
     {!standalone && <footer>Keep the main DSX tab open to receive updates.</footer>}
   </section>
 }

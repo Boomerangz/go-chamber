@@ -55,7 +55,7 @@ func TestFirstMessageTitlesTheSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	saved, _ := repo.Get(context.Background(), snap.ID)
-	want := "Fix the folder picker: it submits the surrounding form when…"
+	want := "Fix the folder picker: it submits the surrounding form when you press Enter in the filter"
 	if saved.Title != want {
 		t.Fatalf("title = %q, want %q", saved.Title, want)
 	}
@@ -67,7 +67,7 @@ func TestTitleFromText(t *testing.T) {
 		"  a \n\t b ":           "a b",
 		"":                      "",
 		"привет мир":            "привет мир",
-		strings.Repeat("я", 70): strings.Repeat("я", 59) + "…",
+		strings.Repeat("я", 70): strings.Repeat("я", 70),
 		// a title reads as the message reads, not as it was written
 		"Plan the **auth refactor** in `internal/app`":         "Plan the auth refactor in internal/app",
 		"# Fix [the bug](https://x.test/1)\n- keep snake_case": "Fix the bug keep snake_case",

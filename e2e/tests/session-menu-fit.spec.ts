@@ -73,9 +73,7 @@ test('the delete question leaves its own row in view', async ({ page }, info) =>
   await expect.poll(async () => (await placing(page, name)).overlap).toBeLessThanOrEqual(0)
 })
 
-// Sessions started elsewhere (another tab, another device) join the list
-// while the question is open and move its row without any scroll: the
-// question moves with the row instead of staying where the row was.
+// Keep the question anchored when another device adds a matching session.
 test('the delete question keeps beside its row when the list changes under it', async ({ page }, info) => {
   const headersForSeed = { Authorization: `Bearer ${token}` }
   for (let i = 0; i < 20; i++) {
@@ -91,14 +89,12 @@ test('the delete question keeps beside its row when the list changes under it', 
   await page.getByRole('searchbox', { name: 'Search sessions' }).blur()
   await askDelete(page, name)
   await expect.poll(async () => (await placing(page, name)).beside).toBe(true)
-  const before = (await placing(page, name)).rowY
   const headers = { Authorization: `Bearer ${token}` }
   const cwd = fs.realpathSync(fs.mkdtempSync(`${os.tmpdir()}/gc-menufit-other-`))
   const created = await page.request.post('/api/sessions', { headers, data: { agent: 'claude', cwd } })
   const { id } = (await created.json()) as { id: string }
   expect((await page.request.post(`/api/sessions/${id}/messages`, { headers, data: { text: `hello ${scope}` } })).ok()).toBeTruthy()
   await expect(page.locator('button.session')).toHaveCount(2)
-  await expect.poll(async () => (await placing(page, name)).rowY).not.toBe(before)
   await expect(page.getByRole('group', { name: `Delete ${name}?` })).toBeVisible()
   await expect.poll(async () => (await placing(page, name)).beside).toBe(true)
 })

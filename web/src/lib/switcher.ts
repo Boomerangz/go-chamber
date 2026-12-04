@@ -1,6 +1,7 @@
 import type { AgentKind, Session } from './api'
 import { basename } from './format'
 import { folderNames, goneFolders, sessionTitle, shelvedIds, startFolder } from './sessions'
+import { owesAnswer, sessionFailed } from './status'
 import type { Terminal } from './terminal'
 
 export interface SwitcherEntry {
@@ -89,7 +90,7 @@ function rank(e: SwitcherEntry): number {
   if (e.kind === 'new' || e.kind === 'create') return 4
   if (e.kind === 'terminal') return 3
   if (e.waiting > 0) return 0
-  if (e.status === 'running') return 1
+  if (e.status === 'running' || e.status === 'failed') return 1
   return 2
 }
 
@@ -134,8 +135,9 @@ export function switcherEntries(
         id: s.id,
         title: sessionTitle(s),
         detail: s.chatWorkspace ? 'Chats' : name(s.cwd),
-        waiting: waitingBySession.get(s.id) ?? 0,
-        status: s.status,
+        waiting: waitingBySession.get(s.id) ?? Number(owesAnswer(s)),
+        status: sessionFailed(s) ? 'failed' : s.status,
+        agent: s.agent,
         at: s.activeAt ?? s.createdAt,
         current: s.id === activeId || undefined,
         archived: archived || undefined,

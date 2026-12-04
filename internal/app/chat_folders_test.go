@@ -22,6 +22,15 @@ func (d *testChatDefaults) SaveChatDefaults(_ context.Context, value ChatDefault
 	return nil
 }
 
+func TestChatDefaultsUsesAnAvailableAgentWhenUnset(t *testing.T) {
+	m, _, _, _ := newArchiveManager(t)
+	m.cfg.ChatDefaults = &testChatDefaults{}
+	got, err := m.GetChatDefaults(t.Context())
+	if err != nil || got.Agent != domain.AgentClaude {
+		t.Fatalf("defaults = %+v, %v", got, err)
+	}
+}
+
 func TestCreateChatUsesSavedDefaultsForImplicitRequests(t *testing.T) {
 	ctx := t.Context()
 	m, _, _, _ := newArchiveManager(t)

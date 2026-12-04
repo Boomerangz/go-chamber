@@ -2,7 +2,7 @@ import AgentAvatar from '../AgentAvatar'
 import { ChevronDown, GitCompareArrows, Plus, Search, Target, X } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
 import { icon } from '../icon'
-import { Fragment, useEffect, useMemo, useRef } from 'react'
+import { Fragment, useEffect, useId, useMemo, useRef } from 'react'
 import type { AgentKind, SearchHit, Session } from '../../lib/api'
 import {
   bucketOf,
@@ -24,7 +24,7 @@ import {
 import type { SessionNode } from '../../lib/tree'
 import { settle } from '../../lib/motion'
 import { useJustFinished } from '../../lib/finished'
-import { owesAnswer, shownStatus } from '../../lib/status'
+import { owesAnswer, sessionFailed, shownStatus } from '../../lib/status'
 import StatusMark from './StatusMark'
 import { useNow } from '../../lib/now'
 import { usePending } from '../../lib/pending'
@@ -42,6 +42,7 @@ const RECENT = 5
 
 const agentName: Record<AgentKind, string> = { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode', native: 'Native' }
 const rowPinned = (node: ProjectSessionNode) => node.multiRun?.pinned ?? !!node.session.pinned
+const failedIn = (node: SessionNode): boolean => sessionFailed(node.session) || node.children.some(failedIn)
 const rowKey = (node: ProjectSessionNode) => node.multiRun ? `run:${node.multiRun.id}` : node.session.id
 
 export interface SessionListProps {
@@ -259,9 +260,11 @@ function Group(props: {
   // What waits for the owner leads its group, then the most recent.
   const group = useMemo(() => {
     const waits = (n: SessionNode) => (pendingIn(n, props.pendingBySession) > 0 ? 0 : 1)
-    return { ...props.group, nodes: [...props.group.nodes].sort((a, b) => chat ? Number(rowPinned(b)) - Number(rowPinned(a)) : waits(a) - waits(b)) }
+    const ranked = [...props.group.nodes].sort((a, b) => waits(a) - waits(b))
+    const nodes = stableOrder.by(`group-rows:${props.group.cwd}`, ranked, rowKey)
+    return { ...props.group, nodes: chat ? nodes.sort((a, b) => Number(rowPinned(b)) - Number(rowPinned(a))) : nodes }
   }, [chat, props.group, props.pendingBySession])
-  const { shown, hidden } = visibleInGroup(group, mode, recent, activeId)
+  const { shown, hidden } = visibleInGroup(group, mode, recent, activeId, props.pendingBySession)
   const waiting = group.nodes.reduce((n, node) => n + pendingIn(node, props.pendingBySession), 0)
   const unseen = group.nodes.reduce((n, node) => n + unseenIn(node, activeId), 0)
   const open = mode !== 'collapsed'
@@ -327,7 +330,7 @@ function Group(props: {
       )}
       {!props.searching && open && (hidden > 0 || (mode === 'all' && group.count > recent)) && (
         <button className="group-more" onClick={() => props.onMode(hidden > 0 ? 'all' : 'recent')}>
-          {hidden > 0 ? `Show ${hidden} older` : 'Show less'}
+          {hidden > 0 ? `Show ${hidden} idle` : 'Show less'}
         </button>
       )}
     </section>
@@ -439,7 +442,7 @@ function MultiRunRow({ node, run, activeId, pendingBySession, place, now }: RowP
   const reduced = useReducedMotion() ?? false
   const waiting = pendingIn(node, pendingBySession)
   const unseen = unseenIn(node, activeId)
-  const status = shownStatus({ status: workingIn(node) ? 'running' : 'idle', waiting, started: true })
+  const status = shownStatus({ status: workingIn(node) ? 'running' : 'idle', waiting, started: true, failed: failedIn(node) })
   const count = `${run.members} runs`
   const description = `run-activity-${run.id}`
   return (
@@ -474,12 +477,13 @@ function SessionRow(props: RowProps & { node: SessionNode; depth: number }) {
   const waiting = props.pendingBySession.get(s.id) ?? 0
   const reduced = useReducedMotion() ?? false
   // The open session knows whether its turn failed; a failure isn't "done".
-  const failed = useSessionStore((st) => st.activeId === s.id && !!st.chat.lastTurnFailed)
+  const failed = useSessionStore((st) => sessionFailed(s) || (st.activeId === s.id && !!st.chat.lastTurnFailed))
   const finished = useJustFinished(s.status, failed)
   const shown = shownStatus({ status: s.status, started: !!s.nativeId, waiting, failed, finished })
   const active = s.id === props.activeId
   const ref = useScrolledIntoView(active)
   const title = sessionTitle(s)
+  const meta = useId()
   const unseen = !active && isUnseen(s)
   return (
     // A row slides only when its place in its list changes (a waiting one
@@ -496,6 +500,8 @@ function SessionRow(props: RowProps & { node: SessionNode; depth: number }) {
         ref={ref}
         className={active ? 'session active' : 'session'}
         aria-current={active ? 'true' : undefined}
+        aria-label={`${title} · ${agentName[s.agent]}`}
+        aria-describedby={meta}
         data-session={s.id}
         onClick={() => props.onSelect(s.id)}
       >
@@ -504,7 +510,7 @@ function SessionRow(props: RowProps & { node: SessionNode; depth: number }) {
           <span className="session-title" title={title}>
             {title}
           </span>
-          <span className="session-meta">
+          <span className="session-meta" id={meta}>
             <StatusMark shown={shown} />
             {waiting > 0 && (
               <span className="badge" title="Requests waiting for you">

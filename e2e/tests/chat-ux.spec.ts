@@ -199,7 +199,7 @@ test('says a session that does not exist was not found', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Session not found' })).toHaveCount(0)
 })
 
-test('keeps the session header one height with any dock open', async ({ page, isMobile }) => {
+test('keeps the header compact and keeps model and autonomy visible beside Changes', async ({ page, isMobile }) => {
   test.skip(isMobile, 'a phone has no dock')
   await newSession(page)
   const header = page.locator('.chat-header')
@@ -208,8 +208,12 @@ test('keeps the session header one height with any dock open', async ({ page, is
   const dock = page.getByRole('toolbar', { name: 'Dock' })
   for (const name of ['Requests', 'Terminal', 'Changes']) {
     await dock.getByRole('button', { name }).click()
-    await expect.poll(height).toBe(base)
-    // The settings fold once the dock has taken its width (a frame later).
+    if (name === 'Changes') {
+      await expect(header.getByRole('button', { name: /^Model:/ })).toBeVisible()
+      await expect(header.getByLabel('Permission mode')).toBeVisible()
+    } else {
+      await expect.poll(height).toBe(base)
+    }
     await expect.poll(() => header.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
     await dock.getByRole('button', { name }).click()
   }
@@ -256,7 +260,7 @@ test('a stop sent while offline says so above the composer, not in its row', asy
   const height = (await composer.boundingBox())!.height
   drop()
   await expect(page.locator('.live-strip')).toContainText('live updates paused')
-  await composer.getByRole('button', { name: 'Stop' }).click()
+  await page.locator('main.chat .stop').click()
   await expect(page.locator('.live-strip')).toContainText('stop sent')
   expect((await composer.boundingBox())!.height).toBe(height)
 })

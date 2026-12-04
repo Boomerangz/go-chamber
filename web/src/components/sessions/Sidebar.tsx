@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { CalendarClock, ChevronDown, GitPullRequest, NotebookPen, Settings } from 'lucide-react'
+import { Activity, CalendarClock, ChevronDown, GitPullRequest, NotebookPen, Settings } from 'lucide-react'
 import { icon } from '../icon'
+import { toggleOverview } from '../../lib/overview'
 import { Accounts } from '../account/AccountPanel'
 import { openMultiRun, openProjectKnowledge, openScheduledTasks, openSettings } from '../shell/overlay'
 import AgentAvatar from '../AgentAvatar'
@@ -89,7 +90,7 @@ export default function Sidebar(props: SidebarProps) {
   // noFolder is the server saying the folder isn't there, until it is edited.
   const [noFolder, setNoFolder] = useState<string | null>(null)
   // composing unfolds the form, which otherwise folds to one line so the
-  // sessions own the column; it folds again once a session starts.
+  // sessions own the column.
   const [composing, setComposing] = useState(false)
   const folderInput = useRef<HTMLInputElement>(null)
   const branchInput = useRef<HTMLInputElement>(null)
@@ -123,10 +124,7 @@ export default function Sidebar(props: SidebarProps) {
         setCanContinue(continuable(why))
         branchInput.current?.focus()
       }
-      if (ok) {
-        setNoFolder(null)
-        setComposing(false)
-      }
+      if (ok) setNoFolder(null)
       return ok
     },
     [onCreate],
@@ -167,6 +165,9 @@ export default function Sidebar(props: SidebarProps) {
       <h2 id="sidebar-heading" className="sr-only">
         Sessions
       </h2>
+      <button type="button" className="btn btn-ghost btn-xs issues-board-entry" aria-label="Open overview" onClick={toggleOverview}>
+        <Activity {...icon(14)} /> Overview
+      </button>
       <button type="button" className="btn btn-ghost btn-xs issues-board-entry" onClick={() => useSessionStore.getState().setPane('issues')}>
         <GitPullRequest {...icon(14)} /> Issues &amp; PRs
       </button>

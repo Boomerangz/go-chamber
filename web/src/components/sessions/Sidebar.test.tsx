@@ -83,7 +83,7 @@ describe('Sidebar new session', () => {
     await waitFor(() => expect(onCreate).toHaveBeenCalledWith('claude', '/tmp', undefined))
   })
 
-  it('folds the form behind one line on phones, and folds it again once a session starts', async () => {
+  it('folds the form behind one line on phones, and keeps it open for another session', async () => {
     const onCreate = setup()
     const form = document.querySelector('form.new-session')!
     const open = screen.getByRole('button', { name: 'Start a session' })
@@ -95,7 +95,7 @@ describe('Sidebar new session', () => {
     await userEvent.type(screen.getByLabelText('Working directory'), '/tmp')
     await userEvent.click(screen.getByRole('button', { name: 'New session' }))
     await waitFor(() => expect(onCreate).toHaveBeenCalled())
-    await waitFor(() => expect(form).toHaveAttribute('data-folded'))
+    await waitFor(() => expect(form).not.toHaveAttribute('data-folded'))
   })
 
   it('unfolds by itself when the folder field takes focus', async () => {

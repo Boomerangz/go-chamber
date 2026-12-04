@@ -259,7 +259,7 @@ function SessionDiffPanel({ sessionId, scope, onScope, bindScope, onPullRequest 
 
   // j / k move between files while the panel has focus.
   const onKey = (e: KeyboardEvent<HTMLElement>) => {
-    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return
+    if (!useLayoutStore.getState().characterShortcuts || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return
     if (e.key !== 'j' && e.key !== 'k') return
     const heads = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('.diff-file-toggle')]
     if (heads.length === 0) return

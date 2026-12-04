@@ -12,20 +12,14 @@
 .server-processes { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
 .server-processes th, .server-processes td { padding: 10px 12px; border-bottom: 1px solid var(--rule); text-align: right; white-space: nowrap; }
 .server-processes th:first-child, .server-processes td:first-child { text-align: left; max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
-@media (max-width: 1400px) {
+@media (min-width: 721px) and (max-width: 1400px) {
   .topbar:has(.server-summary) { position: relative; height: 80px; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 44px 36px; }
   .topbar:has(.server-summary) .mode-switch { grid-column: 2; grid-row: 1; justify-self: end; }
   .topbar:has(.server-summary) .topbar-end { grid-column: 1 / -1; grid-row: 2; }
   .topbar .server-summary { position: absolute; left: var(--gutter); bottom: 2px; height: 32px; padding: 0; }
 }
 @media (max-width: 720px) {
-  .topbar:has(.server-summary) { grid-template-columns: minmax(0, 1fr) auto; padding-right: 8px; }
-  .topbar:has(.server-summary) .mode-switch { grid-column: 1 / -1; grid-row: 1; justify-self: start; margin-right: 24px; }
-  .topbar:has(.server-summary) .topbar-end > .health { position: absolute; right: 6px; top: 14px; padding: 0; margin: 0; border: 0; }
-  .topbar .segmented.mode-switch button { padding-left: 6px; padding-right: 6px; }
-  .server-summary-load { display: none; }
-}
-@media (max-width: 720px) {
+  .topbar .server-summary { display: none; }
   .server-page { padding: 16px; }
   .server-metrics { grid-template-columns: 1fr; gap: 8px; }
   .server-metrics strong { font-size: 20px; }

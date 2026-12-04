@@ -35,10 +35,11 @@ func (s *Session) MarkSeen(item ItemID, at time.Time) error {
 
 // NoteTurnEnd records when a turn last ended, so every device can tell
 // whether the owner has looked since.
-func (s *Session) NoteTurnEnd(at time.Time) {
+func (s *Session) NoteTurnEnd(at time.Time, result *TurnResult) {
 	if at.After(s.endedAt) {
 		s.endedAt = at.UTC()
 	}
+	s.lastTurnFailed = result != nil && result.IsError && !result.Stopped && result.InterruptionReason == ""
 }
 
 // Unseen tells a session whose turn ended after the owner last looked.

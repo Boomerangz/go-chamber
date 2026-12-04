@@ -84,25 +84,79 @@ test('terminal mode: Browse stays a small button inside the folder field', async
   expect(f.right - b.right).toBeLessThan(12)
 })
 
-test('the requests tray fits Allow, Allow for session and Deny on one row', async ({ page, isMobile }) => {
-  test.skip(isMobile, 'the desktop dock')
-  await page.setViewportSize({ width: 1440, height: 900 })
+test('the request tray names the command and scope and fits the answer controls', async ({ page, isMobile }) => {
+  if (!isMobile) await page.setViewportSize({ width: 1440, height: 900 })
   await newSession(page)
   // the tray lists every session's requests on the one server: this test's
   // row is found by its session's title, not as whichever row is first
   const title = `tray row ${Date.now()}: please permission`
   await say(page, title)
   await expect(page.locator('.request.permission')).toBeVisible()
-  await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: /^Requests/ }).click()
-  const actions = page
+  if (isMobile) await showPane(page, 'Requests')
+  else await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: /^Requests/ }).click()
+  const row = page
     .getByRole('complementary', { name: 'Pending requests' })
     .locator('li')
     .filter({ has: page.locator('.request-session', { hasText: title }) })
-    .locator('.tray-actions')
-  await expect(actions.getByRole('button', { name: 'Deny' })).toBeVisible()
-  const tops = await actions.locator('button').evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)))
-  expect(tops.length).toBe(3)
-  expect(new Set(tops).size).toBe(1)
+  const actions = row.locator('.tray-actions')
+  await expect(row.locator('.request-kind')).toHaveText(/Approval.*Bash/)
+  await expect(row.locator('.request-label code')).toBeVisible()
+  await expect(actions.getByRole('button', { name: 'Allow Bash for session' })).toBeVisible()
+  const boxes = await actions.locator('button').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect))
+  expect(boxes).toHaveLength(3)
+  if (isMobile) expect(boxes.every((target) => target.height >= 44 && target.width >= 44)).toBe(true)
+  else expect(new Set(boxes.map((target) => Math.round(target.top))).size).toBe(1)
+  await actions.getByRole('button', { name: 'Deny' }).click()
+})
+
+test('a failed offscreen session remains visible after reload', async ({ page, isMobile }, info) => {
+  const folder = info.outputPath('failed-session')
+  mkdirSync(folder, { recursive: true })
+  const create = async () => {
+    const response = await page.request.post('/api/sessions', { headers, data: { agent: 'claude', cwd: folder } })
+    expect(response.ok()).toBe(true)
+    return (await response.json()).id as string
+  }
+  const failed = await create()
+  await page.goto(`/s/${failed}?token=${token}`)
+  const title = `fail this turn (${info.project.name})`
+  await say(page, title)
+  await expect.poll(async () => {
+    const response = await page.request.get(`/api/sessions/${failed}`, { headers })
+    return (await response.json()).lastTurnFailed
+  }).toBe(true)
+  for (let i = 0; i < 6; i++) await create()
+  await page.goto(`/?token=${token}`)
+  await showPane(page, 'Sessions')
+  const row = page.locator(`button[data-session="${failed}"]`)
+  await expect(row).toHaveAccessibleName(/fail this turn.*Claude/)
+  await expect(row.getByText('failed', { exact: true })).toBeVisible()
+  if (isMobile) await showPane(page, 'Overview')
+  else {
+    await page.keyboard.press('ControlOrMeta+k')
+    const switcher = page.getByRole('dialog', { name: 'Go to session or terminal' })
+    await expect(switcher.getByRole('option').filter({ hasText: title }).getByText('failed', { exact: true })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Overview', exact: true }).click()
+  }
+  await expect(page.getByRole('region', { name: 'Needs a look' }).getByRole('button', { name: title, exact: true })).toBeVisible()
+})
+
+test('Server links the live Claude process to its session', async ({ page, isMobile }, info) => {
+  await newSession(page)
+  const title = `inspect process ${info.project.name} permission`
+  await say(page, title)
+  await expect(page.locator('.request.permission')).toBeVisible()
+  if (isMobile) await showPane(page, 'Sessions')
+  await page.getByRole('radio', { name: 'Server' }).click()
+  const server = page.getByRole('main', { name: 'Server monitoring' })
+  const session = server.getByRole('button', { name: title, exact: true })
+  await expect(session).toBeVisible({ timeout: 12_000 })
+  await expect(server.getByRole('row').filter({ has: page.getByRole('button', { name: title, exact: true }) }).getByText('claude', { exact: true })).toBeVisible()
+  await session.click()
+  await expect(page.getByRole('main', { name: 'Chat' }).getByRole('heading', { name: title })).toBeVisible()
+  await page.getByRole('button', { name: 'Deny', exact: true }).click()
+  await page.getByRole('button', { name: 'Confirm deny' }).click()
 })
 
 test('a gone folder reads as a label, the path in mono on its own line, then why', async ({ page }, info) => {
@@ -359,16 +413,15 @@ test('Overview reads the fleet while a session waits', async ({ page, isMobile }
   await expect(overview.locator('.fleet')).toBeVisible()
 })
 
-// A phone's composer: Stop sits at the far end from Steer, so a thumb
-// reaching for Steer can't end the turn, and its buttons are a finger's 44px.
-test('on a phone Stop keeps the row width from Steer', async ({ page, isMobile }) => {
+// On phones, Stop is in the header and Steer stays in the composer.
+test('on a phone Stop stays away from Steer', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'the phone composer')
   await newSession(page)
   await say(page, 'please permission')
   await expect(page.locator('.request.permission')).toBeVisible()
-  const stop = await box(page.getByRole('button', { name: 'Stop' }))
+  const stop = await box(page.locator('.chat-header').getByRole('button', { name: 'Stop' }))
   const steer = await box(page.locator('.composer button[type=submit]'))
-  expect(steer.left - stop.right).toBeGreaterThan(120)
+  expect(steer.top - stop.bottom).toBeGreaterThan(120)
   expect(stop.height).toBeGreaterThanOrEqual(44)
   expect(steer.height).toBeGreaterThanOrEqual(44)
 })

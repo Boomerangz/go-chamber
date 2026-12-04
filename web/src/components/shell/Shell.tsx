@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNow } from '../../lib/now'
 import type { Health } from '../../lib/api'
 import { useRequestsFailure, useWaitingCount } from '../../lib/waiting'
-import { Activity, ChevronsRight, LogOut, FileDiff, Gauge, Inbox, List, MessageSquareText, SquareTerminal } from 'lucide-react'
+import { Activity, ChevronsRight, LogOut, FileDiff, Gauge, Inbox, List, MessageSquareText, Server, SquareTerminal } from 'lucide-react'
 import { icon } from '../icon'
 import { radioKey } from '../../lib/radio'
 import { DOCK_MAX, DOCK_MIN, SIDEBAR_MAX, SIDEBAR_MIN, hasNativeSession, hasProjectSession, useLayoutStore, visibleDock, type DockTab, type Mode } from '../../stores/layout'
@@ -12,11 +12,11 @@ import { useSessionStore, type Pane } from '../../stores/session'
 import { useTerminalStore } from '../../stores/terminals'
 import { leaveOverview } from '../../lib/overview'
 
-const modes: { id: Mode; label: string }[] = [
-  { id: 'agents', label: 'Agents' },
-  { id: 'terminal', label: 'Terminal' },
-  { id: 'diagnostics', label: 'Diagnostics' },
-  { id: 'server', label: 'Server' },
+const modes: { id: Mode; label: string; glyph: ReactNode }[] = [
+  { id: 'agents', label: 'Agents', glyph: <MessageSquareText {...icon(16)} className="mode-glyph" /> },
+  { id: 'terminal', label: 'Terminal', glyph: <SquareTerminal {...icon(16)} className="mode-glyph" /> },
+  { id: 'diagnostics', label: 'Diagnostics', glyph: <Activity {...icon(16)} className="mode-glyph" /> },
+  { id: 'server', label: 'Server', glyph: <Server {...icon(16)} className="mode-glyph" /> },
 ]
 
 // step finds where an arrow, Home or End moves among n items from at, or
@@ -67,7 +67,7 @@ export function ModeSwitch() {
           title={`${m.label} (${i + 1})${m.id === 'agents' && unknown ? ` · requests couldn't load: ${failure}` : m.id === 'agents' && waiting > 0 ? ` · ${waiting} waiting for you` : ''}`}
           onClick={() => chooseMode(m.id)}
         >
-          {m.label}
+          {m.glyph}<span className="mode-label">{m.label}</span>
           {m.id === 'agents' && unknown && (
             <span className="badge failed" aria-hidden="true">
               !

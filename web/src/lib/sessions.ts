@@ -1,4 +1,6 @@
 import type { AgentKind, MultiRunMembership, Session } from './api'
+import { sessionFailed } from './status'
+import { isUnseen } from './visits'
 import { basename } from './format'
 import { sessionTree, type SessionNode } from './tree'
 
@@ -228,11 +230,19 @@ export function visibleInGroup(
   mode: GroupMode,
   recent: number,
   activeId: string | null,
+  waiting?: ReadonlyMap<string, number>,
 ): { shown: ProjectSessionNode[]; hidden: number } {
   if (mode === 'all') return { shown: group.nodes, hidden: 0 }
   const limit = mode === 'collapsed' ? 0 : recent
-  const shown = group.nodes.filter((n, i) => i < limit || (activeId !== null && containsSession(n, activeId)))
+  const shown = group.nodes.filter((n, i) => i < limit || needsAttentionIn(n, activeId, waiting))
   return { shown, hidden: group.nodes.length - shown.length }
+}
+
+function needsAttentionIn(node: SessionNode, activeId: string | null, waiting?: ReadonlyMap<string, number>): boolean {
+  const s = node.session
+  return s.id === activeId || s.status === 'running' || s.status === 'interrupted' ||
+    !!s.backgroundTasks || s.goal?.status === 'active' || (waiting?.get(s.id) ?? 0) > 0 || sessionFailed(s) ||
+    isUnseen(s) || node.children.some((child) => needsAttentionIn(child, activeId, waiting))
 }
 
 export type Bucket = 'Today' | 'Yesterday' | 'This week' | 'This month' | 'Older'

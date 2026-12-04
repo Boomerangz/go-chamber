@@ -12,7 +12,7 @@ export interface StatusFacts {
   started: boolean
   // waiting counts the requests open for the owner.
   waiting: number
-  // failed: the last turn failed (known for the open session).
+  // failed: the last turn failed.
   failed?: boolean
   // finished: a turn just ended on its own (see useJustFinished).
   finished?: boolean
@@ -25,6 +25,10 @@ export interface StatusFacts {
 // request is gone, but the owner still has to come back to it.
 export function owesAnswer(s: Pick<Session, 'status' | 'interruption'>): boolean {
   return s.status === 'interrupted' && !!s.interruption?.withRequest
+}
+
+export function sessionFailed(s: Session): boolean {
+  return !!s.lastTurnFailed && (s.status === 'idle' || s.status === 'detached')
 }
 
 // shownStatus derives what a session shows: a request waiting for the owner

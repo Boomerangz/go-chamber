@@ -42,6 +42,15 @@ func newRuntime(s *server, native, cwd string, m *mapper) *Runtime {
 	return rt
 }
 
+func (r *Runtime) PID() int32 {
+	r.server.groupMu.Lock()
+	defer r.server.groupMu.Unlock()
+	if r.server.reaped || r.server.cmd == nil || r.server.cmd.Process == nil {
+		return 0
+	}
+	return int32(r.server.cmd.Process.Pid)
+}
+
 func (r *Runtime) NativeID() string            { return r.native }
 func (r *Runtime) Events() <-chan domain.Event { return r.events }
 

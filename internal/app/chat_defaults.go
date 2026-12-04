@@ -24,7 +24,12 @@ func (m *Manager) GetChatDefaults(ctx context.Context) (ChatDefaults, error) {
 	}
 	defaults, err := m.cfg.ChatDefaults.LoadChatDefaults(ctx)
 	if defaults.Agent == "" {
-		defaults.Agent = domain.AgentNative
+		for _, cli := range m.CLIs() {
+			if cli.Found {
+				defaults.Agent = cli.Agent
+				break
+			}
+		}
 	}
 	return defaults, err
 }

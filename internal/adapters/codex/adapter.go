@@ -991,6 +991,18 @@ func (r *Runtime) interrupted(stale []domain.RequestID) {
 	}
 }
 
+func (r *Runtime) PID() int32 {
+	r.mu.Lock()
+	server := r.server
+	r.mu.Unlock()
+	server.groupMu.Lock()
+	defer server.groupMu.Unlock()
+	if server.reaped || server.cmd == nil || server.cmd.Process == nil {
+		return 0
+	}
+	return int32(server.cmd.Process.Pid)
+}
+
 func (r *Runtime) NativeID() string            { return r.threadID }
 func (r *Runtime) Events() <-chan domain.Event { return r.events }
 

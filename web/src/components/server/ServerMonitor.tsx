@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import type { State } from './useServerMetrics'
 import { useLayoutStore } from '../../stores/layout'
+import { useSessionStore } from '../../stores/session'
+import { sessionTitle } from '../../lib/sessions'
 import './server.css'
 
 const percent = (value: number | null, digits = 1) => value === null ? '—' : `${value.toFixed(digits)}%`
@@ -18,9 +20,12 @@ export function ServerSummary({ state }: { state: State }) {
 }
 
 export function ServerPage({ state }: { state: State }) {
+  const sessions = useSessionStore((s) => s.sessions)
+  const selectSession = useSessionStore((s) => s.selectSession)
   const [sort, setSort] = useState('cpu')
   const { data, error } = state
-  const processes = [...(data?.processes ?? [])].sort((a, b) => sort === 'memory' ? b.memoryBytes - a.memoryBytes || a.pid - b.pid : (b.cpuPercent ?? -1) - (a.cpuPercent ?? -1) || a.pid - b.pid).slice(0, 20)
+  const processes = [...(data?.processes ?? [])].sort((a, b) => sort === 'memory' ? b.memoryBytes - a.memoryBytes || a.pid - b.pid : (b.cpuPercent ?? -1) - (a.cpuPercent ?? -1) || a.pid - b.pid)
+  const visible = processes.filter((process, index) => index < 20 || process.sessionIds?.length)
   return <main className="server-page" aria-label="Server monitoring">
     <h2>Server</h2>
     <p className="server-meta">Host machine · refreshes every 5 seconds while this page is visible</p>
@@ -33,10 +38,16 @@ export function ServerPage({ state }: { state: State }) {
         <article><h3>Load average</h3><strong>{data.load.map((v) => v.toFixed(2)).join(' / ')}</strong><p>1 / 5 / 15 minutes · not a percentage</p></article>
       </section>
       <div className="server-process-heading"><h3>Top processes</h3><label>Sort processes <select aria-label="Sort processes" value={sort} onChange={(e) => setSort(e.target.value)}><option value="cpu">CPU</option><option value="memory">RAM</option></select></label></div>
-      <p className="server-meta">Top 20 of {data.processes.length} readable processes · CPU: 100% = one logical CPU · RAM: resident memory (RSS)</p>
+      <p className="server-meta">{visible.length} of {data.processes.length} readable processes · CPU: 100% = one logical CPU · RAM: resident memory (RSS)</p>
       {data.processesPartial && <p role="status">Some processes could not be read (permissions, exited processes or collection timeout).</p>}
-      <div className="server-table-scroll"><table className="server-processes"><thead><tr><th scope="col">Process</th><th scope="col">PID</th><th scope="col">CPU</th><th scope="col">RAM (MiB)</th></tr></thead><tbody>
-        {processes.map((p) => <tr key={p.pid}><td>{p.name}</td><td>{p.pid}</td><td>{percent(p.cpuPercent)}</td><td>{(p.memoryBytes / 1024 ** 2).toFixed(1)}</td></tr>)}
+      <div className="server-table-scroll"><table className="server-processes"><thead><tr><th scope="col">Process</th><th scope="col">PID</th><th scope="col">Sessions</th><th scope="col">CPU</th><th scope="col">RAM (MiB)</th></tr></thead><tbody>
+        {visible.map((p) => <tr key={p.pid}><td>{p.name}</td><td>{p.pid}</td><td>{p.sessionIds?.map((id) => {
+          const session = sessions.find((s) => s.id === id)
+          return <div key={id}><button type="button" className="act-link" onClick={() => {
+            useLayoutStore.getState().setMode('agents')
+            void selectSession(id)
+          }}>{session ? sessionTitle(session) : id}</button></div>
+        })}</td><td>{percent(p.cpuPercent)}</td><td>{(p.memoryBytes / 1024 ** 2).toFixed(1)}</td></tr>)}
       </tbody></table></div>
       {processes.length === 0 && <p>No readable processes.</p>}
       <p className="server-meta">— means a new process or an incomplete CPU sampling interval. Command arguments are not collected.</p>

@@ -47,15 +47,16 @@ describe('switcherEntries', () => {
     expect(switcherEntries(sessions, [], new Map(), '').some((e) => e.archived)).toBe(false)
   })
 
-  it('puts sessions that wait for the owner first, then running, then recent', () => {
+  it('puts sessions that wait first, then failed or running sessions, then recent', () => {
     const sessions = [
       s('old', { activeAt: '2026-01-01T00:00:00Z' }),
       s('recent', { activeAt: '2026-01-03T00:00:00Z' }),
       s('busy', { status: 'running', activeAt: '2026-01-02T00:00:00Z' }),
       s('asks', { activeAt: '2026-01-01T00:00:00Z' }),
+      s('failed', { lastTurnFailed: true, activeAt: '2026-01-04T00:00:00Z' }),
     ]
     const ids = switcherEntries(sessions, [], new Map([['asks', 1]]), '').filter((e) => e.kind === 'session').map((e) => e.id)
-    expect(ids).toEqual(['asks', 'busy', 'recent', 'old'])
+    expect(ids).toEqual(['asks', 'failed', 'busy', 'recent', 'old'])
   })
 
   it('lists terminals after sessions and filters both by title or folder', () => {

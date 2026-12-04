@@ -68,6 +68,7 @@ export interface Session {
   seen?: Seen
   // endedAt is when a turn last ended.
   endedAt?: string
+  lastTurnFailed?: boolean
 }
 
 export interface Seen {

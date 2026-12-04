@@ -185,7 +185,7 @@ func (m *Manager) forkBootstrapFailed(fork *domain.Session, prompt string, cause
 		_ = m.recordUserItem(fork, domain.ItemID(m.cfg.NewID()), domain.TurnID(m.cfg.NewID()), "", prompt)
 	}
 	m.mu.Lock()
-	fork.NoteTurnEnd(m.cfg.Now())
+	fork.NoteTurnEnd(m.cfg.Now(), nil)
 	m.mu.Unlock()
 	snap, _ := m.save(context.Background(), fork)
 	if !recorded {

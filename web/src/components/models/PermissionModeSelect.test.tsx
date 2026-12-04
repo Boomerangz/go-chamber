@@ -19,17 +19,17 @@ describe('PermissionModeSelect', () => {
     render(<PermissionModeSelect session={{ id: 's', agent: 'claude', cwd: '/p', status: 'idle', permissionMode: 'plan' }} />)
     const select = screen.getByLabelText('Permission mode')
     expect(select).toHaveValue('plan')
-    expect(screen.getAllByRole('option').map((o) => o.getAttribute('value'))).toEqual(['', 'default', 'acceptEdits', 'plan', 'bypassPermissions'])
+    expect(screen.getAllByRole('option').map((o) => o.getAttribute('value'))).toEqual(['', 'plan', 'default', 'acceptEdits', 'bypassPermissions'])
     await userEvent.selectOptions(select, 'acceptEdits')
     expect(api.setPermissionMode).toHaveBeenCalledWith('s', 'acceptEdits')
   })
 
-  it('names its default plainly and says where it comes from, the word "Mode" only where settings stack', () => {
+  it('names its default plainly and says where it comes from, the word "Autonomy" only where settings stack', () => {
     render(<PermissionModeSelect session={{ id: 's', agent: 'claude', cwd: '/p', status: 'idle' }} />)
     const select = screen.getByLabelText('Permission mode')
     expect(select.querySelector('option[value=""]')).toHaveTextContent(/^Default mode$/)
     expect(select).toHaveAttribute('title', 'Permission mode · default: as the Claude config sets it')
-    expect(screen.getByText('Mode')).toHaveClass('tool-label')
+    expect(screen.getByText('Autonomy')).toHaveClass('tool-label')
   })
 
   it('offers the Codex presets', () => {
@@ -64,7 +64,7 @@ describe('PermissionModeSelect', () => {
     await userEvent.selectOptions(select, 'bypassPermissions')
     expect(api.setPermissionMode).not.toHaveBeenCalled()
     expect(select).toHaveValue('default')
-    const confirm = screen.getByRole('group', { name: 'Confirm bypass permissions' })
+    const confirm = screen.getByRole('group', { name: 'Confirm Full access' })
     expect(confirm).toHaveTextContent(/won't ask/)
     // Claude takes this mode only at start: say why it will show detached.
     expect(confirm).toHaveTextContent(/restarts/)

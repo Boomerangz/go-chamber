@@ -173,6 +173,8 @@
      one line of status; the folder and settings open on demand */
   .chat-header { flex-wrap: wrap; row-gap: 4px; padding: 8px var(--gutter); }
   .chat-header .chat-heading { flex: 1 1 0; }
+  .chat-header .stop { display: inline-grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; }
+  .chat-header .stop .btn-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .chat-header .chat-more { display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px; }
   .chat-header .chat-path-line { display: none; }
   .chat-header[data-details='open'] .chat-path-line { display: flex; }
@@ -218,6 +220,7 @@
 /* The on-screen keyboard leaves the compact title row in place. */
 @media (max-width: 720px) {
   :root[data-typing='chat'] .chat-header { padding-top: 4px; padding-bottom: 4px; }
+  .chat-header:not([data-details='open']):has(> .stop) { padding-block: 0; }
 }
 
 /* a touch screen keeps no hover: a tapped "⋯" doesn't keep a border */
@@ -246,13 +249,20 @@
   /* opened, the row wraps: the usage line then counts for nothing when the
      row is laid out, so it never pushes "⋯" to a row of its own */
   .chat-header[data-fold][data-details='open'] .usage { flex: 1 1 0; max-width: max-content; }
-  .chat-header[data-fold][data-details='open'] { flex-wrap: wrap; }
+  .layout[data-dock='changes'] .chat-header[data-fold] .usage { flex: 0 0 0; max-width: 0; visibility: hidden; }
+  .chat-header[data-fold][data-details='open'],
+  .layout[data-dock='changes'] .chat-header[data-fold] { flex-wrap: wrap; }
   .chat-header[data-fold] .chat-meta { display: contents; }
   .chat-header[data-fold] .chat-more { display: inline-grid; place-items: center; flex: none; order: 1; }
   .chat-header[data-fold] .chat-tools { display: none; }
-  .chat-header[data-fold][data-details='open'] .chat-tools {
+  .chat-header[data-fold][data-details='open'] .chat-tools,
+  .layout[data-dock='changes'] .chat-header[data-fold] .chat-tools {
     display: flex; order: 2; flex-basis: 100%; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px 14px;
   }
+}
+
+@media (min-width: 721px) {
+  .layout[data-dock='changes'] .chat-header[data-fold] .chat-more { display: none; }
 }
 
 /* the install command of a missing CLI: mono, on one line, copied whole */

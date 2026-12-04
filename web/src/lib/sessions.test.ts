@@ -120,6 +120,20 @@ describe('visibleInGroup', () => {
     expect(withOld.hidden).toBe(2)
   })
 
+  it('keeps running, waiting, failed and unread sessions visible in a collapsed group', () => {
+    const g = groupSessions([
+      s('running', '/p', '', { status: 'running', parentId: 'parent' }),
+      s('parent', '/p', ''),
+      s('waiting', '/p', ''),
+      s('failed', '/p', '', { lastTurnFailed: true }),
+      s('unseen', '/p', '', { endedAt: '2026-09-25T00:00:00Z' }),
+      s('idle', '/p', ''),
+    ])[0]
+    const result = visibleInGroup(g, 'collapsed', 0, null, new Map([['waiting', 1]]))
+    expect(result.shown.map((node) => node.session.id)).toEqual(['parent', 'waiting', 'failed', 'unseen'])
+    expect(result.hidden).toBe(1)
+  })
+
   it('shows everything in all mode', () => {
     expect(visibleInGroup(group, 'all', 5, null)).toMatchObject({ hidden: 0 })
     expect(visibleInGroup(group, 'all', 5, null).shown).toHaveLength(8)

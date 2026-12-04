@@ -12,6 +12,7 @@ export default function ChatDefaultsSettings() {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [modelQuery, setModelQuery] = useState('')
   const [reload, setReload] = useState(0)
   const unavailable = missingCLIs(useCLIs((s) => s.clis))
   const agent = draft?.agent
@@ -43,6 +44,8 @@ export default function ChatDefaultsSettings() {
     setError('')
   }
   const model = models?.find((item) => item.id === draft?.model)
+  const filter = modelQuery.trim().toLowerCase()
+  const matchingModels = models?.filter((item) => item.id === draft?.model || `${item.name} ${item.id} ${item.provider ?? ''}`.toLowerCase().includes(filter))
   const efforts = model?.efforts ?? []
   const dirty = !!draft && (draft.agent !== saved?.agent || draft.model !== saved.model || draft.effort !== saved.effort)
 
@@ -63,22 +66,29 @@ export default function ChatDefaultsSettings() {
     }
   }
 
-  return <section aria-label="Chat defaults">
+  return <section aria-label="Chat defaults" tabIndex={-1}>
     <h3 className="section-title">Chat defaults</h3>
     {draft ? <form className="chat-defaults-form" onSubmit={(event) => void submit(event)}>
       <label className="settings-row">
         <span className="settings-label">Agent</span>
         <select className="field field-sm" value={draft.agent} disabled={pending}
-          onChange={(event) => update({ agent: event.target.value as AgentKind, model: '', effort: '' })}>
+          onChange={(event) => {
+            setModelQuery('')
+            update({ agent: event.target.value as AgentKind, model: '', effort: '' })
+          }}>
           {agents.map(([id, name]) => <option key={id} value={id} disabled={unavailable.includes(id)}>{name}</option>)}
         </select>
       </label>
+      {!!models?.length && <label className="settings-row">
+        <span className="settings-label">Search models</span>
+        <input type="search" className="field field-sm" value={modelQuery} onChange={(event) => setModelQuery(event.target.value)} placeholder="Model or provider" />
+      </label>}
       <label className="settings-row">
         <span className="settings-label">Model</span>
         <select className="field field-sm" value={draft.model} disabled={pending} onChange={(event) => update({ ...draft, model: event.target.value, effort: '' })}>
           <option value="">Use new session model</option>
           {draft.model && !model && <option value={draft.model}>{draft.model}</option>}
-          {models?.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.id}</option>)}
+          {matchingModels?.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.id}</option>)}
         </select>
       </label>
       {(efforts.length > 0 || draft.effort) && <label className="settings-row">

@@ -448,7 +448,7 @@ func (m *Manager) sendInput(ctx context.Context, id domain.SessionID, text strin
 				seed = nativeLocalFileNames(nativeImageReferences(seed, images))
 			}
 			s.Name(titleFromText(seed), domain.TitleMessage)
-			if m.cfg.Titlers[s.Agent()] != nil {
+			if m.sessionTitler(s.Agent(), rt) != nil {
 				m.titleSeed[id] = seed
 			}
 		}
@@ -467,11 +467,14 @@ func (m *Manager) sendInput(ctx context.Context, id domain.SessionID, text strin
 		// Clients saw the turn start: end it, failed, so none waits on it.
 		m.mu.Lock()
 		_ = s.TurnCompleted()
-		s.NoteTurnEnd(m.cfg.Now())
-		m.mu.Unlock()
+		var result *domain.TurnResult
 		if sendErr != nil {
-			m.cfg.Bus.Publish(domain.Event{SessionID: id, Type: domain.EventTurnEnded,
-				Result: &domain.TurnResult{IsError: true, AutoReview: options.autoReview != "", Error: fmt.Sprintf("The message could not be sent: %v", sendErr)}})
+			result = &domain.TurnResult{IsError: true, AutoReview: options.autoReview != "", Error: fmt.Sprintf("The message could not be sent: %v", sendErr)}
+		}
+		s.NoteTurnEnd(m.cfg.Now(), result)
+		m.mu.Unlock()
+		if result != nil {
+			m.cfg.Bus.Publish(domain.Event{SessionID: id, Type: domain.EventTurnEnded, Result: result})
 		}
 		m.settle(s)
 		m.armIdle(s, rt)
@@ -1144,7 +1147,7 @@ func (m *Manager) consume(s *domain.Session, rt AgentRuntime) {
 			} else {
 				_ = s.TurnCompleted()
 			}
-			s.NoteTurnEnd(m.cfg.Now())
+			s.NoteTurnEnd(m.cfg.Now(), ev.Result)
 		case domain.EventRequestOpened:
 			if ev.Request.OpenedAt.IsZero() {
 				ev.Request.OpenedAt = m.cfg.Now().UTC()
@@ -1177,7 +1180,7 @@ func (m *Manager) consume(s *domain.Session, rt AgentRuntime) {
 		case domain.EventTurnEnded:
 			m.settle(s)
 			m.armIdle(s, rt)
-			m.nameFromTurn(s, ev.Result)
+			m.nameFromTurn(s, rt, ev.Result)
 		case domain.EventItemUpdated:
 			if backgroundChanged {
 				m.cfg.Bus.Publish(domain.Event{SessionID: s.ID(), Type: domain.EventSessionState, Session: &snap})
@@ -1350,7 +1353,7 @@ func (m *Manager) detach(s *domain.Session, rt AgentRuntime, open map[domain.Ite
 	}
 	s.RuntimeExited(reason)
 	if cutOff {
-		s.NoteTurnEnd(m.cfg.Now())
+		s.NoteTurnEnd(m.cfg.Now(), nil)
 	}
 	if len(stale) > 0 {
 		s.InterruptedWithRequest(stale[0])
@@ -1547,18 +1550,20 @@ func clipTitle(title string) string {
 
 // nameFromTurn asks the agent's titler, once per session, for a name after
 // its first successful turn; until then the first message names it.
-func (m *Manager) nameFromTurn(s *domain.Session, res *domain.TurnResult) {
-	if res == nil || res.IsError || res.InterruptionReason != "" {
+func (m *Manager) nameFromTurn(s *domain.Session, rt AgentRuntime, res *domain.TurnResult) {
+	if res == nil || res.IsError || res.Stopped || res.InterruptionReason != "" {
 		return
 	}
 	m.mu.Lock()
 	seed, ok := m.titleSeed[s.ID()]
 	delete(m.titleSeed, s.ID())
+	underGoal := s.Snapshot().Goal != nil
 	m.mu.Unlock()
-	if !ok {
+	titler := m.sessionTitler(s.Agent(), rt)
+	if !ok || titler == nil || (s.Agent() == domain.AgentNative && underGoal) {
 		return
 	}
-	titler, reply := m.cfg.Titlers[s.Agent()], res.Text
+	reply := res.Text
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), titleTimeout)
 		defer cancel()
@@ -1578,23 +1583,26 @@ func (m *Manager) nameFromTurn(s *domain.Session, res *domain.TurnResult) {
 	}()
 }
 
-const titleTimeout = time.Minute
+func (m *Manager) sessionTitler(agent domain.AgentKind, rt AgentRuntime) Titler {
+	if configured := m.cfg.Titlers[agent]; configured != nil {
+		return configured
+	}
+	titler, _ := rt.(Titler)
+	return titler
+}
 
-const titleLimit = 60
+const titleTimeout = time.Minute
 
 // titleFromText names a session after its first message as it reads:
 // markdown syntax dropped (the rule search snippets use), whitespace
-// collapsed, cut to titleLimit characters with an ellipsis. A message of
+// collapsed, and capped at the title length limit. A message of
 // nothing but syntax keeps its words as typed.
 func titleFromText(text string) string {
 	title := domain.PlainText(text)
 	if title == "" {
 		title = strings.Join(strings.Fields(text), " ")
 	}
-	if r := []rune(title); len(r) > titleLimit {
-		title = strings.TrimRight(string(r[:titleLimit-1]), " ") + "…"
-	}
-	return title
+	return clipTitle(title)
 }
 
 func (m *Manager) RefreshModels(ctx context.Context, agent domain.AgentKind) ([]ModelInfo, error) {

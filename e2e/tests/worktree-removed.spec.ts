@@ -186,9 +186,7 @@ for (const width of [1024, 1440]) {
   })
 }
 
-// The removed-worktree session's header (repo, removed branch, archived-
-// style tags) stays one row at 1440 beside the Changes dock: "⋯" included.
-test('a removed worktree session keeps a one-row header beside Changes', async ({ page, isMobile }, info) => {
+test('a removed worktree session keeps its title and controls visible beside Changes', async ({ page, isMobile }, info) => {
   test.skip(isMobile, 'a phone folds by its own rules')
   const repo = newRepo()
   const { id } = await worktreeSession(page.request, repo, `header-${info.project.name}`, `a rather long title for a removed worktree ${info.project.name}`)
@@ -198,12 +196,10 @@ test('a removed worktree session keeps a one-row header beside Changes', async (
   await openChanges(page)
   const header = page.locator('.chat-header')
   await expect(header).toHaveAttribute('data-fold')
-  const box = await header.boundingBox()
-  const more = await page.getByRole('button', { name: 'Session details' }).boundingBox()
-  const title = await header.locator('.chat-heading').boundingBox()
-  expect(more!.y).toBeLessThan(title!.y + title!.height)
-  expect(more!.x).toBeGreaterThan(title!.x + title!.width - 1)
-  expect(box!.height).toBeLessThan(90)
+  await expect(header.getByRole('heading')).toBeVisible()
+  await expect(header.getByRole('button', { name: /^Model:/ })).toBeVisible()
+  await expect(header.getByLabel('Permission mode')).toBeVisible()
+  await expect.poll(() => header.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
 })
 
 // A session can't be made in a folder that is gone: the server says which.

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useLayoutStore } from '../../stores/layout'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { enter } from '../../lib/motion'
 import { basename } from '../../lib/format'
@@ -10,6 +11,7 @@ import { useSessionStore } from '../../stores/session'
 import { LoadFailed, Skeleton } from '../ui/Loading'
 import { notSent, shortcut } from './answer'
 import { requestGist } from './gist'
+import { describeSuggestions } from './suggestions'
 import './RequestTray.css'
 import LiveStrip from '../chat/LiveStrip'
 import { failedTo } from '../../lib/failed'
@@ -24,7 +26,7 @@ type Action = 'allow' | 'session' | 'deny'
 
 // RequestTray is the global inbox of blocking requests across all sessions.
 // Permissions are answered in place; questions and forms open their session.
-export default function RequestTray() {
+export default function RequestTray({ batch = false }: { batch?: boolean }) {
   const requests = useSessionStore((s) => s.pendingRequests)
   const status = useSessionStore((s) => s.requestsStatus)
   const loadError = useSessionStore((s) => s.requestsError)
@@ -33,6 +35,27 @@ export default function RequestTray() {
   // Turns cut off (a restart, a crash) while they waited for the owner: the
   // request went with them, but the owner still owes them an answer.
   const owed = sessions.filter(owesAnswer)
+  const [selected, setSelected] = useState<Set<SessionRequest>>(new Set())
+  const [batchErrors, setBatchErrors] = useState(0)
+  const eligible = requests.filter((r) => r.kind === 'permission' && typeof r.payload?.input?.command === 'string' && r.payload.input.command.trim())
+  const queued = batch ? eligible.filter((r) => selected.has(r)) : []
+  const [allowSelected, approving] = usePending(async () => {
+    const { respond } = useSessionStore.getState()
+    const retry = new Set<SessionRequest>()
+    for (const r of queued) {
+      const stillPending = useSessionStore.getState().pendingRequests.includes(r)
+      if (stillPending && !(await respond(r.sessionId, r.id, { behavior: 'allow' }))) retry.add(r)
+    }
+    setSelected(retry)
+    setBatchErrors(retry.size)
+  })
+  const pick = (r: SessionRequest, checked: boolean) => {
+    setBatchErrors(0)
+    const next = new Set(queued)
+    if (checked) next.add(r)
+    else next.delete(r)
+    setSelected(next)
+  }
 
   // waiting says whether a line still asks: not being answered and not
   // leaving (an answered line stays in the DOM while it animates out).
@@ -87,6 +110,13 @@ export default function RequestTray() {
       {/* while live updates are down, what is listed may be stale */}
       <LiveStrip />
       {failed}
+      {batch && (eligible.length >= 2 || queued.length > 0) && <div className="tray-batch">
+        <button type="button" className="btn btn-xs" aria-busy={approving || undefined} disabled={queued.length === 0}
+          onClick={() => void allowSelected()}>
+          {approving ? 'Allowing…' : `Allow once (${queued.length} selected)`}
+        </button>
+        {batchErrors > 0 && <span role="alert">{batchErrors} approvals could not be sent</span>}
+      </div>}
       <ul>
         <AnimatePresence initial={false}>
           {requests.map((r) => (
@@ -96,6 +126,10 @@ export default function RequestTray() {
               session={sessions.find((s) => s.id === r.sessionId)}
               waiting={waiting}
               settle={settle}
+              batchLocked={approving || queued.includes(r)}
+              selected={queued.includes(r)}
+              onPick={batch && (eligible.length >= 2 || selected.has(r)) && eligible.includes(r) ? (checked) => pick(r, checked) : undefined}
+              approving={approving}
             />
           ))}
           {owed.map((s) => (
@@ -116,17 +150,26 @@ function TrayLine({
   session,
   waiting,
   settle,
+  batchLocked,
+  selected,
+  onPick,
+  approving,
 }: {
   request: SessionRequest
   session: Session | undefined
   waiting: (el: HTMLElement) => boolean
   // settle takes focus when no line is left to move on to.
   settle: () => void
+  batchLocked: boolean
+  selected: boolean
+  onPick?: (checked: boolean) => void
+  approving: boolean
 }) {
   const selectSession = useSessionStore((s) => s.selectSession)
   const respond = useSessionStore((s) => s.respond)
   const arrive = enter(useReducedMotion() ?? false, 'margin')
-  const perSession = r.payload?.suggestions != null || session?.agent === 'codex'
+  const nativeScope = session?.agent === 'native' && r.kind === 'permission' ? r.prompt : undefined
+  const perSession = r.payload?.suggestions != null || session?.agent === 'codex' || !!nativeScope
   const [acting, setActing] = useState<Action | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [run, sending, stillWaiting] = usePending(
@@ -163,7 +206,13 @@ function TrayLine({
 
   const key = keyOf(r)
   const where = session ? session.title || basename(session.cwd) : null
-  const gist = requestGist(r)
+  const tool = r.payload?.toolName
+  const input = r.payload?.input
+  const target = input?.command || input?.file_path || input?.path
+  const gist = typeof target === 'string' && target.trim() ? target : requestGist(r)
+  const suggestions = describeSuggestions(r.payload?.suggestions)
+  const grants = nativeScope ? [nativeScope] : suggestions
+  const details = useId()
   return (
     <motion.li className={sending ? 'answering' : undefined} aria-busy={sending || undefined} {...arrive}>
       <button
@@ -171,12 +220,12 @@ function TrayLine({
         data-key={key}
         onClick={() => void selectSession(r.sessionId)}
         onKeyDown={(e) => {
-          if (onTrayKey(e, r, perSession, answer)) e.preventDefault()
+          if (onTrayKey(e, r, perSession, answer, batchLocked || sending)) e.preventDefault()
         }}
       >
-        <span className={`request-kind kind-${r.kind}`}>{kindLabel[r.kind] ?? r.kind}</span>
-        <span className="request-label" title={gist}>
-          {gist}
+        <span className={`request-kind kind-${r.kind}`}>{kindLabel[r.kind] ?? r.kind}{tool && ` · ${tool}`}</span>
+        <span className="request-label" title={gist} id={details}>
+          {r.kind === 'permission' && target ? <code dir="auto">{gist}</code> : gist}
         </span>
         {where && (
           <span className="request-session" title={where}>
@@ -187,12 +236,23 @@ function TrayLine({
       {r.kind === 'permission' && (
         <TrayActions
           perSession={perSession}
+          sessionLabel={suggestions.some((grant) => !grant.startsWith('adds rule'))
+            ? 'Apply permission changes'
+            : tool ? `Allow ${tool} for session` : 'Allow for session'}
+          details={details}
+          disabled={batchLocked}
+          grants={grants}
           acting={sending ? acting : null}
           onAnswer={(action, a, el) =>
             void answer(action, a, el.closest('li')?.querySelector<HTMLElement>('.tray-row') ?? null)
           }
         />
       )}
+      {(onPick || selected) && <label className="tray-pick">
+        <input type="checkbox" checked={selected} disabled={approving || sending || !onPick} aria-describedby={details}
+          onChange={(e) => onPick?.(e.target.checked)} />
+        Select for one-time approval
+      </label>}
       {error && (
         <p className="error tray-error" role="alert">
           {error}
@@ -293,14 +353,14 @@ type Answer = (action: Action, a: RequestAnswerInput, row: HTMLElement | null) =
 // onTrayKey answers the focused permission (A allow, S allow for session,
 // D deny) and moves between requests with the arrows. It reports whether it
 // handled the key.
-function onTrayKey(e: KeyboardEvent<HTMLButtonElement>, r: SessionRequest, perSession: boolean, answer: Answer): boolean {
+function onTrayKey(e: KeyboardEvent<HTMLButtonElement>, r: SessionRequest, perSession: boolean, answer: Answer, locked: boolean): boolean {
   if (e.altKey || e.ctrlKey || e.metaKey) return false
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     const rows = [...(e.currentTarget.closest('ul')?.querySelectorAll<HTMLButtonElement>('.tray-row') ?? [])]
     rows[rows.indexOf(e.currentTarget) + (e.key === 'ArrowDown' ? 1 : -1)]?.focus()
     return true
   }
-  if (r.kind !== 'permission') return false
+  if (e.repeat || locked || r.kind !== 'permission' || !useLayoutStore.getState().characterShortcuts) return false
   const key = shortcut(e)
   const row = e.currentTarget
   if (key === 'a') void answer('allow', { behavior: 'allow' }, row)
@@ -311,48 +371,58 @@ function onTrayKey(e: KeyboardEvent<HTMLButtonElement>, r: SessionRequest, perSe
 }
 
 // busyProps marks the control that sent the answer and holds the rest.
-function busyProps(acting: Action | null, self: Action) {
-  if (acting === self) return { 'aria-busy': true as const }
-  return { disabled: acting !== null }
+function busyProps(acting: Action | null, self: Action, locked: boolean) {
+  return { 'aria-busy': acting === self || undefined, disabled: locked || (acting !== null && acting !== self) }
 }
 
 function TrayActions(props: {
   perSession: boolean
+  disabled: boolean
+  sessionLabel: string
+  details: string
+  grants: string[]
   acting: Action | null
   onAnswer: (action: Action, a: RequestAnswerInput, el: HTMLElement) => void
 }) {
   const { acting } = props
+  const keys = useLayoutStore((s) => s.characterShortcuts)
   return (
     <div className="tray-actions">
       <button
         className="btn btn-xs btn-primary"
-        aria-keyshortcuts="A"
-        {...busyProps(acting, 'allow')}
+        aria-keyshortcuts={keys ? 'A' : undefined}
+        aria-describedby={props.details}
+        {...busyProps(acting, 'allow', props.disabled)}
         onClick={(e) => props.onAnswer('allow', { behavior: 'allow' }, e.currentTarget)}
       >
         {acting === 'allow' ? 'Allowing…' : 'Allow'}
-        {!acting && <kbd aria-hidden="true">a</kbd>}
+        {keys && !acting && <kbd aria-hidden="true">a</kbd>}
       </button>
       {props.perSession && (
         <button
           className="btn btn-xs"
-          aria-keyshortcuts="S"
-          {...busyProps(acting, 'session')}
+          aria-keyshortcuts={keys ? 'S' : undefined}
+          aria-describedby={props.grants.length ? `${props.details}-grants` : props.details}
+          {...busyProps(acting, 'session', props.disabled)}
           onClick={(e) => props.onAnswer('session', { behavior: 'allow', allowForSession: true }, e.currentTarget)}
         >
-          {acting === 'session' ? 'Allowing…' : 'Allow for session'}
-          {!acting && <kbd aria-hidden="true">s</kbd>}
+          {acting === 'session' ? 'Allowing…' : props.sessionLabel}
+          {keys && !acting && <kbd aria-hidden="true">s</kbd>}
         </button>
       )}
       <button
         className="btn btn-xs btn-danger"
-        aria-keyshortcuts="D"
-        {...busyProps(acting, 'deny')}
+        aria-keyshortcuts={keys ? 'D' : undefined}
+        aria-describedby={props.details}
+        {...busyProps(acting, 'deny', props.disabled)}
         onClick={(e) => props.onAnswer('deny', { behavior: 'deny' }, e.currentTarget)}
       >
         {acting === 'deny' ? 'Denying…' : 'Deny'}
-        {!acting && <kbd aria-hidden="true">d</kbd>}
+        {keys && !acting && <kbd aria-hidden="true">d</kbd>}
       </button>
+      {props.perSession && props.grants.length > 0 && (
+        <p className="tray-grants" id={`${props.details}-grants`}>{props.grants.join(' · ')}</p>
+      )}
     </div>
   )
 }

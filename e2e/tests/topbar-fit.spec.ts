@@ -2,9 +2,7 @@ import { showAppControls } from './pane'
 import { expect, test, type Page } from '@playwright/test'
 import { token } from '../playwright.config'
 
-// A phone's top bar: the three modes, with their counts, and the link state
-// share one 44px row. Every mode reads whole and stays in reach; nothing
-// draws over another.
+// A phone's workspace icons, counts and link state fit in one row.
 
 const headers = { Authorization: `Bearer ${token}` }
 
@@ -20,11 +18,9 @@ function clashes(page: Page) {
     const health = document.querySelector('.topbar-end > .health')!.getBoundingClientRect()
     for (const b of document.querySelectorAll<HTMLElement>('.mode-switch [role="radio"]')) {
       const r = b.getBoundingClientRect()
-      const text = document.createRange()
-      text.selectNodeContents(b)
-      const t = text.getBoundingClientRect()
       const name = b.textContent
-      if (t.right > r.right + 0.5 || t.left < r.left - 0.5) out.push(`${name} cut`)
+      const painted = [...b.querySelectorAll('.mode-glyph, .badge, .count')].map((part) => part.getBoundingClientRect())
+      if (painted.some((part) => part.right > r.right + 0.5 || part.left < r.left - 0.5)) out.push(`${name} cut`)
       if (r.right > sw.getBoundingClientRect().right + 0.5) out.push(`${name} past the modes`)
       if (r.right > health.left + 0.5 && r.left < health.right - 0.5) out.push(`${name} under the health status`)
       if (r.right > w + 0.5) out.push(`${name} off screen`)

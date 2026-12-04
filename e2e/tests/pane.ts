@@ -13,7 +13,7 @@ export async function showShells(page: Page) {
   if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
 }
 
-export async function showPane(page: Page, name: 'Sessions' | 'Chat' | 'Requests') {
+export async function showPane(page: Page, name: 'Sessions' | 'Chat' | 'Requests' | 'Overview') {
   if (!narrow(page)) return
   // Decided by the width, not by the bar's visibility at this instant: the
   // bar steps aside while a field is being typed in, and comes back a

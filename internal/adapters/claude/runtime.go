@@ -125,6 +125,15 @@ func newSessionID() string {
 	return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
 }
 
+func (r *Runtime) PID() int32 {
+	r.groupMu.Lock()
+	defer r.groupMu.Unlock()
+	if r.reaped || r.cmd == nil || r.cmd.Process == nil {
+		return 0
+	}
+	return int32(r.cmd.Process.Pid)
+}
+
 func (r *Runtime) NativeID() string            { return r.native }
 func (r *Runtime) Events() <-chan domain.Event { return r.events }
 

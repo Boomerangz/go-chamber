@@ -51,7 +51,7 @@ func TestUnseenIsATurnEndedAfterTheLastLook(t *testing.T) {
 	if s.Snapshot().Unseen() {
 		t.Fatal("a session that never ran a turn has nothing new")
 	}
-	s.NoteTurnEnd(seenBase)
+	s.NoteTurnEnd(seenBase, nil)
 	if !s.Snapshot().Unseen() {
 		t.Fatal("a turn that ended before any look is new")
 	}
@@ -59,7 +59,7 @@ func TestUnseenIsATurnEndedAfterTheLastLook(t *testing.T) {
 	if s.Snapshot().Unseen() {
 		t.Fatal("looked at as the turn ended")
 	}
-	s.NoteTurnEnd(seenBase.Add(time.Minute).In(time.FixedZone("x", 3600)))
+	s.NoteTurnEnd(seenBase.Add(time.Minute).In(time.FixedZone("x", 3600)), nil)
 	snap := s.Snapshot()
 	if !snap.Unseen() || snap.EndedAt.Location() != time.UTC {
 		t.Fatalf("a later turn end is new: %+v", snap)
@@ -69,7 +69,7 @@ func TestUnseenIsATurnEndedAfterTheLastLook(t *testing.T) {
 		t.Fatal("a running session says so itself")
 	}
 	// An end noted out of order does not move the time back.
-	s.NoteTurnEnd(seenBase)
+	s.NoteTurnEnd(seenBase, nil)
 	if !s.Snapshot().EndedAt.Equal(seenBase.Add(time.Minute)) {
 		t.Fatalf("ended at %v", s.Snapshot().EndedAt)
 	}
@@ -78,7 +78,7 @@ func TestUnseenIsATurnEndedAfterTheLastLook(t *testing.T) {
 func TestSeenSurvivesRestore(t *testing.T) {
 	s := newTestSession(t)
 	_ = s.MarkSeen("i1", seenBase)
-	s.NoteTurnEnd(seenBase.Add(time.Minute))
+	s.NoteTurnEnd(seenBase.Add(time.Minute), nil)
 	r, err := RestoreSession(s.Snapshot())
 	if err != nil {
 		t.Fatal(err)

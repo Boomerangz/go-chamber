@@ -125,7 +125,7 @@ describe('transcript loading', () => {
   it('shows the session status where a screen reader can follow it', () => {
     setup({ chat: chatOf([item('u1', 'user_message')]) })
     expect(screen.getByRole('list', { name: 'Transcript' })).toBeInTheDocument()
-    expect(document.querySelector('.chat-meta .status')).toHaveAttribute('role', 'status')
+    expect(document.querySelector('.chat-announce')).toHaveAttribute('role', 'status')
     expect(document.querySelector('.chat-meta .status')).toHaveTextContent('idle')
   })
 
@@ -624,7 +624,7 @@ describe('header', () => {
     const select = screen.getByLabelText('Approval reviewer')
     expect([...select.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Default approvals', 'ask me to approve', 'auto-review'])
     expect(select).toHaveAttribute('title', 'Who reviews approvals · default: as the Codex config sets it')
-    expect(screen.getByText('Approvals')).toHaveClass('tool-label')
+    expect(screen.getByText('Reviewer')).toHaveClass('tool-label')
   })
 
   it('shows the reviewer choice at once and reverts a refused one', async () => {

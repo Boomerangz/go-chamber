@@ -14,8 +14,9 @@ type ServerMetrics struct {
 }
 
 type ProcessMetrics struct {
-	PID         int32    `json:"pid"`
-	Name        string   `json:"name"`
-	CPUPercent  *float64 `json:"cpuPercent"`
-	MemoryBytes uint64   `json:"memoryBytes"`
+	SessionIDs  []SessionID `json:"sessionIds,omitempty"`
+	PID         int32       `json:"pid"`
+	Name        string      `json:"name"`
+	CPUPercent  *float64    `json:"cpuPercent"`
+	MemoryBytes uint64      `json:"memoryBytes"`
 }

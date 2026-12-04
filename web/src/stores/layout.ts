@@ -31,6 +31,7 @@ interface Layout {
   sidebar: boolean
   // hooks is how many hook runs the transcript shows.
   hooks: Hooks
+  characterShortcuts: boolean
   walkthroughModel: string
 }
 
@@ -44,6 +45,7 @@ interface LayoutStore extends Layout {
   setDockWidth: (tab: DockTab, px: number | null) => void
   setSidebarWidth: (px: number | null) => void
   toggleSidebar: () => void
+  setCharacterShortcuts: (enabled: boolean) => void
   setHooks: (hooks: Hooks) => void
   setWalkthroughModel: (model: string) => void
 }
@@ -67,7 +69,7 @@ function readWidths(raw: unknown): Layout['widths'] {
   return widths
 }
 
-const defaults: Layout = { mode: 'agents', dock: null, focus: false, wrap: false, widths: {}, sidebarWidth: null, sidebar: true, hooks: 'some', walkthroughModel: '' }
+const defaults: Layout = { mode: 'agents', dock: null, focus: false, wrap: false, widths: {}, sidebarWidth: null, sidebar: true, hooks: 'some', characterShortcuts: true, walkthroughModel: '' }
 
 export function loadLayout(): Layout {
   try {
@@ -81,6 +83,7 @@ export function loadLayout(): Layout {
       sidebarWidth: typeof raw.sidebarWidth === 'number' && Number.isFinite(raw.sidebarWidth) ? clamp(raw.sidebarWidth, SIDEBAR_MIN, SIDEBAR_MAX) : null,
       sidebar: raw.sidebar !== false,
       hooks: raw.hooks === 'off' || raw.hooks === 'all' ? raw.hooks : 'some',
+      characterShortcuts: raw.characterShortcuts !== false,
       walkthroughModel: typeof raw.walkthroughModel === 'string' ? raw.walkthroughModel : '',
     }
   } catch {
@@ -89,9 +92,9 @@ export function loadLayout(): Layout {
 }
 
 function save(layout: Layout) {
-  const { mode, dock, focus, wrap, widths, sidebarWidth, sidebar, hooks, walkthroughModel } = layout
+  const { mode, dock, focus, wrap, widths, sidebarWidth, sidebar, hooks, characterShortcuts, walkthroughModel } = layout
   try {
-    localStorage.setItem(KEY, JSON.stringify({ mode, dock, focus, wrap, widths, sidebarWidth, sidebar, hooks, walkthroughModel }))
+    localStorage.setItem(KEY, JSON.stringify({ mode, dock, focus, wrap, widths, sidebarWidth, sidebar, hooks, characterShortcuts, walkthroughModel }))
   } catch {
     // storage unavailable: the layout lasts for this page only
   }
@@ -143,6 +146,7 @@ export const useLayoutStore = create<LayoutStore>((set, get) => {
       else widths[tab] = clamp(px, DOCK_MIN, DOCK_MAX)
       update({ widths })
     },
+    setCharacterShortcuts: (characterShortcuts) => update({ characterShortcuts }),
     setHooks: (hooks) => update({ hooks }),
     setWalkthroughModel: (walkthroughModel) => update({ walkthroughModel }),
     setSidebarWidth: (px) => update({ sidebarWidth: px === null ? null : clamp(px, SIDEBAR_MIN, SIDEBAR_MAX) }),

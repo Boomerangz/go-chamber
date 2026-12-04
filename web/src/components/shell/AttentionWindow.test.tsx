@@ -163,7 +163,7 @@ it("shows the server's unseen results after a reload, and Dismiss marks the sess
   expect(screen.getByText('Failed')).toBeInTheDocument()
   // The turn's length comes from the server when this page didn't watch it.
   expect(screen.getByLabelText('Task elapsed')).toHaveTextContent('1:30')
-  expect(screen.queryByText('Read already')).toBeNull()
+  expect(within(screen.getByRole('region', { name: 'Idle sessions' })).getByText('Read already')).toBeVisible()
   expect(api.fetchEvents).toHaveBeenCalledTimes(1)
   fireEvent.click(screen.getByRole('button', { name: 'Dismiss result' }))
   expect(screen.queryByText('Tests failed')).toBeNull()
@@ -175,7 +175,7 @@ it('drops a result the owner looked at on another device', async () => {
   render(<AttentionPanel standalone />)
   expect(await screen.findByText('Ship it')).toBeInTheDocument()
   act(() => useSessionStore.setState({ sessions: [ended({ seen: { at: new Date(95_000).toISOString() } })] }))
-  expect(screen.queryByText('Ship it')).toBeNull()
+  expect(within(screen.getByRole('region', { name: 'Session activity' })).queryByText('Ship it')).toBeNull()
   expect(screen.getByText('No active tasks or new results')).toHaveClass('attention-empty')
 })
 

@@ -364,6 +364,12 @@ http.createServer(async (req, res) => {
    ? followup ? 'Handoff still read the file after the source was deleted' : 'Handoff read only the selected Office original'
    : 'Handoff could not read the Office original'}
  }
+ if (system.startsWith('Name this conversation in up to eight words')) {
+  const title = text.includes('native title probe') ? 'Workspace title' : ''
+  res.setHeader('Content-Type', 'text/event-stream')
+  res.end(`data: ${JSON.stringify({choices:[{index:0,delta:{content:JSON.stringify({title})},finish_reason:'stop'}]})}\n\ndata: [DONE]\n\n`)
+  return
+ }
  const sawSavedPlan = text => text.includes('Check the plan goal start marker') && text.includes('Check the plan goal final marker')
  if(system.startsWith('You audit the progress')){
   if(text.includes('Audited release')){

@@ -125,3 +125,13 @@ it('leaves the page its system font smoothing until it is switched off, apart fr
   await userEvent.click(smoothing)
   expect(document.documentElement.dataset.antialiased).toBeUndefined()
 })
+
+it('persists the single-key shortcuts preference', async () => {
+  resetLayout()
+  render(<SettingsDialog onClose={() => {}} />)
+  const keys = screen.getByRole('checkbox', { name: 'Single-key shortcuts' })
+  expect(keys).toBeChecked()
+  await userEvent.click(keys)
+  expect(keys).not.toBeChecked()
+  expect(JSON.parse(localStorage.getItem('gc.layout') ?? '{}').characterShortcuts).toBe(false)
+})

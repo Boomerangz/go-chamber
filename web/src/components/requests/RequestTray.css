@@ -20,4 +20,27 @@
 .request-tray:focus, .tray-empty:focus { outline: none; }
 
 /* key hints mean nothing without a keyboard */
-@media (hover: none), (pointer: coarse) { .tray-actions kbd { display: none; } }
+@media (max-width: 720px), (pointer: coarse) {
+  .tray-actions { gap: 8px; }
+  .tray-actions button { min-height: 44px; min-width: 44px; }
+  .tray-actions kbd { display: none; }
+}
+.tray-actions .btn-danger { margin-inline-start: auto; }
+.tray-grants {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--t-meta);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.tray-actions:has(+ .tray-pick) { border-bottom: 0; }
+.tray-pick {
+  display: flex; align-items: center; gap: 8px;
+  padding: 0 10px 9px; font-size: var(--t-meta); color: var(--ink-2);
+  background: var(--paper); border: 1px solid var(--rule); border-top: 0;
+}
+.tray-batch { display: flex; align-items: center; gap: 10px; }
+@media (max-width: 720px), (pointer: coarse) {
+  .tray-pick, .tray-batch .btn { min-height: 44px; }
+}
