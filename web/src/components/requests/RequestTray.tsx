@@ -233,6 +233,9 @@ function TrayLine({
   const suggestions = describeSuggestions(r.payload?.suggestions)
   const grants = nativeScope ? [nativeScope] : suggestions
   const details = useId()
+  // Allow belongs where what it allows is in view: a command is on the
+  // line whole; a plan or an edit is not, and is reviewed in its session.
+  const review = r.kind === 'permission' && !shownWhole(r) ? () => void selectSession(r.sessionId) : undefined
   return (
     <motion.li className={sending ? 'answering' : undefined} aria-busy={sending || undefined} {...arrive}>
       <button
@@ -241,7 +244,7 @@ function TrayLine({
         data-key={key}
         onClick={() => void selectSession(r.sessionId)}
         onKeyDown={(e) => {
-          if (onTrayKey(e, r, perSession, answer, () => setDenying(true), batchLocked || sending)) e.preventDefault()
+          if (onTrayKey(e, r, perSession, answer, () => setDenying(true), batchLocked || sending, review)) e.preventDefault()
         }}
       >
         <span className={`request-kind kind-${r.kind}`}>{kindLabel[r.kind] ?? r.kind}{r.kind === 'permission' && tool && ` · ${tool}`}</span>
@@ -255,6 +258,7 @@ function TrayLine({
           perSession={perSession}
           sessionLabel={sessionGrantLabel(suggestions, tool)}
           details={details}
+          review={review}
           disabled={batchLocked}
           grants={grants}
           acting={sending ? acting : null}
@@ -386,6 +390,15 @@ function useTrayFocus(none: boolean) {
   return { region, setEmpty, onFocus, settle }
 }
 
+// shownWhole says whether a permission's line shows all that Allow would
+// allow: a command is printed whole, and a request with no input has only
+// its title. Anything else (a plan, an edit's diff) is on its own block.
+function shownWhole(r: SessionRequest): boolean {
+  const input = r.payload?.input as Record<string, unknown> | undefined
+  if (typeof input?.command === 'string' && input.command.trim()) return true
+  return Object.keys(input ?? {}).length === 0
+}
+
 // nextRow is the waiting line after `at`, else the nearest one above it.
 function nextRow(rows: HTMLElement[], at: number, waiting: (el: HTMLElement) => boolean): HTMLElement | undefined {
   for (let i = at + 1; i < rows.length; i++) if (waiting(rows[i]!)) return rows[i]
@@ -398,7 +411,7 @@ type Answer = (action: Action, a: RequestAnswerInput, row: HTMLElement | null) =
 // onTrayKey answers the focused permission (A allow, S allow for session;
 // D opens the deny reason) and moves between requests with the arrows. It
 // reports whether it handled the key.
-function onTrayKey(e: KeyboardEvent<HTMLButtonElement>, r: SessionRequest, perSession: boolean, answer: Answer, deny: () => void, locked: boolean): boolean {
+function onTrayKey(e: KeyboardEvent<HTMLButtonElement>, r: SessionRequest, perSession: boolean, answer: Answer, deny: () => void, locked: boolean, review?: () => void): boolean {
   if (e.altKey || e.ctrlKey || e.metaKey) return false
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     const rows = [...(e.currentTarget.closest('ul')?.querySelectorAll<HTMLButtonElement>('.tray-row') ?? [])]
@@ -408,7 +421,8 @@ function onTrayKey(e: KeyboardEvent<HTMLButtonElement>, r: SessionRequest, perSe
   if (e.repeat || locked || r.kind !== 'permission' || !useLayoutStore.getState().characterShortcuts) return false
   const key = shortcut(e)
   const row = e.currentTarget
-  if (key === 'a') void answer('allow', { behavior: 'allow' }, row)
+  if (review && (key === 'a' || (key === 's' && perSession))) review()
+  else if (key === 'a') void answer('allow', { behavior: 'allow' }, row)
   else if (key === 's' && perSession) void answer('session', { behavior: 'allow', allowForSession: true }, row)
   else if (key === 'd') deny()
   else return false
@@ -428,6 +442,8 @@ function TrayActions(props: {
   grants: string[]
   acting: Action | null
   denying: boolean
+  // review opens the session of a request whose substance is not on the line.
+  review?: () => void
   onDeny: () => void
   onAnswer: (action: Action, a: RequestAnswerInput, el: HTMLElement) => void
 }) {
@@ -435,7 +451,12 @@ function TrayActions(props: {
   const keys = useLayoutStore((s) => s.characterShortcuts)
   return (
     <div className="tray-actions">
-      <button
+      {props.review && (
+        <button className="btn btn-xs btn-primary" aria-describedby={props.details} disabled={props.disabled || acting !== null} onClick={props.review}>
+          Review
+        </button>
+      )}
+      {!props.review && <button
         className="btn btn-xs btn-primary"
         aria-keyshortcuts={keys ? 'A' : undefined}
         aria-describedby={props.details}
@@ -444,8 +465,8 @@ function TrayActions(props: {
       >
         {acting === 'allow' ? 'Allowing…' : 'Allow'}
         {keys && !acting && <kbd aria-hidden="true">a</kbd>}
-      </button>
-      {props.perSession && (
+      </button>}
+      {props.perSession && !props.review && (
         <button
           className="btn btn-xs"
           aria-keyshortcuts={keys ? 'S' : undefined}

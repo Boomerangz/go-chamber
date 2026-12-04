@@ -187,6 +187,30 @@ describe('RequestTray', () => {
     expect(useSessionStore.getState().pane).toBe('chat')
   })
 
+  it('does not allow in place what the line cannot show: a plan or an edit is reviewed in its session', async () => {
+    const respond = vi.fn().mockResolvedValue(true)
+    useSessionStore.setState({
+      respond,
+      sessions: [{ id: 's1', agent: 'claude', cwd: '/tmp/proj', status: 'running' }, { id: 's2', agent: 'claude', cwd: '/tmp/proj', status: 'running' }],
+      pendingRequests: [
+        { id: 'r1', sessionId: 's1', kind: 'permission', state: 'pending', title: 'Ready to code?', payload: { toolName: 'ExitPlanMode', input: { plan: '1. drop the table' } } },
+        { id: 'r2', sessionId: 's2', kind: 'permission', state: 'pending', title: 'Edit file', payload: { toolName: 'Edit', input: { file_path: '/tmp/proj/a.ts', old_string: 'a', new_string: 'b' } } },
+      ],
+    })
+    render(<RequestTray />)
+    expect(screen.queryByRole('button', { name: 'Allow' })).toBeNull()
+    expect(screen.getAllByRole('button', { name: 'Deny' })).toHaveLength(2)
+    // The keys that allow open the session instead.
+    const row = screen.getByRole('button', { name: /Ready to code\?/ })
+    row.focus()
+    await userEvent.keyboard('a')
+    expect(respond).not.toHaveBeenCalled()
+    expect(useSessionStore.getState().activeId).toBe('s1')
+    await userEvent.click(screen.getAllByRole('button', { name: 'Review' })[1]!)
+    expect(respond).not.toHaveBeenCalled()
+    expect(useSessionStore.getState().activeId).toBe('s2')
+  })
+
   it('answers a permission in place without opening its session', async () => {
     const respond = vi.fn().mockResolvedValue(undefined)
     useSessionStore.setState({

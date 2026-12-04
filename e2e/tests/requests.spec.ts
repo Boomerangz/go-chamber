@@ -106,6 +106,28 @@ test('the requests tray shows a long command whole: nothing is clipped out of re
   expect(tail).toBe(true)
 })
 
+test('a plan is reviewed in its session: the tray offers no Allow for what it cannot show', async ({ page }) => {
+  await newSession(page)
+  await page.getByLabel('Message', { exact: true }).fill('make a plan')
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  const sessionUrl = page.url()
+  await expect(page.locator('.request.permission')).toBeVisible()
+
+  const bar = page.getByRole('navigation', { name: 'Views' })
+  const dock = page.getByRole('toolbar', { name: 'Dock' })
+  await expect(bar.or(dock).first()).toBeVisible()
+  if (await bar.isVisible()) await bar.getByRole('button', { name: /^Requests/ }).click()
+  else await dock.getByRole('button', { name: /^Requests/ }).click()
+  const id = sessionUrl.match(/\/s\/([^/?]+)/)![1]!
+  const line = page.getByRole('complementary', { name: 'Pending requests' }).getByRole('listitem').filter({ has: page.locator(`.tray-row[data-key^="${id}/"]`) })
+  await expect(line.getByRole('button', { name: 'Review' })).toBeVisible()
+  await expect(line.getByRole('button', { name: 'Allow', exact: true })).toHaveCount(0)
+  await expect(line.getByRole('button', { name: 'Deny' })).toBeVisible()
+  await line.getByRole('button', { name: 'Review' }).click()
+  await showPane(page, 'Chat')
+  await expect(page.locator('.request.permission')).toBeVisible()
+})
+
 test('approves a permission from the requests tray with the keyboard', async ({ page }, info) => {
   const text = `tray key ${info.project.name} ${info.repeatEachIndex} ${Date.now()}: please permission`
   await newSession(page)
