@@ -37,7 +37,7 @@ export function ServerPage({ state }: { state: State }) {
         <article><h3>RAM</h3><strong>{gib(data.memoryUsed)} / {gib(data.memoryTotal)} GiB</strong><p>Total minus available memory</p></article>
         <article><h3>Load average</h3><strong>{data.load.map((v) => v.toFixed(2)).join(' / ')}</strong><p>1 / 5 / 15 minutes · not a percentage</p></article>
       </section>
-      <div className="server-process-heading"><h3>Top processes</h3><label>Sort processes <select aria-label="Sort processes" value={sort} onChange={(e) => setSort(e.target.value)}><option value="cpu">CPU</option><option value="memory">RAM</option></select></label></div>
+      <div className="server-process-heading"><h3>Top processes</h3><label>Sort processes <select className="field field-sm" aria-label="Sort processes" value={sort} onChange={(e) => setSort(e.target.value)}><option value="cpu">CPU</option><option value="memory">RAM</option></select></label></div>
       <p className="server-meta">{visible.length} of {data.processes.length} readable processes · CPU: 100% = one logical CPU · RAM: resident memory (RSS)</p>
       {data.processesPartial && <p role="status">Some processes could not be read (permissions, exited processes or collection timeout).</p>}
       <div className="server-table-scroll"><table className="server-processes"><thead><tr><th scope="col">Process</th><th scope="col">PID</th><th scope="col">Sessions</th><th scope="col">CPU</th><th scope="col">RAM (MiB)</th></tr></thead><tbody>

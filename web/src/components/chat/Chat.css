@@ -73,7 +73,7 @@
 .working-tail {
   display: flex; align-items: center; gap: 8px;
   max-width: var(--column); margin: 14px auto 0; padding-left: 56px;
-  font-family: var(--font-mono); font-size: var(--t-meta); color: var(--ink-2); font-variant-numeric: tabular-nums;
+  font-family: var(--font-ui); font-size: var(--t-meta); color: var(--ink-2); font-variant-numeric: tabular-nums;
 }
 .working-tail::before {
   content: ''; flex: none; width: 8px; height: 8px; border: 1px solid var(--ink); border-radius: 1px;

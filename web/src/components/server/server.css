@@ -24,3 +24,7 @@
   .server-metrics { grid-template-columns: 1fr; gap: 8px; }
   .server-metrics strong { font-size: 20px; }
 }
+/* a process's sessions wrap inside their column, so CPU and RAM stay in
+   view instead of scrolling off behind long titles */
+.server-processes td:nth-child(3) { white-space: normal; overflow-wrap: anywhere; max-width: 240px; }
+.server-processes td:nth-child(3) .act-link { text-align: right; white-space: normal; }

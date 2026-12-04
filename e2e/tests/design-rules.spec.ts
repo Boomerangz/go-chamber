@@ -466,3 +466,17 @@ test('an arriving request draws its rule; an open one does not', async ({ page }
   await expect(page.locator('.request-slot').first()).not.toHaveAttribute('data-arriving')
   expect(await page.locator('.request-slot .request').first().evaluate((el) => getComputedStyle(el, '::before').animationName)).toBe('none')
 })
+
+// A pressed segment reads as chosen whichever way it says so: the Issues
+// board's kind switch is a group of toggle buttons, not radios.
+test('the Issues board shows which kind is chosen', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'the same rule; one viewport is enough')
+  await page.goto(`/?token=${token}`)
+  await page.getByRole('button', { name: 'Issues & PRs', exact: true }).click()
+  const kinds = page.getByRole('group', { name: 'Item type' })
+  const chosen = kinds.locator('button[aria-pressed="true"]')
+  const other = kinds.locator('button[aria-pressed="false"]')
+  await expect(chosen).toHaveCount(1)
+  const fill = (l: Locator) => l.evaluate((el) => getComputedStyle(el).backgroundColor)
+  expect(await fill(chosen)).not.toBe(await fill(other))
+})

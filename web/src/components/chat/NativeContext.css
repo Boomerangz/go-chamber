@@ -1,7 +1,7 @@
-:root { --native-context-room: #277248; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { --native-context-room: #85c4a0; } }
-:root[data-theme='dark'] { --native-context-room: #85c4a0; }
-.native-context-gauge { gap: 4px; color: var(--ink-2); font: var(--t-meta) var(--font-mono); }
+/* room to spare is no signal: ink, as every resting state; amber and red
+   stay for a context that needs the owner or has run out */
+:root { --native-context-room: var(--ink-2); }
+.native-context-gauge { gap: 4px; color: var(--ink-2); font: var(--t-meta) var(--font-ui); font-variant-numeric: tabular-nums; }
 .native-context-gauge[data-level='low'] { color: var(--native-context-room); }
 .native-context-gauge[data-level='medium'] { color: var(--req); }
 .native-context-gauge[data-level='high'] { color: var(--bad); }

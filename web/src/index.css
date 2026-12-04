@@ -500,7 +500,7 @@ button.health { border: 0; background: none; padding: 0; }
 .segmented button:disabled { color: var(--ink-3); cursor: default; }
 @media (hover: hover) { .segmented button:disabled:hover { color: var(--ink-3); cursor: default; } }
 .segmented button:disabled .avatar { border-color: var(--rule); color: var(--ink-3); }
-.segmented button[aria-checked='true'] { color: var(--ink); background: var(--paper-3); }
+.segmented button:is([aria-checked='true'], [aria-pressed='true']) { color: var(--ink); background: var(--paper-3); }
 .segmented button[aria-checked='true'] .avatar { border-color: var(--ink); }
 .segmented .avatar { width: 18px; height: 18px; font-size: var(--t-mark); }
 
