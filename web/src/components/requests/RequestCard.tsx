@@ -128,8 +128,9 @@ function PermissionBody({ toolName, input }: { toolName?: string; input: Record<
   const raw = JSON.stringify(input, null, 2)
   const command = typeof input.command === 'string' ? input.command : null
   const description = typeof input.description === 'string' ? input.description : null
-  const diff = toolName && EDIT_TOOLS.has(toolName) ? editDiff(input) : null
-  const path = [input.file_path, input.notebook_path, input.path].find((p): p is string => typeof p === 'string')
+  const diff = toolName && EDIT_TOOLS.has(toolName.toLowerCase()) ? editDiff(input) : null
+  const first = Array.isArray(input.files) ? (input.files[0] as { file?: unknown } | undefined)?.file : undefined
+  const path = [input.file_path, input.notebook_path, input.path, first].find((p): p is string => typeof p === 'string')
   if (command === null && !diff) return <pre className="request-input">{raw}</pre>
   return (
     <>
@@ -168,7 +169,9 @@ function grantLines(permissions: unknown, at = ''): string[] {
   return [at ? `${at}: ${String(permissions)}` : String(permissions)]
 }
 
-const EDIT_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit'])
+// Every agent's file-changing tools, in lower case: Claude's, Codex's
+// fileChange, Native's and OpenCode's edit / write / patch.
+const EDIT_TOOLS = new Set(['edit', 'multiedit', 'write', 'notebookedit', 'filechange', 'patch', 'apply_patch'])
 
 // repeatsCommand: the prompt is only "<agent> wants to run: <command>" and
 // the command block under it shows the command anyway.

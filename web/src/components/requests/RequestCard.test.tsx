@@ -459,6 +459,23 @@ describe('RequestCard arrival', () => {
     expect(onRespond).toHaveBeenCalledWith('s1', 'q1', { behavior: 'allow', answers: { 'Pick?': ['Beta'] } })
   })
 
+  it('shows an edit as a diff whichever agent asks: Codex, Native, OpenCode', () => {
+    const ask = (toolName: string, input: Record<string, unknown>) =>
+      ({ id: `e-${toolName}`, sessionId: 's1', kind: 'permission', state: 'pending', title: 'Apply file change', payload: { toolName, input } }) as never
+    const codex = render(<RequestCard request={ask('fileChange', { path: 'srv/main.go', diff: '@@ -1,2 +1,2 @@\n keep\n-\tmux.Handle("/old")\n+\tmux.Handle("/new")\n' })} agent="codex" onRespond={vi.fn()} />)
+    let diff = screen.getByLabelText('diff of srv/main.go')
+    expect(diff.querySelectorAll('.idiff-del')).toHaveLength(1)
+    expect(diff).toHaveTextContent('mux.Handle("/new")')
+    codex.unmount()
+    const native = render(<RequestCard request={ask('edit', { path: 'a.txt', old_text: 'one', new_text: 'two' })} agent="native" onRespond={vi.fn()} />)
+    diff = screen.getByLabelText('diff of a.txt')
+    expect(diff).toHaveTextContent('one')
+    expect(diff).toHaveTextContent('two')
+    native.unmount()
+    render(<RequestCard request={ask('edit', { files: [{ file: 'two.txt', patch: '@@ -0,0 +1,1 @@\n+second\n' }] })} agent="opencode" onRespond={vi.fn()} />)
+    expect(screen.getByLabelText('diff of two.txt')).toHaveTextContent('second')
+  })
+
   it('shows what a grant of permissions grants, and why it is asked', () => {
     const grant = {
       id: 'g1', sessionId: 's1', kind: 'permission', state: 'pending', title: 'Grant permissions',

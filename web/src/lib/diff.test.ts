@@ -101,6 +101,13 @@ describe('editDiff', () => {
     expect(kinds(editDiff({ file_path: '/a', old_string: 'x\ny', new_string: 'x\nz' })!)).toEqual(['ctx:x', 'del:y', 'add:z'])
   })
 
+  it('reads the other agents\' edits: old_text → new_text, a ready diff, patches per file', () => {
+    expect(kinds(editDiff({ path: 'a', old_text: 'x', new_text: 'y' })!)).toEqual(['del:x', 'add:y'])
+    expect(kinds(editDiff({ path: 'a', diff: '@@ -1,2 +1,2 @@\n keep\n-old\n+new\n' })!)).toEqual(['hunk:@@ -1,2 +1,2 @@', 'ctx:keep', 'del:old', 'add:new'])
+    const files = editDiff({ files: [{ file: 'two.txt', patch: '--- two.txt\n+++ two.txt\n@@ -0,0 +1,1 @@\n+second\n' }, { file: 'b.txt', patch: '@@ -1 +1 @@\n-a\n+b\n' }] })!
+    expect(kinds(files)).toEqual(['meta:two.txt', 'meta:--- two.txt', 'meta:+++ two.txt', 'hunk:@@ -0,0 +1,1 @@', 'add:second', 'meta:b.txt', 'hunk:@@ -1 +1 @@', 'del:a', 'add:b'])
+  })
+
   it('takes an empty old_string as an insertion', () => {
     expect(kinds(editDiff({ old_string: '', new_string: 'n' })!)).toEqual(['add:n'])
   })

@@ -139,14 +139,28 @@ export function lineDiff(before: string, after: string): DiffLine[] {
 const str = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined)
 
 // editDiff turns a file-editing tool's input into a diff: Edit's
-// old_string → new_string, MultiEdit's edits one after another, Write's and
-// NotebookEdit's new content. Anything else is not an edit.
+// old_string → new_string (Native's old_text → new_text), MultiEdit's edits
+// one after another, Write's and NotebookEdit's new content, Codex's ready
+// diff, OpenCode's patch per file. Anything else is not an edit.
 export function editDiff(input: unknown): DiffLine[] | null {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null
   const fields = input as Record<string, unknown>
-  const oldText = str(fields.old_string)
-  const newText = str(fields.new_string)
+  const oldText = str(fields.old_string) ?? str(fields.old_text)
+  const newText = str(fields.new_string) ?? str(fields.new_text)
   if (oldText !== undefined && newText !== undefined) return lineDiff(oldText, newText)
+  // Codex sends the change ready-made; OpenCode a patch for each file.
+  const ready = str(fields.diff)
+  if (ready?.trim()) return parseUnified(ready)
+  if (Array.isArray(fields.files)) {
+    const patches = fields.files.flatMap((f): DiffLine[] => {
+      const file = f && typeof f === 'object' ? (f as Record<string, unknown>) : {}
+      const patch = str(file.patch) ?? str(file.diff)
+      if (!patch?.trim()) return []
+      const name = str(file.file) ?? str(file.path)
+      return [...(name ? [{ kind: 'meta' as const, text: name }] : []), ...parseUnified(patch)]
+    })
+    if (patches.length) return patches
+  }
   if (Array.isArray(fields.edits)) {
     const edits = fields.edits.filter(
       (e): e is { old_string: string; new_string: string } =>
