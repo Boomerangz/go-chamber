@@ -70,9 +70,11 @@ func TestNativeCompactsWithinLongSingleTaskWithoutOrphanToolResults(t *testing.T
 }
 
 // compactionScript drives a turn: the model reads `reads` files, one per step,
-// then answers. Summary requests go to summarize.
+// then answers. Each step says `say` bytes, which no clearing of tool outputs
+// can take back. Summary requests go to summarize.
 type compactionScript struct {
 	reads     int
+	say       int
 	steps     int
 	summaries int
 	last      domain.ModelRequest
@@ -88,7 +90,7 @@ func (s *compactionScript) Stream(_ context.Context, req domain.ModelRequest, _ 
 	s.steps++
 	if s.steps <= s.reads {
 		id := fmt.Sprint(s.steps)
-		return domain.ModelResult{Message: domain.ModelMessage{ToolCalls: []domain.ModelToolCall{{ID: id, Name: "write", Arguments: []byte(`{}`)}}}}, nil
+		return domain.ModelResult{Message: domain.ModelMessage{Text: strings.Repeat("y", s.say), ToolCalls: []domain.ModelToolCall{{ID: id, Name: "write", Arguments: []byte(`{}`)}}}}, nil
 	}
 	return domain.ModelResult{Message: domain.ModelMessage{Text: "done"}}, nil
 }
@@ -119,13 +121,13 @@ func TestNativeFirstTurnReadingLargeFilesIsNotCompacted(t *testing.T) {
 
 func TestNativeAutoCompactionSummarizesOlderStepsAndKeepsTheRecentOnes(t *testing.T) {
 	var summarized []domain.ModelMessage
-	script := &compactionScript{reads: 3, summarize: func(req domain.ModelRequest) (domain.ModelResult, error) {
+	script := &compactionScript{reads: 3, say: 9000, summarize: func(req domain.ModelRequest) (domain.ModelResult, error) {
 		summarized = req.Messages[:len(req.Messages)-1]
 		return domain.ModelResult{Message: domain.ModelMessage{Text: "Read two files; the build fails in step two."}}, nil
 	}}
-	// About 2,250 tokens a result in a 10,000-token window: the third result
+	// About 2,250 tokens a step in a 10,000-token window: the third step
 	// crosses the threshold before the fourth request.
-	result, _ := runCompactionTurn(t, script, 10000, 9000, nil)
+	result, _ := runCompactionTurn(t, script, 10000, 0, nil)
 	if result.IsError || script.summaries != 1 {
 		t.Fatalf("error=%q summaries=%d", result.Error, script.summaries)
 	}
@@ -139,10 +141,10 @@ func TestNativeAutoCompactionSummarizesOlderStepsAndKeepsTheRecentOnes(t *testin
 }
 
 func TestNativeFailedAutoCompactionContinuesTheTurn(t *testing.T) {
-	script := &compactionScript{reads: 4, summarize: func(domain.ModelRequest) (domain.ModelResult, error) {
+	script := &compactionScript{reads: 4, say: 9000, summarize: func(domain.ModelRequest) (domain.ModelResult, error) {
 		return domain.ModelResult{}, errors.New("offline")
 	}}
-	result, events := runCompactionTurn(t, script, 10000, 9000, nil)
+	result, events := runCompactionTurn(t, script, 10000, 0, nil)
 	if result.IsError || result.Text != "done" {
 		t.Fatalf("a failed compaction ended the turn: %q", result.Error)
 	}
@@ -162,10 +164,10 @@ func TestNativeFailedAutoCompactionContinuesTheTurn(t *testing.T) {
 }
 
 func TestNativeCompactionThatDoesNotShrinkKeepsHistory(t *testing.T) {
-	script := &compactionScript{reads: 3, summarize: func(domain.ModelRequest) (domain.ModelResult, error) {
+	script := &compactionScript{reads: 3, say: 9000, summarize: func(domain.ModelRequest) (domain.ModelResult, error) {
 		return domain.ModelResult{Message: domain.ModelMessage{Text: strings.Repeat("verbose ", 10000)}}, nil
 	}}
-	result, _ := runCompactionTurn(t, script, 10000, 9000, nil)
+	result, _ := runCompactionTurn(t, script, 10000, 0, nil)
 	if result.IsError || script.summaries != 1 || len(script.last.Messages) != 7 {
 		t.Fatalf("error=%q summaries=%d messages=%d", result.Error, script.summaries, len(script.last.Messages))
 	}
@@ -240,12 +242,12 @@ func TestNativeAutoCutLeavesASmallPrefixAlone(t *testing.T) {
 
 func TestNativeStopDuringAutoCompactionStopsTheTurn(t *testing.T) {
 	var r *NativeRuntime
-	script := &compactionScript{reads: 3, summarize: func(domain.ModelRequest) (domain.ModelResult, error) {
+	script := &compactionScript{reads: 3, say: 9000, summarize: func(domain.ModelRequest) (domain.ModelResult, error) {
 		_ = r.Interrupt(context.Background())
 		return domain.ModelResult{}, context.Canceled
 	}}
 	tools := &nativeTestTools{exec: func(context.Context, domain.ModelToolCall) (string, error) {
-		return strings.Repeat("x", 9000), nil
+		return "ok", nil
 	}}
 	r = NewNativeRuntime(NativeRuntimeConfig{SessionID: "s", ContextWindow: 10000, Conversation: domain.Conversation{ID: "n"}, Model: script, Tools: tools, Repo: &nativeMemory{}})
 	t.Cleanup(func() { _ = r.Close() })

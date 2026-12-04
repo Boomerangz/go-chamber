@@ -15,6 +15,9 @@ test('a scheduled task can run now without consuming its next occurrence', async
   await dialog.getByRole('button', { name: 'New task', exact: true }).click()
   await dialog.getByLabel('Name', { exact: true }).fill(name)
   await dialog.getByLabel('Prompt', { exact: true }).fill('scheduled chat probe')
+  // Native, named: "Session defaults" reads the server's chat defaults,
+  // which other specs on this shared backend may have saved as Claude
+  await dialog.getByRole('combobox', { name: 'Agent', exact: true }).selectOption('native')
   await dialog.getByLabel('Repeat').selectOption('daily')
   await dialog.getByLabel('Times').fill('09:30')
   await dialog.getByLabel('Time zone').fill('UTC')

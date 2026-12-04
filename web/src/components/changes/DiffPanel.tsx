@@ -403,7 +403,8 @@ function SessionDiffPanel({ sessionId, scope, onScope, bindScope, onPullRequest 
       {changes && !changes.repository && !changes.removed && !session?.worktree?.removed && (
         <p className="tray-empty">This folder is not a git repository.</p>
       )}
-      {changes?.repository && files.length === 0 && <p className="tray-empty">No changes</p>}
+      {/* says what it measured: the agent's edits may already be committed */}
+      {changes?.repository && files.length === 0 && <p className="tray-empty">{emptyNote(scope, !!session?.worktree)}</p>}
       {session?.agent === 'native' && changes?.repository && !folderGone && !listError && (
         <ChangesWalkthrough sessionId={sessionId} scope={scope} files={files} reloadKey={settled}
           onOpenFile={openWalkthroughFile} onComment={onComment} />
@@ -665,4 +666,14 @@ function WorktreeBar({ session, worktree, changed, commits }: { session: api.Ses
       )}
     </div>
   )
+}
+
+// emptyNote names the empty view by its scope, so "nothing here" never
+// reads as "the agent changed nothing".
+function emptyNote(scope: api.ChangeScope, worktree: boolean): string {
+  if (scope === 'staged') return 'Nothing staged'
+  if (scope === 'unstaged') return 'No unstaged changes'
+  if (scope === 'branch') return 'No changes on this branch'
+  if (scope === '' && worktree) return 'No changes in this worktree'
+  return 'No uncommitted changes'
 }

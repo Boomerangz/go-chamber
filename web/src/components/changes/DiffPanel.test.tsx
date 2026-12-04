@@ -59,11 +59,18 @@ describe('DiffPanel', () => {
     expect(screen.getByText('untracked')).toBeInTheDocument()
   })
 
+  it('names what it found empty: the uncommitted work, not every edit the agent made', async () => {
+    vi.mocked(api.getChanges).mockResolvedValue({ repository: true, files: [] })
+    useSessionStore.setState({ sessions: [{ id: 's1', agent: 'claude', cwd: '/p', status: 'idle' }] })
+    render(<DiffPanel sessionId="s1" />)
+    expect(await screen.findByText('No uncommitted changes')).toBeInTheDocument()
+  })
+
   it('reloads when a turn ends', async () => {
     vi.mocked(api.getChanges).mockResolvedValue({ repository: true, files: [] })
     useSessionStore.setState({ sessions: [{ id: 's1', agent: 'claude', cwd: '/p', status: 'running' }] })
     render(<DiffPanel sessionId="s1" />)
-    expect(await screen.findByText('No changes')).toBeInTheDocument()
+    expect(await screen.findByText('No uncommitted changes')).toBeInTheDocument()
     expect(api.getChanges).toHaveBeenCalledTimes(1)
     useSessionStore.setState({ sessions: [{ id: 's1', agent: 'claude', cwd: '/p', status: 'idle' }] })
     await waitFor(() => expect(api.getChanges).toHaveBeenCalledTimes(2))
@@ -107,7 +114,7 @@ describe('DiffPanel', () => {
     expect(gone).toHaveTextContent('Worktree removed · branch chamber/fix kept')
     expect(screen.getByText('git -C /src/app merge chamber/fix')).toBeInTheDocument()
     expect(screen.queryByText(/not a git repository/)).toBeNull()
-    expect(screen.queryByText('No changes')).toBeNull()
+    expect(screen.queryByText(/^No .*changes/)).toBeNull()
     expect(screen.queryByRole('button', { name: /Remove/ })).toBeNull()
   })
 
@@ -334,7 +341,7 @@ describe('DiffPanel', () => {
     render(<DiffPanel sessionId="s1" />)
     expect(await screen.findByRole('alert')).toHaveTextContent('boom')
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
-    expect(await screen.findByText('No changes')).toBeInTheDocument()
+    expect(await screen.findByText('No uncommitted changes')).toBeInTheDocument()
   })
 })
 

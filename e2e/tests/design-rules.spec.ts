@@ -285,7 +285,7 @@ test('a count on a mode tab moves no tab', async ({ page, isMobile }) => {
   }
 })
 
-test('"No changes" lines up with the CHANGES label', async ({ page, isMobile }) => {
+test('"No uncommitted changes" lines up with the CHANGES label', async ({ page, isMobile }) => {
   test.skip(isMobile, 'the desktop dock')
   await page.setViewportSize({ width: 1440, height: 900 })
   const repo = realpathSync(mkdtempSync(path.join(tmpdir(), 'gc-e2e-')))
@@ -298,7 +298,7 @@ test('"No changes" lines up with the CHANGES label', async ({ page, isMobile }) 
   await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
   await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: /^Changes/ }).click()
   const panel = page.getByRole('region', { name: 'Changes' })
-  const none = panel.getByText('No changes', { exact: true })
+  const none = panel.getByText('No uncommitted changes', { exact: true })
   await expect(none).toBeVisible()
   const label = await box(panel.locator('.section-title').first())
   expect(Math.abs((await box(none)).left - label.left)).toBeLessThanOrEqual(1)
@@ -424,6 +424,23 @@ test('on a phone Stop stays away from Steer', async ({ page, isMobile }) => {
   expect(steer.top - stop.bottom).toBeGreaterThan(120)
   expect(stop.height).toBeGreaterThanOrEqual(44)
   expect(steer.height).toBeGreaterThanOrEqual(44)
+})
+
+// The running mark is a square, and so is Stop's glyph: on a phone's one
+// header row, the square beside Stop read as a second control. Stop says
+// the turn runs already; the state's word stays for screen readers. (A
+// waiting mark stays: the tests above keep it visible.)
+test('on a phone a running turn shows Stop, not a second square beside it', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'the phone header')
+  // the fake Codex leaves a turn with a busy child running
+  const made = await page.request.post('/api/sessions', { headers: { Authorization: `Bearer ${token}` }, data: { agent: 'codex', cwd: '/tmp' } })
+  await page.goto(`/s/${((await made.json()) as { id: string }).id}?token=${token}`)
+  await say(page, 'start a busy child')
+  await expect(page.locator('.chat-header').getByRole('button', { name: 'Stop' })).toBeVisible()
+  const status = page.locator('.chat-header .status-running')
+  await expect(status).toBeAttached()
+  await expect(status.locator('.status-word')).toHaveText('running')
+  expect(await status.evaluate((el) => getComputedStyle(el, '::before').display)).toBe('none')
 })
 
 // The REQUIRES block's signature: a request that arrives draws its amber

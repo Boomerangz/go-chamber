@@ -13,6 +13,16 @@ var planTool = domain.ModelTool{Name: "update_plan", Description: "Record or rev
 
 // updatePlan replaces the turn's single plan item rather than adding a tool row.
 func (r *NativeRuntime) updatePlan(turn domain.TurnID, call domain.ModelToolCall) (string, error) {
+	text, err := formatPlan(call.Arguments)
+	if err != nil {
+		return "", err
+	}
+	r.Emit(domain.Event{Type: domain.EventItemUpdated, Item: &domain.Item{ID: domain.ItemID("plan-" + string(turn)), SessionID: r.cfg.SessionID, TurnID: turn, Kind: domain.ItemPlan, Status: domain.ItemCompleted, Text: text}})
+	return "Plan updated", nil
+}
+
+// formatPlan renders update_plan arguments as a Markdown checklist.
+func formatPlan(arguments []byte) (string, error) {
 	var input struct {
 		Explanation string `json:"explanation"`
 		Plan        []struct {
@@ -20,7 +30,7 @@ func (r *NativeRuntime) updatePlan(turn domain.TurnID, call domain.ModelToolCall
 			Status string `json:"status"`
 		} `json:"plan"`
 	}
-	if json.Unmarshal(call.Arguments, &input) != nil || len(input.Plan) == 0 || len(input.Plan) > 50 {
+	if json.Unmarshal(arguments, &input) != nil || len(input.Plan) == 0 || len(input.Plan) > 50 {
 		return "", errors.New("invalid plan")
 	}
 	var b strings.Builder
@@ -42,6 +52,5 @@ func (r *NativeRuntime) updatePlan(turn domain.TurnID, call domain.ModelToolCall
 	if input.Explanation != "" {
 		b.WriteString("\n" + input.Explanation)
 	}
-	r.Emit(domain.Event{Type: domain.EventItemUpdated, Item: &domain.Item{ID: domain.ItemID("plan-" + string(turn)), SessionID: r.cfg.SessionID, TurnID: turn, Kind: domain.ItemPlan, Status: domain.ItemCompleted, Text: b.String()}})
-	return "Plan updated", nil
+	return b.String(), nil
 }

@@ -136,6 +136,19 @@ it('shows the task clock, current action, waiting time and retained result', asy
   expect(api.markSeen).toHaveBeenCalledWith('s')
 })
 
+it('heads a card with the session title the sidebar shows, the latest ask beneath it', async () => {
+  useSessionStore.setState({ sessions: [{ id: 's', agent: 'codex', cwd: '/tmp/project', status: 'running', title: 'run bash to list the files' }] })
+  const ingest = useAttention.getState().ingest
+  ingest({ sessionId: 's', seq: 1, type: 'turn.started' }, 1000)
+  ingest({ sessionId: 's', seq: 2, type: 'item.updated', item: { id: 'u', sessionId: 's', kind: 'user_message', status: 'completed', text: 'now write the report' } }, 1000)
+  render(<AttentionPanel />)
+  await act(async () => {})
+  const card = document.querySelector('.attention-session')!
+  expect(card.querySelector('.attention-session-head')).toHaveTextContent('project · Codex')
+  expect(card.querySelector('.attention-task')).toHaveTextContent('run bash to list the files')
+  expect(card.querySelector('.attention-latest')).toHaveTextContent('now write the report')
+})
+
 it('offers overview without PiP and returns to sessions', () => {
   vi.stubGlobal('documentPictureInPicture', undefined)
   useSessionStore.setState({ pane: 'overview', connection: 'offline' })

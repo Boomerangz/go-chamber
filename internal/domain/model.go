@@ -12,6 +12,20 @@ type ModelMessage struct {
 	CallID    string
 	Replay    ModelReplay
 	Summary   bool `json:"Summary,omitempty"`
+	// Cleared marks a tool result whose output was dropped from the context;
+	// the call stays, so the model can run it again.
+	Cleared bool `json:"Cleared,omitempty"`
+	// Compaction is what a summary carries forward: the model's notes and,
+	// taken from the tool calls rather than its words, the files and plan.
+	Compaction *CompactionState `json:"Compaction,omitempty"`
+}
+
+// CompactionState is what the conversation before a summary left behind.
+type CompactionState struct {
+	Notes    string
+	Read     []string `json:"Read,omitempty"`
+	Modified []string `json:"Modified,omitempty"`
+	Plan     string   `json:"Plan,omitempty"`
 }
 
 // ModelReplay is opaque provider-owned context. Only the producing adapter may

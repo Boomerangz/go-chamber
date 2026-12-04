@@ -31,7 +31,7 @@ test('OpenCode models, tools, requests, fork and reload', async ({ page }) => {
   await expect(page.locator('.chat-meta .status')).toHaveText('idle')
   await expect(page.locator('.usage')).toContainText('$0.0100')
   await send('permission')
-  await page.locator('.chat .request').getByRole('button', { name: /Allow for session/ }).click()
+  await page.locator('.chat .request').getByRole('button', { name: /^Allow (\S+ )?for session$/ }).click()
   await expect(page.locator('.item.assistant').getByText('approved', { exact: true })).toBeVisible()
   await send('question')
   const ask = page.locator('.chat .request.question')

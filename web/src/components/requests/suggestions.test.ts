@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { describeSuggestions } from './suggestions'
+import { describeSuggestions, sessionGrantLabel } from './suggestions'
 
 it('names the rules, mode and directories a session grant adds', () => {
   expect(describeSuggestions([
@@ -24,4 +24,10 @@ it('says nothing about what it cannot read', () => {
     null, 'x', { type: 'addRules' }, { type: 'addRules', rules: [{}] }, { type: 'setMode' },
     { type: 'addDirectories', directories: [] }, { type: 'other', rules: [{ toolName: 'X' }] },
   ])).toEqual([])
+})
+
+it('names the session grant by its tool, or as changes when it does more than add rules', () => {
+  expect(sessionGrantLabel(['adds rule: Bash(npm test:*)'], 'Bash')).toBe('Allow Bash for session')
+  expect(sessionGrantLabel([], undefined)).toBe('Allow for session')
+  expect(sessionGrantLabel(['adds rule: Bash', 'sets mode: acceptEdits'], 'Bash')).toBe('Apply permission changes')
 })

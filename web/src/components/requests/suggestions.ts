@@ -20,6 +20,14 @@ export function describeSuggestions(suggestions: unknown): string[] {
   return out
 }
 
+// sessionGrantLabel names the "allow for session" control the same way in
+// the card and the tray: by the tool it lets run, or, when the grant does
+// more than add rules (a mode, a directory), as the changes it applies.
+export function sessionGrantLabel(grants: string[], tool: string | undefined): string {
+  if (grants.some((grant) => !grant.startsWith('adds rule'))) return 'Apply permission changes'
+  return tool ? `Allow ${tool} for session` : 'Allow for session'
+}
+
 function ruleName(rule: unknown): string | undefined {
   if (!rule || typeof rule !== 'object') return undefined
   const { toolName, ruleContent } = rule as Record<string, unknown>

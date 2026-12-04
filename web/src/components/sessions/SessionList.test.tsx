@@ -491,3 +491,13 @@ it('does not mark a project busy for a session moved into Pinned', () => {
   const project = screen.getByText('Regular work').closest('section')!
   expect(project.querySelector('.live-dot')).toBeNull()
 })
+
+describe('the Chats group', () => {
+  it('prints no count while it holds no chat: "(0)" above a project read as no sessions at all', () => {
+    useSessionStore.setState({ sessions: [session('regular', 'Regular')] })
+    render(<SessionList onCreateIn={() => {}} />)
+    const chats = screen.getByRole('region', { name: 'Chats' })
+    expect(chats.querySelector('.group-count')).toBeNull()
+    expect(screen.getByRole('region', { name: 'Project p' }).querySelector('.group-count')).toHaveTextContent('1')
+  })
+})

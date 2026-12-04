@@ -100,7 +100,7 @@ export interface SessionStore {
   // (with existing, on that branch as it already is).
   // With inForm, a folder that isn't there is left to the form to say.
   createSession: (agent: api.AgentKind, cwd: string, branch?: string, inForm?: boolean, existing?: boolean, prepare?: (created: api.Session) => void | Promise<void>) => Promise<boolean>
-  createChat: (prepare?: (created: api.Session) => void) => Promise<boolean>
+  createChat: (prepare?: (created: api.Session) => void, profile?: api.ChatDefaults) => Promise<boolean>
   checkoutPullRequest: (cwd: string, repository: api.HostedRepository, number: number, head: string, branch: string, attach: (created: api.Session) => void) => Promise<void>
   selectSession: (id: string) => Promise<void>
   // closeSession leaves the open session for the empty workspace.
@@ -518,9 +518,9 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     }
   },
 
-  async createChat(prepare) {
+  async createChat(prepare, profile) {
     try {
-      const defaults = await api.getChatDefaults()
+      const defaults = profile ?? await api.getChatDefaults()
       const project = startChoice(defaults.agent)
       const matchingProjectEffort = project?.model === defaults.model ? project.effort : ''
       const choice = defaults.model ? {

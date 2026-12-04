@@ -217,7 +217,7 @@ export default function Hotkeys() {
   const close = () => useOverlay.setState({ overlay: null })
   if (overlay === 'switcher') return <QuickSwitcher onClose={close} />
   if (overlay === 'settings') return <SettingsDialog onClose={close} />
-  if (overlay === 'new-session') return <NewSessionDialog onClose={close} />
+  if (overlay === 'new-session' || overlay === 'new-chat') return <NewSessionDialog key={overlay} onClose={close} initialDestination={overlay === 'new-chat' ? 'chat' : undefined} />
   if (overlay === 'scheduled-tasks') return <ScheduledTasks onClose={close} />
   if (overlay === 'project-knowledge') return <ProjectKnowledgeDialog initialFolder={useOverlay.getState().knowledgeFolder ?? ''}
     initialEntry={useOverlay.getState().knowledgeEntry} onClose={close} />

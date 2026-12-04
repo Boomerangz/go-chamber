@@ -31,6 +31,13 @@ async function startSignIn() {
 }
 
 describe('AccountPanel', () => {
+  it('names Codex and says it is signed out beside its sign-in button, as Claude reads', async () => {
+    vi.mocked(api.getAccount).mockResolvedValue(out)
+    const { container } = render(<AccountPanel agent="codex" />)
+    expect(await screen.findByRole('button', { name: 'Sign in to Codex CLI' })).toBeInTheDocument()
+    expect(container.querySelector('.signed-in')).toHaveTextContent('Codex not signed in')
+  })
+
   it('says a missing CLI is missing, and how to install it, instead of offering to sign in', async () => {
     vi.mocked(api.getAccount).mockResolvedValue({ agent: 'codex', loggedIn: false, cliMissing: true })
     render(<AccountPanel agent="codex" />)

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { PictureInPicture2 } from 'lucide-react'
-import { sessionTitle, shelvedIds } from '../../lib/sessions'
+import { agentName, sessionTitle, shelvedIds } from '../../lib/sessions'
 import { basename } from '../../lib/format'
 import { markSeen, type Session } from '../../lib/api'
 import { failedTo } from '../../lib/failed'
@@ -212,10 +212,14 @@ export function AttentionPanel({ standalone = false }: { standalone?: boolean })
         // only one that began later has a clock of its own.
         const waitClock = waitSince !== undefined && (start === undefined || waitSince - start >= SAME_TIMER_MS)
         const outcome = sessionFailed(s) ? 'Failed' : entry?.outcome ?? 'Finished'
-        const task = entry?.summary || sessionTitle(s)
+        // The title is how the sidebar and the tray name the session, so it
+        // heads the card too; the latest ask follows when it says more.
+        const task = sessionTitle(s)
+        const latest = entry?.summary && entry.summary !== brief(task, 60) ? entry.summary : ''
         return <article className="attention-session" key={s.id} data-outcome={done ? outcome : undefined}>
-          <div className="attention-session-head"><span>{basename(s.cwd)} · {s.agent}</span><span aria-label="Task elapsed" title={done ? 'Task duration' : 'Time since the task started'}>{clock}</span></div>
+          <div className="attention-session-head"><span>{basename(s.cwd)} · {agentName[s.agent]}</span><span aria-label="Task elapsed" title={done ? 'Task duration' : 'Time since the task started'}>{clock}</span></div>
           <button className="attention-task" title={task} onClick={() => { if (done) void markResultSeen(s.id); open(s) }}>{task}</button>
+          {latest && <p className="attention-latest" title={latest}>{latest}</p>}
           {done ? <>
             <div className="attention-result-line">
               <strong className="attention-outcome">{outcome}</strong>
@@ -241,7 +245,7 @@ export function AttentionPanel({ standalone = false }: { standalone?: boolean })
     {idle.length > 0 && <section aria-label="Idle sessions">
       <h2 className="section-title">Idle sessions</h2>
       {idle.map((s) => <article className="attention-session" key={s.id}>
-        <div className="attention-session-head">{basename(s.cwd)} · {s.agent}</div>
+        <div className="attention-session-head">{basename(s.cwd)} · {agentName[s.agent]}</div>
         <button className="attention-task" onClick={() => open(s)}>{sessionTitle(s)}</button>
       </article>)}
     </section>}

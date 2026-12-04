@@ -27,7 +27,6 @@ import { useJustFinished } from '../../lib/finished'
 import { owesAnswer, sessionFailed, shownStatus } from '../../lib/status'
 import StatusMark from './StatusMark'
 import { useNow } from '../../lib/now'
-import { usePending } from '../../lib/pending'
 import { isUnseen } from '../../lib/visits'
 import { useSessionStore } from '../../stores/session'
 import { LoadFailed, LoadingLine, Skeleton } from '../ui/Loading'
@@ -35,7 +34,7 @@ import SessionMenu from './SessionMenu'
 import SessionGitContext from './SessionGitContext'
 import { failedTo } from '../../lib/failed'
 import { stableOrder } from '../../lib/stable-order'
-import { openMultiRunGroup, useOverlay } from '../shell/overlay'
+import { openMultiRunGroup, openNewChatDraft, useOverlay } from '../shell/overlay'
 
 // RECENT is how many sessions an expanded project shows before "older".
 const RECENT = 5
@@ -66,8 +65,6 @@ export default function SessionList({ onCreateIn, agent = 'claude', creating = f
   const setGroupMode = useSessionStore((s) => s.setGroupMode)
   const pending = useSessionStore((s) => s.pendingRequests)
   const selectSession = useSessionStore((s) => s.selectSession)
-  const createChat = useSessionStore((s) => s.createChat)
-  const [startChat, startingChat] = usePending(createChat)
   const searchHits = useSessionStore((s) => s.searchHits)
   const searchMessages = useSessionStore((s) => s.searchMessages)
   const status = useSessionStore((s) => s.sessionsStatus)
@@ -182,11 +179,11 @@ export default function SessionList({ onCreateIn, agent = 'claude', creating = f
           pendingBySession={pendingBySession}
           onMode={(mode) => setGroupMode(CHATS_GROUP, mode)}
           onSelect={(id) => void selectSession(id)}
-          onCreateIn={() => void startChat()}
+          onCreateIn={openNewChatDraft}
           gone={false}
           agent="native"
-          creating={startingChat}
-          creatingIn={CHATS_GROUP}
+          creating={false}
+          creatingIn={null}
           now={now}
         />}
         {pinned.length > 0 && (
@@ -285,7 +282,9 @@ function Group(props: {
           <ChevronDown {...icon(14)} className="icon chevron" />
           <span className="group-name">{group.name}</span>
           {!chat && <span className="sr-only"> {group.cwd}</span>}
-          <span className="group-count">{group.count}</span>
+          {/* an empty Chats group is only the way to start one: "(0)" there
+              read as no sessions at all */}
+          {!(chat && group.count === 0) && <span className="group-count">{group.count}</span>}
           {group.running && <span className="live-dot" title="A session is running" />}
           {unseen > 0 && (
             <span className="group-unseen" title={`${unseen} changed since you last looked`}>

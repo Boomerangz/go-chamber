@@ -67,7 +67,7 @@ describe('RequestCard permission', () => {
 
   it('offers allow-for-session when the agent suggested rules', async () => {
     const { onRespond } = setup(permission)
-    await userEvent.click(screen.getByRole('button', { name: 'Allow for session' }))
+    await userEvent.click(screen.getByRole('button', { name: /^Allow (\S+ )?for session$/ }))
     expect(onRespond).toHaveBeenCalledWith('s1', 'r1', { behavior: 'allow', allowForSession: true })
   })
 
@@ -78,7 +78,7 @@ describe('RequestCard permission', () => {
 
   it('hides allow-for-session without suggestions', () => {
     setup({ ...permission, payload: { toolName: 'Bash', input: {} } })
-    expect(screen.queryByRole('button', { name: 'Allow for session' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Allow (\S+ )?for session$/ })).toBeNull()
   })
 
   it('denies with an optional reason', async () => {
@@ -149,7 +149,7 @@ describe('RequestCard audit fixes', () => {
   it.each(['codex','native'] as const)('offers allow-for-session for %s permissions without suggestions', async (agent) => {
     const onRespond = vi.fn()
     render(<RequestCard request={{ ...permission, payload: { toolName: 'command', input: {} } }} agent={agent} onRespond={onRespond} />)
-    await userEvent.click(screen.getByRole('button', { name: 'Allow for session' }))
+    await userEvent.click(screen.getByRole('button', { name: /^Allow (\S+ )?for session$/ }))
     expect(onRespond).toHaveBeenCalledWith('s1', 'r1', { behavior: 'allow', allowForSession: true })
   })
 
@@ -236,7 +236,7 @@ describe('RequestCard audit fixes', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Allow' }))
     const allowing = screen.getByRole('button', { name: 'Allowing…' })
     expect(allowing).toHaveAttribute('aria-busy', 'true')
-    expect(screen.getByRole('button', { name: 'Allow for session' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /^Allow (\S+ )?for session$/ })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Deny' })).toBeDisabled()
     await userEvent.click(allowing)
     expect(onRespond).toHaveBeenCalledTimes(1)
@@ -302,7 +302,7 @@ describe('RequestCard keyboard', () => {
   it('answers with A and S while focus is in the card and shows the keys', async () => {
     const { onRespond } = setup(permission)
     expect(screen.getByRole('button', { name: 'Allow' })).toHaveAttribute('aria-keyshortcuts', 'A')
-    expect(screen.getByRole('button', { name: 'Allow for session' })).toHaveAttribute('aria-keyshortcuts', 'S')
+    expect(screen.getByRole('button', { name: /^Allow (\S+ )?for session$/ })).toHaveAttribute('aria-keyshortcuts', 'S')
     expect(screen.getByRole('button', { name: 'Deny' })).toHaveAttribute('aria-keyshortcuts', 'D')
     screen.getByRole('button', { name: 'Deny' }).focus()
     await userEvent.keyboard('s')
@@ -497,13 +497,22 @@ describe('RequestCard details', () => {
     expect(container.querySelector('.request-pos')).toBeNull()
   })
 
+  it('names the session grant as the tray does: by its tool, what it adds beneath', () => {
+    setup({
+      ...permission,
+      payload: { ...permission.payload, toolName: 'Bash', suggestions: [{ type: 'addRules', rules: [{ toolName: 'Bash' }] }] },
+    })
+    const grants = screen.getByText('adds rule: Bash')
+    expect(screen.getByRole('button', { name: 'Allow Bash for session' })).toHaveAttribute('aria-describedby', grants.id)
+  })
+
   it('says what allowing for the session adds', () => {
     setup({
       ...permission,
       payload: { ...permission.payload, suggestions: [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'npm test:*' }] }] },
     })
-    const grants = screen.getByText('for session: adds rule: Bash(npm test:*)')
-    expect(screen.getByRole('button', { name: 'Allow for session' })).toHaveAttribute('aria-describedby', grants.id)
+    const grants = screen.getByText('adds rule: Bash(npm test:*)')
+    expect(screen.getByRole('button', { name: /^Allow (\S+ )?for session$/ })).toHaveAttribute('aria-describedby', grants.id)
   })
 
   it('shows a command as code with its description, the raw input folded', () => {

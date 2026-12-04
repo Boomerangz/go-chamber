@@ -193,9 +193,13 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	outputsDir, err := filepath.Abs(filepath.Join(*dataDir, "outputs"))
+	if err != nil {
+		return err
+	}
 	sessionFiles := fsys.SessionFiles{Root: *dataDir}
 	nativeFactory := &native.Factory{GoalAuditor: *nativeGoalAuditor, LoadImages: native.LoadImages(filepath.Join(*dataDir, "images")), LoadWorkspaceFile: fsys.ReadWorkspaceText, OfficeDir: officeDir, CopyForkOfficeAttachments: sessionFiles.CopyAvailableOfficeAttachments, Repo: store.Conversations(), Providers: providers, Tools: func(req app.StartRequest) (app.NativeTools, error) {
-		base := &nativetools.Tools{Cwd: req.Cwd, StandaloneChat: req.ChatWorkspace != "", ReadRoots: append(append([]string{}, skillRoots...), filepath.Join(*dataDir, "transcripts"), filepath.Join(officeDir, string(req.SessionID)))}
+		base := &nativetools.Tools{Cwd: req.Cwd, StandaloneChat: req.ChatWorkspace != "", ReadRoots: append(append([]string{}, skillRoots...), filepath.Join(*dataDir, "transcripts"), filepath.Join(officeDir, string(req.SessionID))), OutputDir: filepath.Join(outputsDir, string(req.SessionID))}
 		return mcpclient.NewDynamic(base, req.Cwd, func(ctx context.Context) ([]mcpclient.Config, error) {
 			return nativeMCPSettings.Effective(ctx, req.SessionID)
 		}), nil

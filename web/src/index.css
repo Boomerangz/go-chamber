@@ -445,6 +445,9 @@ button.health { border: 0; background: none; padding: 0; }
 
 /* ---------- sidebar: the table of contents ---------- */
 .sidebar {
+  /* positioned for the same reason as .sidebar-body below: the footer's
+     quota labels (.sr-only) stay inside it when the sidebar scrolls */
+  position: relative;
   display: flex; flex-direction: column; gap: 12px; min-height: 0; min-width: 0;
   padding: 14px 0 0; background: var(--paper); border-right: 1px solid var(--rule);
 }
@@ -1028,8 +1031,11 @@ span.plan::before { content: '· '; }
   grid-row: span 2; font-family: var(--font-ui); font-size: var(--t-label); color: var(--req); overflow-wrap: anywhere;
 }
 .request-label { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+/* a command is what Allow runs: three lines of it, not two, before it clips */
+.request-label:has(> code) { -webkit-line-clamp: 3; }
 .request-label code { font-family: var(--font-mono); font-size: var(--t-meta); white-space: pre-wrap; }
 .request-session { font-family: var(--font-ui); font-size: var(--t-meta); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.request-session > .avatar { display: inline-block; vertical-align: -3px; margin-right: 5px; }
 .tray-empty { display: none; }
 
 /* ---------- dock ---------- */
@@ -1492,4 +1498,11 @@ pre.md-code { tab-size: 4; }
   .mode-glyph { display: block; }
   .mode-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .mode-switch :is(.badge, .count) { position: absolute; inset: 0 0 auto auto; }
+  /* a touch screen has no hover to name an icon: the mode you are in says
+     its word beside its glyph, the others stay glyphs */
+  .segmented.mode-switch button[aria-checked='true'] { gap: 6px; padding-inline: 6px 8px; }
+  .segmented.mode-switch button[aria-checked='true'] .mode-label {
+    position: static; width: auto; height: auto; overflow: visible; clip-path: none; font-size: var(--t-meta);
+  }
+  .segmented.mode-switch button[aria-checked='true'] :is(.badge, .count) { position: static; }
 }

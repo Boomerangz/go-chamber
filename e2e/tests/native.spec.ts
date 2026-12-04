@@ -81,7 +81,7 @@ test('Native shows failed bash output and remembers approval only for the same c
   }
   const permission = page.locator('.chat .request.permission')
   await send('native bash failure')
-  await permission.getByRole('button', { name: 'Allow for session' }).click()
+  await permission.getByRole('button', { name: /^Allow (\S+ )?for session$/ }).click()
   const command = page.locator('.item.command.state-failed')
   await expect(command.getByText('exit 7', { exact: true })).toBeVisible()
   await expect(command.getByText('check failed', { exact: true })).toBeVisible()

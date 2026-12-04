@@ -69,7 +69,7 @@ describe('RequestTray', () => {
     render(<RequestTray />)
     expect(screen.getByRole('button', { name: /Pick one/ })).toHaveTextContent('proj')
     // the name may be cut to the line: the whole of it is on hover
-    expect(screen.getByText('proj')).toHaveAttribute('title', 'proj')
+    expect(screen.getByText('Codex · proj')).toHaveAttribute('title', 'Codex · proj')
   })
 
   it('reads each line by what it asks, the session beneath', () => {
@@ -84,7 +84,7 @@ describe('RequestTray', () => {
     const labels = [...document.querySelectorAll('.request-label')].map((l) => l.textContent)
     expect(labels).toEqual(['make test', 'Which option?'])
     expect(document.querySelector('.request-label')).toHaveAttribute('title', 'make test')
-    expect(screen.getAllByText('hello from the worktree')).toHaveLength(2)
+    expect(screen.getAllByText('Claude · proj · hello from the worktree')).toHaveLength(2)
   })
 
   it('shows the tool, command and scope before granting a session permission', () => {
@@ -144,6 +144,34 @@ describe('RequestTray', () => {
     render(<RequestTray />)
     const kinds = [...document.querySelectorAll('.request-kind')].map((k) => k.textContent)
     expect(kinds).toEqual(['Approval', 'Answer', 'Input'])
+  })
+
+  it("names the tool only for an approval: a question's protocol method is not the owner's word", () => {
+    useSessionStore.setState({
+      pendingRequests: [
+        { id: 'r1', sessionId: 's1', kind: 'permission', state: 'pending', title: 'Run command', payload: { toolName: 'Bash' } },
+        { id: 'r2', sessionId: 's1', kind: 'question', state: 'pending', title: 'Pick one', payload: { toolName: 'requestUserInput' } },
+      ],
+    })
+    render(<RequestTray />)
+    const kinds = [...document.querySelectorAll('.request-kind')].map((k) => k.textContent)
+    expect(kinds).toEqual(['Approval · Bash', 'Answer'])
+  })
+
+  it('says which agent asks and in which project, beside the session title', () => {
+    useSessionStore.setState({
+      sessions: [
+        { id: 's1', agent: 'codex', cwd: '/work/payments', status: 'running', title: 'fix the refund flow' },
+        { id: 's2', agent: 'claude', cwd: '/work/inventory', status: 'running' },
+      ],
+      pendingRequests: [
+        { id: 'r1', sessionId: 's1', kind: 'permission', state: 'pending', title: 'Run command', payload: { input: { command: 'make test' } } },
+        { id: 'r2', sessionId: 's2', kind: 'permission', state: 'pending', title: 'Run command', payload: { input: { command: 'ls' } } },
+      ],
+    })
+    render(<RequestTray />)
+    const where = [...document.querySelectorAll('.request-session')].map((k) => k.textContent)
+    expect(where).toEqual(['Codex · payments · fix the refund flow', 'Claude · inventory'])
   })
 
   it('lists requests and opens their session', async () => {

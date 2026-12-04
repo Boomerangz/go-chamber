@@ -7,7 +7,7 @@ import InlineDiff from '../chat/InlineDiff'
 import { matches } from '../chat/useMedia'
 import Markdown from '../markdown/Markdown'
 import { notSent, shortcut } from './answer'
-import { describeSuggestions } from './suggestions'
+import { describeSuggestions, sessionGrantLabel } from './suggestions'
 import { answerKey, useAnswerDraft } from '../../stores/answers'
 import './RequestCard.css'
 
@@ -232,7 +232,7 @@ function PermissionCard({ request, agent, position, acting, error, answer }: Car
             {...busyProps(acting, 'session')}
             onClick={() => void answer('session', { behavior: 'allow', allowForSession: true })}
           >
-            {acting === 'session' ? 'Allowing…' : 'Allow for session'}
+            {acting === 'session' ? 'Allowing…' : sessionGrantLabel(grants, toolName)}
             {keys && !allowing && <kbd aria-hidden="true">s</kbd>}
           </button>
         )}
@@ -249,7 +249,7 @@ function PermissionCard({ request, agent, position, acting, error, answer }: Car
       </div>
       {perSession && grants.length > 0 && (
         <p className="request-grants" id={`${request.id}-grants`}>
-          for session: {grants.join(' · ')}
+          {grants.join(' · ')}
         </p>
       )}
       {denying && (
