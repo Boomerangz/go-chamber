@@ -838,6 +838,32 @@ let filling = [
         #expect(verdict.matched, "\(verdict)")
     }
 
+    // In a narrow window the model, the mode, the fork and the folder are
+    // behind one button: on a sheet of the paper, no wider than a menu
+    // however long the way to the folder.
+    @Test(arguments: [false, true]) func theChoicesANarrowHeadingPutsAway(dark: Bool) async throws {
+        var sessions = day("run") {
+            $0.model = "opus"
+            $0.effort = "high"
+            $0.permissionMode = "bypassPermissions"
+        }
+        let at = try #require(sessions.firstIndex { $0.id == "run" })
+        sessions[at].cwd = "/Users/me/Develop/clients/a-long-way-down/to/the/folder/of/go-chamber"
+        let room = try await room(
+            open: "run", history: CannedHistory(events: shortTalk), sessions: sessions,
+            actions: NoActions(manner: .silent, models: claudeModels))
+        let session = try #require(room.model.sidebar.open)
+        let view = HeadingActions(session: session, settings: room.model.settings, keeping: room.model.keeping)
+            // As a popover holds it: at the size it asks for.
+            .fixedSize()
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Theme.paper2)
+        let verdict = try Snapshot.verify(
+            view, named: dark ? "heading-actions-dark" : "heading-actions", size: CGSize(width: 460, height: 90),
+            dark: dark)
+        #expect(verdict.matched, "\(verdict)")
+    }
+
     /// Types into the open session's composer as its field does.
     private func type(_ text: String, in model: WorkspaceModel) throws -> ComposerModel {
         let composer = try #require(model.composer)

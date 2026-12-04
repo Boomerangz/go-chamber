@@ -228,21 +228,15 @@ private struct SessionHeading: View {
                 }
                 .buttonStyle(.plain).accessibilityLabel("Session actions")
                 .help("Model, mode, fork and folder")
-                .popover(isPresented: $showsActions) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        if let settings { SettingsPickers(settings: settings) }
-                        if SessionList.canFork(session) { fork }
-                        folder(session.cwd)
-                    }
-                    .padding()
-                    .popoverRoom()
+                .popover(isPresented: $showsActions, arrowEdge: .bottom) {
+                    HeadingActions(session: session, settings: settings, keeping: keeping).popoverRoom()
                 }
             } else {
                 if let settings {
                     SettingsPickers(settings: settings)
                 }
                 if SessionList.canFork(session) {
-                    fork
+                    HeadingFork(session: session, keeping: keeping)
                 }
                 // The folder gives way first: whole, then by its name alone,
                 // then not at all. The sidebar says it too, so the row
@@ -303,7 +297,23 @@ private struct SessionHeading: View {
         .overlay(RoundedRectangle(cornerRadius: Theme.corner).strokeBorder(Theme.ink, lineWidth: 1))
     }
 
-    private var fork: some View {
+    private func folder(_ path: String) -> some View {
+        Text(path)
+            .font(Theme.mono())
+            .foregroundStyle(Theme.ink3)
+            .lineLimit(1)
+            .fixedSize()
+            .textSelection(.enabled)
+            .help(session.cwd)
+    }
+}
+
+/// The fork of the open session, among the choices of its heading.
+struct HeadingFork: View {
+    let session: SessionSnapshot
+    let keeping: KeepingModel
+
+    var body: some View {
         let forking = keeping.forking == session.id
         let asked = keeping.forkForm?.session.id == session.id
         return HeadingPicker(
@@ -324,15 +334,41 @@ private struct SessionHeading: View {
             }
         }
     }
+}
 
-    private func folder(_ path: String) -> some View {
-        Text(path)
-            .font(Theme.mono())
-            .foregroundStyle(Theme.ink3)
-            .lineLimit(1)
-            .fixedSize()
-            .textSelection(.enabled)
-            .help(session.cwd)
+/// What a narrow heading puts away: the model, the mode, the fork and the
+/// folder, on a sheet of the paper no wider than a menu.
+struct HeadingActions: View {
+    let session: SessionSnapshot
+    let settings: SettingsModel?
+    let keeping: KeepingModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 2) {
+                if let settings { SettingsPickers(settings: settings) }
+                if SessionList.canFork(session) { HeadingFork(session: session, keeping: keeping) }
+            }
+            // The mark of a session that never asks has no edge of its own.
+            .padding(.leading, settings?.isUnguarded == true ? 7 : 0)
+            // The sheet is as wide as its choices, however long the way to
+            // the folder: that is cut at its start, its end names it.
+            IdealUpTo(width: 0) {
+                Text(session.cwd)
+                    .font(Theme.mono())
+                    .foregroundStyle(Theme.ink3)
+                    .lineLimit(1)
+                    .truncationMode(.head)
+                    .textSelection(.enabled)
+                    .help(session.cwd)
+                    .padding(.horizontal, 7)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .padding(.horizontal, 5)
+        .padding(.vertical, 8)
+        .frame(minWidth: 220, alignment: .leading)
+        .background(Theme.paper)
     }
 }
 
