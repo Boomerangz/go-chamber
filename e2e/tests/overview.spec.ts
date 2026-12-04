@@ -19,7 +19,7 @@ test('overview works without PiP, handles background work and returns from chat'
   expect(await page.locator('body').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   await page.screenshot({ path: info.outputPath('overview.png') })
   await activity.getByRole('button', { name: 'Open result' }).click()
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
   await page.goBack()
   await expect(overview).toBeVisible()
   // Opening the result was a look: it is no longer news.

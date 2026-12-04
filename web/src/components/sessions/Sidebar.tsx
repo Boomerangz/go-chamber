@@ -4,6 +4,7 @@ import { icon } from '../icon'
 import { Accounts } from '../account/AccountPanel'
 import { openMultiRun, openProjectKnowledge, openScheduledTasks, openSettings } from '../shell/overlay'
 import AgentAvatar from '../AgentAvatar'
+import { matches } from '../chat/useMedia'
 import FolderField from '../folders/FolderField'
 import QuotaWidget from '../quota/QuotaWidget'
 import ArchivedSessions from './ArchivedSessions'
@@ -313,7 +314,15 @@ export default function Sidebar(props: SidebarProps) {
         </button>
         {agent === 'native' && <button type="button" className="btn btn-xs" onClick={() => openMultiRun(cwd)}>Multi-run</button>}
       </form>
-      <div className="sidebar-body" ref={body}>
+      <div className="sidebar-body" ref={body} onMouseDown={(event) => {
+        // On narrow screens, blurring search restores the pane bar and can
+        // move a result between mouse down and up. Let its click open the chat first.
+        if (event.button === 0 && matches('(max-width: 720px)') &&
+          document.activeElement?.matches('.session-search input') &&
+          event.target instanceof Element && event.target.closest('button.session')) {
+          event.preventDefault()
+        }
+      }}>
         <SessionList agent={agent} creating={creating} creatingIn={creatingIn} onCreateIn={(dir) => void createIn(dir)} />
         <ArchivedSessions />
         <HistoryPanel />

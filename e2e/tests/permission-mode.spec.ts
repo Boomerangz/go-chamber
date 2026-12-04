@@ -11,11 +11,11 @@ async function newSession(page: Page, agent: 'Claude' | 'Codex') {
   await page.getByRole('radio', { name: agent }).click()
   await page.getByLabel('Working directory').fill(dir)
   await page.getByRole('button', { name: 'New session', exact: true }).click()
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
 }
 
 async function say(page: Page, text: string) {
-  await page.getByLabel('Message').fill(text)
+  await page.getByLabel('Message', { exact: true }).fill(text)
   await page.getByRole('button', { name: 'Send', exact: true }).click()
 }
 

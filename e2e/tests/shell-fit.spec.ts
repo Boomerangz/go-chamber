@@ -22,7 +22,7 @@ async function startSession(page: import('@playwright/test').Page, cwd: string) 
   await openNewSession(page)
   await page.getByLabel('Working directory').fill(cwd)
   await page.getByRole('button', { name: 'New session', exact: true }).click()
-  await expect(page.getByLabel('message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
 }
 
 test('a project chip shows its icon beside a shortened name, inside the list', async ({ page }) => {

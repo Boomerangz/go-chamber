@@ -109,7 +109,7 @@ test('a waiting worktree row keeps "waiting for you" on one line; the branch yie
   await page.getByLabel('In a new worktree').check()
   await page.getByLabel('Branch name').fill(`add-the-quarterly-billing-export-${info.project.name}-${Date.now()}`)
   await page.getByRole('button', { name: 'New session', exact: true }).click()
-  await page.getByLabel('Message').fill('ask me something')
+  await page.getByLabel('Message', { exact: true }).fill('ask me something')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('legend', { hasText: 'Which option should we use?' })).toBeVisible()
 
@@ -162,7 +162,7 @@ test('at 900 and 1024px, waiting rows (archived too) and the footer stay inside 
   const ask = async () => {
     const { id } = (await (await page.request.post('/api/sessions', { headers, data: { agent: 'claude', cwd: dir } })).json()) as { id: string }
     await page.goto(`/s/${id}`)
-    await page.getByLabel('Message').fill('ask me something')
+    await page.getByLabel('Message', { exact: true }).fill('ask me something')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     await expect(page.locator('legend', { hasText: 'Which option should we use?' })).toBeVisible()
     return id

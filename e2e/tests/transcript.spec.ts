@@ -7,11 +7,11 @@ async function newSession(page: Page) {
   await openNewSession(page)
   await page.getByLabel('Working directory').fill('/tmp')
   await page.getByRole('button', { name: 'New session', exact: true }).click()
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
 }
 
 async function say(page: Page, text: string) {
-  await page.getByLabel('Message').fill(text)
+  await page.getByLabel('Message', { exact: true }).fill(text)
   await page.getByRole('button', { name: 'Send', exact: true }).click()
 }
 
@@ -53,7 +53,7 @@ test('takes a sent message back into the composer', async ({ page }, info) => {
     await message.hover()
   }
   await message.getByRole('button', { name: 'Reuse' }).click()
-  await expect(page.getByLabel('Message')).toHaveValue('hello there')
+  await expect(page.getByLabel('Message', { exact: true })).toHaveValue('hello there')
 })
 
 test('does not mark the owner\'s own messages as new', async ({ page }, info) => {

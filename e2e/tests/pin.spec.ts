@@ -24,7 +24,8 @@ test('pins above projects, persists after reload, syncs another tab and unpins',
   await expect(pinned.getByText(name, { exact: true })).toBeVisible()
   if (info.project.name === 'desktop') await expect(pinned.locator(`button.session[data-session="${session.id}"]`)).toBeFocused()
   await expect(other.getByRole('region', { name: 'Pinned sessions' }).getByText(name, { exact: true })).toBeVisible()
-  await expect(page.locator('.groups > section').first()).toHaveAttribute('aria-label', 'Pinned sessions')
+  // Chats occupies a separate section above project sessions.
+  await expect(page.locator('.groups > section:not([aria-label="Chats"])').first()).toHaveAttribute('aria-label', 'Pinned sessions')
   await page.reload()
   await showPane(page, 'Sessions')
   await expect(pinned.getByText(name, { exact: true })).toBeVisible()

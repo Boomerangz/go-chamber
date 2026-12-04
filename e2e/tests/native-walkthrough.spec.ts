@@ -310,7 +310,7 @@ test('Native walkthroughs reuse each model and language without generating on sw
     const session = await created.json()
     await page.goto(`/s/${session.id}?token=${token}`)
     await showPane(page, 'Sessions')
-    await page.getByRole('button', { name: 'Settings' }).click()
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
     const settings = page.getByRole('dialog', { name: 'Settings' })
     await settings.getByRole('combobox', { name: 'Default walkthrough model' }).selectOption('openrouter:test/reviewer')
     await settings.getByRole('button', { name: 'Close', exact: true }).click()

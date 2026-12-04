@@ -10,7 +10,7 @@ async function session(page: Page) {
   expect(response.ok()).toBe(true)
   const { id } = await response.json() as { id: string }
   await page.goto(`/s/${id}?token=${token}`)
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
 }
 
 // Measure the actual foreground against its nearest painted surface.
@@ -36,7 +36,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: theme === 'light' ? 'dark' : 'light' })
     await page.addInitScript((theme) => localStorage.setItem('gc.appearance', JSON.stringify({ theme })), theme)
     await session(page)
-    await page.getByLabel('Message').fill('contrast sample\n\n```go\npackage main\n```')
+    await page.getByLabel('Message', { exact: true }).fill('contrast sample\n\n```go\npackage main\n```')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     const language = page.locator('.item.assistant .md-code-lang')
     await expect(language).toBeVisible()
@@ -52,7 +52,7 @@ for (const width of [320, 390, 768]) {
   test(`a permission's deny form stays inside its card at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 })
     await session(page)
-    await page.getByLabel('Message').fill('please permission')
+    await page.getByLabel('Message', { exact: true }).fill('please permission')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     const card = page.locator('.request.permission')
     await card.getByRole('button', { name: 'Deny', exact: true }).click()

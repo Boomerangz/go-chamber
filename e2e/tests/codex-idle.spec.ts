@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { e2eServerBinary } from '../playwright.config'
 import { openNewSession } from './pane'
 
 // Isolate the short idle timeout from other browser scenarios.
@@ -34,8 +35,8 @@ test.beforeAll(async () => {
   symlinkSync(path.join(repoRoot, 'bin', 'fakes', 'codex'), path.join(bin, 'codex'))
   const port = await freePort()
   base = `http://127.0.0.1:${port}`
-  server = spawn(path.join(repoRoot, 'bin', 'go-chamber'), ['-addr', `127.0.0.1:${port}`, '-data', data, '-rtc-ice', '[]', '-codex-idle-timeout', '500ms'], {
-    env: { HOME: root, SHELL: '/bin/sh', CLAUDE_CONFIG_DIR: path.join(data, 'claude'), PATH: `${bin}:/usr/bin:/bin` },
+  server = spawn(e2eServerBinary, ['-addr', `127.0.0.1:${port}`, '-data', data, '-rtc-ice', '[]', '-codex-idle-timeout', '500ms'], {
+    env: { HOME: root, SHELL: '/bin/sh', CLAUDE_CONFIG_DIR: path.join(data, 'claude'), PATH: `${bin}:/usr/bin:/bin`, GOCOVERDIR: process.env.GOCOVERDIR },
     stdio: 'ignore',
   })
   for (let i = 0; i < 100; i++) {
@@ -59,7 +60,7 @@ test('idle Codex unloads and resumes the same conversation', async ({ page }) =>
   await page.getByRole('radio', { name: 'Codex' }).click()
   await page.getByLabel('Working directory').fill('/tmp')
   await page.getByRole('button', { name: 'New session', exact: true }).click()
-  await page.getByLabel('Message').fill('before idle')
+  await page.getByLabel('Message', { exact: true }).fill('before idle')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.item.assistant', { hasText: 'echo: before idle' })).toBeVisible()
   const headers = { Authorization: `Bearer ${token}` }
@@ -69,7 +70,7 @@ test('idle Codex unloads and resumes the same conversation', async ({ page }) =>
   const eventsURL = `${base}/api/sessions/${first.id}/events`
   const before = await (await page.request.get(eventsURL, { headers })).json() as { seq: number }[]
   const lastSeq = Math.max(...before.map((event) => event.seq))
-  await page.getByLabel('Message').fill('after idle')
+  await page.getByLabel('Message', { exact: true }).fill('after idle')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.item.assistant', { hasText: 'echo: after idle' })).toBeVisible()
   expect((await sessions())[0].nativeId).toBe(first.nativeId)

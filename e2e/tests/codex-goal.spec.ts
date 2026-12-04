@@ -12,7 +12,7 @@ test('a Codex goal runs on its own turns and shows its state', async ({ page }) 
     expect(response.ok()).toBe(true)
     const session = await response.json()
     await page.goto(`/s/${session.id}?token=${token}`)
-    const send = async (text: string) => { await page.getByLabel('Message').fill(text); await page.getByRole('button', { name: 'Send', exact: true }).click() }
+    const send = async (text: string) => { await page.getByLabel('Message', { exact: true }).fill(text); await page.getByRole('button', { name: 'Send', exact: true }).click() }
     await send('/goal ship the probe')
     await expect(page.getByText('goal: working on ship the probe', { exact: true })).toBeVisible()
     await expect(page.getByText('goal: done', { exact: true })).toBeVisible()

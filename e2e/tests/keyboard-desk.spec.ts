@@ -43,7 +43,7 @@ test('j and k step through the sessions without typing into the composer', async
   const listed = (await sessionOrder(page)).ids
   const first = mine.map((id) => listed.indexOf(id)).filter((i) => i >= 0).sort((a, b) => a - b)[0]!
   await rows(page).nth(first).click()
-  const composer = page.getByLabel('Message')
+  const composer = page.getByLabel('Message', { exact: true })
   await expect(composer).toBeFocused()
   // Escape leaves an idle, empty composer for the single keys.
   await page.keyboard.press('Escape')
@@ -68,7 +68,7 @@ test('the keyboard gets out of a docked terminal', async ({ page }) => {
   const dir = fs.realpathSync(fs.mkdtempSync(`${os.tmpdir()}/gc-leave-`))
   const id = await session(page, dir)
   await page.goto(`/s/${id}?token=${token}`)
-  const composer = page.getByLabel('Message')
+  const composer = page.getByLabel('Message', { exact: true })
   await expect(composer).toBeFocused()
   await page.keyboard.press('Escape')
 
@@ -132,7 +132,7 @@ function repo(): string {
 test('d opens Changes on its first file, where j and k step through files', async ({ page }) => {
   const id = await session(page, repo())
   await page.goto(`/s/${id}?token=${token}`)
-  await expect(page.getByLabel('Message')).toBeFocused()
+  await expect(page.getByLabel('Message', { exact: true })).toBeFocused()
   await page.keyboard.press('Escape')
   await page.keyboard.press('d')
   const panel = page.getByRole('region', { name: 'Changes' })

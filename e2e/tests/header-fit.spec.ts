@@ -12,7 +12,7 @@ async function newSession(page: Page, agent: 'Claude' | 'Codex') {
   await page.getByRole('radio', { name: agent }).click()
   await page.getByLabel('Working directory').fill('/tmp')
   await page.getByRole('button', { name: 'New session', exact: true }).click()
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
 }
 
 // settle waits for the header to stop changing after a resize or a dock:
@@ -55,7 +55,7 @@ for (const agent of ['Claude', 'Codex'] as const) {
     test.setTimeout(90_000)
     await page.setViewportSize({ width: 1440, height: 900 })
     await newSession(page, agent)
-    await page.getByLabel('Message').fill(LONG)
+    await page.getByLabel('Message', { exact: true }).fill(LONG)
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     await expect(page.locator('.item.assistant', { hasText: `echo: ${LONG}` })).toBeVisible()
     const dock = page.getByRole('toolbar', { name: 'Dock' })
@@ -85,7 +85,7 @@ test('a long Codex title leaves its settings inline at 1440px', async ({ page, i
   test.skip(isMobile, 'a phone folds by its own rules')
   await page.setViewportSize({ width: 1440, height: 900 })
   await newSession(page, 'Codex')
-  await page.getByLabel('Message').fill(LONG)
+  await page.getByLabel('Message', { exact: true }).fill(LONG)
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.item.assistant', { hasText: `echo: ${LONG}` })).toBeVisible()
   await expect(page.locator('.chat-header h2')).toContainText('Refactor')
@@ -101,7 +101,7 @@ for (const agent of ['Claude', 'Codex'] as const) {
     test.skip(isMobile, 'a phone folds by its own rules')
     await page.setViewportSize({ width: 1440, height: 900 })
     await newSession(page, agent)
-    await page.getByLabel('Message').fill('hello header')
+    await page.getByLabel('Message', { exact: true }).fill('hello header')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     await expect(page.locator('.item.assistant', { hasText: 'echo: hello header' })).toBeVisible()
     const header = page.locator('.chat-header')
@@ -169,7 +169,7 @@ test('the title outranks the usage line, docked or not', async ({ page, isMobile
     })
     const { id } = (await res.json()) as { id: string }
     await page.goto(`/s/${id}?token=${token}`)
-    await page.getByLabel('Message').fill(title)
+    await page.getByLabel('Message', { exact: true }).fill(title)
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     await expect(page.locator('.item.assistant', { hasText: `echo: ${title}` })).toBeVisible()
   }
@@ -200,7 +200,7 @@ test('the title outranks the usage line, docked or not', async ({ page, isMobile
 // turn's usage only, which stays on the turn's foot, not in the header.
 test('Claude’s turn usage stays on the turn, not in the header', async ({ page }) => {
   await newSession(page, 'Claude')
-  await page.getByLabel('Message').fill('hello')
+  await page.getByLabel('Message', { exact: true }).fill('hello')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.item.assistant', { hasText: 'echo: hello' })).toBeVisible()
   await settle(page)
@@ -212,7 +212,7 @@ for (const agent of ['Codex'] as const) {
     test.skip(isMobile, 'a phone puts the usage line under the title')
     await page.setViewportSize({ width: 1280, height: 720 })
     await newSession(page, agent)
-    await page.getByLabel('Message').fill('hello')
+    await page.getByLabel('Message', { exact: true }).fill('hello')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     await expect(page.locator('.item.assistant', { hasText: 'echo: hello' })).toBeVisible()
     await settle(page)
@@ -225,7 +225,7 @@ for (const agent of ['Codex'] as const) {
 // row, with no fold marker before the icon.
 test('a failed command keeps its line on one row when its output opens', async ({ page }) => {
   await newSession(page, 'Codex')
-  await page.getByLabel('Message').fill('please permission')
+  await page.getByLabel('Message', { exact: true }).fill('please permission')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await page.getByRole('button', { name: 'Deny', exact: true }).click()
   const confirm = page.getByRole('button', { name: 'Confirm deny' })

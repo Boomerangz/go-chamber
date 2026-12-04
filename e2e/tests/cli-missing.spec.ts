@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { e2eServerBinary } from '../playwright.config'
 import { showAppControls, openNewSession, showAccounts } from './pane'
 
 // A second go-chamber whose PATH has the Claude CLI but no Codex CLI: the
@@ -35,8 +36,8 @@ test.beforeAll(async () => {
   symlinkSync(path.join(repoRoot, 'bin', 'fakes', 'claude'), path.join(bin, 'claude'))
   const port = await freePort()
   base = `http://127.0.0.1:${port}`
-  server = spawn(path.join(repoRoot, 'bin', 'go-chamber'), ['-addr', `127.0.0.1:${port}`, '-data', data, '-rtc-ice', '[]'], {
-    env: { HOME: root, SHELL: '/bin/sh', CLAUDE_CONFIG_DIR: path.join(data, 'claude'), PATH: `${bin}:/usr/bin:/bin` },
+  server = spawn(e2eServerBinary, ['-addr', `127.0.0.1:${port}`, '-data', data, '-rtc-ice', '[]'], {
+    env: { HOME: root, SHELL: '/bin/sh', CLAUDE_CONFIG_DIR: path.join(data, 'claude'), PATH: `${bin}:/usr/bin:/bin`, GOCOVERDIR: process.env.GOCOVERDIR },
     stdio: 'ignore',
   })
   for (let i = 0; i < 100; i++) {
@@ -100,7 +101,7 @@ test('an existing session whose CLI went missing says so in the composer’s pla
   await page.goto(`${base}/s/${made.id}?token=${token}`)
   const note = page.getByRole('group', { name: 'Codex CLI missing' })
   await expect(note).toBeVisible()
-  await expect(page.getByLabel('Message')).toHaveCount(0)
+  await expect(page.getByLabel('Message', { exact: true })).toHaveCount(0)
   const install = note.locator('.cli-install code')
   await expect(install).toHaveText('npm install -g @openai/codex')
   expect(await install.evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/mono/i)
@@ -111,7 +112,7 @@ test('an existing session whose CLI went missing says so in the composer’s pla
   symlinkSync(path.join(repoRoot, 'bin', 'fakes', 'codex'), codex)
   try {
     await note.getByRole('button', { name: 'Check again' }).click()
-    await expect(page.getByLabel('Message')).toBeVisible()
+    await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
     await expect(note).toHaveCount(0)
   } finally {
     rmSync(codex, { force: true })

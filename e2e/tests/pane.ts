@@ -32,7 +32,7 @@ export function narrow(page: Page): boolean {
 // folder, model, mode and fork sit behind "⋯"; elsewhere it is a no-op.
 export async function showSessionDetails(page: Page) {
   // The composer can mount before the session data and its header arrive.
-  await page.getByLabel('Message').waitFor()
+  await page.getByLabel('Message', { exact: true }).waitFor()
   const more = page.getByRole('button', { name: 'Session details', includeHidden: true })
   await more.waitFor({ state: 'attached' })
   if ((await more.isVisible()) && (await more.getAttribute('aria-expanded')) !== 'true') await more.click()

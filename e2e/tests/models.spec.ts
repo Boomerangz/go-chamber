@@ -14,7 +14,7 @@ async function newSession(page: Page, agent: 'Claude' | 'Codex') {
   await page.getByRole('button', { name: 'New session', exact: true }).click()
   const { id } = await (await created).json() as { id: string }
   await page.waitForURL(new RegExp(`/s/${id}(?:\\?|$)`))
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
 }
 
 async function pick(page: Page, group: 'model' | 'effort', name: RegExp | string) {
@@ -25,7 +25,7 @@ async function pick(page: Page, group: 'model' | 'effort', name: RegExp | string
 }
 
 async function ask(page: Page, expected: string) {
-  await page.getByLabel('Message').fill('which model?')
+  await page.getByLabel('Message', { exact: true }).fill('which model?')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.item.assistant', { hasText: expected }).last()).toBeVisible()
 }

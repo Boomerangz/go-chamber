@@ -11,7 +11,7 @@ test('Native browses GitHub and GitLab from the board and opens the selected PR 
   try {
     const sessions: Record<string, { id: string; cwd: string }> = {}
     for (const host of ['github', 'gitlab']) {
-      const cwd = path.join(parent, host)
+      const cwd = path.join(parent, `${host}-branch`)
       execFileSync('git', ['init', '-q', '-b', 'main', cwd])
       const repo = host === 'github' ? 'acme/review-example' : 'acme/team/review-example'
       const git = (...args: string[]) => execFileSync('git', args, { cwd })
@@ -84,7 +84,7 @@ test('Native browses GitHub and GitLab from the board and opens the selected PR 
       await page.getByRole('button', { name: 'Issues & PRs', exact: true }).click()
       await board.getByRole('button', { name: /GitHub retry issue/ }).click()
       await board.getByRole('button', { name: 'Start in worktree' }).click()
-      await expect(board.getByLabel('Branch')).toHaveValue('issue-12')
+      await expect(board.getByRole('textbox', { name: 'Branch', exact: true })).toHaveValue('issue-12')
       const created = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith('/api/worktrees'))
       await board.getByRole('button', { name: 'Create worktree' }).click()
       const worktree = await created

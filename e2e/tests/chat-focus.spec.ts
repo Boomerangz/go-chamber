@@ -7,7 +7,7 @@ async function newSession(page: Page) {
   await openNewSession(page)
   await page.getByLabel('Working directory').fill('/tmp')
   await page.getByRole('button', { name: 'New session', exact: true }).click()
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
 }
 
 // Answered with A, a permission hands focus to the transcript, not the
@@ -15,8 +15,8 @@ async function newSession(page: Page) {
 test('a keyboard answer leaves the keys as shortcuts', async ({ page, isMobile }) => {
   test.skip(isMobile, 'a phone has no keyboard shortcuts')
   await newSession(page)
-  await page.getByLabel('Message').fill('please permission')
-  await page.getByLabel('Message').press('Enter')
+  await page.getByLabel('Message', { exact: true }).fill('please permission')
+  await page.getByLabel('Message', { exact: true }).press('Enter')
   const card = page.locator('.request.permission')
   await expect(card).toBeFocused()
   // The card ignores keys for a moment after taking focus from the composer.
@@ -25,7 +25,7 @@ test('a keyboard answer leaves the keys as shortcuts', async ({ page, isMobile }
   await expect(page.locator('.item.assistant', { hasText: /approved: run/ })).toBeVisible()
   await expect(page.locator('.chat > .scroll')).toBeFocused()
   await page.keyboard.type('xyz')
-  await expect(page.getByLabel('Message')).toHaveValue('')
+  await expect(page.getByLabel('Message', { exact: true })).toHaveValue('')
 })
 
 // On a phone, a chat field with the keyboard up marks the page and keeps
@@ -36,7 +36,7 @@ test('typing on a phone makes room for the transcript', async ({ page, isMobile 
   const header = page.locator('.chat-header')
   const compact = (await header.boundingBox())!.height
   expect(compact).toBeLessThanOrEqual(48)
-  await page.getByLabel('Message').fill('ask me something')
+  await page.getByLabel('Message', { exact: true }).fill('ask me something')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   const card = page.locator('.request.question')
   await expect(card).toBeVisible()
@@ -59,10 +59,10 @@ test('the pane bar steps aside while the composer has focus on a phone', async (
   await newSession(page)
   const bar = page.getByRole('navigation', { name: 'Views' })
   await expect(bar).toBeVisible()
-  await page.getByLabel('Message').focus()
+  await page.getByLabel('Message', { exact: true }).focus()
   await expect(page.locator('html')).toHaveAttribute('data-typing', 'chat')
   await expect(bar).toBeHidden()
-  await page.getByLabel('Message').blur()
+  await page.getByLabel('Message', { exact: true }).blur()
   await expect(page.locator('html')).not.toHaveAttribute('data-typing', 'chat')
   await expect(bar).toBeVisible()
 })
@@ -72,7 +72,7 @@ test('the pane bar steps aside while the composer has focus on a phone', async (
 test('one tap on Send sends from a phone, and Submit takes a typed answer', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'a touch tap is a phone matter')
   await newSession(page)
-  const box = page.getByLabel('Message')
+  const box = page.getByLabel('Message', { exact: true })
   await box.tap()
   await box.fill('ask me something')
   await page.getByRole('button', { name: 'Send', exact: true }).tap()

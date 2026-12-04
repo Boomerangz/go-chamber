@@ -25,7 +25,7 @@ test('Native settings apply personal and project MCP servers to existing session
     const open = (id: string) => page.goto(`/s/${id}?token=${token}`)
     await open(sessionId)
     const send = async (text: string) => {
-      await page.getByLabel('Message').fill(text)
+      await page.getByLabel('Message', { exact: true }).fill(text)
       await page.getByRole('button', { name: 'Send', exact: true }).click()
     }
     await send('native list mcp before setup')

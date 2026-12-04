@@ -15,7 +15,7 @@ test('names a session and a terminal', async ({ page }, info) => {
   await expect(page.getByRole('heading', { name })).toBeVisible()
 
   // The first message no longer overrides a chosen name, and it survives a reload.
-  await page.getByLabel('Message').fill('hello')
+  await page.getByLabel('Message', { exact: true }).fill('hello')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.getByText('echo: hello')).toBeVisible()
   await page.reload()
@@ -38,7 +38,7 @@ test('a Claude session is named after its first turn, unless the owner already d
   await openNewSession(page)
   await page.getByLabel('Working directory').fill('/tmp')
   await page.getByRole('button', { name: 'New session', exact: true }).click()
-  await page.getByLabel('Message').fill(`name me ${info.project.name}`)
+  await page.getByLabel('Message', { exact: true }).fill(`name me ${info.project.name}`)
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.getByText(`echo: name me ${info.project.name}`)).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Generated chat name' })).toBeVisible()

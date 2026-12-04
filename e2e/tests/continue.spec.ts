@@ -14,12 +14,12 @@ async function newSession(page: import('@playwright/test').Page, agent: 'Claude'
   await page.getByRole('radio', { name: agent }).click()
   await page.getByLabel('Working directory').fill(cwd)
   await page.getByRole('button', { name: 'New session', exact: true }).click()
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
 }
 
 test('continues a turn cut off by a crash', async ({ page }, info) => {
   await newSession(page)
-  await page.getByLabel('Message').fill(`crash now ${info.project.name}`)
+  await page.getByLabel('Message', { exact: true }).fill(`crash now ${info.project.name}`)
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.banner', { hasText: 'Turn interrupted' })).toBeVisible()
   await expect(page.getByText(/exited unexpectedly/)).toBeVisible()
@@ -33,7 +33,7 @@ test('continues a turn cut off by a crash', async ({ page }, info) => {
 test('forks a session and keeps talking on the branch', async ({ page }, info) => {
   const text = `fork base ${info.project.name}`
   await newSession(page)
-  await page.getByLabel('Message').fill(text)
+  await page.getByLabel('Message', { exact: true }).fill(text)
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.getByText(`echo: ${text}`)).toBeVisible()
 
@@ -41,7 +41,7 @@ test('forks a session and keeps talking on the branch', async ({ page }, info) =
   await page.getByRole('button', { name: 'Fork', exact: true }).click()
   await page.getByRole('button', { name: 'Create fork', exact: true }).click()
   await expect(page.getByRole('heading', { name: `${text} (fork)` })).toBeVisible()
-  await page.getByLabel('Message').fill('on the branch')
+  await page.getByLabel('Message', { exact: true }).fill('on the branch')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.getByText('echo: on the branch')).toBeVisible()
 
@@ -52,7 +52,7 @@ test('forks a session and keeps talking on the branch', async ({ page }, info) =
 
 test('keeps Claude answers after restarting its runtime', async ({ page }) => {
   await newSession(page)
-  await page.getByLabel('Message').fill('before runtime restart')
+  await page.getByLabel('Message', { exact: true }).fill('before runtime restart')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.getByText('echo: before runtime restart')).toBeVisible()
   await expect(page.locator('.chat-meta .status', { hasText: 'idle' })).toBeVisible()
@@ -61,7 +61,7 @@ test('keeps Claude answers after restarting its runtime', async ({ page }) => {
   await page.getByLabel('Permission mode').selectOption('bypassPermissions')
   await page.getByRole('group', { name: /^Confirm/ }).getByRole('button', { name: 'Switch' }).click()
   await expect(page.locator('.chat-meta .no-approvals')).toBeVisible()
-  await page.getByLabel('Message').fill('after runtime restart')
+  await page.getByLabel('Message', { exact: true }).fill('after runtime restart')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.getByText('echo: after runtime restart')).toBeVisible()
   await expect(page.getByText('echo: before runtime restart')).toBeVisible()
@@ -73,7 +73,7 @@ test('keeps Claude answers after restarting its runtime', async ({ page }) => {
 test('keeps user messages and answers in a Codex fork', async ({ page }, info) => {
   const text = `Codex fork base ${info.project.name}`
   await newSession(page, 'Codex')
-  await page.getByLabel('Message').fill(text)
+  await page.getByLabel('Message', { exact: true }).fill(text)
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.getByText(`echo: ${text}`)).toBeVisible()
   await expect(page.locator('.chat-meta .status', { hasText: 'idle' })).toBeVisible()
@@ -92,7 +92,7 @@ for (const [source, target] of [['Claude', 'codex'], ['Codex', 'claude'], ['Clau
  test(`forks ${source} to ${target} with a transcript file`, async ({ page }, info) => {
   const text = `handoff ${source} to ${target} ${info.project.name}`
   await newSession(page, source)
-  await page.getByLabel('Message').fill(text)
+  await page.getByLabel('Message', { exact: true }).fill(text)
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.getByText(`echo: ${text}`)).toBeVisible()
   await expect(page.locator('.chat-meta .status', { hasText: 'idle' })).toBeVisible()
@@ -115,7 +115,7 @@ for (const [source, target] of [['Claude', 'codex'], ['Codex', 'claude'], ['Clau
   // Claude/Codex fakes request approval for any prompt mentioning permission.
   if (target !== 'opencode') await page.locator('.chat .request').getByRole('button', { name: 'Allow', exact: true }).click()
   await expect(page.locator('.chat-meta .status', { hasText: 'idle' })).toBeVisible()
-  await page.getByLabel('Message').fill('continue on new agent')
+  await page.getByLabel('Message', { exact: true }).fill('continue on new agent')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.getByText('echo: continue on new agent')).toBeVisible()
   await page.reload()
@@ -128,7 +128,7 @@ for (const [source, target] of [['Claude', 'codex'], ['Codex', 'claude'], ['Clau
 test('keeps a failed bootstrap in its fork and retries without creating another session', async ({ page }) => {
  const cwd = mkdtempSync(path.join(tmpdir(), 'gc-fork-send-error-'))
  await newSession(page, 'Claude', cwd)
- await page.getByLabel('Message').fill('bootstrap recovery')
+ await page.getByLabel('Message', { exact: true }).fill('bootstrap recovery')
  await page.getByRole('button', { name: 'Send', exact: true }).click()
  await expect(page.getByText('echo: bootstrap recovery')).toBeVisible()
  const parentID = new URL(page.url()).pathname.split('/').pop()!
@@ -153,7 +153,7 @@ test('keeps a failed bootstrap in its fork and retries without creating another 
 
 test('includes a pending question and option descriptions in the handoff file', async ({ page }) => {
  await newSession(page, 'Codex')
- await page.getByLabel('Message').fill('ask about next steps')
+ await page.getByLabel('Message', { exact: true }).fill('ask about next steps')
  await page.getByRole('button', { name: 'Send', exact: true }).click()
  await expect(page.locator('legend', { hasText: 'Which option should we use?' })).toBeVisible()
  const parentURL = page.url()

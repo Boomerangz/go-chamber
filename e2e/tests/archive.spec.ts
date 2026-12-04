@@ -61,7 +61,7 @@ test('archives, unarchives and deletes a session, live in another tab', async ({
 
   // Still works when opened: a message goes through.
   await showPane(page, 'Chat')
-  await page.getByLabel('Message').fill('still here')
+  await page.getByLabel('Message', { exact: true }).fill('still here')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.getByText('echo: still here')).toBeVisible()
 
@@ -105,7 +105,7 @@ test('archiving a session that waits for you keeps the request in sight, with an
   await page.getByRole('button', { name: 'Rename session' }).click()
   await page.getByRole('textbox', { name: 'Session name' }).fill(name)
   await page.keyboard.press('Enter')
-  await page.getByLabel('message').fill('please permission')
+  await page.getByLabel('Message', { exact: true }).fill('please permission')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.request-title', { hasText: 'Run command' })).toBeVisible()
 
@@ -124,7 +124,7 @@ test('archiving a session that waits for you keeps the request in sight, with an
   const restored = page.locator('.groups').getByRole('button', { name: new RegExp(`^${name}`) })
   await expect(restored).toBeVisible()
   // The focus lands where the session is used: its composer, or its row on a phone's list.
-  if (await page.getByLabel('Message').isVisible()) await expect(page.getByLabel('Message')).toBeFocused()
+  if (await page.getByLabel('Message', { exact: true }).isVisible()) await expect(page.getByLabel('Message', { exact: true })).toBeFocused()
   else await expect(restored).toBeFocused()
   await showPane(page, 'Chat')
   await page.getByRole('button', { name: 'Allow', exact: true }).click()

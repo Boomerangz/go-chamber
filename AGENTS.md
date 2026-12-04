@@ -35,6 +35,8 @@ Codex (отдельный credential file) и API key OpenRouter. Контекс
 
 ## Пороги покрытия (гейт падает ниже)
 Go-пороги задаёт и проверяет `scripts/coverage-gate`.
+`make check` объединяет покрытие Go race-тестов и серверных сценариев Playwright.
+`make go-cover` строит профиль только по Go-тестам, без браузера.
 
 | Область | Порог |
 |---|---|

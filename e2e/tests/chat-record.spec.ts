@@ -12,11 +12,11 @@ async function newSession(page: import('@playwright/test').Page) {
   await page.getByRole('radio', { name: 'Claude' }).click()
   await page.getByLabel('Working directory').fill('/tmp')
   await page.getByRole('button', { name: 'New session', exact: true }).click()
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
 }
 
 async function send(page: import('@playwright/test').Page, text: string) {
-  await page.getByLabel('Message').fill(text)
+  await page.getByLabel('Message', { exact: true }).fill(text)
   await page.getByRole('button', { name: 'Send', exact: true }).click()
 }
 
@@ -77,7 +77,7 @@ test('transcript, working tail, request card and composer share one column', asy
 
   // A request handed the focus (the one above it answered) rings the card,
   // not the slot with the turn-number margin to its left.
-  await page.getByLabel('Message').focus()
+  await page.getByLabel('Message', { exact: true }).focus()
   await page.keyboard.press('Shift')
   await page.locator('.request-slot').first().focus()
   expect(await page.locator('.request-slot').first().evaluate((el) => el.matches(':focus-visible'))).toBe(true)

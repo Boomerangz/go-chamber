@@ -69,7 +69,7 @@ test.describe('a phone held sideways', () => {
     const { id } = await sessionIn(page, 'gc-notch-')
     await page.goto(`/?token=${token}`)
     await page.goto(`/s/${id}`)
-    await expect(page.getByLabel('Message')).toBeVisible()
+    await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
     await expect.poll(() => edges(page, inset)).toEqual([])
     await showAppControls(page)
     await page.getByRole('radiogroup', { name: /mode/i }).getByRole('radio', { name: /^Terminal/ }).tap()
@@ -252,7 +252,7 @@ test.describe('a touch tablet', () => {
       const { id } = (await created.json()) as { id: string }
       await page.goto(`/?token=${token}`)
       await page.goto(`/s/${id}`)
-      await expect(page.getByLabel('Message')).toBeVisible()
+      await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
 
       await openDock(page, 'Changes')
       const panel = page.getByRole('region', { name: 'Changes' })
@@ -315,7 +315,7 @@ test.describe('a tap on a touch screen', () => {
     const { id } = (await created.json()) as { id: string }
     await page.goto(`/?token=${token}`)
     await page.goto(`/s/${id}`)
-    await expect(page.getByLabel('Message')).toBeVisible()
+    await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
     expect(await page.evaluate(() => matchMedia('(hover: hover)').matches)).toBe(false)
     await page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: /^Changes/ }).tap()
     const toggle = page.locator('.diff-file-toggle').filter({ hasText: 'README' })

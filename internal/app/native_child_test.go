@@ -138,3 +138,103 @@ func TestStartNativeChildChecksCurrentParentPermissionsBeforeCreatingWorktree(t 
 		})
 	}
 }
+
+func TestStartNativeChildDiscardsWorktreeWhenSavingTheChildFails(t *testing.T) {
+	ctx := t.Context()
+	manager, repo, _, factory := newArchiveManager(t)
+	parent, err := manager.CreateSession(ctx, domain.AgentNative, "/project")
+	if err != nil {
+		t.Fatal(err)
+	}
+	storeErr := errors.New("could not save child session")
+	repo.saveErr = storeErr
+	git := &fakeGit{top: "/project"}
+	worktrees := NewWorktrees(WorktreesConfig{Git: git, Root: "/data/worktrees"})
+	_, err = manager.StartNativeChild(ctx, parent.ID, NativeChildRequest{ThreadID: "child", Worktree: true}, worktrees)
+	if !errors.Is(err, storeErr) {
+		t.Fatalf("delegation = %v, want %v", err, storeErr)
+	}
+	if len(git.added) != 1 || len(git.removed) != 1 || len(git.deletedBranches) != 1 || len(factory.requests()) != 0 {
+		t.Fatalf("worktrees created %+v, removed %+v, branches %+v, runtimes %+v", git.added, git.removed, git.deletedBranches, factory.requests())
+	}
+}
+
+func TestStartNativeChildPreservesWorktreeIfTheFailedSessionCannotBeDeleted(t *testing.T) {
+	ctx := t.Context()
+	manager, repo, _, factory := newArchiveManager(t)
+	parent, err := manager.CreateSession(ctx, domain.AgentNative, "/project")
+	if err != nil {
+		t.Fatal(err)
+	}
+	factory.err = errors.New("could not attach to child")
+	repo.eraseErr = errors.New("could not erase child session")
+	git := &fakeGit{top: "/project"}
+	worktrees := NewWorktrees(WorktreesConfig{Git: git, Root: "/data/worktrees"})
+	_, err = manager.StartNativeChild(ctx, parent.ID, NativeChildRequest{ThreadID: "child", Worktree: true}, worktrees)
+	if !errors.Is(err, factory.err) || !errors.Is(err, repo.eraseErr) {
+		t.Fatalf("delegation = %v, want attachment and rollback errors", err)
+	}
+	rows, err := repo.List(ctx)
+	if err != nil || len(rows) != 2 || rows[1].ParentID != parent.ID || rows[1].Worktree == nil ||
+		len(git.added) != 1 || len(git.removed) != 0 || len(git.deletedBranches) != 0 {
+		t.Fatalf("recoverable child = %+v, created %+v, removed %+v, branches %+v, err %v", rows, git.added, git.removed, git.deletedBranches, err)
+	}
+}
+
+type nativeChildCancellingGit struct {
+	*fakeGit
+	cancel context.CancelFunc
+}
+
+func (g nativeChildCancellingGit) AddWorktree(ctx context.Context, repo, path, branch string) (domain.Worktree, error) {
+	g.cancel()
+	if err := ctx.Err(); err != nil {
+		return domain.Worktree{}, err
+	}
+	return g.fakeGit.AddWorktree(ctx, repo, path, branch)
+}
+
+func TestStartNativeChildRollsBackWhenCancelledDuringWorktreeCreation(t *testing.T) {
+	manager, repo, _, factory := newArchiveManager(t)
+	parent, err := manager.CreateSession(t.Context(), domain.AgentNative, "/project")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	git := nativeChildCancellingGit{fakeGit: &fakeGit{top: "/project"}, cancel: cancel}
+	worktrees := NewWorktrees(WorktreesConfig{Git: git, Root: "/data/worktrees"})
+	input := NativeChildRequest{ThreadID: "child", Worktree: true}
+	if _, err := manager.StartNativeChild(ctx, parent.ID, input, worktrees); !errors.Is(err, context.Canceled) {
+		t.Fatalf("delegation after Git starts = %v", err)
+	}
+	if _, err := manager.StartNativeChild(ctx, parent.ID, input, worktrees); !errors.Is(err, context.Canceled) {
+		t.Fatalf("delegation with an already cancelled context = %v", err)
+	}
+	rows, err := repo.List(t.Context())
+	if err != nil || len(rows) != 1 || len(git.added) != 1 || len(git.removed) != 1 ||
+		len(git.deletedBranches) != 1 || len(factory.requests()) != 0 {
+		t.Fatalf("sessions %+v, worktrees created %+v, removed %+v, branches %+v, attaches %+v, err %v",
+			rows, git.added, git.removed, git.deletedBranches, factory.requests(), err)
+	}
+}
+
+func TestStartNativeChildDoesNotAttachWhenGitCannotCreateItsWorktree(t *testing.T) {
+	ctx := t.Context()
+	manager, repo, _, factory := newArchiveManager(t)
+	parent, err := manager.CreateSession(ctx, domain.AgentNative, "/project")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gitErr := errors.New("could not create the worktree")
+	git := &fakeGit{top: "/project", addErr: gitErr}
+	worktrees := NewWorktrees(WorktreesConfig{Git: git, Root: "/data/worktrees"})
+	input := NativeChildRequest{ThreadID: "child", Worktree: true}
+	if _, err := manager.StartNativeChild(ctx, parent.ID, input, worktrees); !errors.Is(err, gitErr) {
+		t.Fatalf("delegation = %v, want %v", err, gitErr)
+	}
+	rows, err := repo.List(ctx)
+	if err != nil || len(rows) != 1 || len(factory.requests()) != 0 || len(git.removed) != 0 {
+		t.Fatalf("sessions %+v, runtime attaches %+v, removed %+v, err %v", rows, factory.requests(), git.removed, err)
+	}
+}

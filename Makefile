@@ -1,10 +1,12 @@
 BIN := bin/go-chamber
 GO_TEST := go test -race
+GO_COVER_PACKAGES := ./internal/...
+BROWSER_COVER_PROFILE := $(abspath bin/coverage/browser.out)
 FAKE_CLAUDE := bin/fakes/claude
 FAKE_CODEX := bin/fakes/codex
 FAKE_OPENCODE := bin/fakes/opencode
 
-.PHONY: all dev build web test test-web test-protocol-tools cover-gate mutate mutate-go mutate-web lint e2e check clean restart
+.PHONY: all dev build web test test-web test-protocol-tools go-cover cover-gate mutate mutate-go mutate-web lint e2e browser-cover check clean restart
 
 all: check
 
@@ -43,10 +45,12 @@ test-protocol-tools:
 	PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests
 	cd third_party/vt && go test ./...
 
-cover-gate:
-	$(GO_TEST) -coverprofile=coverage.out ./... >/dev/null
-	scripts/coverage-gate coverage.out
-	$(MAKE) test-web
+go-cover:
+	$(GO_TEST) -coverpkg=$(GO_COVER_PACKAGES) -coverprofile=coverage.out ./...
+
+cover-gate: go-cover test-web
+	$(MAKE) browser-cover
+	scripts/coverage-gate coverage.out "$(BROWSER_COVER_PROFILE)"
 
 mutate: mutate-go mutate-web
 
@@ -63,12 +67,31 @@ lint: web/node_modules
 e2e: build $(FAKE_CLAUDE) $(FAKE_CODEX) $(FAKE_OPENCODE) e2e/.installed
 	cd e2e && npx playwright test
 
+browser-cover: web $(FAKE_CLAUDE) $(FAKE_CODEX) $(FAKE_OPENCODE) e2e/.installed
+	go build -tags embedweb -cover -covermode=atomic -coverpkg=./cmd/go-chamber,$(GO_COVER_PACKAGES) -o $(BIN)-coverage ./cmd/go-chamber
+	@mkdir -p "$(dir $(BROWSER_COVER_PROFILE))"
+	@set -eu; \
+	profile="$(BROWSER_COVER_PROFILE)"; \
+	rm -f "$$profile"; \
+	counters=$$(mktemp -d "$(dir $(BROWSER_COVER_PROFILE))browser.XXXXXXXX"); \
+	trap 'rm -rf "$$counters"' 0; \
+	status=0; \
+	(cd e2e && GOCOVERDIR="$$counters" GO_CHAMBER_E2E_BINARY="$(abspath $(BIN))-coverage" npx playwright test) || status=$$?; \
+	set -- "$$counters"/covcounters.*; \
+	if [ -f "$$1" ]; then \
+		go tool covdata textfmt -i="$$counters" -o "$$profile"; \
+	else \
+		echo 'Playwright did not produce Go coverage counters' >&2; \
+		exit 1; \
+	fi; \
+	exit "$$status"
+
 e2e/.installed: e2e/package.json
 	cd e2e && npm install && touch .installed
 
 # Mutation testing is out of check for now: run alongside parallel agents'
 # suites it exhausted the machine's memory. `make mutate` still runs it.
-check: lint cover-gate test-protocol-tools e2e
+check: lint test-protocol-tools cover-gate
 
 # The live instance is the launchd agent ~/Library/LaunchAgents/dev.go-chamber.web.plist running $(BIN).
 restart: build

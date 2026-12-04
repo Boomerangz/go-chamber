@@ -5,7 +5,7 @@ import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { once } from 'node:events'
-import { token } from '../playwright.config'
+import { e2eServerBinary, token } from '../playwright.config'
 
 // An independent backend is restarted here; the suite's shared server stays up.
 test('OpenCode conversation resumes after backend and native server restart', async ({ page }) => {
@@ -19,7 +19,7 @@ test('OpenCode conversation resumes after backend and native server restart', as
   const url = `http://127.0.0.1:${address.port}`
   let process: ChildProcess | undefined
   const start = async () => {
-    process = spawn(path.join(root, 'bin/go-chamber'), ['-addr', `127.0.0.1:${address.port}`, '-data', data, '-rtc-ice', '[]'], {
+    process = spawn(e2eServerBinary, ['-addr', `127.0.0.1:${address.port}`, '-data', data, '-rtc-ice', '[]'], {
       env: { ...globalThis.process.env, PATH: `${path.join(root, 'bin/fakes')}:${globalThis.process.env.PATH}`, FAKEOPENCODE_DATA: path.join(data, 'native') },
       stdio: 'ignore',
     })
@@ -40,7 +40,7 @@ test('OpenCode conversation resumes after backend and native server restart', as
     expect(response.ok()).toBe(true)
     const { id } = await response.json()
     await page.goto(`${url}/s/${id}?token=${token}`)
-    await page.getByLabel('Message').fill('before restart')
+    await page.getByLabel('Message', { exact: true }).fill('before restart')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     await expect(page.getByText('echo: before restart', { exact: true })).toBeVisible()
     await expect(page.locator('.chat-meta .status')).toHaveText('idle')
@@ -48,7 +48,7 @@ test('OpenCode conversation resumes after backend and native server restart', as
     await start()
     await page.reload()
     await expect(page.getByText('echo: before restart', { exact: true })).toBeVisible()
-    await page.getByLabel('Message').fill('after restart')
+    await page.getByLabel('Message', { exact: true }).fill('after restart')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     await expect(page.getByText('echo: after restart', { exact: true })).toBeVisible()
     await expect(page.locator('.item.user', { hasText: 'before restart' })).toHaveCount(1)

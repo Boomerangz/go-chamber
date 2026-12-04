@@ -102,7 +102,7 @@ test('terminal in the session directory', async ({ page }) => {
   await openNewSession(page)
   await page.getByLabel('Working directory').fill(dir)
   await page.getByRole('button', { name: 'New session', exact: true }).click()
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
 
   const panel = page.getByRole('region', { name: 'Terminals' })
   await showAppControls(page)
@@ -125,7 +125,7 @@ test('a shell that fails to open says so at the top of the dock, over its empty 
   await openNewSession(page)
   await page.getByLabel('Working directory').fill(dir)
   await page.getByRole('button', { name: 'New session', exact: true }).click()
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
   await page.route('**/api/terminals', (route) =>
     route.request().method() === 'POST' ? route.fulfill({ status: 500, json: { error: 'pty: out of ptys' } }) : route.fallback(),
   )
@@ -149,7 +149,7 @@ test('ad-hoc terminal docked next to the chat', async ({ page, isMobile }) => {
   await openNewSession(page)
   await page.getByLabel('Working directory').fill(dir)
   await page.getByRole('button', { name: 'New session', exact: true }).click()
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
 
   // Collapsed by default: only the rail shows.
   const rail = page.getByRole('toolbar', { name: 'Dock' })
@@ -161,7 +161,7 @@ test('ad-hoc terminal docked next to the chat', async ({ page, isMobile }) => {
   await screen.click()
   await page.keyboard.type('pwd\n')
   await expect(screen.locator('.xterm-rows')).toContainText(dir)
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
 
   await rail.getByRole('button', { name: 'Collapse dock' }).click()
   await expect(panel).toBeHidden()

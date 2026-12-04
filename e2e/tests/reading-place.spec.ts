@@ -12,11 +12,11 @@ async function newSession(page: Page) {
   // The preceding session's composer can still be visible while creation
   // finishes. Wait for the new route before typing into its composer.
   await expect(page).toHaveURL(new RegExp(`/s/${id}$`))
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
 }
 
 async function say(page: Page, text: string, reply = `echo: ${text.split('\n')[0]}`) {
-  await page.getByLabel('Message').fill(text)
+  await page.getByLabel('Message', { exact: true }).fill(text)
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.item.assistant', { hasText: reply })).toBeVisible()
 }

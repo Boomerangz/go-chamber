@@ -15,7 +15,7 @@ async function startIn(page: Page, cwd: string, text: string, { fail = false } =
   // On a phone the folder sits behind the header's "⋯"; it is there all the same.
   await expect(page.locator('.chat-path', { hasText: cwd })).toBeAttached()
   if (fail) await page.route('**/api/sessions/*/messages', (route) => route.fulfill({ status: 500, body: 'agent unavailable' }))
-  await page.getByLabel('Message').fill(text)
+  await page.getByLabel('Message', { exact: true }).fill(text)
   await page.getByRole('button', { name: 'Send', exact: true }).click()
 }
 
@@ -108,7 +108,7 @@ test('on a phone, Back from a chat returns to the list and notices stay clear of
   await expect(page.getByText('echo: phone back')).toBeVisible()
   await showPane(page, 'Sessions')
   await page.locator('button.session', { hasText: 'phone back' }).first().click()
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
   await page.goBack()
   await expect(page.locator('.sidebar')).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: /^Sessions/ })).toHaveAttribute('aria-pressed', 'true')

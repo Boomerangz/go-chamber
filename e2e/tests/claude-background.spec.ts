@@ -7,7 +7,7 @@ test('Claude follows up after a background command finishes', async ({ page }) =
   await openNewSession(page)
   await page.getByLabel('Working directory').fill('/tmp')
   await page.getByRole('button', { name: 'New session', exact: true }).click()
-  await page.getByLabel('Message').fill('background lifecycle probe')
+  await page.getByLabel('Message', { exact: true }).fill('background lifecycle probe')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.item.assistant', { hasText: 'waiting for background work' })).toBeVisible()
   // A phone keeps the usage line behind the session details.

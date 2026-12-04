@@ -8,11 +8,11 @@ async function newSession(page: Page) {
   await openNewSession(page)
   await page.getByLabel('Working directory').fill('/tmp')
   await page.getByRole('button', { name: 'New session', exact: true }).click()
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
 }
 
 async function say(page: Page, text: string) {
-  await page.getByLabel('Message').fill(text)
+  await page.getByLabel('Message', { exact: true }).fill(text)
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.item.assistant', { hasText: `echo: ${text}` })).toBeVisible()
   await expect(page.locator('.chat-meta .status', { hasText: 'idle' })).toBeVisible()
@@ -24,11 +24,11 @@ test('shows a message on its way and keeps the draft when it fails', async ({ pa
     await new Promise((r) => setTimeout(r, 600))
     await route.fulfill({ status: 500, body: 'agent unavailable' })
   })
-  await page.getByLabel('Message').fill('will not arrive')
+  await page.getByLabel('Message', { exact: true }).fill('will not arrive')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.row-pending', { hasText: 'will not arrive' })).toContainText('sending…')
   await expect(page.locator('.row-pending')).toHaveCount(0)
-  await expect(page.getByLabel('Message')).toHaveValue('will not arrive')
+  await expect(page.getByLabel('Message', { exact: true })).toHaveValue('will not arrive')
 })
 
 test('sends messages typed in quick succession one by one, in order', async ({ page, isMobile }) => {
@@ -44,7 +44,7 @@ test('sends messages typed in quick succession one by one, in order', async ({ p
       await route.continue()
     })
   }
-  const box = page.getByLabel('Message')
+  const box = page.getByLabel('Message', { exact: true })
   try {
     for (const text of ['rapid 1', 'rapid 2', 'rapid 3']) {
       await box.fill(text)
@@ -63,7 +63,7 @@ test('the header and the sessions list show one status', async ({ page, isMobile
   // A session that never ran is idle, not detached.
   await expect(page.locator('.chat-meta .status')).toHaveText('idle')
   await expect(page.locator('.session.active .session-status-detached')).toHaveCount(0)
-  await page.getByLabel('Message').fill('please permission')
+  await page.getByLabel('Message', { exact: true }).fill('please permission')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.chat-meta .status')).toHaveText('waiting for you')
   await expect(page.locator('.chat-meta .status')).toHaveClass(/status-waiting/)
@@ -72,7 +72,7 @@ test('the header and the sessions list show one status', async ({ page, isMobile
 
 test('a draft of several lines gets the whole composer width', async ({ page }) => {
   await newSession(page)
-  const box = page.getByLabel('Message')
+  const box = page.getByLabel('Message', { exact: true })
   const width = async () => {
     const form = (await page.locator('form.composer').boundingBox())!
     const area = (await box.boundingBox())!
@@ -94,7 +94,7 @@ test('a draft of several lines gets the whole composer width', async ({ page }) 
 test('cuts a long command to one line', async ({ page }) => {
   await newSession(page)
   const long = `bash ${'some/rather/long/path/segment '.repeat(12)}`.trim()
-  await page.getByLabel('Message').fill(long)
+  await page.getByLabel('Message', { exact: true }).fill(long)
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   const code = page.locator('.item.command .item-line > code')
   await expect(code).toHaveAttribute('title', `echo ${long}`)
@@ -106,7 +106,7 @@ test('cuts a long command to one line', async ({ page }) => {
 test('keeps Copy off the output on a touch screen', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch screens only')
   await newSession(page)
-  await page.getByLabel('Message').fill('bash it')
+  await page.getByLabel('Message', { exact: true }).fill('bash it')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   const fold = page.locator('.item.command details.item-output')
   await fold.locator('summary').click()
@@ -117,7 +117,7 @@ test('keeps Copy off the output on a touch screen', async ({ page, isMobile }) =
 
 test('a plan tool line says "plan", the plan itself is in the card', async ({ page }) => {
   await newSession(page)
-  await page.getByLabel('Message').fill('make a plan')
+  await page.getByLabel('Message', { exact: true }).fill('make a plan')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.request-title', { hasText: 'Ready to code?' })).toBeVisible()
   await expect(page.locator('.item.tool .item-summary')).toHaveText('plan')
@@ -127,21 +127,21 @@ test('brings sent messages back with ArrowUp', async ({ page }) => {
   await newSession(page)
   await say(page, 'first thing')
   await say(page, 'second thing')
-  await page.getByLabel('Message').focus()
+  await page.getByLabel('Message', { exact: true }).focus()
   await page.keyboard.press('ArrowUp')
-  await expect(page.getByLabel('Message')).toHaveValue('second thing')
+  await expect(page.getByLabel('Message', { exact: true })).toHaveValue('second thing')
   await page.keyboard.press('ArrowUp')
-  await expect(page.getByLabel('Message')).toHaveValue('first thing')
+  await expect(page.getByLabel('Message', { exact: true })).toHaveValue('first thing')
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
-  await expect(page.getByLabel('Message')).toHaveValue('')
+  await expect(page.getByLabel('Message', { exact: true })).toHaveValue('')
 })
 
 test('sends with Enter and breaks lines with Shift+Enter', async ({ page, isMobile }) => {
   test.skip(isMobile, 'on a touch screen Enter is the newline')
   await newSession(page)
-  await expect(page.getByLabel('Message')).toHaveAttribute('placeholder', /↵ send/)
-  const box = page.getByLabel('Message')
+  await expect(page.getByLabel('Message', { exact: true })).toHaveAttribute('placeholder', /↵ send/)
+  const box = page.getByLabel('Message', { exact: true })
   await box.fill('two')
   await box.press('Shift+Enter')
   await box.pressSequentially('lines')
@@ -155,7 +155,7 @@ test('sends with Enter and breaks lines with Shift+Enter', async ({ page, isMobi
 test('keeps Enter a newline on a touch screen', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'touch screens only')
   await newSession(page)
-  const box = page.getByLabel('Message')
+  const box = page.getByLabel('Message', { exact: true })
   await box.fill('a')
   await box.press('Enter')
   await expect(box).toHaveValue('a\n')
@@ -165,12 +165,12 @@ test('keeps Enter a newline on a touch screen', async ({ page, isMobile }) => {
 test('moves focus on after a request is answered', async ({ page, isMobile }) => {
   test.skip(isMobile, 'a phone keeps the keyboard down')
   await newSession(page)
-  await page.getByLabel('Message').fill('please permission')
+  await page.getByLabel('Message', { exact: true }).fill('please permission')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.request-title', { hasText: 'Run command' })).toBeVisible()
   await page.getByRole('button', { name: 'Allow', exact: true }).click()
   await expect(page.locator('.item.assistant', { hasText: /approved: run/ })).toBeVisible()
-  await expect(page.getByLabel('Message')).toBeFocused()
+  await expect(page.getByLabel('Message', { exact: true })).toBeFocused()
 })
 
 test('says live updates paused when the socket drops, and reconnects', async ({ page }) => {
@@ -249,7 +249,7 @@ test('a stop sent while offline says so above the composer, not in its row', asy
     }
   })
   await newSession(page)
-  await page.getByLabel('Message').fill('run a subagent')
+  await page.getByLabel('Message', { exact: true }).fill('run a subagent')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.subagent')).toBeVisible()
   const composer = page.locator('form.composer')
@@ -263,7 +263,7 @@ test('a stop sent while offline says so above the composer, not in its row', asy
 
 test('a running turn keeps its clock across a reload', async ({ page }) => {
   await newSession(page)
-  await page.getByLabel('Message').fill('run a subagent')
+  await page.getByLabel('Message', { exact: true }).fill('run a subagent')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.working-tail')).toContainText(/0:0[3-9]/, { timeout: 6000 })
   await page.reload()
@@ -289,7 +289,7 @@ test('a message sent while the connection is down waits for it', async ({ page }
   drop()
   await expect(page.locator('.live-strip')).toContainText('live updates paused')
   await expect(page.locator('.chat-meta .status')).toHaveClass(/unsettled/)
-  await page.getByLabel('Message').fill('during the outage')
+  await page.getByLabel('Message', { exact: true }).fill('during the outage')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.row-pending', { hasText: 'during the outage' })).toContainText('waits for go-chamber')
   await expect(page.locator('.toast-error')).toHaveCount(0)

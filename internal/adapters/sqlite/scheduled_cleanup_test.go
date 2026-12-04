@@ -20,9 +20,9 @@ type scheduledCleanupProbe struct {
 	seen []app.ScheduledWorktreeCleanup
 }
 
-func TestScheduledCleanupReconcilesWorktreeAlreadyRemovedOnRestart(t *testing.T) {
+func scheduledCleanupProject(t *testing.T) string {
+	t.Helper()
 	ctx := t.Context()
-	store := openTest(t)
 	project := t.TempDir()
 	for _, args := range [][]string{
 		{"init", "-q", "-b", "main"},
@@ -34,6 +34,13 @@ func TestScheduledCleanupReconcilesWorktreeAlreadyRemovedOnRestart(t *testing.T)
 			t.Fatalf("git %v: %v\n%s", args, err, out)
 		}
 	}
+	return project
+}
+
+func TestScheduledCleanupReconcilesWorktreeAlreadyRemovedOnRestart(t *testing.T) {
+	ctx := t.Context()
+	store := openTest(t)
+	project := scheduledCleanupProject(t)
 	gitRepo := git.Repo{}
 	root := t.TempDir()
 	manager := func() *app.Manager {
@@ -79,6 +86,56 @@ func TestScheduledCleanupReconcilesWorktreeAlreadyRemovedOnRestart(t *testing.T)
 	pending, err := store.ScheduledTasks().PendingScheduledWorktreeCleanups(ctx)
 	if err != nil || len(pending) != 0 {
 		t.Fatalf("pending cleanup = %+v, %v", pending, err)
+	}
+}
+
+func TestScheduledCleanupRetainsWorktreeSharedWithAnActiveSession(t *testing.T) {
+	ctx := t.Context()
+	store := openTest(t)
+	project := scheduledCleanupProject(t)
+	manager := app.NewManager(app.ManagerConfig{Repo: store.Sessions(), Bus: hub.New(), Folders: fsys.Reader{}})
+	t.Cleanup(manager.Close)
+	worktrees := app.NewWorktrees(app.WorktreesConfig{
+		Sessions: manager, Git: git.Repo{}, Root: t.TempDir(), Folders: fsys.Reader{},
+	})
+	owner, err := worktrees.CreateFromBranch(ctx, domain.AgentNative, project, "scheduled-shared", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	job := app.ScheduledWorktreeCleanup{
+		RunID: "run-shared", SessionID: owner.ID, Worktree: *owner.Worktree, Status: "waiting",
+	}
+	if err := worktrees.RecordScheduledWorktree(ctx, job.Worktree, job.RunID); err != nil {
+		t.Fatal(err)
+	}
+	nested := filepath.Join(job.Worktree.Path, "src")
+	if err := os.Mkdir(nested, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	reader, err := manager.CreateSession(ctx, domain.AgentNative, nested)
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, detail, err := worktrees.CleanScheduledWorktree(ctx, job)
+	if err != nil || status != "retained" || detail != "another session uses this worktree" {
+		t.Fatalf("cleanup with active reader = %q, %q, %v", status, detail, err)
+	}
+	if _, err := os.Stat(nested); err != nil {
+		t.Fatalf("shared checkout was touched: %v", err)
+	}
+	if _, err := manager.ArchiveSession(ctx, reader.ID); err != nil {
+		t.Fatal(err)
+	}
+	status, detail, err = worktrees.CleanScheduledWorktree(ctx, job)
+	if err != nil || status != "removed" || detail != "" {
+		t.Fatalf("cleanup with archived reader = %q, %q, %v", status, detail, err)
+	}
+	if _, err := os.Stat(job.Worktree.Path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("removed checkout stat: %v", err)
+	}
+	stored, err := store.Sessions().Get(ctx, owner.ID)
+	if err != nil || stored.Worktree == nil || !stored.Worktree.Removed {
+		t.Fatalf("stored session = %+v, %v", stored, err)
 	}
 }
 

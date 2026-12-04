@@ -1,17 +1,40 @@
-import { expect, test } from '@playwright/test'
+import { expect, test as base } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
 import { token } from '../playwright.config'
 import { showPane } from './pane'
 
-test('saves a project note from a message and returns to the exact older reply', async ({ page }, info) => {
-  const project = info.outputPath('message-notes')
-  await mkdir(project, { recursive: true })
-  const headers = { Authorization: `Bearer ${token}` }
-  const start = async () => {
-    const response = await page.request.post('/api/sessions', { headers, data: { agent: 'native', cwd: project } })
-    expect(response.ok()).toBe(true)
-    return (await response.json()).id as string
-  }
+const test = base.extend<{ start: () => Promise<string> }>({
+  start: async ({ request }, use, info) => {
+    const project = info.outputPath('message-notes')
+    await mkdir(project, { recursive: true })
+    const headers = { Authorization: `Bearer ${token}` }
+    const sessions: string[] = []
+    await use(async () => {
+      const response = await request.post('/api/sessions', { headers, data: { agent: 'native', cwd: project } })
+      expect(response.ok()).toBe(true)
+      const { id } = await response.json() as { id: string }
+      sessions.push(id)
+      return id
+    })
+
+    // The server is shared by every spec, even though browser contexts are isolated.
+    for (const id of sessions) {
+      await expect.poll(async () => (await request.delete(`/api/sessions/${id}`, { headers })).status(), {
+        message: `Delete test session ${id} once its turn settles`,
+      }).toBe(204)
+    }
+    const folder = encodeURIComponent(project)
+    const notes = await request.get(`/api/project-knowledge?folder=${folder}`, { headers })
+    expect(notes.ok()).toBe(true)
+    const { entries } = await notes.json() as { entries: { id: string; revision: number }[] }
+    for (const { id, revision } of entries) {
+      const deleted = await request.delete(`/api/project-knowledge/${id}?folder=${folder}&revision=${revision}`, { headers })
+      expect(deleted.status()).toBe(204)
+    }
+  },
+})
+
+test('saves a project note from a message and returns to the exact older reply', async ({ page, start }) => {
   const source = await start()
   const other = await start()
   await page.goto(`/s/${source}?token=${token}`)

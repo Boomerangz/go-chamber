@@ -7,7 +7,7 @@ async function newSession(page: Page) {
   await openNewSession(page)
   await page.getByLabel('Working directory').fill('/tmp')
   await page.getByRole('button', { name: 'New session', exact: true }).click()
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
 }
 
 // The fake agent echoes the message back, so the reply is this markdown.
@@ -31,7 +31,7 @@ test('a reply with a heading, a table and images fits the column', async ({ page
     if (r.url().includes('example.invalid')) remote.push(r.url())
   })
   await newSession(page)
-  await page.getByLabel('Message').fill(REPLY)
+  await page.getByLabel('Message', { exact: true }).fill(REPLY)
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   const reply = page.locator('.item.assistant', { hasText: 'echo: report' })
   await expect(reply.locator('table')).toBeVisible()
@@ -113,7 +113,7 @@ function tableFit(page: Page, name = 'table') {
 test('a three-column table with a long path reads on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 })
   await newSession(page)
-  await page.getByLabel('Message').fill(TABLE)
+  await page.getByLabel('Message', { exact: true }).fill(TABLE)
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.item.assistant', { hasText: 'echo: table' }).locator('table')).toBeVisible()
   for (const width of [390, 360]) {
@@ -146,7 +146,7 @@ const PLAIN = [
 test('a table whose first column holds a plain-text path reads on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 })
   await newSession(page)
-  await page.getByLabel('Message').fill(PLAIN)
+  await page.getByLabel('Message', { exact: true }).fill(PLAIN)
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   const reply = page.locator('.item.assistant', { hasText: 'echo: plain paths' })
   await expect(reply.locator('table')).toBeVisible()
@@ -171,7 +171,7 @@ test('a wide table fades at the edge it scrolls toward', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 })
   await newSession(page)
   const wide = ['wide', '', '| a | b | c | d | e | f |', '|---|---|---|---|---|---|', '| alpha | bravo | charlie | delta | echo-echo | foxtrot |'].join('\n')
-  await page.getByLabel('Message').fill(wide)
+  await page.getByLabel('Message', { exact: true }).fill(wide)
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   const box = page.locator('.item.assistant', { hasText: 'echo: wide' }).locator('.md-table')
   await expect(box).toHaveAttribute('data-fade', 'end')
@@ -185,7 +185,7 @@ test('a wide table fades at the edge it scrolls toward', async ({ page }) => {
 // list and the chat header show no markdown syntax.
 test('a session named from a markdown message reads plain', async ({ page }) => {
   await newSession(page)
-  await page.getByLabel('Message').fill('Plan the **auth refactor** in `internal/app`')
+  await page.getByLabel('Message', { exact: true }).fill('Plan the **auth refactor** in `internal/app`')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.item.assistant', { hasText: 'echo: Plan' })).toBeVisible()
   await expect(page.locator('.chat-heading h2')).toHaveText('Plan the auth refactor in internal/app')

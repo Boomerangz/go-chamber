@@ -22,7 +22,7 @@ test('what waits for the owner shows on the Agents tab in another mode', async (
   const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'gc-wait-')))
   const { id } = (await (await page.request.post('/api/sessions', { headers, data: { agent: 'claude', cwd: dir } })).json()) as { id: string }
   await page.goto(`/s/${id}?token=${token}`)
-  await page.getByLabel('Message').fill('ask me something')
+  await page.getByLabel('Message', { exact: true }).fill('ask me something')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('legend', { hasText: 'Which option should we use?' })).toBeVisible()
   const agents = page.getByRole('radio', { name: 'Agents', exact: true })
@@ -52,11 +52,11 @@ test('on a phone, Back from Changes returns to the chat', async ({ page, isMobil
   const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'gc-back-')))
   const { id } = (await (await page.request.post('/api/sessions', { headers, data: { agent: 'claude', cwd: dir } })).json()) as { id: string }
   await page.goto(`/s/${id}?token=${token}`)
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
   await page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: /^Changes/ }).click()
   await expect(page.getByRole('region', { name: 'Changes' })).toBeVisible()
   await page.goBack()
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
   await expect(page).toHaveURL(new RegExp(`/s/${id}`))
 })
 

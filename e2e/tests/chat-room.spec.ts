@@ -15,7 +15,7 @@ async function startSession(page: Page) {
   await openNewSession(page)
   await page.getByLabel('Working directory').fill(dir)
   await page.getByRole('button', { name: 'New session', exact: true }).click()
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
 }
 
 // usable says the chat is at least CHAT_MIN wide and Send is the element

@@ -2,11 +2,14 @@ package sqlite
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/igorzygin/go-chamber/internal/adapters/hub"
 	"github.com/igorzygin/go-chamber/internal/app"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
@@ -268,6 +271,100 @@ func TestCronScheduledTaskDispatchesAndPersistsTheNextOccurrence(t *testing.T) {
 	monday := friday.AddDate(0, 0, 3)
 	if err != nil || !persisted.NextAt.Equal(monday) || persisted.Schedule.Cron != schedule.Cron || persisted.Schedule.Timezone != schedule.Timezone {
 		t.Fatalf("persisted schedule = %+v, %v, want next occurrence %s", persisted, err, monday)
+	}
+}
+
+func TestScheduledTaskEditsKeepTheLastValidSchedule(t *testing.T) {
+	ctx := t.Context()
+	repo := openTest(t).ScheduledTasks()
+	now := time.Date(2026, 12, 4, 8, 0, 0, 0, time.UTC)
+	service := app.NewScheduledTasks(repo, nil, nil, func() time.Time { return now })
+	input := app.ScheduledTaskInput{
+		Name: "Report", Prompt: "Review the latest report", Enabled: true,
+		Schedule: domain.TaskSchedule{Kind: "once", At: now.Add(time.Hour)},
+	}
+	original, err := service.Save(ctx, "", input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edit := input
+	edit.Schedule.At = now.Add(2 * time.Hour)
+	updated, err := service.Save(ctx, original.ID, edit)
+	if err != nil || updated.Revision != original.Revision+1 || !updated.NextAt.Equal(edit.Schedule.At) {
+		t.Fatalf("updated task = %+v, %v", updated, err)
+	}
+	for _, tc := range []struct {
+		name   string
+		change func(*app.ScheduledTaskInput)
+		want   error
+	}{
+		{"base without worktree", func(in *app.ScheduledTaskInput) { in.BaseBranch = "main" }, app.ErrInvalidScheduledTask},
+		{"unknown agent", func(in *app.ScheduledTaskInput) { in.Agent = "unknown" }, app.ErrInvalidScheduledTask},
+		{"invalid model", func(in *app.ScheduledTaskInput) { in.Model = "invalid model" }, domain.ErrInvalidModel},
+		{"goal with negative budget", func(in *app.ScheduledTaskInput) { in.Goal, in.TokenBudget = true, -1 }, app.ErrInvalidScheduledTask},
+		{"goal with oversized objective", func(in *app.ScheduledTaskInput) {
+			in.Goal, in.Prompt = true, strings.Repeat("a", domain.GoalObjectiveLimit+1)
+		}, app.ErrInvalidScheduledTask},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			invalid := edit
+			tc.change(&invalid)
+			if _, err := service.Save(ctx, original.ID, invalid); !errors.Is(err, tc.want) {
+				t.Fatalf("invalid change = %v, want %v", err, tc.want)
+			}
+		})
+	}
+	if _, err := service.Save(ctx, "missing", edit); !errors.Is(err, app.ErrScheduledTaskMissing) {
+		t.Fatalf("update missing task = %v", err)
+	}
+	if err := service.Delete(ctx, "missing"); !errors.Is(err, app.ErrScheduledTaskMissing) {
+		t.Fatalf("delete missing task = %v", err)
+	}
+	stored, err := repo.GetScheduledTask(ctx, original.ID)
+	if err != nil || stored.Revision != updated.Revision || !stored.NextAt.Equal(updated.NextAt) {
+		t.Fatalf("invalid edits changed schedule: %+v, %v", stored, err)
+	}
+}
+
+func TestScheduledTaskNeverQueuesWorkInAMovedSession(t *testing.T) {
+	ctx := t.Context()
+	store := openTest(t)
+	target, err := domain.NewSession("moved", domain.AgentNative, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Sessions().Save(ctx, target.Snapshot()); err != nil {
+		t.Fatal(err)
+	}
+	manager := app.NewManager(app.ManagerConfig{Repo: store.Sessions(), Bus: hub.New()})
+	t.Cleanup(manager.Close)
+	queue := app.NewMessageQueue(ctx, manager, store.MessageQueue())
+	now := time.Date(2026, 12, 4, 8, 0, 0, 0, time.UTC)
+	repo := store.ScheduledTasks()
+	service := app.NewScheduledTasks(repo, nil, nil, func() time.Time { return now }).WithMessageQueue(queue)
+	task := app.ScheduledTask{ID: "pinned-prompt", ScheduledTaskInput: app.ScheduledTaskInput{
+		Name: "Report", Prompt: "Review files from this project", Cwd: t.TempDir(), TargetSessionID: target.ID(),
+		Schedule: domain.TaskSchedule{Kind: "once", At: now.Add(time.Hour)},
+	}}
+	if err := repo.SaveScheduledTask(ctx, task); err != nil {
+		t.Fatal(err)
+	}
+	run, err := service.RunNow(ctx, task.ID, "")
+	if err != nil || run.Status != "failed" || !run.ExistingSession || !strings.Contains(run.Error, "the target session moved") {
+		t.Fatalf("run for a moved target = %+v, %v", run, err)
+	}
+	if runs, err := service.Runs(ctx, task.ID); err != nil || len(runs) != 1 || runs[0].ID != run.ID || runs[0].Status != run.Status {
+		t.Fatalf("stored runs = %+v, %v", runs, err)
+	}
+	if messages, err := queue.List(ctx, target.ID()); err != nil || len(messages) != 0 {
+		t.Fatalf("the wrong project received a message: %+v, %v", messages, err)
+	}
+	if err := service.Delete(ctx, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	withoutQueue := app.NewScheduledTasks(repo, nil, nil, func() time.Time { return now })
+	if _, err := withoutQueue.Save(ctx, "", task.ScheduledTaskInput); !errors.Is(err, app.ErrInvalidScheduledTask) {
+		t.Fatalf("target schedule accepted without a queue: %v", err)
 	}
 }
 

@@ -132,7 +132,7 @@ test('a branch a removed worktree kept is continued on from the new-session form
   await expect(hint).toHaveText(`Branch ${wt.branch} already exists`)
   await expect(go).toBeVisible()
   await go.click()
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
   const id = new URL(page.url()).pathname.split('/').pop()!
   const session = (await (await page.request.get(`/api/sessions/${id}`, { headers })).json()) as Made
   expect(session.id).not.toBe(made.id)

@@ -39,7 +39,7 @@ test('opening a session low in a long list leaves the page where it is', async (
   }
   await page.goto(`/?token=${token}`)
   await page.goto(`/s/${ids[0]}`)
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
   const page_ = () => page.evaluate(() => ({ top: document.scrollingElement!.scrollTop, over: document.scrollingElement!.scrollHeight - innerHeight }))
   expect(await page_()).toEqual({ top: 0, over: 0 })
   await page.mouse.move(200, 20)
@@ -57,7 +57,7 @@ test('on a phone, two-digit turn numbers keep the messages aligned', async ({ pa
   await page.getByLabel('Working directory').fill('/tmp')
   await page.getByRole('button', { name: 'New session', exact: true }).click()
   for (let n = 1; n <= 10; n++) {
-    await page.getByLabel('Message').fill(`align ${n}`)
+    await page.getByLabel('Message', { exact: true }).fill(`align ${n}`)
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     await expect(page.locator('.item.assistant', { hasText: `echo: align ${n}` })).toBeVisible()
   }

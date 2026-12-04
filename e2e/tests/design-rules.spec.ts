@@ -15,11 +15,11 @@ async function newSession(page: Page) {
   await openNewSession(page)
   await page.getByLabel('Working directory').fill('/tmp')
   await page.getByRole('button', { name: 'New session', exact: true }).click()
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
 }
 
 async function say(page: Page, text: string) {
-  await page.getByLabel('Message').fill(text)
+  await page.getByLabel('Message', { exact: true }).fill(text)
   await page.getByRole('button', { name: 'Send', exact: true }).click()
 }
 
@@ -201,29 +201,34 @@ test('a count on a mode tab moves no tab', async ({ page, isMobile }) => {
   test.skip(isMobile, 'the centred desktop switch')
   await page.addInitScript(() => Object.defineProperty(window, 'RTCPeerConnection', { value: undefined }))
   const term = await page.request.post('/api/terminals', { headers, data: { cwd: '/tmp', cols: 80, rows: 24 } })
+  expect(term.ok()).toBe(true)
   const { id } = (await term.json()) as { id: string }
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto(`/?token=${token}`)
-  const modes = page.getByRole('radiogroup', { name: 'Mode' })
-  await expect(modes.locator('.count')).toBeVisible()
-  const labels = () =>
-    page.evaluate(() =>
-      [...document.querySelectorAll('.mode-switch [role="radio"]')].map((b) => {
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`/?token=${token}`)
+    const modes = page.getByRole('radiogroup', { name: 'Mode' })
+    await expect(modes.locator('.count')).toBeVisible()
+    const { counted, uncounted } = await modes.evaluate((element) => {
+      const labels = () => [...element.querySelectorAll('[role="radio"]')].map((b) => {
         const r = document.createRange()
         r.selectNodeContents(b.firstChild!)
         return Math.round(r.getBoundingClientRect().left)
-      }),
-    )
-  const counted = await labels()
-  await page.addStyleTag({ content: '.mode-switch .count, .mode-switch .badge { display: none !important; }' })
-  expect(await labels()).toEqual(counted)
-  // and the count stays on its own tab
-  await page.addStyleTag({ content: '.mode-switch .count { display: inline-grid !important; }' })
-  const tab = await box(modes.getByRole('radio', { name: /^Terminal/ }))
-  const count = await box(modes.locator('.count'))
-  expect(count.left).toBeGreaterThanOrEqual(tab.left)
-  expect(count.right).toBeLessThanOrEqual(tab.right + 0.5)
-  await page.request.delete(`/api/terminals/${id}`, { headers })
+      })
+      // Compare in the same frame so a live update to the adjacent toolbar cannot shift both measurements.
+      const counted = labels()
+      const style = document.createElement('style')
+      style.textContent = '.mode-switch .count, .mode-switch .badge { display: none !important; }'
+      document.head.append(style)
+      try { return { counted, uncounted: labels() } } finally { style.remove() }
+    })
+    expect(uncounted).toEqual(counted)
+    const tab = await box(modes.getByRole('radio', { name: /^Terminal/ }))
+    const count = await box(modes.locator('.count'))
+    expect(count.left).toBeGreaterThanOrEqual(tab.left)
+    expect(count.right).toBeLessThanOrEqual(tab.right + 0.5)
+  } finally {
+    await page.request.delete(`/api/terminals/${id}`, { headers })
+  }
 })
 
 test('"No changes" lines up with the CHANGES label', async ({ page, isMobile }) => {
@@ -236,7 +241,7 @@ test('"No changes" lines up with the CHANGES label', async ({ page, isMobile }) 
   await openNewSession(page)
   await page.getByLabel('Working directory').fill(repo)
   await page.getByRole('button', { name: 'New session', exact: true }).click()
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
   await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: /^Changes/ }).click()
   const panel = page.getByRole('region', { name: 'Changes' })
   const none = panel.getByText('No changes', { exact: true })
@@ -377,7 +382,7 @@ test('an arriving request draws its rule; an open one does not', async ({ page }
   await openNewSession(page)
   await page.getByLabel('Working directory').fill(dir)
   await page.getByRole('button', { name: 'New session', exact: true }).click()
-  await page.getByLabel('Message').fill('please permission')
+  await page.getByLabel('Message', { exact: true }).fill('please permission')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   const slot = page.locator('.request-slot').first()
   await expect(slot).toHaveAttribute('data-arriving')

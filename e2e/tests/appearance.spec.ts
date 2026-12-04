@@ -9,8 +9,8 @@ test('Settings set the sheet, the colour scheme, the transcript size and its wid
   await openNewSession(page)
   await page.getByLabel('Working directory').fill('/tmp')
   await page.getByRole('button', { name: 'New session', exact: true }).click()
-  await expect(page.getByLabel('Message')).toBeVisible()
-  await page.getByLabel('Message').fill('hello')
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
+  await page.getByLabel('Message', { exact: true }).fill('hello')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   const reply = page.locator('.item.assistant', { hasText: 'echo: hello' })
   await expect(reply).toBeVisible()
@@ -21,7 +21,7 @@ test('Settings set the sheet, the colour scheme, the transcript size and its wid
   const before = { size: await size(), width: await width() }
 
   await showPane(page, 'Sessions')
-  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await page.getByRole('radio', { name: 'Dark' }).click()
   await page.getByRole('radio', { name: /Nord/ }).click()
   await page.getByRole('radio', { name: 'Color', exact: true }).click()

@@ -19,7 +19,7 @@ test('a session whose folder is gone says so in the composer’s place and can b
   const cwd = newFolder(`gone-${info.project.name}`)
   const made = (await (await page.request.post('/api/sessions', { headers, data: { agent: 'claude', cwd } })).json()) as { id: string }
   await page.goto(`/s/${made.id}?token=${token}`)
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
   // Other tests can invalidate the shared list while this folder disappears.
   // Hold those refreshes until the send itself has reported the missing folder,
   // so this scenario exercises the send-error path rather than the list path.
@@ -39,18 +39,18 @@ test('a session whose folder is gone says so in the composer’s place and can b
   // Sent from the open chat, the composer gives way; no notice is raised.
   const gone = page.getByRole('group', { name: 'Folder gone' })
   try {
-    await page.getByLabel('Message').fill('hello?')
+    await page.getByLabel('Message', { exact: true }).fill('hello?')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     await expect(gone).toContainText('no longer exists')
   } finally { releaseLists() }
-  await expect(page.getByLabel('Message')).toHaveCount(0)
+  await expect(page.getByLabel('Message', { exact: true })).toHaveCount(0)
   await expect(page.locator('.toast-error')).toHaveCount(0)
   expect(await gone.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
 
   // A reload knows it from the list.
   await page.reload()
   await expect(gone).toBeVisible()
-  await expect(page.getByLabel('Message')).toHaveCount(0)
+  await expect(page.getByLabel('Message', { exact: true })).toHaveCount(0)
   await gone.getByRole('button', { name: 'Archive' }).click()
   await expect(gone.getByRole('button', { name: 'Archive' })).toHaveCount(0)
   await expect(gone).toBeVisible()
@@ -129,7 +129,7 @@ test('a new session in a folder that was never there is refused under the folder
   await expect(page.locator('.toast-error', { hasText: 'database is locked' })).toBeVisible()
   await page.unroute('**/api/sessions')
   await page.getByRole('button', { name: 'New session', exact: true }).click()
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
   await expect(page.locator('.toast-error')).toHaveCount(0)
 })
 

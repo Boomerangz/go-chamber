@@ -8,7 +8,7 @@ test('a reload keeps the open session and terminal, Back returns', async ({ page
   await openNewSession(page)
   await page.getByLabel('Working directory').fill('/tmp')
   await page.getByRole('button', { name: 'New session', exact: true }).click()
-  await page.getByLabel('Message').fill(text)
+  await page.getByLabel('Message', { exact: true }).fill(text)
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.getByText(`echo: ${text}`)).toBeVisible()
   await expect(page).toHaveURL(/\/s\/[^/]+$/)

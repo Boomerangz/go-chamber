@@ -59,7 +59,7 @@ test('a session whose worktree is removed stays in its repository, read-only, an
   // The composer gives way to what is left and where to go on.
   const gone = page.getByRole('group', { name: 'Worktree removed' })
   await expect(gone).toContainText(`branch ${worktree.branch} kept in app`)
-  await expect(page.getByLabel('Message')).toHaveCount(0)
+  await expect(page.getByLabel('Message', { exact: true })).toHaveCount(0)
   // Its actions fit, a phone's width included.
   expect(await gone.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
   // The header still reads as the repository and its branch.
@@ -86,7 +86,7 @@ test('a session whose worktree is removed stays in its repository, read-only, an
   // The conversation goes on in a fork in the repository.
   await showPane(page, 'Chat')
   await page.getByRole('button', { name: 'Fork into app' }).click()
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
   await expect(page).not.toHaveURL(new RegExp(id))
   const forkId = new URL(page.url()).pathname.split('/').pop()!
   const fork = (await (await page.request.get(`/api/sessions/${forkId}`, { headers })).json()) as { cwd: string; worktree?: unknown }
@@ -133,7 +133,7 @@ test('a fork of a removed worktree names the commits its branch still holds', as
 
   await page.goto(`/s/${id}?token=${token}`)
   await page.getByRole('button', { name: 'Fork into app' }).click()
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
   const note = page.getByRole('status', { name: 'Unmerged branch' })
   await expect(note).toContainText(`Branch ${worktree.branch} has 1 commit not in main`)
   await expect(note.locator('.unmerged-cmd')).toHaveText(`git -C ${repo} merge ${worktree.branch}`)
@@ -143,7 +143,7 @@ test('a fork of a removed worktree names the commits its branch still holds', as
   // Merged, it has nothing more to say.
   execFileSync('git', ['merge', '-q', worktree.branch], { cwd: repo, env })
   await page.reload()
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
   await expect(note).toHaveCount(0)
 })
 
@@ -240,7 +240,7 @@ test('the branch field previews its branch, refuses in place, and unticks once s
 
   await branch.fill(`fresh-${info.project.name}`)
   await page.getByRole('button', { name: 'New session', exact: true }).click()
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
   await showPane(page, 'Sessions')
   await openNewSession(page)
   await expect(page.getByRole('checkbox', { name: /In a new worktree/ })).not.toBeChecked()

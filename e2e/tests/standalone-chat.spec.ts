@@ -64,7 +64,7 @@ test('settings give Chats their own model and reasoning', async ({ page, isMobil
       native: { model: 'openrouter:test/native', effort: 'medium' },
     })))
     await page.goto(`/?token=${token}`)
-    await page.getByRole('button', { name: 'Settings' }).click()
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
     const settings = page.getByRole('dialog', { name: 'Settings' })
     const defaults = settings.getByRole('region', { name: 'Chat defaults', exact: true })
     await expect(defaults.getByRole('combobox', { name: 'Agent', exact: true })).toHaveValue('native')
@@ -74,7 +74,7 @@ test('settings give Chats their own model and reasoning', async ({ page, isMobil
     saved = true
     await expect(defaults.getByRole('status')).toHaveText('Chat defaults saved')
     await page.reload()
-    await page.getByRole('button', { name: 'Settings' }).click()
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
     await expect(defaults.getByRole('combobox', { name: 'Model', exact: true })).toHaveValue('openrouter:test/reviewer')
     await expect(defaults.getByRole('combobox', { name: 'Reasoning effort', exact: true })).toHaveValue('high')
     await settings.getByRole('button', { name: 'Close', exact: true }).click()

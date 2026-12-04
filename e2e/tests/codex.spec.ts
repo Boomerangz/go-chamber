@@ -9,19 +9,19 @@ async function newCodexSession(page: import('@playwright/test').Page, cwd = '/tm
   await page.getByRole('radio', { name: 'Codex' }).click()
   await page.getByLabel('Working directory').fill(cwd)
   await page.getByRole('button', { name: 'New session', exact: true }).click()
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
 }
 
 test('streams a codex app-server reply', async ({ page }) => {
   await newCodexSession(page)
-  await page.getByLabel('Message').fill('hello codex')
+  await page.getByLabel('Message', { exact: true }).fill('hello codex')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.item.assistant', { hasText: 'echo: hello codex' })).toBeVisible()
 })
 
 test('approves a codex command execution', async ({ page }) => {
   await newCodexSession(page)
-  await page.getByLabel('Message').fill('please permission')
+  await page.getByLabel('Message', { exact: true }).fill('please permission')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
 
   await expect(page.locator('.request-title', { hasText: 'please permission' })).toBeVisible()
@@ -33,7 +33,7 @@ test('approves a codex command execution', async ({ page }) => {
 // command it held reads stopped and the turn says it was stopped.
 test('stops a codex turn that waits for an approval', async ({ page }) => {
   await newCodexSession(page)
-  await page.getByLabel('Message').fill('please permission to stop')
+  await page.getByLabel('Message', { exact: true }).fill('please permission to stop')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.request-title', { hasText: 'please permission to stop' })).toBeVisible()
   const composer = page.locator('form.composer')
@@ -43,14 +43,14 @@ test('stops a codex turn that waits for an approval', async ({ page }) => {
   await expect(page.locator('.turn-foot .stop-kw')).toHaveText('turn stopped')
   await expect(page.locator('.item .stop-tag').first()).toHaveText('stopped')
   // The next turn starts clean, with its own reply.
-  await page.getByLabel('Message').fill('hello again')
+  await page.getByLabel('Message', { exact: true }).fill('hello again')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.item.assistant', { hasText: 'echo: hello again' })).toBeVisible()
 })
 
 test('answers a codex requestUserInput question', async ({ page }) => {
   await newCodexSession(page)
-  await page.getByLabel('Message').fill('ask me')
+  await page.getByLabel('Message', { exact: true }).fill('ask me')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
 
   await expect(page.locator('legend', { hasText: 'Which option should we use?' })).toBeVisible()
@@ -79,13 +79,13 @@ test('switches who reviews codex approvals', async ({ page }, info) => {
   await expect(reviewer).toHaveValue('')
 
   await reviewer.selectOption('auto_review')
-  await page.getByLabel('Message').fill('auto permission run')
+  await page.getByLabel('Message', { exact: true }).fill('auto permission run')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.item.assistant', { hasText: 'auto-approved: auto permission run' })).toBeVisible()
   await expect(page.locator('.request-title', { hasText: 'auto permission run' })).toHaveCount(0)
 
   await reviewer.selectOption('user')
-  await page.getByLabel('Message').fill('manual permission run')
+  await page.getByLabel('Message', { exact: true }).fill('manual permission run')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.request-title', { hasText: 'manual permission run' })).toBeVisible()
   await page.getByRole('button', { name: 'Allow', exact: true }).click()

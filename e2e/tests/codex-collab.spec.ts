@@ -8,9 +8,9 @@ test('shows a codex collab subagent as a child session', async ({ page }) => {
   await page.getByRole('radio', { name: 'Codex' }).click()
   await page.getByLabel('Working directory').fill('/tmp')
   await page.getByRole('button', { name: 'New session', exact: true }).click()
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
 
-  await page.getByLabel('Message').fill('start collab')
+  await page.getByLabel('Message', { exact: true }).fill('start collab')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   // The parent's line says what the child was asked; that is no output.
   const line = page.locator('.item.subagent').first()

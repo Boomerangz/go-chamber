@@ -14,7 +14,7 @@ async function newSession(page: Page, agent: 'Claude' | 'Codex') {
   await page.getByRole('radio', { name: agent }).click()
   await page.getByLabel('Working directory').fill(dir)
   await page.getByRole('button', { name: 'New session', exact: true }).click()
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
 }
 
 for (const agent of ['Claude', 'Codex'] as const) {
@@ -26,7 +26,7 @@ for (const agent of ['Claude', 'Codex'] as const) {
     await expect(chip).toBeVisible()
     await expect.poll(() => chip.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1)
 
-    await page.getByLabel('Message').fill('describe')
+    await page.getByLabel('Message', { exact: true }).fill('describe')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     await expect(page.locator('.item.assistant', { hasText: /\[image (image\/png )?\d+ bytes\] describe/ })).toBeVisible()
     await expect(page.locator('.item.user img')).toBeVisible()

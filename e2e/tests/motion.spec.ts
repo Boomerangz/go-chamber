@@ -16,9 +16,9 @@ test('works without motion: items appear and an answered request leaves', async 
   await openNewSession(page)
   await page.getByLabel('Working directory').fill('/tmp')
   await page.getByRole('button', { name: 'New session', exact: true }).click()
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
 
-  await page.getByLabel('Message').fill(text)
+  await page.getByLabel('Message', { exact: true }).fill(text)
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.getByLabel('Turn 1')).toBeVisible()
   await expect(page.locator('.request-title', { hasText: 'Run command' })).toBeVisible()
@@ -47,7 +47,7 @@ test('marks what arrived since the session was last open', async ({ page }, info
     await expect(page.locator('.chat-hint')).toBeVisible()
   }
   await open(dir)
-  await page.getByLabel('Message').fill(text)
+  await page.getByLabel('Message', { exact: true }).fill(text)
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.request-title', { hasText: 'Run command' })).toBeVisible()
   await expect(page.locator('.unseen-mark')).toHaveCount(0)

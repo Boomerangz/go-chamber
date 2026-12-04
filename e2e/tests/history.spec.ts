@@ -12,7 +12,7 @@ test('opens a conversation started in a terminal and continues it', async ({ pag
   await page.getByRole('button', { name: new RegExp(`Started in a terminal \\(${proj}\\)`) }).click()
 
   await expect(page.getByText(`answered in the terminal ${proj}`)).toBeVisible()
-  await page.getByLabel('Message').fill(`and now here ${proj}`)
+  await page.getByLabel('Message', { exact: true }).fill(`and now here ${proj}`)
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.getByText(`echo: and now here ${proj}`)).toBeVisible()
 })

@@ -1,20 +1,45 @@
 #!/usr/bin/env bash
-# Enforces coverage thresholds from CLAUDE.md on a Go coverprofile.
-# Usage: scripts/coverage-gate [coverage.out]
+# Enforces coverage thresholds on Go coverprofiles from the same sources.
+# Usage: scripts/coverage-gate [coverage.out [browser.out ...]]
 set -euo pipefail
-profile="${1:-coverage.out}"
+if (( $# == 0 )); then set -- coverage.out; fi
+for profile in "$@"; do
+  if [[ ! -s "$profile" ]]; then
+    printf 'empty coverage profile: %s\n' "$profile" >&2
+    exit 2
+  fi
+done
 module="$(go list -m)"
 
 awk -v mod="$module/" '
-  NR == 1 { next }                                   # "mode:" header
+  function invalid(message) {
+    printf "%s: %s\n", message, profile > "/dev/stderr"
+    malformed = 1
+  }
+  FNR == 1 {
+    if (profile != "" && !blocks) invalid("empty coverage profile")
+    profile = FILENAME; blocks = 0
+    if ($0 !~ /^mode: (set|count|atomic)$/) invalid("invalid coverage header")
+    next
+  }
   {
-    split($1, a, ":"); file = a[1]; sub(mod, "", file)
+    if (NF != 3 || $1 !~ /:[0-9]+\.[0-9]+,[0-9]+\.[0-9]+$/ || $2 !~ /^[0-9]+$/ || $3 !~ /^[0-9]+$/) {
+      invalid("invalid coverage record")
+      next
+    }
+    blocks++
+    split($1, a, ":"); file = a[1]
+    if (index(file, mod) == 1) file = substr(file, length(mod) + 1)
     if (file ~ /^(cmd|testutil|scripts|web)\// || file ~ /\/apptest\//) next
     n = split(file, parts, "/"); pkg = parts[1]
     for (i = 2; i < n; i++) pkg = pkg "/" parts[i]
-    key = file ":" $1                                # dedupe blocks across profiles
-    if (key in seen) { if ($3 > 0 && !hit[key]) { hit[key] = 1; cov[pkg] += $2; tc += $2 }; next }
-    seen[key] = 1; hit[key] = ($3 > 0)
+    key = file ":" a[2]
+    if (key in weights) {
+      if (weights[key] != $2) invalid("inconsistent statement count for " key)
+      if ($3 > 0 && !hit[key]) { hit[key] = 1; cov[pkg] += $2; tc += $2 }
+      next
+    }
+    weights[key] = $2; hit[key] = ($3 > 0)
     tot[pkg] += $2; tt += $2
     if ($3 > 0) { cov[pkg] += $2; tc += $2 }
   }
@@ -25,6 +50,8 @@ awk -v mod="$module/" '
     return 85
   }
   END {
+    if (!blocks || !tt) invalid("empty coverage profile")
+    if (malformed) exit 2
     fail = 0
     for (p in tot) {
       pct = tot[p] ? 100 * cov[p] / tot[p] : 100
@@ -38,4 +65,4 @@ awk -v mod="$module/" '
     if (!ok) fail = 1
     exit fail
   }
-' "$profile"
+' "$@"

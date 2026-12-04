@@ -5,7 +5,7 @@ import { createServer } from 'node:net'
 import path from 'node:path'
 import fs from 'node:fs'
 import os from 'node:os'
-import { token } from '../playwright.config'
+import { e2eServerBinary, token } from '../playwright.config'
 import { showPane } from './pane'
 
 // The owner works from a laptop and a phone at once: what they read on one
@@ -24,7 +24,7 @@ const test = base.extend<{ chime: { url: string; request: APIRequestContext } }>
     const { port } = probe.address() as { port: number }
     await new Promise<void>((resolve) => probe.close(() => resolve()))
     const url = `http://127.0.0.1:${port}`
-    const server = spawn(path.resolve('../bin/go-chamber'), ['-addr', `127.0.0.1:${port}`, '-data', dir, '-tmux=false', '-rtc-ice', '[]'], {
+    const server = spawn(e2eServerBinary, ['-addr', `127.0.0.1:${port}`, '-data', dir, '-tmux=false', '-rtc-ice', '[]'], {
       env: { ...process.env, PATH: `${path.resolve('../bin/fakes')}:${process.env.PATH}`, CLAUDE_CONFIG_DIR: path.join(dir, 'claude') }, stdio: 'ignore',
     })
     try {
@@ -75,7 +75,7 @@ test('what the owner read on one device is not new on the other', async ({ page,
   const phoneContext = await browser.newContext({ ...devices['Pixel 7'] })
   const phone = await phoneContext.newPage()
   await phone.goto(`/s/${shared}?token=${token}`)
-  await phone.getByLabel('Message').fill(title)
+  await phone.getByLabel('Message', { exact: true }).fill(title)
   await phone.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(phone.locator('.item.assistant', { hasText: `echo: ${title}` })).toBeVisible()
   await expect.poll(() => looked(page.request, shared)).toBe(true)

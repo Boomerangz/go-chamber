@@ -24,7 +24,7 @@ test('Native starts a fresh goal from a past answer in a separate worktree', asy
     await page.goto(`/s/${original.id}?token=${token}`)
     const transcript = page.getByRole('list', { name: 'Transcript' })
     const send = async (text: string) => {
-      await page.getByLabel('Message').fill(text)
+      await page.getByLabel('Message', { exact: true }).fill(text)
       await page.getByRole('button', { name: 'Send', exact: true }).click()
     }
     await send('implement the selected response')
@@ -65,7 +65,7 @@ test('Native starts a plan as a regular assignment in the same folder', async ({
     expect(created.ok()).toBe(true)
     const original = await created.json()
     await page.goto(`/s/${original.id}?token=${token}`)
-    await page.getByLabel('Message').fill('native plan')
+    await page.getByLabel('Message', { exact: true }).fill('native plan')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     await page.getByRole('button', { name: 'Start new session from this plan', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: 'Start new session from this plan' })

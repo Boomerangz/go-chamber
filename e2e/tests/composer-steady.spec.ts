@@ -25,7 +25,7 @@ for (const [width, dock] of [
     await expect(composer).toBeVisible()
     const idle = await composer.evaluate((el) => el.getBoundingClientRect().height)
 
-    await page.getByLabel('Message').fill('please permission steady')
+    await page.getByLabel('Message', { exact: true }).fill('please permission steady')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     await expect(composer.getByRole('button', { name: 'Stop' })).toBeVisible()
     await expect(composer.getByRole('button', { name: 'Steer' })).toBeVisible()

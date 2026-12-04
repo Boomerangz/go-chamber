@@ -8,7 +8,7 @@ async function newSession(page: Page) {
   await openNewSession(page)
   await page.getByLabel('Working directory').fill('/tmp')
   await page.getByRole('button', { name: 'New session', exact: true }).click()
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
 }
 
 type Box = { x: number; y: number; width: number; height: number }
@@ -22,11 +22,11 @@ for (const width of [1440, 1920]) {
     test.skip(isMobile, 'desktop widths')
     await page.setViewportSize({ width, height: 900 })
     await newSession(page)
-    await page.getByLabel('Message').fill('first words')
+    await page.getByLabel('Message', { exact: true }).fill('first words')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     await expect(page.locator('.item.assistant', { hasText: 'echo: first words' })).toBeVisible()
     await page.route('**/api/sessions/*/messages', (route) => route.fulfill({ status: 500, body: 'agent unavailable' }))
-    await page.getByLabel('Message').fill('will fail')
+    await page.getByLabel('Message', { exact: true }).fill('will fail')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     const toast = page.locator('.toast-error').first()
     await expect(toast).toBeVisible()

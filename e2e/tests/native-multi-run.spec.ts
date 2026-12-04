@@ -109,7 +109,7 @@ test('Native can ask another model from its first reply without resending the or
     const source = await created.json()
     await page.goto(`/s/${source.id}?token=${token}`)
     const send = async (text: string) => {
-      await page.getByLabel('Message').fill(text)
+      await page.getByLabel('Message', { exact: true }).fill(text)
       await page.getByRole('button', { name: 'Send', exact: true }).click()
     }
     await send('native multi-run probe')

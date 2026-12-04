@@ -4,12 +4,12 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { e2eServerBinary } from '../playwright.config'
 
 // Shells don't outlive go-chamber: after a restart the shells a tab knew
 // are said to have ended, instead of vanishing. A server of its own, since
 // the shared one can't be restarted.
 const token = 'shell-restart-token'
-const repoRoot = path.resolve(process.cwd(), '..')
 let root = ''
 let base = ''
 let port = 0
@@ -27,8 +27,8 @@ function freePort(): Promise<number> {
 }
 
 async function start() {
-  server = spawn(path.join(repoRoot, 'bin', 'go-chamber'), ['-addr', `127.0.0.1:${port}`, '-data', path.join(root, 'data'), '-tmux=false', '-rtc-ice', '[]'], {
-    env: { HOME: root, SHELL: '/bin/sh', PATH: '/usr/bin:/bin' },
+  server = spawn(e2eServerBinary, ['-addr', `127.0.0.1:${port}`, '-data', path.join(root, 'data'), '-tmux=false', '-rtc-ice', '[]'], {
+    env: { HOME: root, SHELL: '/bin/sh', PATH: '/usr/bin:/bin', GOCOVERDIR: process.env.GOCOVERDIR },
     stdio: 'ignore',
   })
   for (let i = 0; i < 100; i++) {

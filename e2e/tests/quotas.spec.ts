@@ -44,9 +44,9 @@ test('shows codex quota bars and session usage', async ({ page }) => {
   await page.getByRole('radio', { name: 'Codex' }).click()
   await page.getByLabel('Working directory').fill('/tmp')
   await page.getByRole('button', { name: 'New session', exact: true }).click()
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
 
-  await page.getByLabel('Message').fill('hello')
+  await page.getByLabel('Message', { exact: true }).fill('hello')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
 
   await showAppControls(page)
@@ -63,9 +63,9 @@ test('shows claude quota bars', async ({ page }) => {
   await openNewSession(page)
   await page.getByLabel('Working directory').fill('/tmp')
   await page.getByRole('button', { name: 'New session', exact: true }).click()
-  await expect(page.getByLabel('Message')).toBeVisible()
+  await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
 
-  await page.getByLabel('Message').fill('hi')
+  await page.getByLabel('Message', { exact: true }).fill('hi')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.item.assistant').first()).toBeVisible()
   await showPane(page, 'Sessions')
@@ -80,7 +80,7 @@ test('the folded quota line reads its reset whole', async ({ page, isMobile }) =
   await openNewSession(page)
   await page.getByLabel('Working directory').fill('/tmp')
   await page.getByRole('button', { name: 'New session', exact: true }).click()
-  await page.getByLabel('Message').fill('hi')
+  await page.getByLabel('Message', { exact: true }).fill('hi')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.item.assistant').first()).toBeVisible()
   for (const width of [1440, 1024]) {

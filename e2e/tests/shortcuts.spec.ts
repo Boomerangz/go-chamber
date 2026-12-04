@@ -8,7 +8,7 @@ async function startSession(page: import('@playwright/test').Page, text: string)
   await page.getByRole('button', { name: 'New session', exact: true }).click()
   // The previous chat stays on screen until the new one opens.
   await expect(page.locator('.chat-hint')).toBeVisible()
-  await page.getByLabel('Message').fill(text)
+  await page.getByLabel('Message', { exact: true }).fill(text)
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.getByText(`echo: ${text}`)).toBeVisible()
 }
