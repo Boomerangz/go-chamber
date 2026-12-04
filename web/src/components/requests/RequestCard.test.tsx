@@ -459,6 +459,18 @@ describe('RequestCard arrival', () => {
     expect(onRespond).toHaveBeenCalledWith('s1', 'q1', { behavior: 'allow', answers: { 'Pick?': ['Beta'] } })
   })
 
+  it('shows what a grant of permissions grants, and why it is asked', () => {
+    const grant = {
+      id: 'g1', sessionId: 's1', kind: 'permission', state: 'pending', title: 'Grant permissions',
+      payload: { itemId: 'p1', reason: 'needs to fetch the registry', permissions: { network: true, fileSystem: { write: ['/srv/data'] } } },
+    } as never
+    render(<RequestCard request={grant} agent="codex" onRespond={vi.fn()} />)
+    expect(screen.getByText('needs to fetch the registry')).toBeInTheDocument()
+    const asked = screen.getByLabelText('Permissions asked for')
+    expect(asked).toHaveTextContent('network: true')
+    expect(asked).toHaveTextContent('fileSystem.write: /srv/data')
+  })
+
   it('picks within the question that has focus, and not while typing Other', () => {
     setup({
       ...question,

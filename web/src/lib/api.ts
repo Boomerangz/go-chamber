@@ -170,6 +170,9 @@ export interface RequestPayload {
   suggestions?: unknown
   toolUseId?: string
   agentId?: string
+  // Codex: why the agent asks, and (a grant of permissions) what it asks for.
+  reason?: string
+  permissions?: unknown
 }
 
 export interface RequestInput {

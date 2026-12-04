@@ -392,10 +392,13 @@ function useTrayFocus(none: boolean) {
 
 // shownWhole says whether a permission's line shows all that Allow would
 // allow: a command is printed whole, and a request with no input has only
-// its title. Anything else (a plan, an edit's diff) is on its own block.
+// its title. Anything else (a plan, an edit's diff, the permissions a
+// grant asks for) is on its own block.
 function shownWhole(r: SessionRequest): boolean {
   const input = r.payload?.input as Record<string, unknown> | undefined
   if (typeof input?.command === 'string' && input.command.trim()) return true
+  // A grant of permissions lists what it grants on its own block.
+  if (r.payload?.permissions != null) return false
   return Object.keys(input ?? {}).length === 0
 }
 

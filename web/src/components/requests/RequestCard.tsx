@@ -154,6 +154,20 @@ function PermissionBody({ toolName, input }: { toolName?: string; input: Record<
   )
 }
 
+// grantLines lists a grant of permissions one per line: "network: true",
+// "fileSystem.write: /srv/data".
+function grantLines(permissions: unknown, at = ''): string[] {
+  if (permissions === null || permissions === undefined) return []
+  if (Array.isArray(permissions)) {
+    if (permissions.every((v) => v === null || typeof v !== 'object')) return permissions.length ? [`${at}: ${permissions.join(', ')}`] : []
+    return permissions.flatMap((v, i) => grantLines(v, `${at}[${i}]`))
+  }
+  if (typeof permissions === 'object') {
+    return Object.entries(permissions).flatMap(([k, v]) => grantLines(v, at ? `${at}.${k}` : k))
+  }
+  return [at ? `${at}: ${String(permissions)}` : String(permissions)]
+}
+
 const EDIT_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit'])
 
 // repeatsCommand: the prompt is only "<agent> wants to run: <command>" and
@@ -196,6 +210,12 @@ function PermissionCard({ request, agent, position, acting, error, answer }: Car
     e.preventDefault()
   }
 
+  // What Allow would grant must be on the card: the agent's reason, and
+  // for a grant of permissions each one asked for.
+  const said = request.payload?.reason?.trim()
+  const why = said && said !== request.prompt?.trim() ? said : null
+  const asked = grantLines(request.payload?.permissions)
+
   return (
     <div ref={card} className="request permission" tabIndex={-1} onKeyDown={onKey}>
       <header className="request-title" role="heading" aria-level={3}>
@@ -206,7 +226,13 @@ function PermissionCard({ request, agent, position, acting, error, answer }: Car
       {request.prompt && !repeatsCommand(request.prompt, request.payload?.input) && (
         <p className="request-prompt">{request.prompt}</p>
       )}
+      {why && <p className="request-desc">{why}</p>}
       {toolName && <code className="request-tool">{toolName}</code>}
+      {asked.length > 0 && (
+        <pre className="request-input" aria-label="Permissions asked for" tabIndex={0}>
+          {asked.join('\n')}
+        </pre>
+      )}
       {plan !== null ? (
         <div className="request-plan">
           <Markdown text={plan} />

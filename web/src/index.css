@@ -1027,6 +1027,13 @@ span.plan::before { content: '· '; }
    lists them) rather than wrapping Deny alone */
 .request-tray li { container: tray-line / inline-size; }
 @container tray-line (width < 360px) { .tray-actions kbd { display: none; } }
+/* a narrow tray (the dock beside the chat, a phone) stacks the line: the
+   kind above, and what is asked across the whole width, so a command reads
+   in lines and not in a 16-character column */
+@container tray-line (width < 480px) {
+  .request-tray li > button { grid-template-columns: minmax(0, 1fr); }
+  .request-tray li > button .request-kind { grid-row: auto; }
+}
 .tray-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 10px 9px; border: 1px solid var(--rule); border-top: 0; background: var(--paper); }
 .request-kind {
   grid-row: span 2; font-family: var(--font-ui); font-size: var(--t-label); color: var(--req); overflow-wrap: anywhere;

@@ -211,6 +211,16 @@ describe('RequestTray', () => {
     expect(useSessionStore.getState().activeId).toBe('s2')
   })
 
+  it('a grant of permissions is reviewed in its session, where what it grants is listed', () => {
+    useSessionStore.setState({
+      sessions: [{ id: 's1', agent: 'codex', cwd: '/tmp/proj', status: 'running' }],
+      pendingRequests: [{ id: 'g1', sessionId: 's1', kind: 'permission', state: 'pending', title: 'Grant permissions', payload: { permissions: { network: true } } as never }],
+    })
+    render(<RequestTray />)
+    expect(screen.getByRole('button', { name: 'Review' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Allow/ })).toBeNull()
+  })
+
   it('answers a permission in place without opening its session', async () => {
     const respond = vi.fn().mockResolvedValue(undefined)
     useSessionStore.setState({

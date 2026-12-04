@@ -128,6 +128,21 @@ test('a plan is reviewed in its session: the tray offers no Allow for what it ca
   await expect(page.locator('.request.permission')).toBeVisible()
 })
 
+test('in a narrow tray the command has the whole line, not a column beside its kind', async ({ page, isMobile }, info) => {
+  test.skip(isMobile, 'the dock beside the chat is a desktop layout')
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const mark = `wide-${info.repeatEachIndex}-${Date.now()}`
+  await newSession(page)
+  await page.getByLabel('Message', { exact: true }).fill(`permission: find ./some/rather/long/path/to/a/project -name "*.generated.ts" -newer ./${mark} -delete`)
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(page.locator('.request-title')).toBeVisible()
+  await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: /^Requests/ }).click()
+  const row = page.getByRole('complementary', { name: 'Pending requests' }).locator('.tray-row').filter({ hasText: mark })
+  await expect(row).toBeVisible()
+  const share = await row.evaluate((el) => el.querySelector('.request-label')!.getBoundingClientRect().width / el.getBoundingClientRect().width)
+  expect(share).toBeGreaterThan(0.85)
+})
+
 test('approves a permission from the requests tray with the keyboard', async ({ page }, info) => {
   const text = `tray key ${info.project.name} ${info.repeatEachIndex} ${Date.now()}: please permission`
   await newSession(page)
