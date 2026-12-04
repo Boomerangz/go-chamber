@@ -221,6 +221,19 @@ describe('RequestTray', () => {
     expect(screen.queryByRole('button', { name: /^Allow/ })).toBeNull()
   })
 
+  it('a permission answered in place has all of its line: what it asks is never clamped', () => {
+    useSessionStore.setState({
+      sessions: [{ id: 's1', agent: 'opencode', cwd: '/tmp/proj', status: 'running' }],
+      pendingRequests: [
+        { id: 'r1', sessionId: 's1', kind: 'permission', state: 'pending', title: 'shell', prompt: 'git fetch && rm -rf build' },
+        { id: 'q1', sessionId: 's1', kind: 'question', state: 'pending', title: 'Pick one' },
+      ],
+    })
+    render(<RequestTray />)
+    expect(screen.getByText('git fetch && rm -rf build')).toHaveClass('request-label', 'whole')
+    expect(screen.getByText('Pick one')).not.toHaveClass('whole')
+  })
+
   it('answers a permission in place without opening its session', async () => {
     const respond = vi.fn().mockResolvedValue(undefined)
     useSessionStore.setState({

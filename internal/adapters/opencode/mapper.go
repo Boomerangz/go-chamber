@@ -427,7 +427,18 @@ func (m *mapper) openRequest(p request) []domain.Event {
 	for _, pattern := range patterns {
 		rules = append(rules, map[string]string{"toolName": p.Action, "ruleContent": pattern})
 	}
-	payload := map[string]any{"toolName": p.Action, "input": p.Metadata, "suggestions": []any{map[string]any{"type": "addRules", "rules": rules}}}
+	// A shell request names its command only in resources: as the input's
+	// command it is printed whole, as code, wherever the request is answered.
+	var input any = p.Metadata
+	if p.Action == "shell" && len(p.Resources) > 0 {
+		fields := map[string]any{}
+		_ = json.Unmarshal(p.Metadata, &fields)
+		if cmd, _ := fields["command"].(string); strings.TrimSpace(cmd) == "" {
+			fields["command"] = req.Prompt
+			input = fields
+		}
+	}
+	payload := map[string]any{"toolName": p.Action, "input": input, "suggestions": []any{map[string]any{"type": "addRules", "rules": rules}}}
 	if p.Form {
 		req.Kind = domain.RequestQuestion
 		req.Title, req.Prompt = p.Title, ""

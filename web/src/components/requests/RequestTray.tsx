@@ -248,7 +248,7 @@ function TrayLine({
         }}
       >
         <span className={`request-kind kind-${r.kind}`}>{kindLabel[r.kind] ?? r.kind}{r.kind === 'permission' && tool && ` · ${tool}`}</span>
-        <span className="request-label" title={gist} id={details}>
+        <span className={r.kind === 'permission' && !review ? 'request-label whole' : 'request-label'} title={gist} id={details}>
           {r.kind === 'permission' && target ? <code dir="auto">{gist}</code> : gist}
         </span>
         {session && <SessionPlace session={session} />}

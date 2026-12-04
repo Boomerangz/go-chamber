@@ -318,6 +318,33 @@ func TestMapServerRequestVariants(t *testing.T) {
 	}
 }
 
+// A managed-network approval has no command: the request says which host it
+// opens, instead of an empty "Run command".
+func TestMapNetworkApprovalNamesTheHost(t *testing.T) {
+	m := NewMapper("s1")
+	ev, ok := m.MapServerRequest("item/commandExecution/requestApproval", json.RawMessage(`"req-1"`),
+		json.RawMessage(`{"threadId":"th","turnId":"t1","itemId":"c1","command":null,"cwd":"/work","reason":"fetch deps","networkApprovalContext":{"host":"registry.npmjs.org","protocol":"https"}}`))
+	if !ok || ev.Request.Title != "Allow network access to registry.npmjs.org" {
+		t.Fatalf("event = %+v ok=%v", ev.Request, ok)
+	}
+	var payload struct {
+		ToolName string
+		Input    map[string]any
+	}
+	if json.Unmarshal(ev.Request.Payload, &payload) != nil || payload.ToolName != "network" || payload.Input["host"] != "registry.npmjs.org" || payload.Input["protocol"] != "https" {
+		t.Fatalf("payload = %s", ev.Request.Payload)
+	}
+	if _, has := payload.Input["command"]; has {
+		t.Fatalf("an absent command is not an empty one: %s", ev.Request.Payload)
+	}
+	// A command keeps its shape, and says where it runs.
+	ev, _ = m.MapServerRequest("item/commandExecution/requestApproval", json.RawMessage(`"req-2"`),
+		json.RawMessage(`{"threadId":"th","turnId":"t1","itemId":"c2","command":"make","cwd":"/work"}`))
+	if json.Unmarshal(ev.Request.Payload, &payload) != nil || payload.ToolName != "command" || payload.Input["command"] != "make" || payload.Input["cwd"] != "/work" {
+		t.Fatalf("payload = %s", ev.Request.Payload)
+	}
+}
+
 func TestMapServerRequestBadParams(t *testing.T) {
 	m := NewMapper("s1")
 	if _, ok := m.MapServerRequest("item/commandExecution/requestApproval", json.RawMessage(`1`), json.RawMessage(`not json`)); ok {

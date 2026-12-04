@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fail, resetNotices } from '../../stores/notices'
@@ -201,6 +201,56 @@ describe('RequestCard audit fixes', () => {
     expect(onRespond).toHaveBeenCalledWith('s1', 'e1', {
       behavior: 'allow', content: { name: 'Ann', count: 3, ok: true, color: 'blue' },
     })
+  })
+
+  it('shows the page a URL elicitation asks the owner to open, host spelled out', async () => {
+    const { onRespond } = setup({
+      id: 'u1', sessionId: 's1', kind: 'elicitation', state: 'pending', title: 'Sign in to Acme to continue',
+      payload: { mode: 'url', url: 'https://login.acme.example/oauth?state=abc', elicitationId: 'el1', message: 'Sign in to Acme to continue' } as never,
+    })
+    const link = screen.getByRole('link', { name: /login\.acme\.example/ })
+    expect(link).toHaveAttribute('href', 'https://login.acme.example/oauth?state=abc')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveTextContent('https://login.acme.example/oauth?state=abc')
+    expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Done, continue' }))
+    expect(onRespond).toHaveBeenCalledWith('s1', 'u1', { behavior: 'allow', content: {} })
+  })
+
+  it('draws titled choices, several of many and defaults as the schema gives them', async () => {
+    const { onRespond } = setup({
+      id: 'e3', sessionId: 's1', kind: 'elicitation', state: 'pending',
+      payload: {
+        requestedSchema: {
+          required: ['env'],
+          properties: {
+            env: { type: 'string', title: 'Environment', oneOf: [{ const: 'stg', title: 'Staging' }, { const: 'prod', title: 'Production' }] },
+            tags: { type: 'array', title: 'Tags', items: { type: 'string', enum: ['a', 'b', 'c'] }, default: ['b'] },
+            notify: { type: 'boolean', title: 'Notify', default: true },
+            owner: { type: 'string', title: 'Owner', default: 'me' },
+          },
+        },
+      } as never,
+    })
+    expect(screen.getByLabelText('Notify')).toBeChecked()
+    expect(screen.getByLabelText('Owner')).toHaveValue('me')
+    await userEvent.selectOptions(screen.getByLabelText('Environment'), 'Production')
+    const tags = screen.getByRole('group', { name: 'Tags' })
+    expect(within(tags).getByLabelText('b')).toBeChecked()
+    await userEvent.click(within(tags).getByLabelText('c'))
+    await userEvent.click(screen.getByRole('button', { name: 'Accept' }))
+    expect(onRespond).toHaveBeenCalledWith('s1', 'e3', {
+      behavior: 'allow', content: { env: 'prod', tags: ['b', 'c'], notify: true, owner: 'me' },
+    })
+  })
+
+  it('says so, and shows the schema, when a form cannot be drawn', () => {
+    setup({
+      id: 'e4', sessionId: 's1', kind: 'elicitation', state: 'pending',
+      payload: { mode: 'openai/form', message: 'Configure', requestedSchema: { sections: [{ id: 'x', fields: [] }] } } as never,
+    })
+    expect(screen.getByText(/can.t be drawn here/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Requested form')).toHaveTextContent('"sections"')
   })
 
   it('accepts a required boolean left unchecked as false', async () => {
@@ -474,6 +524,13 @@ describe('RequestCard arrival', () => {
     native.unmount()
     render(<RequestCard request={ask('edit', { files: [{ file: 'two.txt', patch: '@@ -0,0 +1,1 @@\n+second\n' }] })} agent="opencode" onRespond={vi.fn()} />)
     expect(screen.getByLabelText('diff of two.txt')).toHaveTextContent('second')
+  })
+
+  it('does not say a command twice when the prompt is the command itself', () => {
+    const shell = { id: 'o1', sessionId: 's1', kind: 'permission', state: 'pending', title: 'shell', prompt: 'echo  hi', payload: { toolName: 'shell', input: { command: 'echo  hi' } } } as never
+    const { container } = render(<RequestCard request={shell} agent="opencode" onRespond={vi.fn()} />)
+    expect(container.querySelector('.request-command')).toHaveTextContent('echo hi')
+    expect(container.querySelector('.request-prompt')).toBeNull()
   })
 
   it('shows what a grant of permissions grants, and why it is asked', () => {

@@ -396,6 +396,25 @@ func TestMapperStreamsGapsAndFailures(t *testing.T) {
 		t.Fatal("ended a turn twice", out)
 	}
 }
+// A shell permission carries its command only in resources: the request's
+// input names it as the command, so every view prints all of it as code.
+func TestMapperShellPermissionNamesItsCommand(t *testing.T) {
+	m := newMapper("s", false)
+	m.begin("t")
+	out := m.mapEvent(raw("permission.asked", `{"id":"per_9","sessionID":"ses_1","action":"shell","resources":["git fetch &&","rm -rf build"],"save":["git *"]}`))
+	var payload struct {
+		Input struct{ Command string }
+	}
+	if len(out) != 1 || json.Unmarshal(out[0].Request.Payload, &payload) != nil || payload.Input.Command != "git fetch &&\nrm -rf build" {
+		t.Fatalf("%+v %+v", out, payload)
+	}
+	// An edit keeps its own metadata as the input.
+	out = m.mapEvent(raw("permission.asked", `{"id":"per_10","sessionID":"ses_1","action":"edit","resources":["a.txt"],"metadata":{"files":[]}}`))
+	if len(out) != 1 || !strings.Contains(string(out[0].Request.Payload), `"input":{"files":[]}`) {
+		t.Fatalf("%+v", out)
+	}
+}
+
 func TestMapperRequests(t *testing.T) {
 	m := newMapper("s", false)
 	m.begin("t")

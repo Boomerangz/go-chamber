@@ -181,6 +181,7 @@ function repeatsCommand(prompt: string, input: unknown): boolean {
   const flat = (text: string) => text.replace(/\s+/g, ' ').trim()
   const said = flat(prompt)
   const cmd = flat(command)
+  if (said === cmd) return true
   if (!said.endsWith(cmd)) return false
   return /^(\S+ )?wants to (run|execute)\s*:?\s*$/i.test(said.slice(0, said.length - cmd.length))
 }
@@ -456,33 +457,80 @@ function QuestionCard({ request, position, acting, error, answer }: CardProps) {
   )
 }
 
+interface SchemaChoice {
+  const?: unknown
+  title?: string
+}
+
 interface SchemaField {
   type?: string
   title?: string
   description?: string
-  enum?: string[]
+  enum?: unknown[]
+  enumNames?: string[]
+  oneOf?: SchemaChoice[]
+  anyOf?: SchemaChoice[]
+  items?: SchemaField
+  default?: unknown
 }
 
 interface ElicitationPayload {
+  mode?: string
+  url?: string
   message?: string
   requestedSchema?: { properties?: Record<string, SchemaField>; required?: string[] }
 }
 
-// ElicitationCard renders an MCP elicitation's flat form schema (string,
-// number, integer, boolean, enum) and returns the values as content.
+type FieldValue = string | boolean | string[]
+
+// choicesOf lists a field's allowed values with the names the schema gives
+// them: titled constants (oneOf / anyOf), or an enum with its enumNames.
+function choicesOf(f: SchemaField | undefined): { value: string; label: string }[] | null {
+  const titled = f?.oneOf ?? f?.anyOf
+  if (Array.isArray(titled)) {
+    const named = titled.filter((o) => o && o.const !== undefined).map((o) => ({ value: String(o.const), label: o.title || String(o.const) }))
+    if (named.length) return named
+  }
+  if (Array.isArray(f?.enum)) return f.enum.map((v, i) => ({ value: String(v), label: f.enumNames?.[i] ?? String(v) }))
+  return null
+}
+
+// drawn says whether the form can show a field as a control of its kind.
+function drawn(f: SchemaField): boolean {
+  if (f.type === 'array') return choicesOf(f.items) !== null
+  return f.type === undefined || ['string', 'number', 'integer', 'boolean'].includes(f.type)
+}
+
+// ElicitationCard renders an MCP elicitation: a flat form schema (string,
+// number, integer, boolean, one or several of a list, with the schema's
+// defaults) whose values go back as content, or a page the server asks the
+// owner to open. A form it cannot draw is shown as its schema, and said so.
 function ElicitationCard({ request, acting, error, answer }: CardProps) {
   const payload = (request.payload ?? {}) as ElicitationPayload
-  const fields = Object.entries(payload.requestedSchema?.properties ?? {})
+  const all = Object.entries(payload.requestedSchema?.properties ?? {})
+  const fields = all.filter(([, f]) => drawn(f))
   const required = new Set(payload.requestedSchema?.required ?? [])
-  const [values, setValues] = useAnswerDraft<Record<string, string | boolean>>(answerKey(request), 'values', {})
-  const set = (name: string, v: string | boolean) => setValues((prev) => ({ ...prev, [name]: v }))
+  const [values, setValues] = useAnswerDraft<Record<string, FieldValue>>(answerKey(request), 'values', {})
+  const set = (name: string, v: FieldValue) => setValues((prev) => ({ ...prev, [name]: v }))
+  // An untouched field holds the schema's default.
+  const valueOf = (name: string, f: SchemaField): FieldValue | undefined => {
+    if (values[name] !== undefined) return values[name]
+    const d = f.default
+    if (Array.isArray(d)) return d.map(String)
+    return typeof d === 'boolean' ? d : d === undefined || d === null ? undefined : String(d)
+  }
+  const page = payload.mode === 'url' && typeof payload.url === 'string' ? payload.url : null
+  const web = page !== null && /^https?:\/\//i.test(page)
+  const undrawn = page === null && payload.requestedSchema != null && (all.length === 0 || fields.length < all.length)
 
   const submit = () => {
     const content: Record<string, unknown> = {}
     for (const [name, f] of fields) {
-      const v = f.type === 'boolean' ? !!values[name] : values[name]
-      if (v === undefined || v === '') continue
-      content[name] = f.type === 'number' || f.type === 'integer' ? Number(v) : v
+      const v = valueOf(name, f)
+      if (f.type === 'boolean') content[name] = !!v
+      else if (f.type === 'array') {
+        if (Array.isArray(v) && (v.length > 0 || required.has(name))) content[name] = v
+      } else if (v !== undefined && v !== '') content[name] = f.type === 'number' || f.type === 'integer' ? Number(v) : v
     }
     void answer('submit', { behavior: 'allow', content })
   }
@@ -500,20 +548,61 @@ function ElicitationCard({ request, acting, error, answer }: CardProps) {
         <span>{request.title || 'Input requested'}</span>
       </header>
       {payload.message && payload.message !== request.title && <p className="request-prompt">{payload.message}</p>}
+      {page !== null && (
+        <p className="request-page">
+          Open this page, finish there, then come back:{' '}
+          {web ? (
+            <a href={page} target="_blank" rel="noreferrer noopener">
+              {page}
+            </a>
+          ) : (
+            <code>{page}</code>
+          )}
+        </p>
+      )}
+      {undrawn && (
+        <>
+          <p className="request-prompt">{all.length === 0 ? 'This form' : 'Part of this form'} can’t be drawn here; this is what it asks for:</p>
+          <pre className="request-input" aria-label="Requested form" tabIndex={0}>
+            {JSON.stringify(payload.requestedSchema, null, 2)}
+          </pre>
+        </>
+      )}
       {fields.map(([name, f]) => {
         const label = f.title || name
         const common = { id: `${request.id}:${name}`, 'aria-label': label, required: required.has(name) }
+        const value = valueOf(name, f)
+        const choices = choicesOf(f)
+        if (f.type === 'array') {
+          const picked = Array.isArray(value) ? value : []
+          return (
+            <fieldset key={name} className="field-row field-set" aria-label={label}>
+              <legend>{label}</legend>
+              {choicesOf(f.items)!.map((o) => (
+                <label key={o.value} className="field-check">
+                  <input
+                    type="checkbox"
+                    checked={picked.includes(o.value)}
+                    onChange={(e) => set(name, e.target.checked ? [...picked, o.value] : picked.filter((p) => p !== o.value))}
+                  />
+                  {o.label}
+                </label>
+              ))}
+              {f.description && <small>{f.description}</small>}
+            </fieldset>
+          )
+        }
         return (
           <label key={name} className="field-row">
             <span>{label}</span>
             {f.type === 'boolean' ? (
-              <input {...common} required={false} type="checkbox" checked={!!values[name]} onChange={(e) => set(name, e.target.checked)} />
-            ) : f.enum ? (
-              <select {...common} className="field" value={String(values[name] ?? '')} onChange={(e) => set(name, e.target.value)}>
+              <input {...common} required={false} type="checkbox" checked={!!value} onChange={(e) => set(name, e.target.checked)} />
+            ) : choices ? (
+              <select {...common} className="field" value={String(value ?? '')} onChange={(e) => set(name, e.target.value)}>
                 <option value="" />
-                {f.enum.map((o) => (
-                  <option key={o} value={o}>
-                    {o}
+                {choices.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
                   </option>
                 ))}
               </select>
@@ -522,7 +611,7 @@ function ElicitationCard({ request, acting, error, answer }: CardProps) {
                 {...common}
                 className="field"
                 type={f.type === 'number' || f.type === 'integer' ? 'number' : 'text'}
-                value={String(values[name] ?? '')}
+                value={String(value ?? '')}
                 onChange={(e) => set(name, e.target.value)}
               />
             )}
@@ -532,7 +621,7 @@ function ElicitationCard({ request, acting, error, answer }: CardProps) {
       })}
       <div className="request-actions">
         <button type="submit" className="btn btn-primary" {...busyProps(acting, 'submit')}>
-          {acting === 'submit' ? 'Sending…' : 'Accept'}
+          {acting === 'submit' ? 'Sending…' : page !== null ? 'Done, continue' : 'Accept'}
         </button>
         <button
           type="button"

@@ -280,11 +280,21 @@ func (m *Mapper) MapServerRequest(method string, id json.RawMessage, params json
 			return domain.Event{}, false
 		}
 		title = "Run command"
+		tool := "command"
+		input := map[string]any{}
 		if p.Command != "" {
 			title = p.Command
+			input["command"] = p.Command
 		}
-		payload = mustJSON(map[string]any{"itemId": p.ItemID, "toolName": "command", "reason": p.Reason,
-			"input": map[string]any{"command": p.Command}})
+		if p.Cwd != "" {
+			input["cwd"] = p.Cwd
+		}
+		// A managed-network prompt has no command: what it allows is a host.
+		if n := p.NetworkApprovalContext; n != nil && p.Command == "" {
+			title, tool = "Allow network access to "+n.Host, "network"
+			input["host"], input["protocol"] = n.Host, n.Protocol
+		}
+		payload = mustJSON(map[string]any{"itemId": p.ItemID, "toolName": tool, "reason": p.Reason, "input": input})
 	case "item/fileChange/requestApproval":
 		var p fileApprovalParams
 		if json.Unmarshal(params, &p) != nil {

@@ -1039,9 +1039,9 @@ span.plan::before { content: '· '; }
   grid-row: span 2; font-family: var(--font-ui); font-size: var(--t-label); color: var(--req); overflow-wrap: anywhere;
 }
 .request-label { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-/* a command is what Allow runs: all of it is here, never clipped out of
-   reach; a long one scrolls in place, as it does on the request's own card */
-.request-label:has(> code) { display: block; -webkit-line-clamp: none; max-height: 220px; overflow-y: auto; }
+/* what Allow allows in place (a command, a request that is only its
+   prompt) is here whole, never clipped out of reach; a long one scrolls in place, as it does on the request's own card */
+.request-label:is(.whole, :has(> code)) { display: block; -webkit-line-clamp: none; max-height: 220px; overflow-y: auto; }
 .request-label code { font-family: var(--font-mono); font-size: var(--t-meta); white-space: pre-wrap; }
 .request-session { font-family: var(--font-ui); font-size: var(--t-meta); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .request-session > .avatar { display: inline-block; vertical-align: -3px; margin-right: 5px; }
@@ -1277,6 +1277,11 @@ span.plan::before { content: '· '; }
 .toast-action { flex: none; align-self: center; color: var(--act); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(-4px); } }
 .elicitation .field-row { display: grid; gap: 4px; margin: 8px 0; }
+.elicitation .field-set { border: 0; padding: 0; min-width: 0; }
+.elicitation .field-set legend { padding: 0; }
+.elicitation .field-check { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.request-page { margin: 0; overflow-wrap: anywhere; }
+@media (pointer: coarse) { .elicitation .field-check { min-height: 44px; } }
 
 /* ---------- pane bar (mobile) ---------- */
 .panebar { display: none; }

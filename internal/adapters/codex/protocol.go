@@ -140,8 +140,15 @@ type commandApprovalParams struct {
 	TurnID      string `json:"turnId"`
 	ItemID      string `json:"itemId"`
 	Command     string `json:"command"`
+	Cwd         string `json:"cwd"`
 	Reason      string `json:"reason"`
 	StartedAtMs int64  `json:"startedAtMs"`
+	// NetworkApprovalContext is set for a managed-network prompt, which
+	// carries no command.
+	NetworkApprovalContext *struct {
+		Host     string `json:"host"`
+		Protocol string `json:"protocol"`
+	} `json:"networkApprovalContext"`
 }
 
 type fileApprovalParams struct {
