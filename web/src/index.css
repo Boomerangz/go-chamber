@@ -984,6 +984,8 @@ span.plan::before { content: '· '; }
   transform: scaleX(var(--strike, 0)); transform-origin: left;
 }
 .request-prompt { color: var(--ink-2); }
+/* what the command's own text does not say, and Allow grants */
+.request-unsandboxed { margin: 0; color: var(--bad); }
 .request-tool { justify-self: start; font-family: var(--font-ui); font-size: var(--t-meta); color: var(--ink); }
 .request-tool::before { content: 'tool: '; color: var(--ink-3); }
 .request-input {

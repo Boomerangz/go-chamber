@@ -533,6 +533,12 @@ describe('RequestCard arrival', () => {
     expect(container.querySelector('.request-prompt')).toBeNull()
   })
 
+  it('says beside the command that it runs outside the sandbox', () => {
+    const request = { id: 's9', sessionId: 's1', kind: 'permission', state: 'pending', title: 'Run command', payload: { toolName: 'Bash', input: { command: 'npm test', dangerouslyDisableSandbox: true } } } as never
+    render(<RequestCard request={request} agent="claude" onRespond={vi.fn()} />)
+    expect(screen.getByText('Runs outside the sandbox')).toBeVisible()
+  })
+
   it('shows what a grant of permissions grants, and why it is asked', () => {
     const grant = {
       id: 'g1', sessionId: 's1', kind: 'permission', state: 'pending', title: 'Grant permissions',

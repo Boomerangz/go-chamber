@@ -12,7 +12,7 @@ import { fail } from '../../stores/notices'
 import { useSessionStore } from '../../stores/session'
 import { LoadFailed, Skeleton } from '../ui/Loading'
 import { notSent, shortcut } from './answer'
-import { requestGist } from './gist'
+import { leavesSandbox, requestGist } from './gist'
 import { describeSuggestions, sessionGrantLabel } from './suggestions'
 import './RequestTray.css'
 import LiveStrip from '../chat/LiveStrip'
@@ -53,7 +53,8 @@ export default function RequestTray({ batch = false }: { batch?: boolean }) {
   const owed = sessions.filter(owesAnswer)
   const [selected, setSelected] = useState<Set<SessionRequest>>(new Set())
   const [batchErrors, setBatchErrors] = useState(0)
-  const eligible = requests.filter((r) => r.kind === 'permission' && typeof r.payload?.input?.command === 'string' && r.payload.input.command.trim())
+  // The batch takes only commands whose lines show all that Allow grants.
+  const eligible = requests.filter((r) => r.kind === 'permission' && hasCommand(r) && shownWhole(r))
   const queued = batch ? eligible.filter((r) => selected.has(r)) : []
   const [allowSelected, approving] = usePending(async () => {
     const { respond } = useSessionStore.getState()
@@ -398,9 +399,14 @@ function shownWhole(r: SessionRequest): boolean {
   const input = r.payload?.input as Record<string, unknown> | undefined
   // Permissions asked for (a grant, or a command that wants more than its
   // sandbox) are listed on the request's own block.
-  if (r.payload?.permissions != null) return false
-  if (typeof input?.command === 'string' && input.command.trim()) return true
+  if (r.payload?.permissions != null || leavesSandbox(input)) return false
+  if (hasCommand(r)) return true
   return Object.keys(input ?? {}).length === 0
+}
+
+function hasCommand(r: SessionRequest): boolean {
+  const command = r.payload?.input?.command
+  return typeof command === 'string' && !!command.trim()
 }
 
 // nextRow is the waiting line after `at`, else the nearest one above it.

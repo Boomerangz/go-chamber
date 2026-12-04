@@ -2,6 +2,12 @@ import type { SessionRequest } from '../../lib/api'
 
 const flat = (s: string) => s.replace(/\s+/g, ' ').trim()
 
+// leavesSandbox: the command asks to run without the agent's sandbox, which
+// its text does not show.
+export function leavesSandbox(input: unknown): boolean {
+  return (input as { dangerouslyDisableSandbox?: unknown } | undefined)?.dangerouslyDisableSandbox === true
+}
+
 // requestGist says in one line what a request asks: the command to run, the
 // file to change, the question; its generic title ("Run command",
 // "Question") only when nothing more telling is known.

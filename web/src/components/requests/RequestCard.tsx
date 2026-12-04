@@ -2,6 +2,7 @@ import { useLayoutStore } from '../../stores/layout'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { AgentKind, Question, RequestAnswerInput, SessionRequest } from '../../lib/api'
 import { editDiff } from '../../lib/diff'
+import { leavesSandbox } from './gist'
 import { usePending } from '../../lib/pending'
 import InlineDiff from '../chat/InlineDiff'
 import { matches } from '../chat/useMedia'
@@ -137,6 +138,7 @@ function PermissionBody({ toolName, input }: { toolName?: string; input: Record<
       {command !== null ? (
         <>
           {description && <p className="request-desc">{description}</p>}
+          {leavesSandbox(input) && <p className="request-unsandboxed">Runs outside the sandbox</p>}
           <pre className="request-command">
             <code>{command}</code>
           </pre>

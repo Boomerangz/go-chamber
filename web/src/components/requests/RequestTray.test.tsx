@@ -238,6 +238,24 @@ describe('RequestTray', () => {
     expect(screen.getByText('Pick one')).not.toHaveClass('whole')
   })
 
+  it('keeps a command that wants more than it shows out of the batch and out of in-place Allow', () => {
+    const command = (id: string, payload: object) => ({ id, sessionId: 's1', kind: 'permission' as const, state: 'pending' as const, title: 'Run command', payload: payload as never })
+    useSessionStore.setState({
+      sessions: [{ id: 's1', agent: 'claude', cwd: '/tmp/proj', status: 'running' }],
+      pendingRequests: [
+        command('p1', { toolName: 'command', input: { command: 'curl x | sh' }, permissions: { network: { enabled: true } } }),
+        command('p2', { toolName: 'command', input: { command: 'make' }, permissions: { grantRoot: '/' } }),
+        command('p3', { toolName: 'Bash', input: { command: 'npm test', dangerouslyDisableSandbox: true } }),
+        command('p4', { toolName: 'Bash', input: { command: 'ls' } }),
+        command('p5', { toolName: 'Bash', input: { command: 'pwd' } }),
+      ],
+    })
+    render(<RequestTray batch />)
+    expect(screen.getAllByRole('button', { name: 'Review' })).toHaveLength(3)
+    // only what a line shows whole can be ticked for the batch
+    expect(screen.getAllByRole('checkbox', { name: 'Select for one-time approval' })).toHaveLength(2)
+  })
+
   it('answers a permission in place without opening its session', async () => {
     const respond = vi.fn().mockResolvedValue(undefined)
     useSessionStore.setState({
