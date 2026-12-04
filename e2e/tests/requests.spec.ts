@@ -147,11 +147,16 @@ test('a tray answer on its way names itself', async ({ page }, info) => {
   })
   await openTray(page)
   const line = page.getByRole('complementary', { name: 'Pending requests' }).getByRole('listitem').filter({ hasText: text })
+  // Deny takes a reason here as on the request's block; nothing is sent before it
   await line.getByRole('button', { name: 'Deny', exact: true }).click()
+  await line.getByLabel('Deny reason').fill('wrong branch')
+  await line.getByRole('button', { name: 'Confirm deny' }).click()
   await expect(line.getByRole('button', { name: 'Denying…' })).toBeVisible()
   await expect(line.getByRole('button', { name: 'Allow', exact: true })).toBeDisabled()
   release()
   await expect(line).toHaveCount(0)
+  // the agent was told why
+  await expect(page.locator('.item.assistant', { hasText: 'denied: wrong branch' })).toHaveCount(1)
 })
 
 // A turn cut off while a permission waited (the agent process died) still

@@ -188,6 +188,11 @@ function TrayLine({
   const perSession = r.payload?.suggestions != null || session?.agent === 'codex' || !!nativeScope
   const [acting, setActing] = useState<Action | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Deny takes a second step here as on the request's own block: a reason
+  // the agent reads, and no single key that turns a request down.
+  const [denying, setDenying] = useState(false)
+  const [reason, setReason] = useState('')
+  const rowRef = useRef<HTMLButtonElement>(null)
   const [run, sending, stillWaiting] = usePending(
     async (action: Action, a: RequestAnswerInput) => {
       setActing(action)
@@ -231,11 +236,12 @@ function TrayLine({
   return (
     <motion.li className={sending ? 'answering' : undefined} aria-busy={sending || undefined} {...arrive}>
       <button
+        ref={rowRef}
         className="tray-row"
         data-key={key}
         onClick={() => void selectSession(r.sessionId)}
         onKeyDown={(e) => {
-          if (onTrayKey(e, r, perSession, answer, batchLocked || sending)) e.preventDefault()
+          if (onTrayKey(e, r, perSession, answer, () => setDenying(true), batchLocked || sending)) e.preventDefault()
         }}
       >
         <span className={`request-kind kind-${r.kind}`}>{kindLabel[r.kind] ?? r.kind}{r.kind === 'permission' && tool && ` · ${tool}`}</span>
@@ -252,10 +258,43 @@ function TrayLine({
           disabled={batchLocked}
           grants={grants}
           acting={sending ? acting : null}
+          denying={denying}
+          onDeny={() => setDenying((v) => !v)}
           onAnswer={(action, a, el) =>
             void answer(action, a, el.closest('li')?.querySelector<HTMLElement>('.tray-row') ?? null)
           }
         />
+      )}
+      {r.kind === 'permission' && denying && (
+        <form
+          className="deny-form tray-deny"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void answer('deny', { behavior: 'deny', message: reason }, rowRef.current)
+          }}
+        >
+          <input
+            className="field"
+            aria-label="Deny reason"
+            aria-describedby={details}
+            placeholder="Reason (optional)"
+            autoFocus
+            disabled={batchLocked || sending}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Escape') return
+              e.preventDefault()
+              e.stopPropagation()
+              setDenying(false)
+              setReason('')
+              rowRef.current?.focus()
+            }}
+          />
+          <button type="submit" className="btn btn-xs btn-danger" {...busyProps(sending ? acting : null, 'deny', batchLocked)}>
+            {sending && acting === 'deny' ? 'Denying…' : 'Confirm deny'}
+          </button>
+        </form>
       )}
       {(onPick || selected) && <label className="tray-pick">
         <input type="checkbox" checked={selected} disabled={approving || sending || !onPick} aria-describedby={details}
@@ -356,10 +395,10 @@ function nextRow(rows: HTMLElement[], at: number, waiting: (el: HTMLElement) => 
 
 type Answer = (action: Action, a: RequestAnswerInput, row: HTMLElement | null) => Promise<void>
 
-// onTrayKey answers the focused permission (A allow, S allow for session,
-// D deny) and moves between requests with the arrows. It reports whether it
-// handled the key.
-function onTrayKey(e: KeyboardEvent<HTMLButtonElement>, r: SessionRequest, perSession: boolean, answer: Answer, locked: boolean): boolean {
+// onTrayKey answers the focused permission (A allow, S allow for session;
+// D opens the deny reason) and moves between requests with the arrows. It
+// reports whether it handled the key.
+function onTrayKey(e: KeyboardEvent<HTMLButtonElement>, r: SessionRequest, perSession: boolean, answer: Answer, deny: () => void, locked: boolean): boolean {
   if (e.altKey || e.ctrlKey || e.metaKey) return false
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     const rows = [...(e.currentTarget.closest('ul')?.querySelectorAll<HTMLButtonElement>('.tray-row') ?? [])]
@@ -371,7 +410,7 @@ function onTrayKey(e: KeyboardEvent<HTMLButtonElement>, r: SessionRequest, perSe
   const row = e.currentTarget
   if (key === 'a') void answer('allow', { behavior: 'allow' }, row)
   else if (key === 's' && perSession) void answer('session', { behavior: 'allow', allowForSession: true }, row)
-  else if (key === 'd') void answer('deny', { behavior: 'deny' }, row)
+  else if (key === 'd') deny()
   else return false
   return true
 }
@@ -388,6 +427,8 @@ function TrayActions(props: {
   details: string
   grants: string[]
   acting: Action | null
+  denying: boolean
+  onDeny: () => void
   onAnswer: (action: Action, a: RequestAnswerInput, el: HTMLElement) => void
 }) {
   const { acting } = props
@@ -420,10 +461,11 @@ function TrayActions(props: {
         className="btn btn-xs btn-danger"
         aria-keyshortcuts={keys ? 'D' : undefined}
         aria-describedby={props.details}
-        {...busyProps(acting, 'deny', props.disabled)}
-        onClick={(e) => props.onAnswer('deny', { behavior: 'deny' }, e.currentTarget)}
+        aria-expanded={props.denying}
+        disabled={props.disabled || acting !== null}
+        onClick={props.onDeny}
       >
-        {acting === 'deny' ? 'Denying…' : 'Deny'}
+        Deny
         {keys && !acting && <kbd aria-hidden="true">d</kbd>}
       </button>
       {props.perSession && props.grants.length > 0 && (

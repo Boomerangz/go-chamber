@@ -51,4 +51,5 @@ test('Overview allows a batch once for only the selected commands', async ({ pag
   await expect(rows[1]!).toHaveCount(0)
   await expect(rows[2]!.getByRole('button', { name: 'Allow', exact: true })).toBeVisible()
   await rows[2]!.getByRole('button', { name: 'Deny', exact: true }).click()
+  await rows[2]!.getByRole('button', { name: 'Confirm deny' }).click()
 })

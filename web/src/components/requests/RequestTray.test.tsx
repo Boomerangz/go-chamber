@@ -239,8 +239,12 @@ describe('RequestTray', () => {
     screen.getByRole('button', { name: /First/ }).focus()
     await userEvent.keyboard('{ArrowDown}')
     expect(screen.getByRole('button', { name: /Second/ })).toHaveFocus()
+    // d opens the reason, as it does on the request's own block: nothing is sent yet
     await userEvent.keyboard('d')
-    expect(respond).toHaveBeenLastCalledWith('s2', 'r1', { behavior: 'deny' })
+    expect(respond).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('Deny reason')).toHaveFocus()
+    await userEvent.keyboard('not on staging{Enter}')
+    expect(respond).toHaveBeenLastCalledWith('s2', 'r1', { behavior: 'deny', message: 'not on staging' })
     // answered: focus moves on to the next line, ready for the next key
     await vi.waitFor(() => expect(screen.getByRole('button', { name: /Third/ })).toHaveFocus())
     await userEvent.keyboard('s')
@@ -381,6 +385,27 @@ describe('RequestTray', () => {
     expect(screen.getByText('Input')).toHaveClass('request-kind')
   })
 
+  it('denies in two steps, with a reason the agent reads; Escape takes the step back', async () => {
+    const respond = vi.fn().mockResolvedValue(undefined)
+    useSessionStore.setState({
+      respond,
+      sessions: [{ id: 's1', agent: 'claude', cwd: '/tmp/proj', status: 'running' }],
+      pendingRequests: [{ id: 'r1', sessionId: 's1', kind: 'permission', state: 'pending', title: 'First' }],
+    })
+    render(<RequestTray />)
+    const deny = screen.getByRole('button', { name: 'Deny' })
+    await userEvent.click(deny)
+    expect(deny).toHaveAttribute('aria-expanded', 'true')
+    expect(respond).not.toHaveBeenCalled()
+    await userEvent.type(screen.getByLabelText('Deny reason'), 'wrong branch{Escape}')
+    expect(screen.queryByLabelText('Deny reason')).toBeNull()
+    expect(screen.getByRole('button', { name: /First/ })).toHaveFocus()
+    expect(respond).not.toHaveBeenCalled()
+    // an empty reason still denies
+    await userEvent.keyboard('d{Enter}')
+    expect(respond).toHaveBeenCalledWith('s1', 'r1', { behavior: 'deny', message: '' })
+  })
+
   it('does not answer with keys that only add modifiers', async () => {
     const respond = vi.fn().mockResolvedValue(undefined)
     useSessionStore.setState({
@@ -430,6 +455,7 @@ describe('RequestTray', () => {
     render(<RequestTray />)
     const [first, second] = screen.getAllByRole('listitem')
     await userEvent.click(within(first!).getByRole('button', { name: 'Deny' }))
+    await userEvent.click(within(first!).getByRole('button', { name: 'Confirm deny' }))
     expect(within(first!).getByRole('button', { name: 'Denying…' })).toHaveAttribute('aria-busy', 'true')
     expect(within(first!).getByRole('button', { name: 'Allow' })).toBeDisabled()
     // the other line is not held

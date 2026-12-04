@@ -107,6 +107,7 @@ test('the request tray names the command and scope and fits the answer controls'
   if (isMobile) expect(boxes.every((target) => target.height >= 44 && target.width >= 44)).toBe(true)
   else expect(new Set(boxes.map((target) => Math.round(target.top))).size).toBe(1)
   await actions.getByRole('button', { name: 'Deny' }).click()
+  await row.getByRole('button', { name: 'Confirm deny' }).click()
 })
 
 test('a failed offscreen session remains visible after reload', async ({ page, isMobile }, info) => {
