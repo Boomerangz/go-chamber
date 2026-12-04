@@ -54,5 +54,6 @@ var publicFiles = map[string]bool{
 	"/icon.svg":             true,
 	"/icon-192.png":         true,
 	"/icon-512.png":         true,
-	"/favicon.svg":          true,
+	"/apple-touch-icon.png": true,
+	"/icon-maskable.png":    true,
 }

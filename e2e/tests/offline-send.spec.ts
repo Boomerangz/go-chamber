@@ -45,7 +45,7 @@ test('the end of the chat and a message sent while offline stay in view', async 
   await page.getByLabel('Message', { exact: true }).fill('sent while offline')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   const waiting = page.locator('.row-pending', { hasText: 'sent while offline' })
-  await expect(waiting).toContainText('waits for go-chamber')
+  await expect(waiting).toContainText('waits for DSX')
   await expect.poll(() => gap(page)).toBeLessThan(2)
   await expect(waiting).toBeInViewport({ ratio: 1 })
   await expect(page.locator('.jump-latest')).toHaveCount(0)

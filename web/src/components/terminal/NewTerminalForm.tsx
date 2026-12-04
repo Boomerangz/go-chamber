@@ -63,7 +63,7 @@ export function EndedNote() {
   if (ended === 0) return null
   return (
     <p className="terminal-hint term-ended" role="status" aria-label="Terminals ended">
-      {ended} {ended === 1 ? 'terminal' : 'terminals'} ended when go-chamber restarted
+      {ended} {ended === 1 ? 'terminal' : 'terminals'} ended when DSX restarted
     </p>
   )
 }

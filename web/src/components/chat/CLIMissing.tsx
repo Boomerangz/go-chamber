@@ -23,7 +23,7 @@ export default function CLIMissing({ cli }: { cli: CLIStatus }) {
   }
   return (
     <div className="worktree-gone cli-missing" role="group" aria-label={`${name} CLI missing`}>
-      <GoneNote label={`${name} CLI missing`}>Not found on go-chamber’s PATH.</GoneNote>
+      <GoneNote label={`${name} CLI missing`}>Not found on DSX’s PATH.</GoneNote>
       {cli.hint && (
         <div className="cli-install">
           <code title={cli.hint}>{cli.hint}</code>

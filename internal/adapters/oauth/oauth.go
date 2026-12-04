@@ -639,8 +639,8 @@ func hash(s string) string {
 
 var consentTemplate = template.Must(template.New("consent").Parse(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>go-chamber · link {{.Client}}</title>
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<title>DSX · link {{.Client}}</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
 <style>
 :root{color-scheme:light;--paper:#f3f3f1;--ink:#16171a;--ink-2:#45474d;--rule-strong:#8c8c86;--act:#2433d6;--act-ink:#fff;--act-ring:rgba(36,51,214,.55);
 font:14px/1.5 -apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,'Segoe UI',Roboto,sans-serif;-webkit-font-smoothing:antialiased}
@@ -657,9 +657,9 @@ button.primary{border-color:var(--act);background:var(--act);color:var(--act-ink
 button:focus-visible{outline:2px solid var(--act-ring);outline-offset:2px}
 </style></head><body>
 <form method="post" action="/oauth/authorize">
-<h1>go-chamber</h1>
+<h1>DSX</h1>
 <p><b>{{.Client}}</b> (returns to <b>{{.Host}}</b>) asks to drive your agent sessions over MCP: start them, send messages, read transcripts and diffs.</p>
-<p>It cannot grant agents' permission requests unless go-chamber runs with -mcp-allow-approvals.</p>
+<p>It cannot grant agents' permission requests unless DSX runs with -mcp-allow-approvals.</p>
 {{range .Fields}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
 {{end}}<div class="row">
 <button type="submit" name="decision" value="deny">Deny</button>

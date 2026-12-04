@@ -101,7 +101,7 @@ describe('QuotaWidget', () => {
 
   it('leaves a failed load to the accounts line when the accounts failed too', () => {
     useSessionStore.setState({ quotasStatus: 'error', quotasError: 'timed out' })
-    useAccountChecks.setState({ failed: { claude: 'go-chamber is not reachable' } })
+    useAccountChecks.setState({ failed: { claude: 'DSX is not reachable' } })
     const { container } = render(<QuotaWidget />)
     expect(container).toBeEmptyDOMElement()
     act(() => useAccountChecks.setState({ failed: {} }))

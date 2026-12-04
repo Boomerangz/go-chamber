@@ -7,7 +7,7 @@ export default function UpdateBanner() {
   if (!available) return null
   return (
     <div className="banner update-banner" role="status" aria-label="Update available">
-      <span>A new version of go-chamber is available. Reload this page to update.</span>
+      <span>A new version of DSX is available. Reload this page to update.</span>
       {attachments && <span>Unsent image attachments will be cleared.</span>}
       <span className="banner-actions">
         <button type="button" className="btn" onClick={() => window.location.reload()}>Reload page</button>

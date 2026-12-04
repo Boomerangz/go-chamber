@@ -9,5 +9,5 @@ import (
 
 func Dist() fs.FS {
 	return fstest.MapFS{"index.html": {Data: []byte(
-		"<!doctype html><title>go-chamber</title><p>UI not embedded: run <code>make build</code>.</p>")}}
+		"<!doctype html><title>DSX</title><p>UI not embedded: run <code>make build</code>.</p>")}}
 }

@@ -5,7 +5,7 @@ import baseSvg from '../../public/icon.svg?raw'
 
 const BASE_ICON = '/icon.svg'
 
-const MARK = '<rect x="300" y="12" width="200" height="200" rx="16" fill="#e3a33a" stroke="#0f1012" stroke-width="24"/>'
+const MARK = '<rect x="9" y="0.5" width="6.5" height="6.5" rx="1" fill="#e3a33a" stroke="#0f1012" stroke-width="1"/>'
 
 export const ATTENTION_ICON = `data:image/svg+xml,${encodeURIComponent(baseSvg.trim().replace(/<\/svg>$/, `${MARK}</svg>`))}`
 

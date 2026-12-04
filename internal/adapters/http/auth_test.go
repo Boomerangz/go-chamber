@@ -55,7 +55,7 @@ func TestLoginPageWearsTheAppsLook(t *testing.T) {
 		"--paper:#f3f3f1", "--ink:#16171a", "--act:#2433d6", // light tokens
 		"prefers-color-scheme:dark", "--paper:#0f1012", // dark tokens
 		"'PT Mono'", "SF Pro Text", // the masthead's and the prose's faces
-		`class="primary"`, `href="/favicon.svg"`,
+		`class="primary"`, `href="/icon.svg"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("login page lacks %q", want)

@@ -611,7 +611,7 @@ describe('turn footer', () => {
     expect(foot.querySelector('.stop-kw')).toHaveTextContent('turn interrupted')
     expect(foot).toHaveAccessibleName('Turn interrupted')
     rerender(<ol><Row {...props} result={{ interruptionReason: 'server_restart' }} /></ol>)
-    expect(container.querySelector('.turn-foot')).toHaveTextContent(/^turn interrupted · go-chamber restarted$/)
+    expect(container.querySelector('.turn-foot')).toHaveTextContent(/^turn interrupted · DSX restarted$/)
     rerender(<ol><Row {...props} result={{ interruptionReason: 'quota' }} /></ol>)
     expect(container.querySelector('.turn-foot')).toHaveTextContent(/^turn interrupted · the subscription limit was reached$/)
     rerender(<ol><Row {...props} result={{ interruptionReason: 'idle_timeout' }} /></ol>)

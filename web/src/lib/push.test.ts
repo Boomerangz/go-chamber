@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { decodeKey, disablePush, enablePush, pushBlocked, pushEnabled, pushFailure, pushNeedsHttps, pushSupported, WorkerUnavailable } from './push'
+import { registerWorker, decodeKey, disablePush, enablePush, pushBlocked, pushEnabled, pushFailure, pushNeedsHttps, pushSupported, WorkerUnavailable } from './push'
 
 function install({ permission = 'granted', existing = null as null | { endpoint: string } } = {}) {
   const sub = { endpoint: 'https://push.example/1', toJSON: () => ({ endpoint: 'https://push.example/1', keys: { p256dh: 'k', auth: 'a' } }), unsubscribe: vi.fn(async () => true) }
@@ -18,6 +18,14 @@ function install({ permission = 'granted', existing = null as null | { endpoint:
 describe('push', () => {
   beforeEach(() => vi.unstubAllGlobals())
   afterEach(() => vi.unstubAllGlobals())
+
+  it('registers the PWA worker without push support', () => {
+    const register = vi.fn().mockResolvedValue({})
+    vi.stubGlobal('navigator', { serviceWorker: { register } })
+    vi.stubGlobal('PushManager', undefined)
+    registerWorker()
+    expect(register).toHaveBeenCalledWith('/sw.js')
+  })
 
   it('decodes a base64url VAPID key', () => {
     expect(Array.from(decodeKey('AQID'))).toEqual([1, 2, 3])

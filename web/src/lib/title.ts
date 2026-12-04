@@ -16,6 +16,6 @@ export function attentionTitle({ pending, running, session, unseen = 0 }: Attent
   if (pending > 0) parts.push(`(${pending})`)
   if (running) parts.push('●')
   if (unseen > 0) parts.push(`${unseen} new ·`)
-  parts.push(session ? `${session} · go-chamber` : 'go-chamber')
+  parts.push(session ? `${session} · DSX` : 'DSX')
   return parts.join(' ')
 }

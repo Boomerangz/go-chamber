@@ -429,7 +429,7 @@ export function HealthStatus({ health }: { health: Health | null }) {
   // While connecting the page says so in full; the bar keeps just the mark.
   if (state === 'connecting') {
     return (
-      <span className="health health-connecting" role="status" aria-label="connecting" title="connecting to go-chamber">
+      <span className="health health-connecting" role="status" aria-label="connecting" title="connecting to DSX">
         <span className="dot" aria-hidden="true" />
       </span>
     )
@@ -504,5 +504,5 @@ export function SignOut({ className }: { className?: string }) {
   )
 }
 
-const SIGN_BACK_IN = "Signing back in needs the access token go-chamber printed at startup."
+const SIGN_BACK_IN = "Signing back in needs the access token DSX printed at startup."
 

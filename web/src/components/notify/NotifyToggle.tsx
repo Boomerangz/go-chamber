@@ -46,7 +46,7 @@ export default function NotifyToggle() {
           notify({
             kind: 'info',
             title: 'Notifications need HTTPS',
-            text: 'Browsers only send notifications to pages opened over HTTPS or on localhost. Open go-chamber that way to turn them on.',
+            text: 'Browsers only send notifications to pages opened over HTTPS or on localhost. Open DSX that way to turn them on.',
             key: 'notify-toggle',
           })
         }

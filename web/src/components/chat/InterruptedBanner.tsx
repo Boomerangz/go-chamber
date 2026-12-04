@@ -6,7 +6,7 @@ import { SENT_HOLD_MS, useLiveDropped } from './useLiveDropped'
 const interruptionText: Record<string, string> = {
   crashed: 'the agent process exited unexpectedly',
   idle_timeout: 'the agent was stopped after being idle',
-  server_restart: 'go-chamber restarted mid-turn',
+  server_restart: 'DSX restarted mid-turn',
   quota: 'the subscription limit was reached',
 }
 

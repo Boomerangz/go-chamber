@@ -569,11 +569,11 @@ describe('TerminalPanel', () => {
   it('says how many terminals a restart ended, in the dock and in terminal mode', () => {
     useTerminalStore.setState({ loaded: true, terminals: [], ended: 1 })
     const { unmount } = render(<TerminalPanel sessionId={null} />)
-    expect(screen.getByRole('status', { name: 'Terminals ended' })).toHaveTextContent('1 terminal ended when go-chamber restarted')
+    expect(screen.getByRole('status', { name: 'Terminals ended' })).toHaveTextContent('1 terminal ended when DSX restarted')
     unmount()
     useTerminalStore.setState({ ended: 3 })
     render(<TerminalWorkspace sessions={[]} />)
-    expect(screen.getByRole('status', { name: 'Terminals ended' })).toHaveTextContent('3 terminals ended when go-chamber restarted')
+    expect(screen.getByRole('status', { name: 'Terminals ended' })).toHaveTextContent('3 terminals ended when DSX restarted')
   })
 
   it('says a removed worktree takes no terminal either', () => {

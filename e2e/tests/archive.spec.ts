@@ -75,7 +75,7 @@ test('archives, unarchives and deletes a session, live in another tab', async ({
   const confirm = page.getByRole('group', { name: `Delete ${name}?` })
   await expect(confirm).toContainText("transcript on disk stays")
   // the popover may cover the row: its question names the session
-  await expect(confirm).toContainText(`Delete “${name}” from go-chamber?`)
+  await expect(confirm).toContainText(`Delete “${name}” from DSX?`)
   await confirm.getByRole('button', { name: 'Keep' }).click()
   await expect(list.getByRole('button', { name: new RegExp(`^${name}`) })).toBeVisible()
 

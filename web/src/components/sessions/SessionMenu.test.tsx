@@ -392,7 +392,7 @@ describe('SessionMenu', () => {
     const confirm = screen.getByRole('group', { name: 'Delete Release notes?' })
     expect(confirm).toHaveTextContent(/transcript on disk stays/)
     // the popover may cover the row: the question names the session itself
-    expect(confirm).toHaveTextContent('Delete “Release notes” from go-chamber?')
+    expect(confirm).toHaveTextContent('Delete “Release notes” from DSX?')
     expect(screen.getByRole('button', { name: 'Keep' })).toHaveFocus()
     await userEvent.click(screen.getByRole('button', { name: 'Keep' }))
     expect(actions.deleteSession).not.toHaveBeenCalled()

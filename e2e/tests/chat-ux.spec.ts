@@ -291,7 +291,7 @@ test('a message sent while the connection is down waits for it', async ({ page }
   await expect(page.locator('.chat-meta .status')).toHaveClass(/unsettled/)
   await page.getByLabel('Message', { exact: true }).fill('during the outage')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
-  await expect(page.locator('.row-pending', { hasText: 'during the outage' })).toContainText('waits for go-chamber')
+  await expect(page.locator('.row-pending', { hasText: 'during the outage' })).toContainText('waits for DSX')
   await expect(page.locator('.toast-error')).toHaveCount(0)
   // The server takes the socket again; the page's own health probe finds it
   // back within a second and a half. (Clicking "Reconnect now" here raced

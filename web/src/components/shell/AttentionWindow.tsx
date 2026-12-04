@@ -42,7 +42,7 @@ export default function AttentionWindow() {
       const win = await api.requestWindow({ width: 420, height: 560 })
       if (!mounted.current) { win.close(); return }
       current.current = win
-      win.document.title = 'go-chamber · Floating panel'
+      win.document.title = 'DSX · Floating panel'
       const base = win.document.createElement('base')
       base.href = document.baseURI
       win.document.head.append(base)
@@ -171,7 +171,7 @@ export function AttentionPanel({ standalone = false }: { standalone?: boolean })
   const panel = useRef<HTMLElement>(null)
   useFirstWaitingFocus(panel, standalone, waitingCount)
   return <section ref={panel} className={standalone ? "attention-panel attention-overview" : "attention-panel"} aria-label={standalone ? "Overview" : "Floating activity"}>
-    <header>{standalone ? <h2>Overview</h2> : <strong>go-chamber</strong>}<button className="btn btn-xs attention-leave" onClick={() => { useSessionStore.getState().setPane(standalone ? 'sessions' : 'chat'); returnToChat() }}>{standalone ? 'Sessions' : 'Open workspace'}</button></header>
+    <header>{standalone ? <h2>Overview</h2> : <strong>DSX</strong>}<button className="btn btn-xs attention-leave" onClick={() => { useSessionStore.getState().setPane(standalone ? 'sessions' : 'chat'); returnToChat() }}>{standalone ? 'Sessions' : 'Open workspace'}</button></header>
     {sessionsStatus === 'ready' && <p className="attention-summary">{running} running · {waitingCount} waiting</p>}
     <LiveStrip />
     <div className="attention-inbox" onClick={(event) => {
@@ -225,6 +225,6 @@ export function AttentionPanel({ standalone = false }: { standalone?: boolean })
       })}
       {sessionsStatus === 'ready' && visible.length === 0 && <p className="attention-empty">No active tasks or new results</p>}
     </section>
-    {!standalone && <footer>Keep the main go-chamber tab open to receive updates.</footer>}
+    {!standalone && <footer>Keep the main DSX tab open to receive updates.</footer>}
   </section>
 }

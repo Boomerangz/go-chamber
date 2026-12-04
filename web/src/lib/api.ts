@@ -290,7 +290,7 @@ export function errorMessage(body: string, status: string): string {
 // TimeoutError) or when the caller's own signal does, whichever is first.
 async function withDeadline<T>(outer: AbortSignal | null | undefined, ms: number, fn: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(new DOMException('go-chamber did not answer in time', 'TimeoutError')), ms)
+  const timer = setTimeout(() => controller.abort(new DOMException('DSX did not answer in time', 'TimeoutError')), ms)
   const follow = () => controller.abort(outer?.reason)
   if (outer?.aborted) follow()
   else outer?.addEventListener('abort', follow, { once: true })

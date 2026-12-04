@@ -411,7 +411,7 @@ function MenuSheet(props: {
         <div className="session-menu-confirm" role="group" aria-label={`Delete ${title}?`}>
           <p>
             {/* the popover may cover the row it is about: the question names it */}
-            Delete “{title}” from go-chamber? The agent's transcript on disk stays.
+            Delete “{title}” from DSX? The agent's transcript on disk stays.
           </p>
           {worktree && (
             <label className="session-menu-check">

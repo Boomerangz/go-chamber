@@ -57,7 +57,7 @@ it('copies styles and closes the child on unmount', async () => {
   document.head.append(style)
   const { unmount } = render(<AttentionWindow />)
   fireEvent.click(screen.getByRole('button', { name: 'Open floating panel' }))
-  await within(pip.document.body).findByText('Keep the main go-chamber tab open to receive updates.')
+  await within(pip.document.body).findByText('Keep the main DSX tab open to receive updates.')
   expect(pip.document.head.textContent).toContain('.pip-test')
   unmount()
   expect(pip.close).toHaveBeenCalled()
@@ -73,7 +73,7 @@ it('reports a rejected opening and allows another attempt', async () => {
   expect(useNotices.getState().notices).toMatchObject([{ kind: 'error', title: "Couldn't open the floating panel", text: 'Window denied' }])
   expect(screen.queryByRole('alert')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Open floating panel' }))
-  await within(pip.document.body).findByText('Keep the main go-chamber tab open to receive updates.')
+  await within(pip.document.body).findByText('Keep the main DSX tab open to receive updates.')
 })
 
 it('returns to a session without opening a second panel', async () => {

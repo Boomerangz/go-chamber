@@ -71,7 +71,7 @@ describe('App', () => {
     await screen.findByRole('status', { name: 'online' })
     expect(screen.queryByRole('button', { name: 'Reload page' })).toBeNull()
     act(() => useSessionStore.setState({ updateAvailable: true }))
-    expect(screen.getByRole('status', { name: 'Update available' })).toHaveTextContent('A new version of go-chamber is available.')
+    expect(screen.getByRole('status', { name: 'Update available' })).toHaveTextContent('A new version of DSX is available.')
     expect(screen.getByRole('button', { name: 'Reload page' })).toBeVisible()
   })
 
@@ -144,7 +144,7 @@ describe('App', () => {
     render(<App />)
     await screen.findByRole('status', { name: 'online' })
     const banner = screen.getByRole('banner')
-    expect(within(banner).getByRole('heading', { name: 'go-chamber' })).toBeInTheDocument()
+    expect(within(banner).getByRole('heading', { name: 'DSX' })).toBeInTheDocument()
     const main = screen.getByRole('main', { name: 'Chat' })
     expect(main).not.toContainElement(banner)
     expect(within(main).getByRole('heading', { name: 'Start a session' })).toBeInTheDocument()
@@ -157,7 +157,7 @@ describe('App', () => {
   it('shows connection state from health check', async () => {
     mockApi()
     render(<App />)
-    expect(screen.getByRole('heading', { name: 'go-chamber' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'DSX' })).toBeInTheDocument()
     expect(await screen.findByRole('status', { name: 'online' })).toBeInTheDocument()
   })
 
@@ -174,10 +174,10 @@ describe('App', () => {
       mockApi()
       vi.mocked(api.fetchHealth).mockResolvedValueOnce('offline')
       render(<App />)
-      expect(await screen.findByText("go-chamber isn't reachable")).toBeInTheDocument()
+      expect(await screen.findByText("DSX isn't reachable")).toBeInTheDocument()
       await act(async () => { await vi.advanceTimersByTimeAsync(1100) })
       expect(await screen.findByRole('status', { name: 'online' })).toBeInTheDocument()
-      expect(screen.queryByText("go-chamber isn't reachable")).toBeNull()
+      expect(screen.queryByText("DSX isn't reachable")).toBeNull()
     } finally {
       vi.useRealTimers()
     }
@@ -197,17 +197,17 @@ describe('App', () => {
     vi.mocked(api.listRequests).mockResolvedValue([{ id: 'r', sessionId: 's1' } as never])
     render(<App />)
     await screen.findByRole('status', { name: 'online' })
-    await waitFor(() => expect(document.title).toBe('(1) go-chamber'))
+    await waitFor(() => expect(document.title).toBe('(1) DSX'))
     act(() => useSessionStore.setState({ activeId: 's1' }))
-    await waitFor(() => expect(document.title).toBe('(1) fix login · go-chamber'))
+    await waitFor(() => expect(document.title).toBe('(1) fix login · DSX'))
     // the other modes name themselves, not the session left behind
     act(() => useTerminalStore.setState({ terminals: [shell('t1', '/w/api')], loaded: true, activeId: 't1' }))
     act(() => useLayoutStore.getState().setMode('terminal'))
-    await waitFor(() => expect(document.title).toBe('(1) api · Terminal · go-chamber'))
+    await waitFor(() => expect(document.title).toBe('(1) api · Terminal · DSX'))
     act(() => useTerminalStore.setState({ activeId: null }))
-    await waitFor(() => expect(document.title).toBe('(1) Terminal · go-chamber'))
+    await waitFor(() => expect(document.title).toBe('(1) Terminal · DSX'))
     act(() => useLayoutStore.getState().setMode('diagnostics'))
-    await waitFor(() => expect(document.title).toBe('(1) Diagnostics · go-chamber'))
+    await waitFor(() => expect(document.title).toBe('(1) Diagnostics · DSX'))
   })
 
   it('counts a turn cut off while asking in the tab title, as the tray lists it', async () => {
@@ -218,7 +218,7 @@ describe('App', () => {
     vi.mocked(api.listRequests).mockResolvedValue([])
     render(<App />)
     await screen.findByRole('status', { name: 'online' })
-    await waitFor(() => expect(document.title).toBe('(1) go-chamber'))
+    await waitFor(() => expect(document.title).toBe('(1) DSX'))
   })
 
   it('signs out with a form post, after asking', async () => {
@@ -237,16 +237,16 @@ describe('App', () => {
     mockApi()
     vi.mocked(api.fetchHealth).mockReturnValueOnce(new Promise((r) => (answer = r)))
     render(<App />)
-    expect(screen.getByText('connecting to go-chamber…')).toBeInTheDocument()
+    expect(screen.getByText('connecting to DSX…')).toBeInTheDocument()
     await act(async () => answer('online'))
-    expect(screen.queryByText('connecting to go-chamber…')).toBeNull()
+    expect(screen.queryByText('connecting to DSX…')).toBeNull()
   })
 
   it('shows Try now as trying while it asks', async () => {
     mockApi()
     vi.mocked(api.fetchHealth).mockResolvedValueOnce('offline')
     render(<App />)
-    await screen.findByText("go-chamber isn't reachable")
+    await screen.findByText("DSX isn't reachable")
     let answer: (h: api.Health) => void = () => {}
     vi.mocked(api.fetchHealth).mockReturnValueOnce(new Promise((r) => (answer = r)))
     await userEvent.click(screen.getByRole('button', { name: 'Try now' }))
@@ -455,7 +455,7 @@ describe('App', () => {
     useSessionStore.setState({ sessions: [session], activeId: 's1', chat: initialChat('detached') })
     render(<App />)
     expect(await screen.findByText('Turn interrupted')).toBeInTheDocument()
-    expect(screen.getByText(/go-chamber restarted mid-turn/)).toBeInTheDocument()
+    expect(screen.getByText(/DSX restarted mid-turn/)).toBeInTheDocument()
     expect(document.querySelector('.chat-meta .status')?.textContent).toBe('interrupted')
   })
 

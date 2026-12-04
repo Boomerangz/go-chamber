@@ -87,7 +87,7 @@ export default function App() {
     <div className="app" data-chat={health === 'online' && mode === 'agents' && pane === 'chat' && activeId ? true : undefined}>
       <header className="topbar">
         <div className="brand">
-          <h1>go-chamber</h1>
+          <h1>DSX</h1>
           {health === 'online' && pane !== 'issues' && <ShowSessions />}
         </div>
         {health === 'online' && <ModeSwitch />}
@@ -131,18 +131,18 @@ export default function App() {
         <main className="notice panel">
           <h2>Signed out</h2>
           <p>
-            <a href="/">Sign in</a> with the access token go-chamber printed at startup.
+            <a href="/">Sign in</a> with the access token DSX printed at startup.
           </p>
         </main>
       )}
       {health === null && (
         <main className="notice">
-          <LoadingLine>connecting to go-chamber…</LoadingLine>
+          <LoadingLine>connecting to DSX…</LoadingLine>
         </main>
       )}
       {health === 'offline' && (
         <main className="notice panel">
-          <h2>go-chamber isn't reachable</h2>
+          <h2>DSX isn't reachable</h2>
           <p>The server may be restarting. This page reconnects on its own as soon as it answers.</p>
           <p>
             <button type="button" className="btn" aria-busy={trying || undefined} onClick={() => void tryNow()}>

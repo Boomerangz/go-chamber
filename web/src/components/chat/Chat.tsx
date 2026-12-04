@@ -746,7 +746,7 @@ export default function Chat() {
                     <div className="item user pending">
                       <div className="user-text">{p.shown}</div>
                       <span className="pending-label">
-                        {p.state === 'sending' ? 'sending…' : p.state === 'queued' && dropped ? 'queued · waits for go-chamber' : p.state}
+                        {p.state === 'sending' ? 'sending…' : p.state === 'queued' && dropped ? 'queued · waits for DSX' : p.state}
                       </span>
                     </div>
                   </li>

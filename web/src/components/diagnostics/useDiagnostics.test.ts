@@ -106,10 +106,10 @@ it("gives the server's reason for a failure, and probes again on retry", async (
   unmount()
 })
 
-it('says go-chamber is not reachable when the probe cannot connect', async () => {
+it('says DSX is not reachable when the probe cannot connect', async () => {
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
   const { result, unmount } = renderHook(() => useDiagnostics(true))
   await act(async () => {})
-  expect(result.current.error).toBe('go-chamber is not reachable')
+  expect(result.current.error).toBe('DSX is not reachable')
   unmount()
 })

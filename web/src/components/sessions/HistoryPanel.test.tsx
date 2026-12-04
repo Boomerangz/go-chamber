@@ -31,7 +31,7 @@ async function open() {
 }
 
 describe('HistoryPanel', () => {
-  it('lists conversations recorded outside go-chamber once opened', async () => {
+  it('lists conversations recorded outside DSX once opened', async () => {
     render(<HistoryPanel />)
     expect(api.listHistory).not.toHaveBeenCalled()
     await userEvent.click(screen.getByText('History'))

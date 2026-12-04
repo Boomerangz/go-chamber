@@ -14,7 +14,7 @@ describe('setAttentionIcon', () => {
     const svg = decodeURIComponent(ATTENTION_ICON.slice('data:image/svg+xml,'.length))
     const base = baseSvg.trim()
     expect(svg.startsWith(base.slice(0, -'</svg>'.length))).toBe(true)
-    expect(svg).toMatch(/<rect x="300" y="12" width="200" height="200" rx="16" fill="#e3a33a" stroke="#0f1012" stroke-width="24"\/><\/svg>$/)
+    expect(svg).toMatch(/<rect x="9" y="0.5" width="6.5" height="6.5" rx="1" fill="#e3a33a" stroke="#0f1012" stroke-width="1"\/><\/svg>$/)
   })
 
   it('swaps in the marked icon while requests wait, and back', () => {

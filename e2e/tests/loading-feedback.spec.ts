@@ -11,10 +11,10 @@ test('shows startup feedback before JavaScript arrives', async ({ page }) => {
   })
   await page.goto(`/?token=${token}`, { waitUntil: 'commit' })
   try {
-    await expect(page.getByRole('status', { name: 'Starting go-chamber' })).toBeVisible()
+    await expect(page.getByRole('status', { name: 'Starting DSX' })).toBeVisible()
   } finally { release() }
   await expect(page.locator('.topbar')).toBeVisible()
-  await expect(page.getByRole('status', { name: 'Starting go-chamber' })).toHaveCount(0)
+  await expect(page.getByRole('status', { name: 'Starting DSX' })).toHaveCount(0)
 })
 
 test('loading sessions has visible placeholders, then a direct route to starting', async ({ page }, info) => {

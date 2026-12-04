@@ -606,7 +606,7 @@ function GroupView({ nodes, onStopTask }: { nodes: ItemNode[]; onStopTask: StopT
 // cutOff says why a turn ended before it was done, after its keyword.
 const cutOff: Record<string, string> = {
   crashed: 'the agent exited',
-  server_restart: 'go-chamber restarted',
+  server_restart: 'DSX restarted',
   quota: 'the subscription limit was reached',
 }
 

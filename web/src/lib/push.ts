@@ -34,7 +34,7 @@ export function pushFailure(err: unknown): string {
 }
 
 export function registerWorker(): void {
-  if (pushSupported()) void navigator.serviceWorker.register('/sw.js').catch(() => {})
+  if (navigator.serviceWorker) void navigator.serviceWorker.register('/sw.js').catch(() => {})
 }
 
 // decodeKey turns the server's base64url VAPID key into bytes.

@@ -181,7 +181,7 @@ describe('Accounts', () => {
     vi.mocked(api.getAccount).mockRejectedValue(new TypeError('Failed to fetch'))
     render(<Accounts />)
     const line = await screen.findByRole('alert')
-    await waitFor(() => expect(line).toHaveTextContent("Couldn't reach the accounts or quotas: go-chamber is not reachable"))
+    await waitFor(() => expect(line).toHaveTextContent("Couldn't reach the accounts or quotas: DSX is not reachable"))
     expect(screen.getAllByRole('alert')).toHaveLength(1)
     expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(1)
     vi.mocked(api.getAccount).mockResolvedValue({ agent: 'claude', loggedIn: true, authMode: 'cli' })

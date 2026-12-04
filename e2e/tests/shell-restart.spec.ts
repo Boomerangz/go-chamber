@@ -73,7 +73,7 @@ test('terminals a restart ended are said to have ended, until a new one opens', 
   await start()
   await page.reload()
   const note = page.getByRole('status', { name: 'Terminals ended' })
-  await expect(note).toHaveText('1 terminal ended when go-chamber restarted')
+  await expect(note).toHaveText('1 terminal ended when DSX restarted')
   await expect(page.getByText('No terminals yet.')).toBeVisible()
 
   await page.getByRole('button', { name: 'New terminal', exact: true }).click()

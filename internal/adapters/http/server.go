@@ -293,8 +293,8 @@ func localPath(p string) string {
 
 var loginTemplate = template.Must(template.New("login").Parse(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>go-chamber · sign in</title>
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<title>DSX · sign in</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
 <style>
 /* the app's sheet, ink and faces (web/src/index.css), kept by hand: this
    page is served before the app's own stylesheet may be fetched */
@@ -317,7 +317,7 @@ input:focus{outline:2px solid var(--act-ring);outline-offset:1px;border-color:va
 .note{margin:8px 0 0;color:var(--ink-2);font-size:13px}
 </style></head><body>
 <form method="post" action="/login">
-<h1>go-chamber</h1>
+<h1>DSX</h1>
 <label for="token">Access token</label>
 <input id="token" name="token" type="password" autocomplete="current-password" autofocus required>
 <input type="hidden" name="next" value="{{.Next}}">
@@ -327,7 +327,7 @@ input:focus{outline:2px solid var(--act-ring);outline-offset:1px;border-color:va
 </form></body></html>`))
 
 var lookAgainTemplate = template.Must(template.New("again").Parse(`<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url={{.}}"><title>go-chamber</title></head>
+<html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url={{.}}"><title>DSX</title></head>
 <body><a href="{{.}}">Continue</a></body></html>`))
 
 func lookAgain(w http.ResponseWriter, next string) {

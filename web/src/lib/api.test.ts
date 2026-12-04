@@ -296,11 +296,11 @@ function hang() {
 }
 
 describe('request timeouts', () => {
-  it('gives up on a request go-chamber never answers', async () => {
+  it('gives up on a request DSX never answers', async () => {
     vi.useFakeTimers()
     hang()
     const asked = getSession('a')
-    const outcome = expect(asked).rejects.toSatisfy((err) => describeError(err) === "go-chamber didn't answer")
+    const outcome = expect(asked).rejects.toSatisfy((err) => describeError(err) === "DSX didn't answer")
     await vi.advanceTimersByTimeAsync(TIMEOUT_MS)
     await outcome
   })

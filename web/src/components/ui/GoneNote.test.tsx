@@ -24,8 +24,8 @@ describe('GoneNote', () => {
   })
 
   it('leaves the path line out when there is no path', () => {
-    const { container } = render(<GoneNote label="Codex CLI missing">Not found on go-chamber’s PATH.</GoneNote>)
+    const { container } = render(<GoneNote label="Codex CLI missing">Not found on DSX’s PATH.</GoneNote>)
     expect(container.querySelector('.gone-path')).toBeNull()
-    expect(container.querySelector('.gone-note')).toHaveTextContent('Codex CLI missing Not found on go-chamber’s PATH.')
+    expect(container.querySelector('.gone-note')).toHaveTextContent('Codex CLI missing Not found on DSX’s PATH.')
   })
 })

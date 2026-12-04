@@ -9,14 +9,14 @@ test('rejects visitors without token', async ({ page }) => {
 test('token login shows the app online and drops token from URL', async ({ page }) => {
   await page.goto(`/?token=${token}`)
   await expect(page).toHaveURL(/\/$/)
-  await expect(page.getByRole('heading', { name: 'go-chamber' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'DSX' })).toBeVisible()
   await expect(page.getByRole('status', { name: 'online' })).toBeVisible()
 })
 
 test('client-side routes fall back to the app after login', async ({ page }) => {
   await page.goto(`/?token=${token}`)
   await page.goto('/sessions/anything')
-  await expect(page.getByRole('heading', { name: 'go-chamber' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'DSX' })).toBeVisible()
 })
 
 test('a link with a wrong token opens the sign-in page, which returns to the page', async ({ page }) => {

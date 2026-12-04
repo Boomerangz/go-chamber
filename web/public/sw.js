@@ -22,7 +22,7 @@ async function showing(url) {
 // device. A quiet stand-in is shown first and closed with the rest, so the
 // push still shows something, as browsers ask.
 async function takeBack(n) {
-  await self.registration.showNotification(n.title || 'go-chamber', {
+  await self.registration.showNotification(n.title || 'DSX', {
     body: n.body || '',
     tag: n.tag,
     silent: true,
@@ -38,14 +38,14 @@ self.addEventListener('push', (event) => {
   try {
     n = event.data ? event.data.json() : {}
   } catch {
-    n = { title: 'go-chamber', body: event.data ? event.data.text() : '' }
+    n = { title: 'DSX', body: event.data ? event.data.text() : '' }
   }
   event.waitUntil(
     (async () => {
       if (n.close && n.tag) return takeBack(n)
       // The owner is looking at it already; only WebKit insists on a show.
       if (!webkit() && (await showing(n.url || '/'))) return
-      await self.registration.showNotification(n.title || 'go-chamber', {
+      await self.registration.showNotification(n.title || 'DSX', {
         body: n.body || '',
         tag: n.tag || undefined,
         renotify: Boolean(n.tag),

@@ -235,7 +235,7 @@ describe('a session whose CLI is missing', () => {
     setup({ sessions: [codex], chat: initialChat('interrupted') })
     expect(screen.queryByRole('combobox', { name: 'Message' })).toBeNull()
     const note = screen.getByRole('group', { name: 'Codex CLI missing' })
-    expect(note.querySelector('.gone-note')).toHaveTextContent('Codex CLI missing Not found on go-chamber’s PATH.')
+    expect(note.querySelector('.gone-note')).toHaveTextContent('Codex CLI missing Not found on DSX’s PATH.')
     expect(note.textContent).not.toContain('·')
     expect(note.querySelector('code')).toHaveTextContent('npm install -g @openai/codex')
     expect(screen.getByRole('button', { name: 'Copy install command' })).toBeInTheDocument()
@@ -833,7 +833,7 @@ describe('answering requests', () => {
 describe('pending message', () => {
   const pendingRow = () => document.querySelector('.row-pending')
 
-  it('keeps a message waiting for go-chamber across a session switch, and sends it once', async () => {
+  it('keeps a message waiting for DSX across a session switch, and sends it once', async () => {
     const first = setup({ connection: 'offline', nextRetryAt: Date.now() + 4000 })
     await userEvent.type(box(), 'while away{Enter}')
     first.unmount()
@@ -960,19 +960,19 @@ describe('live connection', () => {
     expect(document.querySelector('.chat-meta .status')).not.toHaveClass('unsettled')
   })
 
-  it('holds a message sent while go-chamber is out of reach, and sends it once back', async () => {
+  it('holds a message sent while DSX is out of reach, and sends it once back', async () => {
     setup({ chat: running([item('u1', 'user_message')]), connection: 'offline', nextRetryAt: Date.now() + 4000 })
     await userEvent.type(box(), 'steer me{Enter}')
     expect(fns.steer).not.toHaveBeenCalled()
     expect(document.querySelector('.row-pending')).toHaveTextContent('steer me')
-    expect(document.querySelector('.row-pending .pending-label')).toHaveTextContent('waits for go-chamber')
+    expect(document.querySelector('.row-pending .pending-label')).toHaveTextContent('waits for DSX')
     await act(async () => useSessionStore.setState({ connection: 'online', nextRetryAt: null }))
     await waitFor(() => expect(fns.steer).toHaveBeenCalledWith('steer me'))
   })
 
-  it('clears a "not sent" notice once go-chamber is back', () => {
+  it('clears a "not sent" notice once DSX is back', () => {
     setup({ chat: running([item('u1', 'user_message')]), connection: 'offline', nextRetryAt: Date.now() + 4000 })
-    act(() => void notify({ kind: 'error', title: "Couldn't steer the turn", text: 'go-chamber is not reachable', key: 'send' }))
+    act(() => void notify({ kind: 'error', title: "Couldn't steer the turn", text: 'DSX is not reachable', key: 'send' }))
     expect(useNotices.getState().notices).toHaveLength(1)
     act(() => useSessionStore.setState({ connection: 'online', nextRetryAt: null }))
     expect(useNotices.getState().notices).toHaveLength(0)
