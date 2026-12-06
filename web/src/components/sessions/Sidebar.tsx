@@ -165,18 +165,20 @@ export default function Sidebar(props: SidebarProps) {
       <h2 id="sidebar-heading" className="sr-only">
         Sessions
       </h2>
-      <button type="button" className="btn btn-ghost btn-xs issues-board-entry" aria-label="Open overview" onClick={toggleOverview}>
-        <Activity {...icon(14)} /> Overview
-      </button>
-      <button type="button" className="btn btn-ghost btn-xs issues-board-entry" onClick={() => useSessionStore.getState().setPane('issues')}>
-        <GitPullRequest {...icon(14)} /> Issues &amp; PRs
-      </button>
-      <button type="button" className="btn btn-ghost btn-xs issues-board-entry" onClick={openScheduledTasks}>
-        <CalendarClock {...icon(14)} /> Scheduled tasks
-      </button>
-      <button type="button" className="btn btn-ghost btn-xs issues-board-entry" onClick={() => openProjectKnowledge(cwd)}>
-        <NotebookPen {...icon(14)} /> Project knowledge
-      </button>
+      <nav className="sidebar-tools" aria-label="Workspace tools">
+        <button type="button" className="btn btn-ghost btn-xs issues-board-entry" aria-label="Open overview" onClick={toggleOverview}>
+          <Activity {...icon(14)} /> Overview
+        </button>
+        <button type="button" className="btn btn-ghost btn-xs issues-board-entry" onClick={() => useSessionStore.getState().setPane('issues')}>
+          <GitPullRequest {...icon(14)} /> Issues &amp; PRs
+        </button>
+        <button type="button" className="btn btn-ghost btn-xs issues-board-entry" onClick={openScheduledTasks}>
+          <CalendarClock {...icon(14)} /> Scheduled tasks
+        </button>
+        <button type="button" className="btn btn-ghost btn-xs issues-board-entry" onClick={() => openProjectKnowledge(cwd)}>
+          <NotebookPen {...icon(14)} /> Project knowledge
+        </button>
+      </nav>
       <form
         className="new-session"
         data-folded={!composing || undefined}
@@ -329,16 +331,16 @@ export default function Sidebar(props: SidebarProps) {
         <HistoryPanel />
       </div>
       <footer className="sidebar-footer" data-accounts={!accountsOpen ? 'folded' : undefined}>
+        <button type="button" className="accounts-fold settings-open" onClick={openSettings} title="Settings (,)">
+          <Settings {...icon(14)} className="icon" />
+          Settings
+        </button>
         <button type="button" className="accounts-fold" aria-expanded={accountsOpen} onClick={() => setAccountsOpen(!accountsOpen)}>
           <ChevronDown {...icon(14)} className="icon chevron" />
           Accounts
         </button>
         <Accounts />
         <QuotaWidget />
-        <button type="button" className="accounts-fold settings-open" onClick={openSettings} title="Settings (,)">
-          <Settings {...icon(14)} className="icon" />
-          Settings
-        </button>
         <SignOut className="sidebar-signout" />
       </footer>
     </aside>

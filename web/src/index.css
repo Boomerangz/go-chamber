@@ -668,11 +668,21 @@ button.health { border: 0; background: none; padding: 0; }
   .sidebar-body { flex: none; overflow: visible; }
   .sidebar-footer { flex: none; }
 }
-/* Expanded sections scroll with the sidebar so the session list keeps room. */
-.sidebar:has(.history:not(.archived)[open], .accounts-fold[aria-expanded='true'], .new-session-open[aria-expanded='true']) { overflow-y: auto; scroll-padding-top: 52px; }
-.sidebar:has(.history:not(.archived)[open], .accounts-fold[aria-expanded='true'], .new-session-open[aria-expanded='true']) .sidebar-body > .session-search { top: -14px; }
-.sidebar:has(.history:not(.archived)[open], .accounts-fold[aria-expanded='true'], .new-session-open[aria-expanded='true']) .sidebar-body { flex: none; overflow: visible; }
-.sidebar:has(.history:not(.archived)[open], .accounts-fold[aria-expanded='true'], .new-session-open[aria-expanded='true']) .sidebar-footer { flex: none; }
+@media (min-width: 721px) and (min-height: 501px) {
+  .sidebar { overflow: hidden; gap: 8px; padding-top: 8px; }
+  .sidebar > .new-session { flex: none; max-height: 28%; overflow-y: auto; }
+  .sidebar-footer { flex: none; max-height: 22%; overflow-y: auto; gap: 6px; padding-block: 6px; }
+}
+.sidebar:has(.history:not(.archived)[open]) { overflow-y: auto; scroll-padding-top: 52px; }
+.sidebar:has(.history:not(.archived)[open]) .sidebar-body > .session-search { top: -14px; }
+.sidebar:has(.history:not(.archived)[open]) .sidebar-body { flex: none; overflow: visible; }
+.sidebar:has(.history:not(.archived)[open]) .sidebar-footer { flex: none; }
+.subsessions-toggle {
+  display: flex; align-items: center; gap: 6px; margin-left: 30px; padding: 4px;
+  border: 0; background: none; color: var(--ink-2); font-size: var(--t-meta); min-height: 28px;
+}
+.subsessions-toggle[aria-expanded='false'] .chevron { transform: rotate(-90deg); }
+.group > .sessions { max-height: min(360px, 44dvh); overflow-y: auto; overflow-anchor: none; }
 @media (max-width: 720px) { .sidebar-signout { display: block; } }
 /* a finger's targets: on a phone by its width, and on any touch screen (a
    tablet keeps the wide layout but not a mouse's precision) */

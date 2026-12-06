@@ -7,7 +7,8 @@
 .session-gone { flex: none; border: 1px dashed currentColor; padding: 0 4px; line-height: 1.3; text-transform: lowercase; color: var(--bad); }
 /* goes on with a branch the server found already there */
 .new-session .branch-continue { margin: -4px 0 0; align-self: flex-start; justify-self: start; }
-.sidebar > .issues-board-entry { align-self: start; margin: 5px 12px; }
+.sidebar-tools { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; }
+.sidebar-tools .issues-board-entry { justify-content: flex-start; min-width: 0; padding: 4px 2px; font-size: var(--t-label); }
 
 .new-session-dialog { width: min(440px, calc(100vw - 28px)); }
 .new-session-dialog .segmented { grid-template-columns: repeat(2, 1fr); }

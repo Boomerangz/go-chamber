@@ -2,7 +2,7 @@ import AgentAvatar from '../AgentAvatar'
 import { ChevronDown, GitCompareArrows, Plus, Search, Target, X } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
 import { icon } from '../icon'
-import { Fragment, useEffect, useId, useMemo, useRef } from 'react'
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { AgentKind, SearchHit, Session } from '../../lib/api'
 import {
   bucketOf,
@@ -32,6 +32,7 @@ import { useSessionStore } from '../../stores/session'
 import { LoadFailed, LoadingLine, Skeleton } from '../ui/Loading'
 import SessionMenu from './SessionMenu'
 import SessionGitContext from './SessionGitContext'
+import { useListAnchor } from './useListAnchor'
 import { failedTo } from '../../lib/failed'
 import { stableOrder } from '../../lib/stable-order'
 import { openMultiRunGroup, openNewChatDraft, useOverlay } from '../shell/overlay'
@@ -252,6 +253,8 @@ function Group(props: {
   now: number
 }) {
   const { mode, activeId } = props
+  const rows = useRef<HTMLUListElement>(null)
+  useListAnchor(rows)
   const chat = props.group.cwd === CHATS_GROUP
   const recent = chat ? 3 : RECENT
   // What waits for the owner leads its group, then the most recent.
@@ -310,23 +313,21 @@ function Group(props: {
           </button>
         )}
       </div>
-      {shown.length > 0 && (
-        <ul className="sessions">
-          {shown.map((node, i) => {
-            const divider = dividers && buckets[i] !== buckets[i - 1]
-            return (
-              <Fragment key={rowKey(node)}>
-                {divider && (
-                  <li className="bucket" aria-hidden="true">
-                    {buckets[i]}
-                  </li>
-                )}
-                <ProjectRow node={node} place={i} {...props} />
-              </Fragment>
-            )
-          })}
-        </ul>
-      )}
+      <ul className="sessions" ref={rows}>
+        {shown.map((node, i) => {
+          const divider = dividers && buckets[i] !== buckets[i - 1]
+          return (
+            <Fragment key={rowKey(node)}>
+              {divider && (
+                <li className="bucket" aria-hidden="true">
+                  {buckets[i]}
+                </li>
+              )}
+              <ProjectRow node={node} place={i} {...props} />
+            </Fragment>
+          )
+        })}
+      </ul>
       {!props.searching && open && (hidden > 0 || (mode === 'all' && group.count > recent)) && (
         <button className="group-more" onClick={() => props.onMode(hidden > 0 ? 'all' : 'recent')}>
           {hidden > 0 ? `Show ${hidden} idle` : 'Show less'}
@@ -473,6 +474,11 @@ function MultiRunRow({ node, run, activeId, pendingBySession, place, now }: RowP
 
 function SessionRow(props: RowProps & { node: SessionNode; depth: number }) {
   const s = props.node.session
+  const [childrenOpen, setChildrenOpen] = useState(false)
+  const query = useSessionStore((st) => st.query)
+  const revealChildren = query.trim() !== '' || props.node.children.some((child) => props.activeId !== null && containsSession(child, props.activeId))
+  const expanded = childrenOpen || revealChildren
+  const childrenId = useId()
   const waiting = props.pendingBySession.get(s.id) ?? 0
   const reduced = useReducedMotion() ?? false
   // The open session knows whether its turn failed; a failure isn't "done".
@@ -550,8 +556,14 @@ function SessionRow(props: RowProps & { node: SessionNode; depth: number }) {
       </button>
       <SessionMenu session={s} />
       {s.hasGitContextSources && <SessionGitContext session={s} />}
-      {props.node.children.length > 0 && (
-        <ul className="sessions">
+      {props.node.children.length > 0 && <button type="button" className="subsessions-toggle" aria-expanded={expanded}
+        aria-controls={expanded ? childrenId : undefined} disabled={revealChildren} onClick={() => setChildrenOpen(!childrenOpen)}>
+        <ChevronDown {...icon(12)} className="chevron" />
+        {props.node.children.length} {props.node.children.length === 1 ? 'subsession' : 'subsessions'}
+        {pendingIn(props.node, props.pendingBySession) > waiting && <span className="badge">{pendingIn(props.node, props.pendingBySession) - waiting} waiting</span>}
+      </button>}
+      {props.node.children.length > 0 && expanded && (
+        <ul className="sessions" id={childrenId}>
           {props.node.children.map((child, i) => (
             <SessionRow key={child.session.id} {...props} node={child} depth={props.depth + 1} place={i} />
           ))}
