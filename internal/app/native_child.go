@@ -1,7 +1,6 @@
 package app
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -95,7 +94,8 @@ func (m *Manager) StartNativeChild(ctx context.Context, parentID domain.SessionI
 	m.mu.Lock()
 	parentMode := parent.PermissionMode()
 	m.mu.Unlock()
-	if _, err := domain.NativeChildPermissionMode(parentMode, cmp.Or(req.PermissionMode, "auto")); err != nil {
+	req.PermissionMode, err = domain.NativeChildPermissionMode(parentMode, req.PermissionMode)
+	if err != nil {
 		return domain.SessionSnapshot{}, err
 	}
 	cwd := parent.Cwd()
