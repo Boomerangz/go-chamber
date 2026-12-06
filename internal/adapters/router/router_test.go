@@ -195,3 +195,15 @@ func TestRouterDispatchesNativeRuntime(t *testing.T) {
 		t.Fatalf("%v %v", rt, err)
 	}
 }
+
+func TestRouterListsOnlyConfiguredAgents(t *testing.T) {
+	r := &Router{Claude: &stubFactory{}, Codex: &stubFactory{}, Native: &stubFactory{}}
+	m := app.NewManager(app.ManagerConfig{Runtimes: r})
+	if got := m.CLIs(); len(got) != 3 {
+		t.Fatalf("CLIs = %+v, want three configured agents", got)
+	}
+	r.OpenCode = &stubFactory{}
+	if got := m.CLIs(); len(got) != 4 {
+		t.Fatalf("CLIs = %+v, want OpenCode restored", got)
+	}
+}

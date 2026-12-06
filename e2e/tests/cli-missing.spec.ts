@@ -36,7 +36,7 @@ test.beforeAll(async () => {
   symlinkSync(path.join(repoRoot, 'bin', 'fakes', 'claude'), path.join(bin, 'claude'))
   const port = await freePort()
   base = `http://127.0.0.1:${port}`
-  server = spawn(e2eServerBinary, ['-addr', `127.0.0.1:${port}`, '-data', data, '-rtc-ice', '[]'], {
+  server = spawn(e2eServerBinary, ['-addr', `127.0.0.1:${port}`, '-data', data, '-rtc-ice', '[]', '-no-opencode'], {
     env: { HOME: root, SHELL: '/bin/sh', CLAUDE_CONFIG_DIR: path.join(data, 'claude'), PATH: `${bin}:/usr/bin:/bin`, GOCOVERDIR: process.env.GOCOVERDIR },
     stdio: 'ignore',
   })
@@ -117,4 +117,22 @@ test('an existing session whose CLI went missing says so in the composer’s pla
   } finally {
     rmSync(codex, { force: true })
   }
+})
+
+test('disabled OpenCode is not advertised or checked in Accounts', async ({ page, request }) => {
+  const response = await request.get(`${base}/api/agents`, { headers: { Authorization: `Bearer ${token}` } })
+  expect(response.ok()).toBeTruthy()
+  const agents = await response.json() as { agent: string }[]
+  expect(agents.map((agent) => agent.agent)).not.toContain('opencode')
+  const checks: string[] = []
+  page.on('request', (request) => {
+    if (request.url().includes('/api/account?')) checks.push(request.url())
+  })
+  await page.goto(`${base}/?token=${token}`)
+  await showAccounts(page)
+  await expect(page.locator('.accounts')).toContainText('Claude')
+  await expect(page.locator('.accounts')).not.toContainText('checking')
+  await expect(page.locator('.accounts')).not.toContainText('OpenCode')
+  expect(checks.length).toBeGreaterThan(0)
+  expect(checks.some((url) => url.includes('opencode'))).toBe(false)
 })

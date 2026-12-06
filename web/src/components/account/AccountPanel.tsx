@@ -58,10 +58,7 @@ export function Accounts() {
           {line}
         </LoadFailed>
       )}
-      <AccountPanel agent="claude" quietFailure />
-      <AccountPanel agent="codex" quietFailure />
-      {clis.some((c) => c.agent === 'native') && <AccountPanel agent="native" quietFailure />}
-      {clis.some((c) => c.agent === 'opencode') && <AccountPanel agent="opencode" quietFailure />}
+      {agents.map((agent) => <AccountPanel key={agent} agent={agent} quietFailure />)}
     </div>
   )
 }

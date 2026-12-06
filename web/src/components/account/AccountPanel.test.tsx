@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import AccountPanel, { Accounts } from './AccountPanel'
@@ -11,6 +11,7 @@ import { useAccountChecks } from './checks'
 vi.mock('../../lib/api', () => ({ getAccount: vi.fn(), startLogin: vi.fn() }))
 
 afterEach(() => {
+  cleanup()
   vi.useRealTimers()
   vi.resetAllMocks()
   resetNotices()
@@ -182,6 +183,19 @@ describe('AccountPanel', () => {
 })
 
 describe('Accounts', () => {
+  it('only checks advertised agents and hides stale failures for disabled ones', async () => {
+    useCLIs.setState({ clis: [{ agent: 'native', found: true }] })
+    useAccountChecks.setState({ failed: { opencode: 'agent account management is not supported' } })
+    vi.mocked(api.getAccount).mockResolvedValue({ agent: 'native', loggedIn: true, authMode: 'cli' })
+    render(<Accounts />)
+    await screen.findByText(/Signed in with the CLI login/)
+    expect(api.getAccount).toHaveBeenCalledTimes(1)
+    expect(api.getAccount).toHaveBeenCalledWith('native')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByText('Claude')).toBeNull()
+    expect(screen.queryByText('Codex')).toBeNull()
+  })
+
   it('says once, with one Retry, that the accounts and quotas could not be reached', async () => {
     const loadQuotas = vi.fn(async () => {})
     useSessionStore.setState({ quotasStatus: 'error', quotas: [], loadQuotas })

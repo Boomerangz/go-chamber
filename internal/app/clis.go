@@ -2,6 +2,10 @@ package app
 
 import "github.com/igorzygin/go-chamber/internal/domain"
 
+type AgentAvailability interface {
+	AgentEnabled(domain.AgentKind) bool
+}
+
 // CLIFinder tells whether an agent's CLI is installed, and where.
 type CLIFinder interface {
 	FindCLI(agent domain.AgentKind) (path string, ok bool)
@@ -55,6 +59,9 @@ func agentDescription(agent domain.AgentKind) (string, AgentCapabilities) {
 func (m *Manager) CLIs() []CLIStatus {
 	out := make([]CLIStatus, 0, len(allAgents))
 	for _, agent := range allAgents {
+		if availability, ok := m.cfg.Runtimes.(AgentAvailability); ok && !availability.AgentEnabled(agent) {
+			continue
+		}
 		name, caps := agentDescription(agent)
 		if m.cfg.CLIs == nil || agent == domain.AgentNative {
 			out = append(out, CLIStatus{Agent: agent, Found: true, Name: name, Capabilities: caps})

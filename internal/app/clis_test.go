@@ -148,3 +148,22 @@ func TestNativeSessionDoesNotRequireCLI(t *testing.T) {
 		t.Fatal("native runtime unavailable without CLI")
 	}
 }
+
+type selectiveFactory struct{ fakeFactory }
+
+func (*selectiveFactory) AgentEnabled(agent domain.AgentKind) bool {
+	return agent != domain.AgentOpenCode
+}
+
+func TestCLIsOmitsDisabledAgents(t *testing.T) {
+	m := NewManager(ManagerConfig{Runtimes: &selectiveFactory{}})
+	got := m.CLIs()
+	if len(got) != 3 {
+		t.Fatalf("CLIs = %+v, want three enabled agents", got)
+	}
+	for _, status := range got {
+		if status.Agent == domain.AgentOpenCode {
+			t.Fatal("disabled OpenCode is advertised")
+		}
+	}
+}

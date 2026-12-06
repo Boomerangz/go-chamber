@@ -91,6 +91,10 @@ func (r *Router) factory(agent domain.AgentKind) app.RuntimeFactory {
 	return nil
 }
 
+func (r *Router) AgentEnabled(agent domain.AgentKind) bool {
+	return r.factory(agent) != nil
+}
+
 func (r *Router) Start(ctx context.Context, req app.StartRequest) (app.AgentRuntime, error) {
 	if !req.Agent.Valid() {
 		return nil, fmt.Errorf("router: unknown agent %q", req.Agent)
