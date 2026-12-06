@@ -18,6 +18,9 @@ func TestNativeChildSettingsAndPermissionCeiling(t *testing.T) {
 		parent, requested, want string
 	}{
 		{parent: "full-access", requested: "read-only", want: "read-only"},
+		{parent: "full-access", want: "full-access"},
+		{parent: "auto", want: "auto"},
+		{parent: "read-only", want: "read-only"},
 		{parent: "", requested: "auto", want: "auto"},
 		{parent: "read-only", requested: "auto"},
 		{parent: "auto", requested: "full-access"},

@@ -126,7 +126,7 @@ func TestStartNativeChildChecksCurrentParentPermissionsBeforeCreatingWorktree(t 
 			git := &fakeGit{top: "/project"}
 			worktrees := NewWorktrees(WorktreesConfig{Git: git, Root: "/data/worktrees"})
 			_, err = m.StartNativeChild(ctx, parent.ID, NativeChildRequest{
-				ThreadID: "native-task", Model: "openrouter:reviewer", PermissionMode: requested, Worktree: true,
+				ThreadID: "native-task", Model: "openrouter:reviewer", PermissionMode: requested, Worktree: true, WorktreeApprovedInMode: "auto",
 			}, worktrees)
 			if !errors.Is(err, domain.ErrInvalidPermissionMode) {
 				t.Fatalf("launch error = %v", err)
@@ -236,5 +236,41 @@ func TestStartNativeChildDoesNotAttachWhenGitCannotCreateItsWorktree(t *testing.
 	rows, err := repo.List(ctx)
 	if err != nil || len(rows) != 1 || len(factory.requests()) != 0 || len(git.removed) != 0 {
 		t.Fatalf("sessions %+v, runtime attaches %+v, removed %+v, err %v", rows, factory.requests(), git.removed, err)
+	}
+}
+
+func TestStartNativeChildResolvesPermissionInheritance(t *testing.T) {
+	for _, tc := range []struct{ parent, requested, want string }{
+		{parent: "read-only", want: "read-only"},
+		{parent: "auto", want: "auto"},
+		{parent: "full-access", want: "full-access"},
+		{parent: "full-access", requested: "read-only", want: "read-only"},
+		{parent: "full-access", requested: "auto", want: "auto"},
+		{},
+	} {
+		t.Run(tc.parent+"/"+tc.requested, func(t *testing.T) {
+			ctx := t.Context()
+			manager, repo, _, factory := newArchiveManager(t)
+			parent, err := manager.CreateSession(ctx, domain.AgentNative, "/project")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = manager.SetPermissionMode(ctx, parent.ID, tc.parent); err != nil {
+				t.Fatal(err)
+			}
+			factory.next = newFakeRuntime("child-thread")
+			child, err := manager.StartNativeChild(ctx, parent.ID, NativeChildRequest{ThreadID: "child-thread", PermissionMode: tc.requested}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			requests := factory.requests()
+			if len(requests) != 1 || requests[0].PermissionMode != tc.want || child.PermissionMode != tc.want {
+				t.Fatalf("child mode %q, requests %+v, want %q", child.PermissionMode, requests, tc.want)
+			}
+			saved, err := repo.Get(ctx, child.ID)
+			if err != nil || saved.PermissionMode != tc.want {
+				t.Fatalf("saved mode %q, err %v, want %q", saved.PermissionMode, err, tc.want)
+			}
+		})
 	}
 }
