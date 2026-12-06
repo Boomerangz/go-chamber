@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -160,5 +161,54 @@ func TestRunPrintsTheTokenOnlyWhenItMadeIt(t *testing.T) {
 		if got := strings.Contains(out.String(), "?token="); got != wantToken {
 			t.Fatalf("run %d: %q", i, out.String())
 		}
+	}
+}
+
+func TestRunOmitsDisabledClaudeAndOpenCode(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	out := &syncBuf{}
+	dir := t.TempDir()
+	done := make(chan error, 1)
+	go func() {
+		done <- run(ctx, []string{"-addr", "127.0.0.1:0", "-data", dir, "-tmux=false", "-rtc-ice", "[]", "-no-claude", "-no-opencode"}, out)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Error(err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Error("server did not stop")
+		}
+	})
+	re := regexp.MustCompile(`http://(\S+)/\?token=(\w+)`)
+	var match []string
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		match = re.FindStringSubmatch(out.String())
+		if match != nil {
+			break
+		}
+	}
+	if match == nil {
+		t.Fatalf("no startup URL: %s", out.String())
+	}
+	req, _ := http.NewRequest("GET", "http://"+match[1]+"/api/agents", nil)
+	req.Header.Set("Authorization", "Bearer "+match[2])
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var agents []struct {
+		Agent string `json:"agent"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&agents); err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusOK || len(agents) != 2 || agents[0].Agent != "codex" || agents[1].Agent != "native" {
+		t.Fatalf("agents: status %d, %+v", resp.StatusCode, agents)
 	}
 }

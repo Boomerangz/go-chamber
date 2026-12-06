@@ -1,6 +1,6 @@
 import { expect, test, type WebSocketRoute } from '@playwright/test'
 import { token } from '../playwright.config'
-import { showPane } from './pane'
+import { showAccounts, showPane } from './pane'
 
 // Accounts that couldn't be checked while go-chamber was out of reach are
 // checked again once live updates are back, without a tap on Retry.
@@ -44,4 +44,24 @@ test('the live socket comes back as soon as the server does, not after the backo
   down = false
   await expect.poll(() => live.length, { timeout: 3500 }).toBe(2)
   if (!isMobile) await expect(page.getByRole('status', { name: 'online' })).toBeVisible()
+})
+
+test('Accounts only checks Codex and Native when Claude and OpenCode are disabled', async ({ page }) => {
+  await page.route('**/api/agents', async (route) => {
+    const response = await route.fetch()
+    const agents = await response.json() as { agent: string }[]
+    await route.fulfill({ json: agents.filter((agent) => agent.agent !== 'claude' && agent.agent !== 'opencode') })
+  })
+  const checks: string[] = []
+  page.on('request', (request) => {
+    if (request.url().includes('/api/account?')) checks.push(new URL(request.url()).searchParams.get('agent')!)
+  })
+  await page.goto(`/?token=${token}`)
+  await showPane(page, 'Sessions')
+  await showAccounts(page)
+  await expect(page.locator('.accounts')).toContainText('Native')
+  await expect(page.locator('.accounts')).not.toContainText('checking')
+  await expect(page.locator('.accounts')).not.toContainText('Claude')
+  await expect(page.locator('.accounts')).not.toContainText('OpenCode')
+  expect([...new Set(checks)].sort()).toEqual(['codex', 'native'])
 })

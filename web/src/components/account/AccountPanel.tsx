@@ -18,8 +18,6 @@ const COPIED_MS = 1500
 
 const agentName: Record<AgentKind, string> = { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode', native: 'Native' }
 
-const legacyAgents: AgentKind[] = ['claude', 'codex']
-
 const installHint: Record<AgentKind, string> = {
   claude: 'npm install -g @anthropic-ai/claude-code',
   codex: 'npm install -g @openai/codex',
@@ -31,7 +29,7 @@ const installHint: Record<AgentKind, string> = {
 // the quotas when they failed too, and one Retry asks again for all.
 export function Accounts() {
   const clis = useCLIs((s) => s.clis)
-  const agents = clis.length ? clis.map((c) => c.agent) : legacyAgents
+  const agents = clis.map((c) => c.agent)
   const failed = useAccountChecks((s) => s.failed)
   const retryAll = useAccountChecks((s) => s.retryAll)
   const quotasDown = useSessionStore((s) => s.quotasStatus === 'error' && s.quotas.length === 0)
@@ -39,7 +37,7 @@ export function Accounts() {
   useEffect(() => followConnection(), [])
   const down = agents.filter((a) => failed[a] !== undefined)
   let line: string | null = null
-  if (down.length === agents.length) {
+  if (down.length > 0 && down.length === agents.length) {
     const reasons = new Set(down.map((a) => failed[a]))
     const reason = reasons.size === 1 ? failed[down[0]!] : down.map((a) => `${agentName[a]}: ${failed[a]}`).join('; ')
     line = failedTo(quotasDown ? 'reach the accounts or quotas' : 'reach the accounts', reason)

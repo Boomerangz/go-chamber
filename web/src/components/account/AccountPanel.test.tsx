@@ -1,6 +1,6 @@
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import AccountPanel, { Accounts } from './AccountPanel'
 import { lastError, resetNotices } from '../../stores/notices'
 import * as api from '../../lib/api'
@@ -183,6 +183,17 @@ describe('AccountPanel', () => {
 })
 
 describe('Accounts', () => {
+  beforeEach(() => {
+    useCLIs.setState({ clis: [{ agent: 'claude', found: true }, { agent: 'codex', found: true }] })
+  })
+
+  it('waits for the advertised agents before checking any account', () => {
+    resetCLIs()
+    render(<Accounts />)
+    expect(api.getAccount).not.toHaveBeenCalled()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('only checks advertised agents and hides stale failures for disabled ones', async () => {
     useCLIs.setState({ clis: [{ agent: 'native', found: true }] })
     useAccountChecks.setState({ failed: { opencode: 'agent account management is not supported' } })
