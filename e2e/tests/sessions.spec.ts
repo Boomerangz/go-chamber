@@ -36,8 +36,9 @@ test('groups sessions by project and finds them by title', async ({ page }) => {
 
   await group.getByRole('button', { name: new RegExp(`^${name}`) }).click()
   await expect(group.getByRole('button', { name: new RegExp(`^${name}`) })).toHaveAttribute('aria-expanded', 'false')
-  // The open session stays visible in a collapsed group.
-  await expect(group.locator('.session-title')).toHaveText(['second topic'])
+  await expect(group.locator('.session-title')).toHaveCount(0)
+  await expect(group.getByRole('button', { name: new RegExp(`^${name}`) })).toHaveAttribute('aria-current', 'true')
+  await expect(page.locator('.chat-header h2')).toHaveText('second topic')
 
   const search = page.getByRole('searchbox', { name: 'Search sessions', exact: true })
   const chooseResult = async (row: Locator) => {

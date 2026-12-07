@@ -1,6 +1,4 @@
 import type { AgentKind, MultiRunMembership, Session } from './api'
-import { sessionFailed } from './status'
-import { isUnseen } from './visits'
 import { basename } from './format'
 import { sessionTree, type SessionNode } from './tree'
 
@@ -223,43 +221,17 @@ export function containsSession(node: SessionNode, id: string): boolean {
   return node.session.id === id || node.children.some((c) => containsSession(c, id))
 }
 
-// visibleInGroup picks the sessions shown for a group mode. The open
-// session always stays visible so the sidebar never hides where you are.
+// Only the current session can add a row to an expanded preview.
 export function visibleInGroup(
   group: SessionGroup,
   mode: GroupMode,
-  recent: number,
+  limit: number,
   activeId: string | null,
-  waiting?: ReadonlyMap<string, number>,
 ): { shown: ProjectSessionNode[]; hidden: number } {
   if (mode === 'all') return { shown: group.nodes, hidden: 0 }
-  const limit = mode === 'collapsed' ? 0 : recent
-  const shown = group.nodes.filter((n, i) => i < limit || needsAttentionIn(n, activeId, waiting))
+  if (mode === 'collapsed') return { shown: [], hidden: group.nodes.length }
+  const shown = group.nodes.filter((n, i) => i < limit || (activeId !== null && containsSession(n, activeId)))
   return { shown, hidden: group.nodes.length - shown.length }
-}
-
-function needsAttentionIn(node: SessionNode, activeId: string | null, waiting?: ReadonlyMap<string, number>): boolean {
-  const s = node.session
-  return s.id === activeId || s.status === 'running' || s.status === 'interrupted' ||
-    !!s.backgroundTasks || s.goal?.status === 'active' || (waiting?.get(s.id) ?? 0) > 0 || sessionFailed(s) ||
-    isUnseen(s) || node.children.some((child) => needsAttentionIn(child, activeId, waiting))
-}
-
-export type Bucket = 'Today' | 'Yesterday' | 'This week' | 'This month' | 'Older'
-
-// bucketOf places an activity time into a coarse bucket for dividers.
-export function bucketOf(iso: string | undefined, now: Date = new Date()): Bucket {
-  const t = stamp(iso)
-  if (!t) return 'Older'
-  const day = new Date(now)
-  day.setHours(0, 0, 0, 0)
-  const start = day.getTime()
-  const DAY = 86_400_000
-  if (t >= start) return 'Today'
-  if (t >= start - DAY) return 'Yesterday'
-  if (t >= start - 6 * DAY) return 'This week'
-  if (t >= start - 30 * DAY) return 'This month'
-  return 'Older'
 }
 
 export function relativeTime(iso: string | undefined, now: Date = new Date()): string {

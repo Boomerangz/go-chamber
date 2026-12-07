@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Session } from './api'
-import { archivedSessions, bucketOf, matchingTree, recentProjects, folderNames, groupSessions, matchesQuery, relativeTime, sessionTitle, snippetParts, visibleInGroup } from './sessions'
+import { archivedSessions, matchingTree, recentProjects, folderNames, groupSessions, matchesQuery, relativeTime, sessionTitle, snippetParts, visibleInGroup } from './sessions'
 
 const now = new Date('2026-09-25T12:00:00Z')
 const s = (id: string, cwd: string, activeAt: string, over: Partial<Session> = {}): Session => ({
@@ -82,8 +82,8 @@ describe('Multi-run project rows', () => {
     ])
     const group = groups[0]
     expect(group.nodes[0].multiRun).toMatchObject({ ...comparison, members: 2, pinned: true })
-    expect(visibleInGroup(group, 'collapsed', 0, 'original').shown).toEqual(group.nodes)
-    expect(visibleInGroup(group, 'collapsed', 0, 'child').shown).toEqual(group.nodes)
+    expect(visibleInGroup(group, 'recent', 0, 'original').shown).toEqual(group.nodes)
+    expect(visibleInGroup(group, 'recent', 0, 'child').shown).toEqual(group.nodes)
   })
 
   it('leaves individual sessions for search, and for groups with a single active lane', () => {
@@ -106,9 +106,9 @@ describe('visibleInGroup', () => {
     Array.from({ length: 8 }, (_, i) => s(`s${i}`, '/p', `2026-09-2${i}T00:00:00Z`)),
   )[0]
 
-  it('hides everything when collapsed except the open session', () => {
+  it('hides everything when collapsed, including the open session', () => {
     expect(visibleInGroup(group, 'collapsed', 5, null)).toEqual({ shown: [], hidden: 8 })
-    expect(visibleInGroup(group, 'collapsed', 5, 's0').shown.map((n) => n.session.id)).toEqual(['s0'])
+    expect(visibleInGroup(group, 'collapsed', 5, 's0').shown).toEqual([])
   })
 
   it('shows the recent N and keeps the open session visible', () => {
@@ -120,7 +120,7 @@ describe('visibleInGroup', () => {
     expect(withOld.hidden).toBe(2)
   })
 
-  it('keeps running, waiting, failed and unread sessions visible in a collapsed group', () => {
+  it('keeps old activity outside both the collapsed and the short list', () => {
     const g = groupSessions([
       s('running', '/p', '', { status: 'running', parentId: 'parent' }),
       s('parent', '/p', ''),
@@ -129,9 +129,8 @@ describe('visibleInGroup', () => {
       s('unseen', '/p', '', { endedAt: '2026-09-25T00:00:00Z' }),
       s('idle', '/p', ''),
     ])[0]
-    const result = visibleInGroup(g, 'collapsed', 0, null, new Map([['waiting', 1]]))
-    expect(result.shown.map((node) => node.session.id)).toEqual(['parent', 'waiting', 'failed', 'unseen'])
-    expect(result.hidden).toBe(1)
+    expect(visibleInGroup(g, 'collapsed', 0, null)).toEqual({ shown: [], hidden: 5 })
+    expect(visibleInGroup(g, 'recent', 1, null).shown).toHaveLength(1)
   })
 
   it('shows everything in all mode', () => {
@@ -146,17 +145,6 @@ describe('visibleInGroup', () => {
       s('kid', '/p', '', { parentId: 'old' }),
     ])[0]
     expect(visibleInGroup(g, 'recent', 1, 'kid').shown.map((n) => n.session.id)).toEqual(['new', 'old'])
-  })
-})
-
-describe('bucketOf', () => {
-  it('names time buckets relative to now', () => {
-    expect(bucketOf('2026-09-25T01:00:00Z', now)).toBe('Today')
-    expect(bucketOf('2026-09-24T12:00:00Z', now)).toBe('Yesterday')
-    expect(bucketOf('2026-09-20T12:00:00Z', now)).toBe('This week')
-    expect(bucketOf('2026-09-01T12:00:00Z', now)).toBe('This month')
-    expect(bucketOf('2026-06-01T12:00:00Z', now)).toBe('Older')
-    expect(bucketOf(undefined, now)).toBe('Older')
   })
 })
 
