@@ -16,7 +16,7 @@ import (
 
 // This is a tested protocol compatibility version, not a model list or a
 // dependency on an installed CLI. Codex filters models by this query value.
-const defaultCatalogClientVersion = "0.160.1"
+const defaultCatalogClientVersion = "0.172.0"
 
 var _ app.InferenceModelCatalog = (*Client)(nil)
 

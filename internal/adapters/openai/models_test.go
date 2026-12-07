@@ -38,7 +38,7 @@ func TestLiveModelCatalogProtocols(t *testing.T) {
 					t.Error("wrong catalog request")
 				}
 				if wire == Codex {
-					if r.URL.Path != "/codex/models" || r.URL.Query().Get("client_version") == "" || r.Header.Get("ChatGPT-Account-ID") != "account" {
+					if r.URL.Path != "/codex/models" || r.URL.Query().Get("client_version") != "0.172.0" || r.Header.Get("ChatGPT-Account-ID") != "account" {
 						t.Error("wrong Codex catalog route")
 					}
 					_, _ = fmt.Fprint(w, `{"models":[{"slug":"fresh-codex","display_name":"Fresh Codex","visibility":"list","supported_in_api":true,"input_modalities":["text","image"],"default_reasoning_level":"medium","supported_reasoning_levels":[{"effort":"low"},{"effort":"medium"}]},{"slug":"internal","visibility":"hide","supported_in_api":true}]}`)
