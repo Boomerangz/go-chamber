@@ -35,6 +35,7 @@ type NativeRuntimeConfig struct {
 	Repo              ConversationRepo
 	Instructions      string
 	ContextWindow     int
+	LoadTurnStepLimit func(context.Context) (int, error)
 	LoadImages        func(context.Context, []Image) ([]domain.ModelImage, error)
 	LoadWorkspaceFile func(context.Context, string, int) (string, error)
 	LoadProjectPins   func(context.Context) ([]domain.ProjectEntry, error)
@@ -399,6 +400,14 @@ func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text st
 		r.notice(turn, reply)
 		return domain.TurnResult{Text: reply}
 	}
+	stepLimit := nativeDefaultTurnStepLimit
+	if r.cfg.LoadTurnStepLimit != nil {
+		limit, err := r.cfg.LoadTurnStepLimit(ctx)
+		if err != nil {
+			return nativeFailure(fmt.Errorf("load native turn step limit: %w", err))
+		}
+		stepLimit = limit
+	}
 	if r.cfg.PrepareTools != nil {
 		changed, err := r.cfg.PrepareTools(ctx)
 		if len(changed) != 0 {
@@ -416,7 +425,7 @@ func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text st
 			r.notice(turn, "MCP: "+err.Error())
 		}
 	}
-	for step := 0; step < 100; step++ {
+	for step := 0; step < stepLimit; step++ {
 		if err := ctx.Err(); err != nil {
 			return nativeFailure(err)
 		}
@@ -511,7 +520,7 @@ func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text st
 			}
 		}
 	}
-	return nativeFailure(errors.New("native turn reached the 100-step limit; send a message to continue"))
+	return nativeFailure(fmt.Errorf("native turn reached the %d-step limit; send a message to continue", stepLimit))
 }
 
 func (r *NativeRuntime) executeTurnTool(ctx context.Context, turn domain.TurnID, call domain.ModelToolCall, options nativeTurnOptions) (string, error) {

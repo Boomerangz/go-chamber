@@ -37,6 +37,7 @@ type Factory struct {
 	PermissionRules           *app.NativePermissionRules
 	Usage                     *app.NativeUsage
 	ProjectKnowledge          *app.ProjectKnowledge
+	LoadTurnStepLimit         func(context.Context) (int, error)
 	// GoalAuditor is the provider:model that audits goal progress; empty
 	// means each session's own model.
 	GoalAuditor string
@@ -296,7 +297,7 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 	if f.OfficeDir != "" {
 		officeDir = filepath.Join(f.OfficeDir, string(req.SessionID))
 	}
-	runtime := app.NewNativeRuntime(app.NativeRuntimeConfig{OnTurnEnd: onTurnEnd, GoalAuditor: f.GoalAuditor, SessionID: req.SessionID, Conversation: conversation, Model: f.ModelClient(), Tools: wrapped, PrepareTools: prepareTools, Repo: f.Repo, Instructions: instructions, ContextWindow: window, LoadImages: f.LoadImages, LoadWorkspaceFile: loadWorkspaceFile, LoadProjectPins: loadProjectPins, OfficeDir: officeDir, PermissionMode: conversation.PermissionMode, PermissionRule: checkPermission, OnInterrupt: func() { f.interruptChildren(id) }, StopTask: func(ctx context.Context, child string) error {
+	runtime := app.NewNativeRuntime(app.NativeRuntimeConfig{OnTurnEnd: onTurnEnd, GoalAuditor: f.GoalAuditor, SessionID: req.SessionID, Conversation: conversation, Model: f.ModelClient(), Tools: wrapped, PrepareTools: prepareTools, Repo: f.Repo, Instructions: instructions, ContextWindow: window, LoadTurnStepLimit: f.LoadTurnStepLimit, LoadImages: f.LoadImages, LoadWorkspaceFile: loadWorkspaceFile, LoadProjectPins: loadProjectPins, OfficeDir: officeDir, PermissionMode: conversation.PermissionMode, PermissionRule: checkPermission, OnInterrupt: func() { f.interruptChildren(id) }, StopTask: func(ctx context.Context, child string) error {
 		args, _ := json.Marshal(map[string]string{"id": child})
 		_, err := wrapped.Execute(ctx, domain.ModelToolCall{Name: "stop_agent", Arguments: args})
 		return err

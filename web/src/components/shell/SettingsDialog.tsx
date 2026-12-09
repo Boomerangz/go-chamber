@@ -11,6 +11,7 @@ import { radioKey } from '../../lib/radio'
 import NativeMCPSettings from './NativeMCPSettings'
 import NativePermissionSettings from './NativePermissionSettings'
 import NativeUsageSettings from './NativeUsageSettings'
+import NativeRuntimeSettings from './NativeRuntimeSettings'
 import ChatDefaultsSettings from './ChatDefaultsSettings'
 import { GoalDefaults } from '../chat/NativeGoal'
 import { OfficeDefaults } from '../composer/OfficeDocuments'
@@ -179,6 +180,7 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
         <WalkthroughDefaults />
         <section aria-label="Native" tabIndex={-1}>
           <h3 className="section-title">Native</h3>
+          <NativeRuntimeSettings />
           <NativeMCPSettings />
           <NativePermissionSettings />
           <NativeUsageSettings />

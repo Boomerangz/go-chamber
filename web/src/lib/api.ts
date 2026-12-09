@@ -374,6 +374,18 @@ export function saveChatDefaults(defaults: ChatDefaults): Promise<ChatDefaults> 
   return request<ChatDefaults>('/api/settings/chats', { ...json(defaults), method: 'PUT' })
 }
 
+export interface NativeRuntimeSettings {
+  turnStepLimit: number
+}
+
+export function getNativeRuntimeSettings(signal?: AbortSignal): Promise<NativeRuntimeSettings> {
+  return request<NativeRuntimeSettings>('/api/settings/native', { signal })
+}
+
+export function saveNativeRuntimeSettings(settings: NativeRuntimeSettings): Promise<NativeRuntimeSettings> {
+  return request<NativeRuntimeSettings>('/api/settings/native', { ...json(settings), method: 'PUT' })
+}
+
 export interface TaskSchedule {
   kind: 'once' | 'daily' | 'weekly' | 'cron'
   at?: string

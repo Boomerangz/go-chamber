@@ -65,6 +65,7 @@ type Config struct {
 	NativeMCP               *app.NativeMCPSettings
 	NativePermissionRules   *app.NativePermissionRules
 	NativeUsage             *app.NativeUsage
+	NativeRuntimeSettings   *app.NativeRuntimeSettings
 	ProjectKnowledge        *app.ProjectKnowledge
 	ProjectKnowledgeRuns    *app.ProjectKnowledgeRuns
 	MultiRuns               *app.MultiRuns
@@ -125,6 +126,7 @@ func NewServer(cfg Config) http.Handler {
 	s.nativeMCPRoutes()
 	s.nativePermissionRoutes()
 	s.nativeUsageRoutes()
+	s.nativeRuntimeSettingsRoutes()
 	s.projectKnowledgeRoutes()
 	s.multiRunRoutes()
 	s.nativeHandoffRoutes()

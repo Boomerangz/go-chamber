@@ -184,6 +184,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	nativeMCPSettings := app.NewNativeMCPSettings(store.NativeMCP(), store.Sessions(), git.Repo{}.ProjectRoot, mcpServers)
 	nativePermissionRules := app.NewNativePermissionRules(store.NativePermissionRules(), store.Sessions(), git.Repo{}.ProjectRoot, filepath.EvalSymlinks).
 		WithProjectFile(fsys.ReadNativePermissionFile, git.Repo{}.Toplevel)
+	nativeRuntimeSettings := app.NewNativeRuntimeSettings(store.NativeRuntimeSettings())
 	nativeUsage := app.NewNativeUsage(store.NativeUsage(), time.Now, func(err error) {
 		_, _ = fmt.Fprintln(os.Stderr, "native usage:", err)
 	})
@@ -210,6 +211,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	}
 	nativeFactory.PermissionRules = nativePermissionRules
 	nativeFactory.Usage = nativeUsage
+	nativeFactory.LoadTurnStepLimit = nativeRuntimeSettings.TurnStepLimit
 	nativeFactory.ProjectKnowledge = projectKnowledge
 	nativeFactory.Accounts = &openai.NativeAccounts{Auth: nativeAuth, OpenRouter: routerCredentials, Context: ctx, OnLogin: nativeFactory.InvalidateModels}
 	defer func() { _ = nativeFactory.Close() }()
@@ -382,6 +384,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 			NativeMCP:             nativeMCPSettings,
 			NativePermissionRules: nativePermissionRules,
 			NativeUsage:           nativeUsage,
+			NativeRuntimeSettings: nativeRuntimeSettings,
 			ProjectKnowledge:      projectKnowledge,
 			ProjectKnowledgeRuns:  app.NewProjectKnowledgeRuns(projectKnowledge, manager, worktrees, messageQueue),
 			MultiRuns: app.NewMultiRuns(ctx, store.MultiRuns(), manager, worktrees, git.Repo{}, events, fsys.SessionFiles{Root: *dataDir}).
