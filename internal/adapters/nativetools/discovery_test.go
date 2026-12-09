@@ -12,6 +12,87 @@ import (
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
+func TestLocalInstructionsPrecedence(t *testing.T) {
+	root := t.TempDir()
+	cwd := filepath.Join(root, "project")
+	if err := os.Mkdir(cwd, 0700); err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	for _, dir := range []string{root, cwd} {
+		for _, name := range []string{"AGENTS.md", "AGENTS.local.md", "agents.local.md"} {
+			path := filepath.Join(dir, name)
+			body := "rule from " + path
+			if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+				t.Fatal(err)
+			}
+			want = append(want, "Instructions from "+path+":\n"+body+"\n")
+		}
+	}
+	text, err := Instructions(cwd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := -1
+	for _, block := range want {
+		at := strings.Index(text, block)
+		if at <= last {
+			t.Fatalf("missing or out-of-order instruction %q in %q", block, text)
+		}
+		last = at
+	}
+	if !strings.Contains(text, "more specific AGENTS.md, AGENTS.local.md and agents.local.md files") {
+		t.Fatalf("missing nested local instruction guidance: %q", text)
+	}
+}
+
+func TestLocalInstructionsWithoutAGENTS(t *testing.T) {
+	for _, name := range []string{"AGENTS.local.md", "agents.local.md"} {
+		t.Run(name, func(t *testing.T) {
+			cwd := t.TempDir()
+			path := filepath.Join(cwd, name)
+			if err := os.WriteFile(path, []byte("local-only-rule"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			text, err := ChatInstructionsWithSkills(cwd, nil)
+			if err != nil || !strings.Contains(text, "Instructions from "+path+":\nlocal-only-rule\n") {
+				t.Fatalf("instructions %q, err %v", text, err)
+			}
+		})
+	}
+}
+
+func TestLocalInstructionsErrors(t *testing.T) {
+	for _, name := range []string{"AGENTS.local.md", "agents.local.md"} {
+		for _, failure := range []string{"read", "file limit", "total limit"} {
+			t.Run(name+"/"+failure, func(t *testing.T) {
+				cwd := t.TempDir()
+				path := filepath.Join(cwd, name)
+				if failure == "read" {
+					if err := os.Mkdir(path, 0700); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					size := 128<<10 + 1
+					if failure == "total limit" {
+						size = 128 << 10
+						if err := os.WriteFile(filepath.Join(cwd, "AGENTS.md"), []byte(strings.Repeat("a", size)), 0600); err != nil {
+							t.Fatal(err)
+						}
+					}
+					if err := os.WriteFile(path, []byte(strings.Repeat("b", size)), 0600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				text, err := ChatInstructionsWithSkills(cwd, nil)
+				if err == nil || text != "" {
+					t.Fatalf("expected error and no partial instructions, got %d bytes, %v", len(text), err)
+				}
+			})
+		}
+	}
+}
+
 func TestChatInstructionsIgnoreParentProject(t *testing.T) {
 	root := t.TempDir()
 	chat := filepath.Join(root, "chat")
@@ -19,13 +100,20 @@ func TestChatInstructionsIgnoreParentProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	for dir, text := range map[string]string{root: "parent-project-rule", chat: "private-chat-rule"} {
-		if err := os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte(text), 0600); err != nil {
-			t.Fatal(err)
+		for _, name := range []string{"AGENTS.md", "AGENTS.local.md", "agents.local.md"} {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(text+" "+name), 0600); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	text, err := ChatInstructionsWithSkills(chat, nil)
 	if err != nil || !strings.Contains(text, "private-chat-rule") || strings.Contains(text, "parent-project-rule") {
 		t.Fatalf("chat instructions %q, %v", text, err)
+	}
+	for _, name := range []string{"AGENTS.md", "AGENTS.local.md", "agents.local.md"} {
+		if !strings.Contains(text, "private-chat-rule "+name+"\n") {
+			t.Fatalf("missing chat instructions from %s: %q", name, text)
+		}
 	}
 }
 
