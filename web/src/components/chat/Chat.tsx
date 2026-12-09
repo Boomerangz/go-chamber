@@ -670,6 +670,8 @@ export default function Chat() {
   const sendLabel = uploadBlocking ? 'Uploading…' : submitting && queueMessageNow ? 'Queueing…'
     : inFlight === 'steer' ? 'Steering…' : inFlight === 'send' ? 'Sending…' : sendAction
   const sendBusy = submitting || uploadBlocking
+  // On phones the composer has one action: stop an empty turn, or send the draft.
+  const mobileStop = narrow && busy && empty && !sendBusy
   const mod = isMac() ? '⌘' : 'Ctrl+'
   // the keys are told in the empty field, where they are needed, not as a
   // standing line beside it (a touch screen's Enter is the newline)
@@ -701,7 +703,6 @@ export default function Chat() {
         notFound={notFound}
         forking={forking}
         onFork={(agent) => void fork(agent)}
-        stopControl={narrow && stopControl}
       />
       {session?.agent === 'native' && <div className="native-workflows">
         <NativeReviewExchange key={session.id} compact={compactWorkflows} sessionId={session.id} onRunningChange={onReviewRunningChange}
@@ -831,6 +832,7 @@ export default function Chat() {
       {!notFound && !gone && !folderGone && !cliMissing && (
       <form
         className={['composer', attachments.dragging && 'dragging', (multiline || showReferences) && 'multiline'].filter(Boolean).join(' ')}
+        data-busy={busy || undefined}
         {...attachments.dropProps}
         onSubmit={(e) => {
           e.preventDefault()
@@ -881,7 +883,7 @@ export default function Chat() {
             onToggle={() => changeGoalDraft(goalArmed ? null : loadDefaultGoalBudget())} />}
           {!narrow && stopControl}
           {lines > LONG_DRAFT_LINES && <span className="composer-note composer-lines">{lines} lines</span>}
-          <button
+          {mobileStop ? stopControl : <button
             type="submit"
             className="btn btn-primary"
             aria-busy={sendBusy}
@@ -891,7 +893,7 @@ export default function Chat() {
           >
             <span className="btn-label">{sendLabel}</span>
             <ArrowUp {...icon(18)} className="btn-glyph" />
-          </button>
+          </button>}
         </div>
       </form>
       )}

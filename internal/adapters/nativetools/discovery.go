@@ -135,7 +135,7 @@ func (t *Tools) discover(ctx context.Context, name string, args json.RawMessage)
 	return text, err
 }
 
-// Instructions loads ancestor AGENTS.md in precedence order and advertises
+// Instructions loads ancestor AGENTS.md and local instructions in precedence order and advertises
 // workspace Markdown skills for explicit loading with the read tool.
 func Instructions(cwd string) (string, error) { return InstructionsWithSkills(cwd, nil) }
 func InstructionsWithSkills(cwd string, extraRoots []string) (string, error) {
@@ -156,20 +156,22 @@ func ChatInstructionsWithSkills(cwd string, extraRoots []string) (string, error)
 func workspaceInstructions(cwd string, ancestors, extraRoots []string) (string, error) {
 	var out strings.Builder
 	for i := len(ancestors) - 1; i >= 0; i-- {
-		path := filepath.Join(ancestors[i], "AGENTS.md")
-		raw, err := os.ReadFile(path)
-		if os.IsNotExist(err) {
-			continue
+		for _, name := range []string{"AGENTS.md", "AGENTS.local.md", "agents.local.md"} {
+			path := filepath.Join(ancestors[i], name)
+			raw, err := os.ReadFile(path)
+			if os.IsNotExist(err) {
+				continue
+			}
+			if err != nil {
+				return "", err
+			}
+			if len(raw) > 128<<10 || out.Len()+len(raw) > 256<<10 {
+				return "", fmt.Errorf("workspace instructions exceed limit")
+			}
+			_, _ = fmt.Fprintf(&out, "Instructions from %s:\n%s\n", path, raw)
 		}
-		if err != nil {
-			return "", err
-		}
-		if len(raw) > 128<<10 || out.Len()+len(raw) > 256<<10 {
-			return "", fmt.Errorf("workspace instructions exceed limit")
-		}
-		_, _ = fmt.Fprintf(&out, "Instructions from %s:\n%s\n", path, raw)
 	}
-	out.WriteString("Before editing a subdirectory, inspect and follow its more specific AGENTS.md files. Skills are instructions to load with read when relevant:\n")
+	out.WriteString("Before editing a subdirectory, inspect and follow its more specific AGENTS.md, AGENTS.local.md and agents.local.md files. Skills are instructions to load with read when relevant:\n")
 	skills, err := discoverSkills(cwd, extraRoots)
 	if err != nil {
 		return "", err

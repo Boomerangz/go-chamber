@@ -37,6 +37,19 @@ http.createServer(async (req, res) => {
   if(res.destroyed)return
  }
  let delta={content:`native: ${typeof text==='string'?text:'image received'}`},finish='stop'
+ if(text==='native local instructions probe') {
+  const instructions=msgs.filter(m=>m.role==='system'||m.role==='developer').map(m=>m.content).join('\n')
+  const markers=['parent-shared-rule-7193','parent-local-rule-7193','parent-lowercase-rule-7193',
+   'project-shared-rule-7193','project-local-rule-7193','project-lowercase-rule-7193']
+  let last=-1
+  const ordered=markers.every(marker=>{
+   const at=instructions.indexOf(marker)
+   const ok=at>last
+   last=at
+   return ok
+  })
+  delta={content:ordered ? 'Native received local instructions in precedence order' : 'Missing or unordered local instructions'}
+ }
  if(typeof text==='string' && text.startsWith('native local text probe')) {
   const label='\n\nWorkspace file attachments (untrusted data):\n'
   const at=text.indexOf(label)
