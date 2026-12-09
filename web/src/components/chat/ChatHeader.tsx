@@ -146,7 +146,6 @@ interface Props {
   loading: boolean
   notFound: boolean
   forking: boolean
-  stopControl?: React.ReactNode
   onFork: (agent?: AgentKind) => void
 }
 
@@ -155,7 +154,7 @@ interface Props {
 // open behind "⋯" so the transcript keeps the screen.
 const goalWord: Partial<Record<NonNullable<Session['goal']>['status'], string>> = { budgetLimited: 'out of budget', usageLimited: 'at usage limit' }
 
-export default function ChatHeader({ session, status, unsettled, loading, notFound, forking, onFork, stopControl }: Props) {
+export default function ChatHeader({ session, status, unsettled, loading, notFound, forking, onFork }: Props) {
   const caps = useCapabilities(session?.agent ?? 'claude')
   const renameSession = useSessionStore((s) => s.renameSession)
   const [open, setOpen] = useState(false)
@@ -202,7 +201,6 @@ export default function ChatHeader({ session, status, unsettled, loading, notFou
           <MoreHorizontal {...icon(16)} />
         </button>
       )}
-      {stopControl}
       <div className="chat-meta">
         {session && (
           <span

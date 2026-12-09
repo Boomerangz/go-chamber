@@ -548,6 +548,15 @@ describe('sending', () => {
 })
 
 describe('stopping', () => {
+  it('keeps separate Stop and Steer controls in the desktop composer', async () => {
+    setup({ chat: running() })
+    expect(screen.getByRole('button', { name: 'Stop' }).closest('.composer-actions')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Steer' })).toBeDisabled()
+    await userEvent.type(box(), 'continue with tests')
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Steer' })).toBeEnabled()
+  })
+
   it('stays "Stopping…" until the turn leaves running', async () => {
     setup({ chat: running([item('u1', 'user_message')]) })
     const stop = screen.getByRole('button', { name: 'Stop' })
@@ -1132,6 +1141,59 @@ describe('typing on a phone', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     delete document.documentElement.dataset.typing
+  })
+
+  it('puts Stop in the composer instead of an empty Steer action', async () => {
+    phone()
+    setup({ chat: running() })
+    const stop = screen.getByRole('button', { name: 'Stop' })
+    expect(stop.closest('.composer-actions')).not.toBeNull()
+    expect(document.querySelector('.chat-header .stop')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Steer' })).toBeNull()
+    await userEvent.click(stop)
+    expect(fns.interrupt).toHaveBeenCalledTimes(1)
+    const stopping = screen.getByRole('button', { name: 'Stopping…' })
+    expect(stopping.closest('.composer-actions')).not.toBeNull()
+    expect(stopping).toHaveAttribute('aria-busy', 'true')
+    await userEvent.click(stopping)
+    expect(fns.interrupt).toHaveBeenCalledTimes(1)
+  })
+
+  it('switches from Stop to Steer for a draft, and back when it is cleared', async () => {
+    phone()
+    setup({ chat: running() })
+    await userEvent.type(box(), 'check the tests')
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
+    const steer = screen.getByRole('button', { name: 'Steer' })
+    expect(steer.closest('.composer-actions')).not.toBeNull()
+    expect(steer).toBeEnabled()
+    await userEvent.clear(box())
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Steer' })).toBeNull()
+    expect(fns.interrupt).not.toHaveBeenCalled()
+  })
+
+  it('steers a typed draft without interrupting and restores Stop after sending', async () => {
+    phone()
+    setup({ chat: running() })
+    await userEvent.type(box(), 'check the tests')
+    await userEvent.click(screen.getByRole('button', { name: 'Steer' }))
+    await waitFor(() => expect(fns.steer).toHaveBeenCalledWith('check the tests'))
+    await waitFor(() => expect(box()).toHaveValue(''))
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Steer' })).toBeNull()
+    expect(fns.interrupt).not.toHaveBeenCalled()
+  })
+
+  it('keeps Stop for whitespace and restores Send when the turn ends', async () => {
+    phone()
+    setup({ chat: running() })
+    await userEvent.type(box(), '   ')
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Steer' })).toBeNull()
+    act(() => useSessionStore.setState({ chat: chatOf([]) }))
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
   })
 
   it('marks the page while a chat field has the keyboard, so the chrome can make room', () => {

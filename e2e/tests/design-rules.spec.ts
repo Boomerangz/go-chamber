@@ -419,34 +419,50 @@ test('Overview reads the fleet while a session waits', async ({ page, isMobile }
   await expect(overview.locator('.fleet')).toBeVisible()
 })
 
-// On phones, Stop is in the header and Steer stays in the composer.
-test('on a phone Stop stays away from Steer', async ({ page, isMobile }) => {
+// A phone has one composer action: Stop for an empty running draft, Steer for text.
+test('on a phone Stop and Steer share the composer action', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'the phone composer')
   await newSession(page)
   await say(page, 'please permission')
   await expect(page.locator('.request.permission')).toBeVisible()
-  const stop = await box(page.locator('.chat-header').getByRole('button', { name: 'Stop' }))
-  const steer = await box(page.locator('.composer button[type=submit]'))
-  expect(steer.top - stop.bottom).toBeGreaterThan(120)
-  expect(stop.height).toBeGreaterThanOrEqual(44)
-  expect(steer.height).toBeGreaterThanOrEqual(44)
+  const composer = page.locator('.composer')
+  const stop = composer.getByRole('button', { name: 'Stop', exact: true })
+  await expect(stop).toBeVisible()
+  await expect(page.locator('.chat-header .stop')).toHaveCount(0)
+  await expect(composer.getByRole('button', { name: 'Steer', exact: true })).toHaveCount(0)
+  const stopped = await box(stop)
+  expect(stopped.width).toBeGreaterThanOrEqual(44)
+  expect(stopped.height).toBeGreaterThanOrEqual(44)
+  const input = page.getByLabel('Message', { exact: true })
+  await input.fill('check the tests')
+  await expect(stop).toHaveCount(0)
+  const steer = composer.getByRole('button', { name: 'Steer', exact: true })
+  await expect(steer).toBeEnabled()
+  const steering = await box(steer)
+  expect(steering.width).toBeGreaterThanOrEqual(44)
+  expect(steering.height).toBeGreaterThanOrEqual(44)
+  expect(Math.abs(steering.right - stopped.right)).toBeLessThanOrEqual(1)
+  await input.fill('')
+  await expect(stop).toBeVisible()
+  await expect(steer).toHaveCount(0)
+  await stop.click()
+  await expect(stop).toHaveCount(0)
+  await expect(composer.getByRole('button', { name: 'Send', exact: true })).toBeVisible()
 })
 
-// The running mark is a square, and so is Stop's glyph: on a phone's one
-// header row, the square beside Stop read as a second control. Stop says
-// the turn runs already; the state's word stays for screen readers. (A
-// waiting mark stays: the tests above keep it visible.)
-test('on a phone a running turn shows Stop, not a second square beside it', async ({ page, isMobile }) => {
+// Stop moved out of the header: the running status mark stays visible there.
+test('on a phone the running mark stays in the header and Stop in the composer', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'the phone header')
   // the fake Codex leaves a turn with a busy child running
   const made = await page.request.post('/api/sessions', { headers: { Authorization: `Bearer ${token}` }, data: { agent: 'codex', cwd: '/tmp' } })
   await page.goto(`/s/${((await made.json()) as { id: string }).id}?token=${token}`)
   await say(page, 'start a busy child')
-  await expect(page.locator('.chat-header').getByRole('button', { name: 'Stop' })).toBeVisible()
+  await expect(page.locator('.composer').getByRole('button', { name: 'Stop', exact: true })).toBeVisible()
+  await expect(page.locator('.chat-header .stop')).toHaveCount(0)
   const status = page.locator('.chat-header .status-running')
   await expect(status).toBeAttached()
   await expect(status.locator('.status-word')).toHaveText('running')
-  expect(await status.evaluate((el) => getComputedStyle(el, '::before').display)).toBe('none')
+  expect(await status.evaluate((el) => getComputedStyle(el, '::before').display)).not.toBe('none')
 })
 
 // The REQUIRES block's signature: a request that arrives draws its amber

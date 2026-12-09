@@ -100,7 +100,7 @@
   .composer:not(.multiline) .composer-actions { display: contents; }
   .composer-actions .btn:has(.btn-glyph) { width: 44px; }
   /* a running turn only takes text: Attach comes back with the next message */
-  .chat:has(.chat-header .stop) .composer .attach { display: none; }
+  .composer[data-busy='true'] .attach { display: none; }
 }
 
 /* A short landscape window keeps multiline editing and Send side by side. */
