@@ -437,6 +437,22 @@ describe('folder groups', () => {
   const at = (id: string, cwd: string, activeAt: string): Session => ({ ...session(id, id), cwd, activeAt })
   const order = () => screen.getAllByRole('region', { name: /^Project / }).map((r) => r.getAttribute('aria-label'))
 
+  it('moves an existing session to the top of its folder on new activity', () => {
+    const newer = at('Newer', '/w/shop', '2026-01-02T00:00:00Z')
+    const older = at('Older', '/w/shop', '2026-01-01T00:00:00Z')
+    const waiting = at('Waiting', '/w/shop', '2025-12-31T00:00:00Z')
+    useSessionStore.setState({
+      sessions: [newer, older, waiting],
+      pendingRequests: [{ id: 'r1', sessionId: waiting.id, kind: 'permission' } as never],
+    })
+    render(<SessionList onCreateIn={() => {}} />)
+    const titles = () => [...screen.getByRole('region', { name: 'Project shop' }).querySelectorAll('.session-title')].map((e) => e.textContent)
+    expect(titles()).toEqual(['Waiting', 'Newer', 'Older'])
+
+    act(() => useSessionStore.setState({ sessions: [newer, { ...older, activeAt: '2026-01-03T00:00:00Z' }, waiting] }))
+    expect(titles()).toEqual(['Waiting', 'Older', 'Newer'])
+  })
+
   it('keep their place while the page is open; a new folder comes in on top', () => {
     useSessionStore.setState({ sessions: [at('a', '/w/shop', '2026-01-02T00:00:00Z'), at('b', '/w/api', '2026-01-01T00:00:00Z')] })
     render(<SessionList onCreateIn={() => {}} />)

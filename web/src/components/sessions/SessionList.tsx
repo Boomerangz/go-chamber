@@ -263,8 +263,10 @@ function Group(props: {
   const group = useMemo(() => {
     const waits = (n: SessionNode) => (pendingIn(n, props.pendingBySession) > 0 ? 0 : 1)
     const ranked = [...props.group.nodes].sort((a, b) => waits(a) - waits(b))
-    const nodes = stableOrder.by(`group-rows:${props.group.cwd}`, ranked, rowKey)
-    return { ...props.group, nodes: chat ? nodes.sort((a, b) => Number(rowPinned(b)) - Number(rowPinned(a))) : nodes }
+    const nodes = chat
+      ? stableOrder.by(`group-rows:${props.group.cwd}`, ranked, rowKey).sort((a, b) => Number(rowPinned(b)) - Number(rowPinned(a)))
+      : ranked
+    return { ...props.group, nodes }
   }, [chat, props.group, props.pendingBySession])
   const open = mode !== 'collapsed'
   const active = activeId !== null && group.nodes.some((node) => containsSession(node, activeId))
