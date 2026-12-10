@@ -389,9 +389,10 @@ func TestSpawnFailsWhenChildNeverStarts(t *testing.T) {
 	}
 }
 
-func TestRootIsToldToPlanAndDelegateSparingly(t *testing.T) {
+func TestRootCanChooseWhenToPlanAndIsToldToDelegateSparingly(t *testing.T) {
 	f, model := testFactory(t)
-	ctx := context.Background()
+	f.Instructions = func(string) (string, error) { return "Follow the project workflow.", nil }
+	ctx := t.Context()
 	rt, err := f.Start(ctx, app.StartRequest{SessionID: "root", Agent: domain.AgentNative, Cwd: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
@@ -402,11 +403,14 @@ func TestRootIsToldToPlanAndDelegateSparingly(t *testing.T) {
 	endTurn(t, rt)
 	model.mu.Lock()
 	defer model.mu.Unlock()
-	instructions := model.requests[len(model.requests)-1].Instructions
-	for _, want := range []string{"update_plan", "do the steps yourself", "same files"} {
-		if !strings.Contains(instructions, want) {
-			t.Errorf("root instructions lack %q: %s", want, instructions)
+	request := model.requests[len(model.requests)-1]
+	for _, want := range []string{"Use update_plan when a plan would help.", "Follow the project workflow.", "independent and bounded", "same files"} {
+		if !strings.Contains(request.Instructions, want) {
+			t.Errorf("root instructions lack %q: %s", want, request.Instructions)
 		}
+	}
+	if !slices.ContainsFunc(request.Tools, func(tool domain.ModelTool) bool { return tool.Name == "update_plan" }) {
+		t.Error("update_plan is unavailable to the model")
 	}
 }
 

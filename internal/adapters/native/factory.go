@@ -218,7 +218,7 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 		instructions += "\n\n" + extra
 	}
 	if canSpawnAgents(conversation) {
-		instructions += "\n\nFor multi-step work keep a short plan with update_plan and do the steps yourself, in order. Delegate with spawn_agent only when a task is independent and bounded, and never have two agents, yourself included, change the same files at once."
+		instructions += "\n\nUse update_plan when a plan would help. Delegate with spawn_agent only when a task is independent and bounded, and never have two agents, yourself included, change the same files at once."
 	} else {
 		instructions += "\n\nYou are a subagent executing a bounded task for your parent. Complete the assigned task yourself using your tools. Do not delegate or start other agents, including through shell commands or external services. Report your result or blockers to your parent."
 	}
