@@ -1,10 +1,11 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Session, SessionRequest } from '../../lib/api'
 import { resetStore, useSessionStore } from '../../stores/session'
 import EmptyChat from './EmptyChat'
 import { resetLayout, useLayoutStore } from '../../stores/layout'
+import { useOverlay } from '../shell/overlay'
 
 const s = (id: string, activeAt: string, title = id): Session => ({ id, agent: 'claude', cwd: '/p', status: 'idle', title, activeAt })
 // titles are the session names the list shows, without their folder and age.
@@ -18,13 +19,12 @@ beforeEach(() => {
 })
 
 describe('EmptyChat', () => {
-  it('offers a direct start action that reveals and focuses the project field', async () => {
+  it('opens the project dialog from the empty chat', async () => {
     useLayoutStore.setState({ sidebar: false, focus: true })
-    render(<><EmptyChat /><div className="new-session"><div className="folder-field"><input aria-label="Project" /></div></div></>)
+    render(<EmptyChat />)
     await userEvent.click(screen.getByRole('button', { name: 'Choose a project' }))
-    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Project' })).toHaveFocus())
-    expect(useLayoutStore.getState()).toMatchObject({ sidebar: true, focus: false })
-    expect(useSessionStore.getState().pane).toBe('sessions')
+    expect(useOverlay.getState()).toMatchObject({ overlay: 'new-session', newSessionFolder: '' })
+    useOverlay.setState({ overlay: null })
   })
 
   it('offers retry when sessions fail to load', async () => {
@@ -69,7 +69,7 @@ describe('EmptyChat', () => {
     render(<EmptyChat />)
     expect(titles()).toEqual(['s01', 's02', 's03', 's04', 's05', '+2 more'])
     await userEvent.click(screen.getByRole('button', { name: '+2 more' }))
-    expect(useLayoutStore.getState().dock).toBe('requests')
+    expect(useOverlay.getState().overlay).toBe('requests')
   })
 
   it('otherwise offers the five most recent sessions', () => {

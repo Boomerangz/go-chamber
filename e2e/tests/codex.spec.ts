@@ -60,12 +60,13 @@ test('answers a codex requestUserInput question', async ({ page }) => {
 
 test('starts a codex device-code login', async ({ page }) => {
   await page.goto(`/?token=${token}`)
-  await openNewSession(page)
-  await page.getByRole('radio', { name: 'Codex' }).click()
   await showAccounts(page)
   await expect(page.getByRole('button', { name: 'Sign in to Codex CLI' })).toBeVisible()
   await page.getByRole('button', { name: 'Sign in to Codex CLI' }).click()
   await expect(page.getByText('ABCD-EFGH')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'https://example.com/device' })).toBeVisible()
+  await page.getByRole('button', { name: 'Close app menu' }).click()
+  await showAccounts(page)
   await expect(page.getByRole('link', { name: 'https://example.com/device' })).toBeVisible()
 })
 
@@ -83,6 +84,7 @@ test('switches who reviews codex approvals', async ({ page }, info) => {
   await expect(page.locator('.item.assistant', { hasText: 'auto-approved: auto permission run' })).toBeVisible()
   await expect(page.locator('.request-title', { hasText: 'auto permission run' })).toHaveCount(0)
 
+  await showSessionDetails(page)
   await reviewer.selectOption('user')
   await page.getByLabel('Message', { exact: true }).fill('manual permission run')
   await page.getByRole('button', { name: 'Send', exact: true }).click()

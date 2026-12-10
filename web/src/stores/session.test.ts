@@ -944,7 +944,7 @@ describe('request handling', () => {
     store().applyIncoming({ seq: 1, sessionId: 'a', type: 'quota', quota: { agent: 'codex', windows: [{ name: 'primary', usedPct: 10 }] } })
     store().applyIncoming({ seq: 2, sessionId: 'a', type: 'quota', quota: { agent: 'codex', windows: [{ name: 'primary', usedPct: 20 }] } })
     expect(store().quotas).toHaveLength(1)
-    expect(store().quotas[0]!.windows[0]!.usedPct).toBe(20)
+    expect(store().quotas[0]?.windows?.[0]?.usedPct).toBe(20)
   })
 
   it('records load-request errors', async () => {

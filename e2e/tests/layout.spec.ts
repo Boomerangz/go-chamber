@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { token } from '../playwright.config'
-import { openNewSession, showPane, showSessionDetails } from './pane'
+import { openNewSession, showPane, showSessionDetails, showAccounts } from './pane'
 
 // A long unbreakable session title must be ellipsized, not widen the page
 // (on mobile that zooms the whole UI out and shifts every control).
@@ -59,9 +59,8 @@ test('opening Accounts beside the quotas leaves the page where it is', async ({ 
     { agent: 'codex', windows: [{ name: 'five_hour', usedPct: 25, resetsAt: new Date(Date.now() + 3_600_000).toISOString() }] },
   ] }))
   await page.goto(`/?token=${token}`)
-  await expect(page.locator('.sidebar-footer .quota-mini')).toHaveCount(2)
-  await page.getByRole('button', { name: 'Accounts', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Accounts', exact: true })).toHaveAttribute('aria-expanded', 'true')
+  const accounts = await showAccounts(page)
+  await expect(accounts.locator('.quota-mini')).toHaveCount(2)
   const over = await page.evaluate(() => document.scrollingElement!.scrollHeight - innerHeight)
   expect(over).toBe(0)
 })

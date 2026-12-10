@@ -102,7 +102,7 @@ describe('App', () => {
     act(() => useLayoutStore.setState({ dock: null, widths: {}, sidebar: true }))
   })
 
-  it('in focus hides the side columns until a request waits', async () => {
+  it('counts requests in focus mode without opening the side columns', async () => {
     mockApi()
     const { container } = render(<App />)
     await screen.findByRole('status', { name: 'online' })
@@ -115,8 +115,8 @@ describe('App', () => {
     act(() => useSessionStore.setState({
       pendingRequests: [{ id: 'r1', sessionId: 's1', kind: 'permission', state: 'pending', title: 'Run it' }],
     }))
-    expect(layout()).toHaveAttribute('data-dock', 'requests')
-    expect(container.querySelector('.dock-body .request-tray')).toBeInTheDocument()
+    expect(layout()).toHaveAttribute('data-dock', 'closed')
+    expect(screen.getByRole('button', { name: 'Needs attention 1' })).toBeInTheDocument()
 
     act(() => useSessionStore.setState({ pendingRequests: [] }))
     expect(layout()).toHaveAttribute('data-dock', 'closed')
@@ -226,7 +226,8 @@ describe('App', () => {
   it('signs out with a form post, after asking', async () => {
     mockApi()
     render(<App />)
-    await userEvent.click((await screen.findAllByRole('button', { name: 'Sign out' }))[0]!)
+    await userEvent.click(await screen.findByRole('button', { name: 'App menu' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }))
     expect(screen.getByText('Sign out?')).toBeInTheDocument()
     const confirm = screen.getAllByRole('button', { name: 'Sign out' }).find((b) => b.getAttribute('type') === 'submit')!
     const form = confirm.closest('form')!
@@ -267,10 +268,11 @@ describe('App', () => {
     expect(document.querySelector('link[rel="icon"]')).toHaveAttribute('href', '/icon.svg')
   })
 
-  it('opens the shortcut list from the top bar', async () => {
+  it('opens the shortcut list from the app menu', async () => {
     mockApi()
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Keyboard shortcuts' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'App menu' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Keyboard shortcuts' }))
     expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeInTheDocument()
   })
 
@@ -298,7 +300,7 @@ describe('App', () => {
     expect(screen.getByText('hello')).toBeInTheDocument()
     expect(screen.getByText('echo: hello')).toBeInTheDocument()
     expect(screen.getByLabelText('Message')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'New session' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'New session…' })).toBeInTheDocument()
   })
 
   it('opens the session named in the URL and follows later selections', async () => {
@@ -492,17 +494,19 @@ describe('App', () => {
     render(<App />)
     const rail = await screen.findByRole('toolbar', { name: 'Dock' })
     expect(await within(rail).findByRole('button', { name: 'Terminal 1' })).toHaveAttribute('aria-pressed', 'false')
-    expect(within(rail).getByRole('button', { name: 'Requests 1' })).toBeInTheDocument()
+    const requests = within(document.querySelector<HTMLElement>('.topbar')!).getByRole('button', { name: 'Needs attention 1' })
+    expect(requests).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Terminals' })).toBeNull()
 
     await userEvent.click(within(rail).getByRole('button', { name: 'Terminal 1' }))
     const dock = screen.getByRole('region', { name: 'Terminals' })
     expect(within(dock).getByRole('tab', { name: 'a' })).toBeInTheDocument()
-    await userEvent.click(within(rail).getByRole('button', { name: 'Requests 1' }))
-    expect(screen.queryByRole('region', { name: 'Terminals' })).toBeNull()
-    expect(screen.getAllByRole('complementary', { name: 'Pending requests' }).length).toBeGreaterThan(0)
-    await userEvent.click(within(rail).getByRole('button', { name: 'Collapse dock' }))
-    expect(within(rail).getByRole('button', { name: 'Requests 1' })).toHaveAttribute('aria-pressed', 'false')
+    await userEvent.click(requests)
+    const inbox = screen.getByRole('dialog', { name: 'Requests' })
+    expect(within(inbox).getByRole('complementary', { name: 'Pending requests' })).toBeInTheDocument()
+    expect(useLayoutStore.getState().dock).toBe('terminal')
+    await userEvent.click(within(inbox).getByRole('button', { name: 'Close requests' }))
+    expect(screen.getByRole('region', { name: 'Terminals' })).toBeInTheDocument()
     // The phone's requests pane isn't open, so there is no second, hidden inbox.
     expect(screen.queryAllByRole('complementary', { name: 'Pending requests' })).toHaveLength(0)
   })
@@ -526,7 +530,7 @@ describe('App', () => {
     render(<App />)
     await userEvent.click(await screen.findByRole('radio', { name: /Terminal/ }))
     expect(screen.queryByRole('heading', { name: 'Start a session' })).toBeNull()
-    expect(screen.queryByRole('navigation', { name: 'Views' })).toBeNull()
+    expect(screen.getByRole('navigation', { name: 'Views' })).toBeInTheDocument()
     const ws = screen.getByRole('region', { name: 'Terminals' })
     expect(await within(ws).findByText('Pick a terminal to attach.')).toBeInTheDocument()
     expect(within(ws).getByRole('tab', { name: /a/ })).toHaveTextContent('/w/a')
@@ -536,7 +540,7 @@ describe('App', () => {
     expect(within(ws).getByTestId('terminal-view')).toHaveTextContent('t2')
     expect(within(ws).getByRole('tab', { selected: true })).toHaveTextContent('/w/proj')
 
-    await userEvent.click(screen.getByRole('radio', { name: 'Agents' }))
+    await userEvent.click(screen.getByRole('radio', { name: 'Workspace' }))
     expect(screen.getByRole('heading', { name: 'Start a session' })).toBeInTheDocument()
   })
 
@@ -553,7 +557,7 @@ describe('App', () => {
     render(<App />)
     const alpha = await screen.findByRole('region', { name: 'Project alpha' })
     expect(alpha.querySelectorAll('.session')).toHaveLength(5)
-    screen.getByRole('button', { name: 'Show 2 idle' }).click()
+    within(alpha).getByRole('button', { name: /Show 2 more/ }).click()
     expect(await screen.findByRole('button', { name: 'Show less' })).toBeInTheDocument()
     expect(alpha.querySelectorAll('.session')).toHaveLength(7)
     const toggle = screen.getByRole('button', { name: /^alpha\s*\/w\/alpha/ })
@@ -568,7 +572,11 @@ describe('App', () => {
     expect(await screen.findByText('No matching sessions')).toBeInTheDocument()
     useSessionStore.getState().setQuery('')
 
-    ;(await screen.findByRole('button', { name: 'New Claude session in /w/alpha' })).click()
+    await userEvent.click(await screen.findByRole('button', { name: 'New session in /w/alpha' }))
+    const dialog = screen.getByRole('dialog', { name: 'New session' })
+    expect(within(dialog).getByLabelText('Working directory')).toHaveValue('/w/alpha')
+    expect(api.createSession).not.toHaveBeenCalled()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'New session' }))
     await vi.waitFor(() => expect(api.createSession).toHaveBeenCalledWith('claude', '/w/alpha', undefined))
   })
 

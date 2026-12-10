@@ -23,7 +23,7 @@ export default function OverviewToggle(props: { pressed: boolean; onClick: () =>
       onClick={props.onClick}
     >
       <Activity {...icon(16)} className="icon bar-icon" />
-      <span className="bar-label">Overview</span>
+      <span className="overview-label">Overview</span>
       {text && (
         <span className="fleet" id={id} aria-hidden="true">
           {text}

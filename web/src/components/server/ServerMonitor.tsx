@@ -8,17 +8,6 @@ import './server.css'
 const percent = (value: number | null, digits = 1) => value === null ? '—' : `${value.toFixed(digits)}%`
 const gib = (value: number) => (value / 1024 ** 3).toFixed(1)
 
-export function ServerSummary({ state }: { state: State }) {
-  const { data, error } = state
-  return <button type="button" className="btn btn-ghost server-summary" title="Server CPU, RAM and 1-minute load average" onClick={() => useLayoutStore.getState().setMode('server')}>
-    {error ? 'Server unavailable' : !data ? 'Server…' : <>
-      <span>CPU {percent(data.cpuPercent, 0)}</span>
-      <span>RAM {data.memoryTotal ? Math.round(100 * data.memoryUsed / data.memoryTotal) : '—'}%</span>
-      <span className="server-summary-load">LA {data.load[0].toFixed(2)}</span>
-    </>}
-  </button>
-}
-
 export function ServerPage({ state }: { state: State }) {
   const sessions = useSessionStore((s) => s.sessions)
   const selectSession = useSessionStore((s) => s.selectSession)

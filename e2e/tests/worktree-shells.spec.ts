@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { token } from '../playwright.config'
-import { showAppControls, openNewSession, showPane } from './pane'
+import { openNewSession, showPane, showTerminals } from './pane'
 
 // Shells and branches outlive a worktree folder no longer than they should:
 // removing the folder closes the terminals in it, deleting a session lets
@@ -68,8 +68,7 @@ test('removing a worktree closes its terminals on every open page; deleting a se
   const device = await browser.newContext({ baseURL })
   const other = await device.newPage()
   await other.goto(`/?token=${token}`)
-  await showAppControls(other)
-  await other.getByRole('radio', { name: /^Terminal/ }).click()
+  await showTerminals(other)
   const list = other.getByRole('region', { name: 'Terminals' }).getByRole('tablist')
   await expect(list.getByRole('tab', { name: new RegExp(`^${inWorktree.title} [/~]`) })).toBeVisible()
 
@@ -122,13 +121,13 @@ test('a branch a removed worktree kept is continued on from the new-session form
 
   // Checked out elsewhere: the form says where, and offers nothing to continue.
   await field.fill(`busy-${info.project.name}`)
-  await page.getByRole('button', { name: 'New session' }).click()
+  await page.getByRole('button', { name: 'New session', exact: true }).click()
   await expect(hint).toHaveText(`Branch ${busy.worktree!.branch} is checked out in ${busy.worktree!.path}`)
   await expect(go).toHaveCount(0)
 
   // Kept by a removed worktree: it can be gone on with.
   await field.fill(name)
-  await page.getByRole('button', { name: 'New session' }).click()
+  await page.getByRole('button', { name: 'New session', exact: true }).click()
   await expect(hint).toHaveText(`Branch ${wt.branch} already exists`)
   await expect(go).toBeVisible()
   await go.click()

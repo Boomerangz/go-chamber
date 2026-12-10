@@ -7,7 +7,7 @@ import { useSessionStore } from './session'
 export type Mode = 'agents' | 'terminal' | 'diagnostics' | 'server'
 
 // Dock is the side panel next to the chat; null when collapsed to its rail.
-export type Dock = 'requests' | 'terminal' | 'changes' | 'context' | null
+export type Dock = 'terminal' | 'changes' | 'context' | null
 export type DockTab = Exclude<Dock, null>
 
 // Widths the owner can drag a dock and the sidebar to, in pixels.
@@ -51,7 +51,7 @@ interface LayoutStore extends Layout {
 }
 
 const KEY = 'gc.layout'
-const tabs: DockTab[] = ['requests', 'terminal', 'changes', 'context']
+const tabs: DockTab[] = ['terminal', 'changes', 'context']
 
 function validDock(tab: unknown): tab is DockTab {
   return tabs.some((known) => known === tab)
@@ -100,27 +100,27 @@ function save(layout: Layout) {
   }
 }
 
-// visibleDock is the dock actually shown: in focus only the requests tray,
-// and only while requests wait. Changes need a session; without one the
-// dock stays on its rail.
-export function visibleDock(layout: Pick<Layout, 'dock' | 'focus'>, pending: number, hasProjectSession = true, hasNative = false): Dock {
-  if (layout.focus) return pending > 0 ? 'requests' : null
+// Focus mode keeps the session tools closed. Changes and Context are
+// available for the kinds of sessions they describe.
+export function visibleDock(layout: Pick<Layout, 'dock' | 'focus'>, hasProjectSession = true, hasNative = false): Dock {
+  if (layout.focus) return null
   if (layout.dock === 'changes' && !hasProjectSession) return null
   if (layout.dock === 'context' && !hasNative) return null
   return layout.dock
 }
 
-// CROWDED is a window too narrow for the sessions list, the chat and an open
-// dock side by side (above the phone layout, which shows one pane at a time).
-// There an open dock takes the sessions list's place: one side panel at a time.
+// CROWDED covers the desktop layout with room for only one side panel
+// alongside the chat. Changes and Context can overlay the chat there.
 export const CROWDED = '(min-width: 721px) and (max-width: 1100px)'
 
 const crowdedNow = () => typeof window !== 'undefined' && !!window.matchMedia?.(CROWDED).matches
 
-// sidebarShown says whether the sessions list is on screen: shown by the
-// owner, and not crowded out by the open dock (dock is the visible one).
+export function canOverlayChat(dock: Dock): boolean {
+  return dock === 'changes' || dock === 'context'
+}
+
 export function sidebarShown(layout: Pick<Layout, 'sidebar' | 'focus'>, dock: Dock, crowded: boolean): boolean {
-  return layout.sidebar && !layout.focus && !(crowded && dock !== null)
+  return layout.sidebar && !layout.focus && !(crowded && dock !== null && !canOverlayChat(dock))
 }
 
 export const useLayoutStore = create<LayoutStore>((set, get) => {
@@ -155,7 +155,8 @@ export const useLayoutStore = create<LayoutStore>((set, get) => {
       // Crowded out by the dock: bringing the sessions back collapses the dock.
       if (layout.sidebar && crowdedNow()) {
         const state = useSessionStore.getState()
-        if (visibleDock(layout, state.pendingRequests.length, hasProjectSession(state), hasNativeSession(state))) return update({ dock: null })
+        const dock = visibleDock(layout, hasProjectSession(state), hasNativeSession(state))
+        if (dock && !canOverlayChat(dock)) return update({ dock: null })
       }
       update({ sidebar: !layout.sidebar })
     },
@@ -181,20 +182,6 @@ export function useLayoutVars(dock: Dock): CSSProperties {
   return vars as CSSProperties
 }
 
-// settled is set once the first list of requests has been seen this page.
-let settled = false
-
-// settleRestoredDock runs once, when the first list of requests arrives: a
-// Requests dock restored from the last visit collapses to its rail when
-// nothing waits, rather than opening on an empty tray.
-export function settleRestoredDock(pending: number) {
-  if (settled) return
-  settled = true
-  const layout = useLayoutStore.getState()
-  if (layout.dock === 'requests' && pending === 0) useLayoutStore.setState({ dock: null })
-}
-
 export function resetLayout() {
-  settled = false
   useLayoutStore.setState(loadLayout())
 }

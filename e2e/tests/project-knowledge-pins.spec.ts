@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { mkdir } from 'node:fs/promises'
 import { token } from '../playwright.config'
-import { showPane } from './pane'
+import { openProjectKnowledge, showPane } from './pane'
 
 test('a project note is live context for the pinned Native session only', async ({ page }, info) => {
   const folder = info.outputPath('pinned-project')
@@ -25,9 +25,7 @@ test('a project note is live context for the pinned Native session only', async 
   }
   const knowledge = page.getByRole('dialog', { name: 'Project knowledge' })
   const openKnowledge = async () => {
-    await showPane(page, 'Sessions')
-    await page.getByRole('button', { name: 'Project knowledge', exact: true }).click()
-    await expect(knowledge).toBeVisible()
+    await openProjectKnowledge(page, folder)
   }
   const closeKnowledge = async () => {
     await knowledge.getByRole('button', { name: 'Close', exact: true }).click()

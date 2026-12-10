@@ -1,3 +1,4 @@
+import { chooseAppMenu } from './pane'
 import { expect, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -37,7 +38,7 @@ test('Native keeps the checkout identity in the combined Issues & PRs board', as
     const session = await response.json()
     await page.goto(`/s/${session.id}?token=${token}`)
     if (isMobile) await page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: /^Sessions/ }).click()
-    await page.getByRole('button', { name: 'Issues & PRs', exact: true }).click()
+    await chooseAppMenu(page, 'Issues & PRs')
     const board = page.getByRole('main', { name: 'Issues & PRs' })
     const repository = board.getByRole('combobox', { name: 'Repository' })
     await expect(repository).toHaveValue('all')

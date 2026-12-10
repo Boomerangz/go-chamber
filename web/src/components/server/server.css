@@ -1,4 +1,3 @@
-.server-summary { display: flex; gap: 10px; font-variant-numeric: tabular-nums; white-space: nowrap; font-size: 12px; }
 .server-page { overflow: auto; padding: 24px; flex: 1; min-height: 0; min-width: 0; }
 .server-page h2 { margin: 0 0 8px; }
 .server-meta, .server-metrics p { color: var(--ink-3); font-size: 12px; }
@@ -12,14 +11,7 @@
 .server-processes { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
 .server-processes th, .server-processes td { padding: 10px 12px; border-bottom: 1px solid var(--rule); text-align: right; white-space: nowrap; }
 .server-processes th:first-child, .server-processes td:first-child { text-align: left; max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
-@media (min-width: 721px) and (max-width: 1400px) {
-  .topbar:has(.server-summary) { position: relative; height: 80px; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 44px 36px; }
-  .topbar:has(.server-summary) .mode-switch { grid-column: 2; grid-row: 1; justify-self: end; }
-  .topbar:has(.server-summary) .topbar-end { grid-column: 1 / -1; grid-row: 2; }
-  .topbar .server-summary { position: absolute; left: var(--gutter); bottom: 2px; height: 32px; padding: 0; }
-}
 @media (max-width: 720px) {
-  .topbar .server-summary { display: none; }
   .server-page { padding: 16px; }
   .server-metrics { grid-template-columns: 1fr; gap: 8px; }
   .server-metrics strong { font-size: 20px; }

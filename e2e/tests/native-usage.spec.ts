@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { token } from '../playwright.config'
-import { showPane } from './pane'
+import { showPane, chooseAppMenu } from './pane'
 
 test('Native usage shows token history and separates reported from unknown cost', async ({ page }, info) => {
   const headers = { Authorization: `Bearer ${token}` }
@@ -21,7 +21,7 @@ test('Native usage shows token history and separates reported from unknown cost'
   await send(pricedModel, 'native usage priced')
   await send(unpricedModel, 'native usage unpriced')
   await showPane(page, 'Sessions')
-  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await chooseAppMenu(page, 'Settings')
   const settings = page.getByRole('dialog', { name: 'Settings' })
   await settings.getByRole('button', { name: 'Native usage', exact: true }).click({ timeout: 3000 })
   await settings.getByLabel('Usage period').selectOption('7')

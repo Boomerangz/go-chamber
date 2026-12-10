@@ -15,6 +15,7 @@ export async function showShells(page: Page) {
 
 export async function showPane(page: Page, name: 'Sessions' | 'Chat' | 'Requests' | 'Overview') {
   if (!narrow(page)) return
+  if (name === 'Overview') return chooseAppMenu(page, name)
   // Decided by the width, not by the bar's visibility at this instant: the
   // bar steps aside while a field is being typed in, and comes back a
   // moment after the tap that took the focus away.
@@ -28,36 +29,84 @@ export function narrow(page: Page): boolean {
   return page.viewportSize()!.width <= 720
 }
 
+export function requestsButton(page: Page) {
+  const container = narrow(page) ? page.getByRole('navigation', { name: 'Views' }) : page.locator('.topbar')
+  return container.getByRole('button', { name: narrow(page) ? /^Requests/ : /^Needs attention/ })
+}
+
+export async function closeRequestDialog(page: Page) {
+  const dialog = page.getByRole('dialog', { name: 'Requests', exact: true })
+  if (await dialog.isVisible()) await dialog.getByRole('button', { name: 'Close requests' }).click()
+}
+
+export function dockButton(page: Page, name: string) {
+  return page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', {
+    name: name === 'Terminal' ? /^(?:Session terminal|Terminal)\b/ : new RegExp(`^${name}`),
+  })
+}
+
 // showSessionDetails unfolds the session header on narrow screens, where the
 // folder, model, mode and fork sit behind "⋯"; elsewhere it is a no-op.
 export async function showSessionDetails(page: Page) {
-  // The composer can mount before the session data and its header arrive.
-  await page.getByLabel('Message', { exact: true }).waitFor()
   const more = page.getByRole('button', { name: 'Session details', exact: true, includeHidden: true })
   await more.waitFor({ state: 'attached' })
   if ((await more.isVisible()) && (await more.getAttribute('aria-expanded')) !== 'true') await more.click()
 }
 
-// A phone's open chat keeps app-wide controls behind its details button.
-export async function showAppControls(page: Page) {
-  if (!narrow(page) || await page.locator('.topbar').isVisible()) return
-  const more = page.getByRole('button', { name: 'Session details', exact: true })
-  await more.waitFor({ state: 'visible' })
-  if (await more.getAttribute('aria-expanded') !== 'true') await more.click()
-  const appControls = page.getByRole('button', { name: 'Sessions and app controls' })
-  if (await appControls.isVisible()) await appControls.click()
+export async function openAppMenu(page: Page) {
+  const accounts = page.getByRole('dialog', { name: 'Accounts & quotas', exact: true })
+  const menu = page.getByRole('dialog', { name: 'App menu', exact: true })
+  if (await accounts.isVisible()) await accounts.getByRole('button', { name: 'Back to app menu' }).click()
+  if (!await menu.isVisible()) {
+    await page.getByRole('button', { name: narrow(page) ? 'More' : 'App menu', exact: true }).click()
+  }
+  await expect(menu).toBeVisible()
+  return menu
 }
 
-// openNewSession unfolds the new-session form on a phone, where it folds to
-// one line so the sessions own the screen; elsewhere it is a no-op.
+export async function chooseAppMenu(page: Page, name: string) {
+  const menu = await openAppMenu(page)
+  await menu.getByRole('button', { name, exact: true }).click()
+}
+
+export async function showTerminals(page: Page) {
+  if (narrow(page)) await chooseAppMenu(page, 'Terminals')
+  else await page.getByRole('radio', { name: /^Terminals/ }).click()
+}
+
+export async function showWorkspace(page: Page) {
+  if (narrow(page)) await showPane(page, 'Sessions')
+  else await page.getByRole('radio', { name: 'Workspace', exact: true }).click()
+}
+
+export async function showChanges(page: Page) {
+  if (narrow(page)) {
+    await showSessionDetails(page)
+    await page.getByRole('button', { name: 'Changes', exact: true }).click()
+  } else await dockButton(page, 'Changes').click()
+}
+
+// openNewSession opens the shared creation dialog from Sessions.
 export async function openNewSession(page: Page) {
-  const open = page.locator('.new-session-open')
-  await open.waitFor({ state: 'attached' })
-  if ((await open.isVisible()) && (await open.getAttribute('aria-expanded')) === 'false') await open.click()
+  const dialog = page.getByRole('dialog', { name: 'New session', exact: true })
+  if (await dialog.isVisible()) return
+  await showPane(page, 'Sessions')
+  await page.getByRole('button', { name: 'New session…', exact: true }).click()
+  await expect(dialog).toBeVisible()
 }
 
-// showAccounts unfolds the logins under the sessions on every screen.
+export async function openProjectKnowledge(page: Page, cwd: string) {
+  await showPane(page, 'Sessions')
+  await page.getByRole('button', { name: `Project actions for ${cwd}`, exact: true }).click()
+  await page.getByRole('button', { name: 'Project knowledge', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Project knowledge', exact: true })
+  await expect(dialog).toBeVisible()
+  return dialog
+}
+
 export async function showAccounts(page: Page) {
-  const fold = page.getByRole('button', { name: 'Accounts', exact: true })
-  if ((await fold.isVisible()) && (await fold.getAttribute('aria-expanded')) === 'false') await fold.click()
+  const dialog = page.getByRole('dialog', { name: 'Accounts & quotas', exact: true })
+  if (!await dialog.isVisible()) await chooseAppMenu(page, 'Accounts & quotas')
+  await expect(dialog).toBeVisible()
+  return dialog
 }

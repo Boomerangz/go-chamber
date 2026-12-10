@@ -42,7 +42,9 @@ type Action = 'allow' | 'session' | 'deny'
 
 // RequestTray is the global inbox of blocking requests across all sessions.
 // Permissions are answered in place; questions and forms open their session.
-export default function RequestTray({ batch = false }: { batch?: boolean }) {
+export default function RequestTray({ batch = false, onOpenSession }: { batch?: boolean; onOpenSession?: (id: string) => void }) {
+  const selectSession = useSessionStore((s) => s.selectSession)
+  const openSession = onOpenSession ?? selectSession
   const requests = useSessionStore((s) => s.pendingRequests)
   const status = useSessionStore((s) => s.requestsStatus)
   const loadError = useSessionStore((s) => s.requestsError)
@@ -147,10 +149,11 @@ export default function RequestTray({ batch = false }: { batch?: boolean }) {
               selected={queued.includes(r)}
               onPick={batch && (eligible.length >= 2 || selected.has(r)) && eligible.includes(r) ? (checked) => pick(r, checked) : undefined}
               approving={approving}
+              openSession={openSession}
             />
           ))}
           {owed.map((s) => (
-            <OwedLine key={`owed/${s.id}`} session={s} />
+            <OwedLine key={`owed/${s.id}`} session={s} openSession={openSession} />
           ))}
         </AnimatePresence>
       </ul>
@@ -171,6 +174,7 @@ function TrayLine({
   selected,
   onPick,
   approving,
+  openSession,
 }: {
   request: SessionRequest
   session: Session | undefined
@@ -181,8 +185,8 @@ function TrayLine({
   selected: boolean
   onPick?: (checked: boolean) => void
   approving: boolean
+  openSession: (id: string) => void
 }) {
-  const selectSession = useSessionStore((s) => s.selectSession)
   const respond = useSessionStore((s) => s.respond)
   const arrive = enter(useReducedMotion() ?? false, 'margin')
   const nativeScope = session?.agent === 'native' && r.kind === 'permission' ? r.prompt : undefined
@@ -236,14 +240,14 @@ function TrayLine({
   const details = useId()
   // Allow belongs where what it allows is in view: a command is on the
   // line whole; a plan or an edit is not, and is reviewed in its session.
-  const review = r.kind === 'permission' && !shownWhole(r) ? () => void selectSession(r.sessionId) : undefined
+  const review = r.kind === 'permission' && !shownWhole(r) ? () => openSession(r.sessionId) : undefined
   return (
     <motion.li className={sending ? 'answering' : undefined} aria-busy={sending || undefined} {...arrive}>
       <button
         ref={rowRef}
         className="tray-row"
         data-key={key}
-        onClick={() => void selectSession(r.sessionId)}
+        onClick={() => openSession(r.sessionId)}
         onKeyDown={(e) => {
           if (onTrayKey(e, r, perSession, answer, () => setDenying(true), batchLocked || sending, review)) e.preventDefault()
         }}
@@ -322,8 +326,7 @@ function TrayLine({
 
 // OwedLine is a session whose turn was cut off while it waited for the
 // owner: it opens the session, or continues it in place.
-function OwedLine({ session }: { session: Session }) {
-  const selectSession = useSessionStore((s) => s.selectSession)
+function OwedLine({ session, openSession }: { session: Session; openSession: (id: string) => void }) {
   const arrive = enter(useReducedMotion() ?? false, 'margin')
   // The line leaves once the session runs again; until then Continue holds.
   const [resume, continuing] = usePending(
@@ -342,7 +345,7 @@ function OwedLine({ session }: { session: Session }) {
   const asked = session.interruption?.request?.trim() || 'stopped while waiting for you'
   return (
     <motion.li {...arrive}>
-      <button className="tray-row" data-key={`owed/${session.id}`} onClick={() => void selectSession(session.id)}>
+      <button className="tray-row" data-key={`owed/${session.id}`} onClick={() => openSession(session.id)}>
         <span className="request-kind kind-interrupted">Interrupted</span>
         <span className="request-label" title={asked}>
           {asked}

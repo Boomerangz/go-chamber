@@ -25,7 +25,7 @@ describe('Sidebar with archived sessions', () => {
       { id: 'b', title: 'Put away', agent: 'codex', cwd: '/src/app', status: 'idle', archivedAt: '2026-10-05T09:00:00Z' },
     ]
     useSessionStore.setState({ sessions })
-    render(<Sidebar sessions={sessions} onCreate={vi.fn(async () => true)} />)
+    render(<Sidebar />)
     const project = screen.getByRole('region', { name: 'Project app' })
     expect(within(project).getByRole('button', { name: /^Listed/ })).toBeInTheDocument()
     expect(within(project).queryByText('Put away')).toBeNull()

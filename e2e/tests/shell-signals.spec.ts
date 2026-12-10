@@ -4,7 +4,7 @@ import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { token } from '../playwright.config'
-import { showAppControls, showPane } from './pane'
+import { showPane, showChanges, showTerminals, requestsButton, openAppMenu } from './pane'
 
 const headers = { Authorization: `Bearer ${token}` }
 const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' }
@@ -18,29 +18,26 @@ function newRepo(): string {
   return repo
 }
 
-test('what waits for the owner shows on the Agents tab in another mode', async ({ page }) => {
+test('the Requests button shows what waits for the owner in another mode', async ({ page }) => {
   const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'gc-wait-')))
   const { id } = (await (await page.request.post('/api/sessions', { headers, data: { agent: 'claude', cwd: dir } })).json()) as { id: string }
   await page.goto(`/s/${id}?token=${token}`)
   await page.getByLabel('Message', { exact: true }).fill('ask me something')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('legend', { hasText: 'Which option should we use?' })).toBeVisible()
-  const agents = page.getByRole('radio', { name: 'Agents', exact: true })
-  await expect(agents.locator('.badge')).toHaveCount(0)
-  await showAppControls(page)
-  await page.getByRole('radio', { name: /^Terminal/ }).click()
-  await expect(agents.locator('.badge')).toBeVisible()
-  await expect(agents).toHaveAttribute('title', /waiting for you/)
+  await showTerminals(page)
+  const requests = requestsButton(page)
+  await expect(requests).toBeVisible()
+  await expect(requests.locator('.badge')).toBeVisible()
 })
 
-test('a blocked bell says where to unblock it', async ({ page, isMobile }) => {
-  test.skip(isMobile, 'the bell sits in the desktop top bar')
+test('a blocked bell says where to unblock it', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(Notification, 'permission', { get: () => 'denied' })
     Notification.requestPermission = async () => 'denied'
   })
   await page.goto(`/?token=${token}`)
-  const bell = page.getByRole('button', { name: 'Notifications' })
+  const bell = (await openAppMenu(page)).getByRole('button', { name: 'Notifications' })
   await expect(bell).toHaveAttribute('title', 'Blocked in browser site settings')
   await expect(bell).toBeEnabled()
   await bell.click()
@@ -53,7 +50,7 @@ test('on a phone, Back from Changes returns to the chat', async ({ page, isMobil
   const { id } = (await (await page.request.post('/api/sessions', { headers, data: { agent: 'claude', cwd: dir } })).json()) as { id: string }
   await page.goto(`/s/${id}?token=${token}`)
   await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
-  await page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: /^Changes/ }).click()
+  await showChanges(page)
   await expect(page.getByRole('region', { name: 'Changes' })).toBeVisible()
   await page.goBack()
   await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
@@ -77,15 +74,15 @@ test('on a phone, the pane bar steps aside while the owner types', async ({ page
   await expect(bar).toBeVisible()
 })
 
-test('at 360px the top bar keeps its gutter and every mode in view', async ({ page, isMobile }) => {
+test('at 360px the pane bar keeps its labels in view', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'a phone width')
   await page.setViewportSize({ width: 360, height: 760 })
   await page.goto(`/?token=${token}`)
   const fit = await page.evaluate(() => {
-    const word = document.querySelector('.mode-switch [role="radio"]')!
+    const word = document.querySelector('.panebar button')!
     const range = document.createRange()
-    range.selectNodeContents(word.firstChild!)
-    const sw = document.querySelector<HTMLElement>('.mode-switch')!
+    range.selectNodeContents(word.querySelector('.panebar-label')!)
+    const sw = document.querySelector<HTMLElement>('.panebar')!
     return { textLeft: range.getBoundingClientRect().left, scrolls: sw.scrollWidth - sw.clientWidth, end: document.querySelector('.topbar-end')!.getBoundingClientRect().right }
   })
   expect(fit.textLeft).toBeGreaterThanOrEqual(13)

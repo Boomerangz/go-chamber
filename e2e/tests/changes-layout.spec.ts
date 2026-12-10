@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { token } from '../playwright.config'
-import { openNewSession, showPane } from './pane'
+import { openNewSession, showPane, showChanges } from './pane'
 
 const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' }
 const LONG = 'some_really_long_file_name_that_goes_on_and_on_here.go'
@@ -35,9 +35,7 @@ async function openChanges(page: Page, dir: string) {
   await page.getByLabel('Working directory').fill(dir)
   await page.getByRole('button', { name: 'New session', exact: true }).click()
   await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
-  const bar = page.getByRole('navigation', { name: 'Views' })
-  if (await bar.isVisible()) await bar.getByRole('button', { name: /^Changes/ }).click()
-  else await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: 'Changes' }).click()
+  await showChanges(page)
   return page.getByRole('region', { name: 'Changes' })
 }
 

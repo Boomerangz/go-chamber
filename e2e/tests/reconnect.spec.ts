@@ -9,7 +9,7 @@ test('the accounts are checked again when live updates come back', async ({ page
   await page.routeWebSocket(/\/api\/ws$/, (ws) => (down ? void ws.close() : void ws.connectToServer()))
   await page.route('**/api/account?*', (route) => (down ? route.abort() : route.continue()))
   await page.goto(`/?token=${token}`)
-  await showPane(page, 'Sessions')
+  await showAccounts(page)
   const failed = page.locator('.accounts').getByRole('alert')
   await expect(failed).toContainText("Couldn't reach the accounts")
   down = false

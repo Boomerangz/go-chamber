@@ -4,7 +4,7 @@ import os from 'node:os'
 import { token } from '../playwright.config'
 
 // The dock belongs to the open session: its terminal tab offers the
-// session's own folder, and a tray with nothing in it doesn't reopen.
+// session's own folder.
 
 const headers = { Authorization: `Bearer ${token}` }
 
@@ -19,7 +19,7 @@ test('the Terminal dock doesn’t carry one project’s shell into another sessi
     ids.push(((await r.json()) as { id: string }).id)
   }
   await page.goto(`/s/${ids[0]}?token=${token}`)
-  await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: /^Terminal/ }).click()
+  await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: /^(?:Session terminal|Terminal)\b/ }).click()
   const panel = page.getByRole('region', { name: 'Terminals' })
   await panel.getByRole('button', { name: 'New terminal in session folder' }).click()
   await expect(panel.getByTestId('terminal-view')).toBeVisible()
@@ -34,11 +34,9 @@ test('the Terminal dock doesn’t carry one project’s shell into another sessi
   for (const t of shells.filter((t) => t.cwd.startsWith(root))) await page.request.delete(`/api/terminals/${t.id}`, { headers })
 })
 
-test('a Requests dock left open reopens on its rail when nothing waits', async ({ page, isMobile }) => {
+test('a stored Requests dock does not reopen', async ({ page, isMobile }) => {
   test.skip(isMobile, 'the dock is desktop-only')
   await page.addInitScript(() => localStorage.setItem('gc.layout', JSON.stringify({ dock: 'requests' })))
-  const pending = await (await page.request.get('/api/requests', { headers })).json()
-  test.skip(Array.isArray(pending) && pending.length > 0, 'another scenario left a request waiting')
   await page.goto(`/?token=${token}`)
   await expect(page.getByRole('toolbar', { name: 'Dock' })).toBeVisible()
   await expect(page.locator('.layout')).toHaveAttribute('data-dock', 'closed')

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { token } from '../playwright.config'
-import { showPane } from './pane'
+import { showPane, chooseAppMenu, showChanges } from './pane'
 
 test('Native generates a walkthrough, opens its diff and flags a changed snapshot', async ({ page, isMobile }) => {
   const cwd = realpathSync(mkdtempSync(path.join(tmpdir(), 'native-walkthrough-')))
@@ -26,7 +26,7 @@ test('Native generates a walkthrough, opens its diff and flags a changed snapsho
     const session = await response.json()
     await page.goto(`/s/${session.id}?token=${token}`)
     const openChanges = () => isMobile
-      ? page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: /^Changes/ }).click()
+      ? showChanges(page)
       : page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: 'Changes' }).click()
     await openChanges()
     const changes = page.getByRole('region', { name: 'Changes' })
@@ -72,10 +72,7 @@ test('Native adds line and file comments from Changes to the existing chat draft
     page.on('request', (request) => {
       if (request.method() === 'POST' && new URL(request.url()).pathname === `/api/sessions/${session.id}/messages`) sent++
     })
-    const showChanges = () => isMobile
-      ? page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: /^Changes/ }).click()
-      : page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: 'Changes' }).click()
-    await showChanges()
+    await showChanges(page)
     const changes = page.getByRole('region', { name: 'Changes' })
     const scope = changes.getByRole('combobox', { name: 'Change scope' })
     await scope.selectOption('staged')
@@ -95,7 +92,7 @@ test('Native adds line and file comments from Changes to the existing chat draft
 
     if (isMobile) {
       await composer.blur()
-      await showChanges()
+      await showChanges(page)
       await scope.selectOption('staged')
     }
     const row = changes.locator('[data-path="README.md"]')
@@ -109,7 +106,7 @@ test('Native adds line and file comments from Changes to the existing chat draft
     git('add', 'README.md')
     if (isMobile) {
       await composer.blur()
-      await showChanges()
+      await showChanges(page)
       await scope.selectOption('staged')
     } else {
       await changes.getByRole('button', { name: 'Refresh changes' }).click()
@@ -149,7 +146,7 @@ test('Native anchors walkthrough steps and exports the visible overview for offl
     expect(created.ok()).toBe(true)
     const session = await created.json()
     await page.goto(`/s/${session.id}?token=${token}`)
-    if (isMobile) await page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: /^Changes/ }).click()
+    if (isMobile) await showChanges(page)
     else await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: 'Changes' }).click()
     const changes = page.getByRole('region', { name: 'Changes' })
     const walkthrough = changes.getByRole('region', { name: 'Changes walkthrough' })
@@ -246,7 +243,7 @@ test('Native walkthroughs keep staged, unstaged and branch changes separate', as
     const session = await response.json()
     await page.goto(`/s/${session.id}?token=${token}`)
     const openChanges = () => isMobile
-      ? page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: /^Changes/ }).click()
+      ? showChanges(page)
       : page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: 'Changes' }).click()
     await openChanges()
     const changes = page.getByRole('region', { name: 'Changes' })
@@ -310,12 +307,12 @@ test('Native walkthroughs reuse each model and language without generating on sw
     const session = await created.json()
     await page.goto(`/s/${session.id}?token=${token}`)
     await showPane(page, 'Sessions')
-    await page.getByRole('button', { name: 'Settings', exact: true }).click()
+    await chooseAppMenu(page, 'Settings')
     const settings = page.getByRole('dialog', { name: 'Settings' })
     await settings.getByRole('combobox', { name: 'Default walkthrough model' }).selectOption('openrouter:test/reviewer')
     await settings.getByRole('button', { name: 'Close', exact: true }).click()
     await showPane(page, 'Chat')
-    if (isMobile) await page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: /^Changes/ }).click()
+    if (isMobile) await showChanges(page)
     else await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: 'Changes' }).click()
     const walkthrough = page.getByRole('region', { name: 'Changes walkthrough' })
     const model = walkthrough.getByRole('combobox', { name: 'Walkthrough model' })

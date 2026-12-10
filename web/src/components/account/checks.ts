@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { AgentKind } from '../../lib/api'
 import { useSessionStore } from '../../stores/session'
 
-// The accounts that couldn't be checked, and why, so the sidebar footer
+// The accounts that couldn't be checked, and why, so the account panel
 // says so once (with the quotas, when they failed too) instead of a red
 // line per agent. retry asks every account again.
 interface AccountChecks {
@@ -31,7 +31,7 @@ export const useAccountChecks = create<AccountChecks>((set) => ({
 // otherwise wait for a Retry. The quotas reload with the socket itself.
 // It returns the unsubscribe.
 export function followConnection(): () => void {
-  let lost = false
+  let lost = useSessionStore.getState().connection !== 'online'
   return useSessionStore.subscribe((s, prev) => {
     if (s.connection === 'offline') lost = true
     if (!lost || s.connection !== 'online' || prev.connection === 'online') return

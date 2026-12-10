@@ -1,3 +1,4 @@
+import { showChanges } from './pane'
 import { expect, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -27,10 +28,7 @@ for (const host of ['github', 'gitlab'] as const) {
       expect(created.ok()).toBe(true)
       const source = await created.json()
       await page.goto(`/s/${source.id}?token=${token}`)
-      const showChanges = () => isMobile
-        ? page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: /^Changes/ }).click()
-        : page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: 'Changes' }).click()
-      await showChanges()
+      await showChanges(page)
       await page.getByRole('region', { name: 'Changes' }).getByRole('button', { name: 'Pull request', exact: true }).click()
       const changes = page.getByRole('region', { name: 'Pull request changes' })
       await changes.getByLabel('Pull request URL').fill(url)
@@ -61,7 +59,7 @@ for (const host of ['github', 'gitlab'] as const) {
         expect(draft).toContain('a'.repeat(40))
         expect(draft).toContain('+github remote change')
         if (isMobile) {
-          await showChanges()
+          await showChanges(page)
           await expect(changes.getByRole('heading', { name: title })).toBeVisible()
           await expect(walkthrough.getByRole('heading', { name: 'Hosted github walkthrough' })).toBeVisible()
         }

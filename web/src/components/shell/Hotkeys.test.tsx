@@ -213,14 +213,16 @@ describe('Hotkeys', () => {
     expect(useLayoutStore.getState().sidebar).toBe(true)
   })
 
-  it('leaves Focus first when / or n targets the hidden sidebar', async () => {
+  it('reveals the sidebar for search and opens the project dialog over Focus', async () => {
     useLayoutStore.setState({ focus: true })
     render(<Hotkeys />)
     await userEvent.keyboard('/')
     expect(useLayoutStore.getState().focus).toBe(false)
     useLayoutStore.setState({ focus: true })
     await userEvent.keyboard('n')
-    expect(useLayoutStore.getState().focus).toBe(false)
+    expect(screen.getByRole('dialog', { name: 'New session' })).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Working directory' })).toHaveFocus()
+    expect(useLayoutStore.getState().focus).toBe(true)
   })
 
   it('steps with j as browsing: the chat it opens leaves the focus to the steps', async () => {

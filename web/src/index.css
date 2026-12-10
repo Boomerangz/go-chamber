@@ -311,6 +311,7 @@ kbd {
 
 /* ---------- app shell ---------- */
 .app {
+  --rail-w: 76px;
   /* one column no wider than the window: nothing in it widens the page */
   display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr);
   height: 100vh; height: 100dvh;
@@ -322,73 +323,50 @@ kbd {
    ends above it (a phone's pane bar pads itself) */
 @media (min-width: 721px) { .app { padding-bottom: env(safe-area-inset-bottom); } }
 .topbar {
-  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
-  height: 44px; padding: 0 var(--gutter); border-bottom: 1px solid var(--rule);
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
+  height: 44px; padding-inline: var(--gutter); gap: 12px; border-bottom: 1px solid var(--rule);
 }
-.topbar > :last-child { justify-self: end; }
-.topbar-end { grid-column: 3; display: flex; align-items: center; gap: 10px; }
-/* the trailing controls read as three groups, set apart by hairlines:
-   the views (focus, overview, floating), the alerts (notifications,
-   sound), then help and the account */
-.bar-rule { flex: none; width: 1px; height: 16px; background: var(--rule); }
-/* the fleet at a glance, after Overview's word: what runs and what waits */
-.overview-toggle .fleet { color: var(--ink-3); white-space: nowrap; }
-@media (max-width: 1199px) { .overview-toggle .fleet { display: none; } }
-/* one control height across the bar: the toggles as tall as Focus and Sign out */
-@media (min-width: 721px) { .topbar-end .btn-icon { width: 30px; height: 30px; } }
-@media (max-width: 720px) { .topbar-end .signout, .focus-toggle, .shortcuts-help, .bar-rule { display: none; } }
-.shortcuts-help { font-family: var(--font-ui); font-size: var(--t-small); }
-/* signing out asks once, in place */
+.topbar-end { grid-column: 3; display: flex; align-items: center; gap: 8px; }
+.topbar-requests, .app-menu-open { gap: 5px; white-space: nowrap; }
 .signout-confirm { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
-.sidebar-signout.signout-confirm { justify-content: center; }
 .signout-question { font-size: var(--t-meta); color: var(--ink-2); }
-.focus-toggle[aria-pressed='true'] { color: var(--ink); border-color: var(--ink); }
-/* Focus, Overview and Sign out are named icons; Overview keeps the fleet
-   beside its icon where there is room */
-.topbar :is(.focus-toggle, .overview-toggle, .signout > .btn) { min-width: 30px; height: 30px; padding: 0; justify-content: center; }
-.topbar .overview-toggle:has(.fleet) { padding: 0 8px; }
+.topbar .focus-toggle { width: 30px; height: 30px; padding: 0; justify-content: center; }
+.topbar .focus-toggle[aria-pressed='true'] { color: var(--ink); border-color: var(--ink); }
 .topbar .bar-label {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
 .brand { display: flex; align-items: center; gap: 12px; }
-.show-sessions { display: inline-flex; align-items: center; gap: 4px; }
-@media (max-width: 720px) { .show-sessions { display: none; } }
-/* the masthead only: a markdown heading in agent text is no masthead */
 .brand h1 { font-family: var(--font-ui); font-size: var(--t-body); font-weight: 400; letter-spacing: 0.01em; white-space: nowrap; }
-/* tablets and small laptops: the bar's three parts fit side by side. The
-   modes stay centred between the masthead and the controls, Show sessions
-   is its icon and Focus and Sign out draw tighter */
+.show-sessions { display: inline-flex; align-items: center; gap: 4px; }
 @media (min-width: 721px) and (max-width: 1100px) {
-  .topbar { grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 12px; }
-  /* a tab never shrinks under its word; if the bar is ever too tight the
-     modes start after the masthead rather than spill over it */
-  .topbar .mode-switch { justify-self: safe center; min-width: 0; }
-  .topbar .segmented.mode-switch button { flex: none; padding: 2px 10px 0; }
-  .brand { gap: 8px; }
   .show-sessions { width: 30px; height: 30px; padding: 0; justify-content: center; }
   .show-sessions-label { display: none; }
-  .topbar-end { gap: 6px; }
 }
-
-.segmented.mode-switch { display: flex; gap: 0; align-self: stretch; border: 0; border-radius: 0; background: none; }
+.app-navigation { display: flex; align-items: stretch; justify-self: center; }
+.segmented.mode-switch { display: flex; gap: 0; border: 0; border-radius: 0; background: none; }
 .segmented.mode-switch button + button { border-left: 0; }
-.segmented.mode-switch button {
+.app-navigation .overview-toggle, .segmented.mode-switch button {
   display: inline-flex; align-items: center; gap: 6px;
-  height: 44px; padding: 2px 14px 0; border: 0; border-bottom: 2px solid transparent; background: none;
-  color: var(--ink-3); font-size: var(--t-small); font-weight: 500;
+  height: 44px; padding: 2px 12px 0; border: 0; border-bottom: 2px solid transparent;
+  border-radius: 0; background: none; color: var(--ink-3); font-size: var(--t-small); font-weight: 500;
 }
-@media (hover: hover) { .segmented.mode-switch button:hover { color: var(--ink); } }
-.segmented.mode-switch button[aria-checked="true"] { background: none; color: var(--ink); border-bottom-color: var(--ink); }
-/* on a wide bar the switch is centred on its own width: a count that took
-   room would slide every tab sideways as it came and went. It sits on the
-   tab's corner instead, in the padding after the word, like the dock rail's */
-@media (min-width: 1101px) {
-  .segmented.mode-switch button { position: relative; padding: 2px 16px 0; }
-  .mode-switch :is(.badge, .count) {
-    position: absolute; left: calc(100% - 15px); top: 6px;
-    min-width: 15px; height: 15px; padding: 0 3px; line-height: 15px;
-  }
+@media (hover: hover) {
+  .app-navigation :is(.overview-toggle, .mode-switch button):hover { color: var(--ink); background: none; }
+}
+.app-navigation .overview-toggle[aria-pressed='true'], .segmented.mode-switch button[aria-checked='true'] {
+  background: none; color: var(--ink); border-bottom-color: var(--ink);
+}
+.app-navigation .overview-label { color: inherit; }
+.segmented.mode-switch button:last-child { position: relative; padding-right: 27px; }
+.mode-switch .count { position: absolute; top: 5px; right: 5px; }
+.overview-toggle .fleet { color: var(--ink-3); white-space: nowrap; }
+@media (max-width: 1199px) { .overview-toggle .fleet { display: none; } }
+@media (min-width: 721px) and (max-width: 850px) {
+  .topbar { padding-inline: 12px; gap: 8px; }
+  .topbar-end { gap: 4px; }
+  .app-navigation .overview-toggle, .segmented.mode-switch button { padding-inline: 8px; }
+  .segmented.mode-switch button:last-child { padding-right: 23px; }
 }
 
 .health {
@@ -416,19 +394,19 @@ button.health { border: 0; background: none; padding: 0; }
 
 .layout {
   /* the chat keeps --chat-min: the sessions list and the dock give way to it */
-  --chat-min: 360px; --rail-w: 44px;
-  --sb: min(var(--sidebar-w, 300px), max(200px, 100% - var(--chat-min) - var(--rail-w)));
+  --chat-min: 360px; --rail-track: calc(var(--rail-w) + 1px); --sidebar-default: 300px;
+  --sb: min(var(--sidebar-w, var(--sidebar-default)), max(200px, 100% - var(--chat-min) - var(--rail-track)));
   position: relative; display: grid; min-height: 0; min-width: 0;
   /* a part too wide for its column is cut, never scrolls the page sideways */
   overflow-x: clip;
-  grid-template-columns: var(--sb) minmax(0, 1fr) auto;
+  grid-template-columns: var(--sb) minmax(0, 1fr) var(--rail-track);
 }
 /* --dock is each dock's default width; --dock-w a dragged one */
-.layout[data-dock='context'], .layout[data-dock='requests'] { --dock: max(300px, 26%); }
-.layout[data-dock='terminal'] { --dock: max(420px, 38%); }
+.layout[data-dock='context'] { --dock: max(300px, 26%); }
+.layout[data-dock='terminal'] { --dock: calc(var(--rail-w) + max(376px, 34%)); }
 @media (min-width: 721px) {
   .layout:not([data-dock='closed']) {
-    grid-template-columns: var(--sb) minmax(0, 1fr) min(var(--dock-w, var(--dock)), max(var(--rail-w), 100% - var(--sb) - var(--chat-min)));
+    grid-template-columns: var(--sb) minmax(0, 1fr) min(var(--dock-w, var(--dock)), max(var(--rail-track), 100% - var(--sb) - var(--chat-min)));
   }
   .layout[data-sidebar='off'] { --sb: 0px; }
   .layout[data-sidebar='off'] > .sidebar { visibility: hidden; overflow: hidden; border: 0; }
@@ -437,7 +415,6 @@ button.health { border: 0; background: none; padding: 0; }
 /* focus: only the chat, until a request waits; then the tray opens beside it */
 @media (min-width: 721px) {
   .layout[data-focus='on'] { grid-template-columns: minmax(0, 1fr); }
-  .layout[data-focus='on'][data-dock='requests'] { grid-template-columns: minmax(0, 1fr) min(var(--dock-w, var(--dock)), max(var(--rail-w), 100% - var(--chat-min))); }
   .layout[data-focus='on'] > .splitter { display: none; }
   .layout[data-focus='on'] > .sidebar, .layout[data-focus='on'] .dock-rail { display: none; }
   .layout[data-focus='on'][data-dock='closed'] > .dock { display: none; }
@@ -445,32 +422,18 @@ button.health { border: 0; background: none; padding: 0; }
 
 /* ---------- sidebar: the table of contents ---------- */
 .sidebar {
-  /* positioned for the same reason as .sidebar-body below: the footer's
-     quota labels (.sr-only) stay inside it when the sidebar scrolls */
   position: relative;
   display: flex; flex-direction: column; gap: 12px; min-height: 0; min-width: 0;
   padding: 14px 0 0; background: var(--paper); border-right: 1px solid var(--rule);
 }
 .sidebar > * { margin-left: 14px; margin-right: 14px; }
-.new-session { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-.new-session .btn-primary { width: 100%; }
-/* the form folds to this one line until asked for (a click, n, a chip's
-   folder), so the sessions own the column and no filled button shouts on
-   every screen */
-.new-session-open {
-  display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 2px;
-  border: 0; border-bottom: 1px solid var(--rule); background: none; text-align: left;
-  font-family: var(--font-ui); font-size: var(--t-meta); color: var(--ink);
-  transition: color var(--dur-fast);
+.sidebar > .new-session-open {
+  flex: none; justify-content: flex-start; gap: 8px; height: 36px;
+  padding-inline: 8px; color: var(--ink); border-color: var(--rule);
 }
-@media (hover: hover) { .new-session-open:hover { color: var(--act); } }
 .new-session-open kbd { margin-left: auto; }
-.new-session-open[aria-expanded='true'] kbd { display: none; }
-.new-session-open .chevron { transform: rotate(-90deg); }
-.new-session-open[aria-expanded='true'] .chevron { transform: none; }
-.new-session[data-folded] > :not(.new-session-open) { display: none; }
 @media (max-width: 720px) {
-  .new-session-open { height: 40px; }
+  .sidebar > .new-session-open { height: 44px; }
   .new-session-open kbd { display: none; }
 }
 /* the sessions, archived and history read as one column that scrolls under
@@ -654,37 +617,25 @@ button.health { border: 0; background: none; padding: 0; }
 }
 .snippet mark { background: var(--paper-3); color: var(--ink); box-shadow: inset 0 -1px 0 var(--ink); }
 
-.sidebar-footer { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 0; padding: 10px 14px 12px; border-top: 1px solid var(--rule); }
-/* Sign out lives in the topbar on wide screens; phones hide it there. */
-.sidebar-signout { display: none; }
-.sidebar-signout .btn { width: 100%; }
-
-/* phones, and a short window (a phone held sideways, where the form and the
-   footer would squeeze the list to nothing): the sidebar itself scrolls,
-   footer and all */
+/* Phones and short windows scroll the whole sidebar. */
 @media (max-width: 720px), (max-height: 500px) {
   .sidebar { overflow-y: auto; scroll-padding-top: 52px; }
   /* sticky offsets count from inside the sidebar's 14px top padding */
   .sidebar-body > .session-search { top: -14px; }
   .sidebar-body { flex: none; overflow: visible; }
-  .sidebar-footer { flex: none; }
 }
 @media (min-width: 721px) and (min-height: 501px) {
   .sidebar { overflow: hidden; gap: 8px; padding-top: 8px; }
-  .sidebar > .new-session { flex: none; max-height: 28%; overflow-y: auto; }
-  .sidebar-footer { flex: none; max-height: 22%; overflow-y: auto; gap: 6px; padding-block: 6px; }
 }
 .sidebar:has(.history:not(.archived)[open]) { overflow-y: auto; scroll-padding-top: 52px; }
 .sidebar:has(.history:not(.archived)[open]) .sidebar-body > .session-search { top: -14px; }
 .sidebar:has(.history:not(.archived)[open]) .sidebar-body { flex: none; overflow: visible; }
-.sidebar:has(.history:not(.archived)[open]) .sidebar-footer { flex: none; }
 .subsessions-toggle {
   display: flex; align-items: center; gap: 6px; margin-left: 30px; padding: 4px;
   border: 0; background: none; color: var(--ink-2); font-size: var(--t-meta); min-height: 28px;
 }
 .subsessions-toggle[aria-expanded='false'] .chevron { transform: rotate(-90deg); }
 
-@media (max-width: 720px) { .sidebar-signout { display: block; } }
 /* a finger's targets: on a phone by its width, and on any touch screen (a
    tablet keeps the wide layout but not a mouse's precision) */
 @media (max-width: 720px), (pointer: coarse) {
@@ -705,14 +656,6 @@ button.health { border: 0; background: none; padding: 0; }
 .account .sign-in { width: 100%; }
 .account .device-code { padding: 8px 10px; border: 1px dashed var(--rule-strong); color: var(--ink-2); }
 .account .device-code code { padding: 0 4px; font-size: var(--t-body); letter-spacing: 0.1em; color: var(--ink); background: var(--act-wash); }
-.accounts-fold {
-  display: flex; align-items: center; gap: 8px; padding: 0 2px; min-height: 24px;
-  border: 0; background: none; font-family: var(--font-ui); font-size: var(--t-meta); color: var(--ink-2); cursor: pointer;
-}
-.accounts-fold .chevron { transform: rotate(-90deg); transition: transform var(--dur-fast) var(--ease-out); }
-.accounts-fold[aria-expanded='true'] .chevron { transform: none; }
-.sidebar-footer[data-accounts='folded'] .account { display: none; }
-
 .quotas-details summary {
   display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; cursor: pointer; list-style: none;
   font-family: var(--font-ui); font-size: var(--t-meta); color: var(--ink-2);
@@ -1039,7 +982,7 @@ span.plan::before { content: '· '; }
    lists them) rather than wrapping Deny alone */
 .request-tray li { container: tray-line / inline-size; }
 @container tray-line (width < 360px) { .tray-actions kbd { display: none; } }
-/* a narrow tray (the dock beside the chat, a phone) stacks the line: the
+/* a narrow inbox stacks the line: the
    kind above, and what is asked across the whole width, so a command reads
    in lines and not in a 16-character column */
 @container tray-line (width < 480px) {
@@ -1062,10 +1005,9 @@ span.plan::before { content: '· '; }
 /* ---------- dock ---------- */
 .dock { position: relative; display: flex; min-height: 0; min-width: 0; border-left: 1px solid var(--rule); }
 .dock-body { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--rule); }
-.dock-body .request-tray { max-height: none; flex: 1; }
 .dock-body .tray-empty { display: block; padding: 14px; color: var(--ink-3); font-size: var(--t-small); }
 .dock-rail {
-  flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 44px; padding: 8px 0;
+  flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; width: var(--rail-w); padding: 8px 0;
   background: var(--paper);
 }
 .rail-btn {
@@ -1074,6 +1016,8 @@ span.plan::before { content: '· '; }
   transition: color var(--dur-fast), border-color var(--dur-fast);
 }
 @media (hover: hover) { .rail-btn:hover:where(:not(:disabled)) { color: var(--ink); border-color: var(--rule); } }
+.rail-btn:has(.rail-label) { width: calc(100% - 10px); height: auto; min-height: 44px; align-content: center; gap: 3px; padding: 5px 3px; }
+.rail-label { font-size: var(--t-label); line-height: 1.2; text-align: center; }
 .rail-btn:disabled { color: var(--ink-3); cursor: default; }
 .rail-btn[aria-pressed='true'] { color: var(--ink); border-color: var(--ink); background: var(--paper); }
 .rail-count {
@@ -1081,8 +1025,8 @@ span.plan::before { content: '· '; }
   border-radius: var(--r); background: var(--ink); color: var(--paper);
   font-family: var(--font-ui); font-size: var(--t-mark); line-height: 15px; text-align: center;
 }
-.rail-requests .rail-count { background: var(--req); }
 .rail-collapse { margin-top: auto; }
+.dock[data-overlay] .rail-collapse { margin-top: 4px; }
 
 /* splitters: a 4px handle on a column edge; the hairline under it turns
    ink while hovered, dragged or focused */
@@ -1270,7 +1214,7 @@ span.plan::before { content: '· '; }
    script); without a transcript, bottom right clear of the dock rail. The
    stack never takes clicks beyond its own sheets. */
 .notices {
-  position: fixed; bottom: calc(16px + env(safe-area-inset-bottom)); right: calc(60px + env(safe-area-inset-right)); z-index: 20;
+  position: fixed; bottom: calc(16px + env(safe-area-inset-bottom)); right: calc(var(--rail-w) + 16px + env(safe-area-inset-right)); z-index: 20;
   display: grid; gap: 6px; width: min(420px, calc(100vw - 32px));
   pointer-events: none;
 }
@@ -1299,9 +1243,19 @@ span.plan::before { content: '· '; }
 .panebar { display: none; }
 
 @media (max-width: 1100px) {
-  .layout { --sb: var(--sidebar-w, 260px); }
+  .layout { --sidebar-default: 260px; }
   .layout[data-dock] { --dock: max(300px, 40%); }
+  .layout[data-dock='terminal'] { --dock: calc(var(--rail-w) + max(256px, 36%)); }
   .term-workspace { grid-template-columns: 240px minmax(0, 1fr); }
+}
+
+@media (min-width: 721px) and (max-width: 1100px) {
+  .layout:has(> .dock[data-overlay]) { grid-template-columns: var(--sb) minmax(0, 1fr) var(--rail-track); }
+  .dock[data-overlay] {
+    position: absolute; grid-column: 2 / 4; inset: 0 0 0 auto; z-index: 5;
+    width: min(var(--dock-w, max(400px, 52vw)), 100%);
+    background: var(--paper); border-left-color: var(--rule-strong);
+  }
 }
 
 @media (max-width: 720px) {
@@ -1309,18 +1263,10 @@ span.plan::before { content: '· '; }
      step down one, still well clear of the 15px transcript */
   :root { --gutter: 14px; --t-headline: 20px; --t-display: 20px; }
   .app { padding-top: env(safe-area-inset-top); }
-  /* one 44px row: the modes take the masthead's place once online (the
-     name stays for screen readers), health and toggles at the end */
-  .topbar { grid-template-columns: minmax(0, 1fr) auto; height: 44px; gap: 0 8px; padding-left: 4px; }
-  .topbar .brand { grid-column: 1; grid-row: 1; min-height: 44px; align-items: center; padding-left: 10px; }
-  .topbar:has(.mode-switch) .brand {
-    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
-  }
-  .topbar-end { grid-column: 2; grid-row: 1; gap: 4px; }
-  /* a dropped socket shows as the dashed mark alone: the modes keep their
-     room, and the strip above the composer says it in words */
-  .topbar-end .health-words { display: none; }
-  /* a working connection is the normal case: nothing drawn, still announced */
+  .app[data-online] { padding-bottom: calc(44px + env(safe-area-inset-bottom)); }
+  .topbar { grid-template-columns: 1fr auto; }
+  .topbar-end { grid-column: 2; }
+  .topbar :is(.app-navigation, .show-sessions, .topbar-requests, .focus-toggle, .app-menu-open) { display: none; }
   .topbar-end > .health.health-online {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); padding: 0; margin: 0; border: 0;
   }
@@ -1329,32 +1275,23 @@ span.plan::before { content: '· '; }
   /* the keyboard is up for the chat: the modes wait above, the transcript has their room */
   html[data-typing='chat'] .topbar { display: none; }
   html[data-typing='chat'] .app:has(> .update-banner) { grid-template-rows: auto minmax(0, 1fr); }
-  /* the agents side by side, however many there are */
-  .new-session .segmented { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
   /* the search field is the whole row's height, a finger's target */
   .session-search { height: 44px; }
   .session-search input { align-self: stretch; }
-  .accounts-fold {
-    height: 40px; margin: -10px 0 -4px;
-  }
   .settings .segmented button { height: 36px; }
-  .mode-switch { grid-column: 1; grid-row: 1; justify-self: start; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-  .segmented.mode-switch button { flex: none; padding: 0 10px; }
-  .mode-switch { max-width: 100%; }
-  .layout { grid-template-columns: minmax(0, 1fr); padding-bottom: calc(44px + env(safe-area-inset-bottom)); }
+  .layout { grid-template-columns: minmax(0, 1fr); }
   .layout > *, .layout > .chat, .layout > .chat.empty, .layout > .dock { display: none; }
   .layout[data-pane='sessions'] > .sidebar,
   .layout[data-pane='chat'] > .chat,
   .layout[data-pane='requests'] > .requests-pane { display: flex; }
   .layout[data-pane='chat'] > .chat.empty { display: grid; }
-  .layout, .layout[data-dock='requests'], .layout[data-dock='terminal'] { grid-template-columns: minmax(0, 1fr); }
+  .layout, .layout[data-dock='terminal'] { grid-template-columns: minmax(0, 1fr); }
   .sidebar { border-right: 0; }
   .requests-pane { flex-direction: column; min-height: 0; }
   .requests-pane .tray-empty { display: block; padding: 32px var(--gutter); color: var(--ink-3); }
   /* a long inbox scrolls inside its pane, never under the pane bar */
   .request-tray { max-height: none; }
   .requests-pane .request-tray { flex: 1; min-height: 0; }
-  .term-layout { padding-bottom: env(safe-area-inset-bottom); }
   .term-layout > .term-workspace { display: grid; }
   .term-workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .term-sidebar { max-height: 38vh; padding: 12px; gap: 10px; border-right: 0; border-bottom: 1px solid var(--rule); }
@@ -1372,7 +1309,7 @@ span.plan::before { content: '· '; }
   .panebar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
     display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
-    padding-bottom: env(safe-area-inset-bottom);
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     border-top: 1px solid var(--rule-strong); background: var(--paper);
   }
   .panebar button {
@@ -1388,8 +1325,8 @@ span.plan::before { content: '· '; }
      aside so the transcript keeps its room */
   html[data-typing='chat'] .panebar,
   .app:has(.sidebar :is(input:not([type='checkbox'], [type='radio']), textarea):focus) .panebar { display: none; }
-  html[data-typing='chat'] .layout,
-  .app:has(.sidebar :is(input:not([type='checkbox'], [type='radio']), textarea):focus) .layout { padding-bottom: env(safe-area-inset-bottom); }
+  html[data-typing='chat'] .app[data-online],
+  .app[data-online]:has(.sidebar input[type='search']:focus) { padding-bottom: env(safe-area-inset-bottom); }
   /* without a transcript on screen: just above the pane bar */
   .notices { bottom: calc(64px + env(safe-area-inset-bottom)); right: 14px; left: 14px; width: auto; }
 }
@@ -1414,41 +1351,6 @@ span.plan::before { content: '· '; }
 /* A phone's composer and request answers keep 44px touch targets. */
 @media (max-width: 720px) {
   .composer-actions .btn, .request .btn { height: 44px; }
-}
-
-/* a narrow tablet: Show sessions beside the masthead (a dock open) and a
-   finger's 36px controls leave the modes no room between the masthead and
-   the controls. Focus, Overview and Sign out become named icons, the bar
-   draws tighter, and a touch screen drops the keyboard-shortcuts key (the
-   ? key still opens them) */
-@media (min-width: 721px) and (max-width: 960px) {
-  .topbar { gap: 0 8px; }
-  .topbar .segmented.mode-switch button { padding: 2px 8px 0; }
-  .topbar-end { gap: 4px; }
-}
-@media (min-width: 721px) and (max-width: 960px) and (pointer: coarse) {
-  .topbar :is(.focus-toggle, .overview-toggle, .signout > .btn) { width: 36px; height: 36px; }
-  .topbar .shortcuts-help { display: none; }
-}
-
-/* the narrowest phones: the three modes and the toggles fit on one row,
-   none under another, none scrolled away */
-@media (max-width: 360px) {
-  /* the first tab's word still starts on the 14px gutter, as on wider phones */
-  .topbar { gap: 0 4px; padding-left: 10px; padding-right: 6px; }
-  .topbar-end { gap: 0; }
-  .segmented.mode-switch button { gap: 4px; padding: 0 4px; font-size: var(--t-meta); }
-}
-/* a count on a mode (what waits, the shells running) widens the tabs: up
-   to a large phone they draw as tight as on the narrowest */
-@media (max-width: 430px) {
-  .topbar:has(.mode-switch :is(.badge, .count)) { gap: 0 4px; padding-left: 10px; padding-right: 6px; }
-  .topbar:has(.mode-switch :is(.badge, .count)) .topbar-end { gap: 0; }
-  .topbar:has(.mode-switch :is(.badge, .count)) .segmented.mode-switch button { gap: 4px; padding: 0 4px; font-size: var(--t-meta); }
-}
-/* below that, every pixel goes to the modes */
-@media (max-width: 340px) {
-  .topbar, .topbar:has(.mode-switch :is(.badge, .count)) { padding-left: 0; }
 }
 
 /* nothing moves or breathes; an animation only snaps to its end, so a
@@ -1516,19 +1418,4 @@ pre.md-code { tab-size: 4; }
   .file-viewer-tools { margin-left: auto; }
   .file-viewer-tools .btn-icon { width: 36px; height: 36px; }
   .file-viewer-body { padding: 10px var(--gutter); }
-}
-
-.mode-glyph { display: none; }
-@media (max-width: 720px) {
-  .segmented.mode-switch button { position: relative; padding-inline: 0; min-width: 44px; justify-content: center; }
-  .mode-glyph { display: block; }
-  .mode-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .mode-switch :is(.badge, .count) { position: absolute; inset: 0 0 auto auto; }
-  /* a touch screen has no hover to name an icon: the mode you are in says
-     its word beside its glyph, the others stay glyphs */
-  .segmented.mode-switch button[aria-checked='true'] { gap: 6px; padding-inline: 6px 8px; }
-  .segmented.mode-switch button[aria-checked='true'] .mode-label {
-    position: static; width: auto; height: auto; overflow: visible; clip-path: none; font-size: var(--t-meta);
-  }
-  .segmented.mode-switch button[aria-checked='true'] :is(.badge, .count) { position: static; }
 }

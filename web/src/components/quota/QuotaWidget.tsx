@@ -2,7 +2,7 @@ import { ChevronDown, RotateCw } from 'lucide-react'
 import { icon } from '../icon'
 import AgentAvatar from '../AgentAvatar'
 import { useCallback, useState } from 'react'
-import { refreshQuota, type AgentKind } from '../../lib/api'
+import { refreshQuota, type AgentKind, type QuotaWindow } from '../../lib/api'
 import { hasReset, resetLabel, windowLabel } from '../../lib/format'
 import { useNow } from '../../lib/now'
 import { usePending } from '../../lib/pending'
@@ -46,8 +46,8 @@ export default function QuotaWidget() {
       <summary>
         {quotas.map((q) => {
           // Usage from an expired window cannot describe the new period.
-          const current = q.windows.filter((w) => !hasReset(w.resetsAt, new Date(now)))
-          const fullest = current.reduce<(typeof q.windows)[number] | undefined>((a, w) => (!a || w.usedPct > a.usedPct ? w : a), undefined)
+          const current = (q.windows ?? []).filter((w) => !hasReset(w.resetsAt, new Date(now)))
+          const fullest = current.reduce<QuotaWindow | undefined>((a, w) => (!a || w.usedPct > a.usedPct ? w : a), undefined)
           const top = Math.max(0, Math.min(100, fullest?.usedPct ?? 0))
           const reset = fullest ? resetLabel(fullest.resetsAt, new Date(now)) : null
           return (
@@ -85,7 +85,7 @@ export default function QuotaWidget() {
                 {age && <span className="quota-age">updated {age}</span>}
                 <RefreshButton agents={[q.agent]} label={`Refresh ${agentName[q.agent] ?? q.agent} quotas`} onError={setError} />
               </header>
-              {q.windows.map((w) => {
+              {q.windows?.map((w) => {
                 const stale = hasReset(w.resetsAt, new Date(now))
                 const pct = Math.min(100, Math.max(0, w.usedPct))
                 const reset = resetLabel(w.resetsAt, new Date(now))

@@ -4,7 +4,7 @@ import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { token } from '../playwright.config'
-import { openNewSession, showPane } from './pane'
+import { openNewSession, showPane, showAccounts } from './pane'
 
 // The sessions list keeps each row's facts on their own lines: what waits for
 // the owner reads in full, and what is only context (a branch) yields.
@@ -26,7 +26,7 @@ async function box(l: Locator) {
   return b
 }
 
-test('the folder field shows the end of a long path, also when the form unfolds on a phone', async ({ page }) => {
+test('the creation dialog shows the end of a long folder path', async ({ page }) => {
   const dir = path.join(realpathSync(mkdtempSync(path.join(tmpdir(), 'gc-field-'))), 'a-rather-long-folder-name', 'the-project-at-the-end')
   execFileSync('mkdir', ['-p', dir])
   const headers = { Authorization: `Bearer ${token}` }
@@ -44,38 +44,23 @@ test('the folder field shows the end of a long path, also when the form unfolds 
   expect(await input.evaluate((e: HTMLInputElement) => e.scrollLeft)).toBeGreaterThan(0)
 })
 
-test('on a phone, the list moves as one block when the new-session form unfolds', async ({ page }, info) => {
-  test.skip(info.project.name !== 'mobile', 'the form folds on a phone only')
-  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'gc-block-')))
-  const headers = { Authorization: `Bearer ${token}` }
-  for (let i = 0; i < 2; i++) await page.request.post('/api/sessions', { headers, data: { agent: 'claude', cwd: dir } })
+test('opening New session on a phone keeps the list in place', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'the phone uses a separate Sessions pane')
+  const cwd = realpathSync(mkdtempSync(path.join(tmpdir(), 'gc-block-')))
+  await page.request.post('/api/sessions', { headers: { Authorization: `Bearer ${token}` }, data: { agent: 'claude', cwd } })
+  // Other specs can add sessions to the shared server while the dialog opens.
+  await page.routeWebSocket('**/api/ws', (ws) => {
+    ws.connectToServer().onMessage(() => {})
+  })
   await page.goto(`/?token=${token}`)
   await showPane(page, 'Sessions')
-  const open = page.locator('.new-session-open')
-  await expect(open).toHaveAttribute('aria-expanded', 'false')
-  // its own group: other specs on the shared server add rows to theirs
-  const label = `Project ${path.basename(dir)}`
-  const group = page.getByRole('region', { name: label })
-  await expect(group.locator('.sessions > li').first()).toBeVisible()
-  // record the gap between the group's header and its first row, every frame
-  await page.evaluate((label) => {
-    const g = document.querySelector(`[aria-label="${label}"]`)!
-    const gaps: number[] = []
-    ;(window as unknown as { gaps: number[] }).gaps = gaps
-    const t0 = performance.now()
-    const tick = () => {
-      const h = g.querySelector('.group-header')!.getBoundingClientRect().top
-      const r = g.querySelector('.sessions > li')!.getBoundingClientRect().top
-      gaps.push(Math.round(r - h))
-      if (performance.now() - t0 < 700) requestAnimationFrame(tick)
-    }
-    requestAnimationFrame(tick)
-  }, label)
-  await open.click()
-  await page.waitForTimeout(800)
-  const gaps = await page.evaluate(() => (window as unknown as { gaps: number[] }).gaps)
-  expect(gaps.length).toBeGreaterThan(5)
-  expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThanOrEqual(1)
+  const row = page.locator('.group', { has: page.locator(`[title="${cwd}"]`) }).locator('button.session').first()
+  const before = await box(row)
+  await openNewSession(page)
+  const dialog = page.getByRole('dialog', { name: 'New session', exact: true })
+  expect(await box(row)).toEqual(before)
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByRole('button', { name: 'New session…', exact: true })).toBeFocused()
 })
 
 test('a quota window that reset says when, and the footer still fits', async ({ page }) => {
@@ -89,8 +74,8 @@ test('a quota window that reset says when, and the footer still fits', async ({ 
     }),
   )
   await page.goto(`/?token=${token}`)
-  await showPane(page, 'Sessions')
-  const summary = page.locator('.quotas-details summary')
+  const accounts = await showAccounts(page)
+  const summary = accounts.locator('.quotas-details summary')
   await expect(summary).toContainText('awaiting update')
   await expect(summary.locator('.quota-when').filter({ hasText: /reset$/ })).toHaveCount(0)
   const s = await box(summary)
@@ -185,12 +170,6 @@ test('at 900 and 1024px, waiting rows (archived too) and the footer stay inside 
           if (b.width > 0 && b.right > r.right - 6) out.push(`row ${row.textContent}: ${el.className} ends at ${b.right} > ${r.right}`)
         }
       }
-      const footer = document.querySelector<HTMLElement>('.sidebar-footer')!
-      if (footer.scrollWidth > footer.clientWidth) out.push(`footer scrolls ${footer.scrollWidth} > ${footer.clientWidth}`)
-      for (const el of footer.querySelectorAll<HTMLElement>('*')) {
-        const b = el.getBoundingClientRect()
-        if (b.width > 0 && b.right > sidebar.right + 0.5) out.push(`footer ${el.className || el.tagName} ends at ${b.right} > ${sidebar.right}`)
-      }
       return out
     })
     expect(spills, `at ${width}px`).toEqual([])
@@ -243,19 +222,12 @@ test('worktree rows keep their age and branch, removed or not', async ({ page, i
 // sidebar. Stacked view links and a second footer row took it under half.
 test('at 1024x768 the session list keeps at least 60% of the sidebar', async ({ page, isMobile }) => {
   test.skip(isMobile, 'the sidebar beside the chat')
-  await page.route('**/api/quotas', (route) =>
-    route.fulfill({ json: [{ agent: 'claude', windows: [{ name: 'five_hour', usedPct: 30, resetsAt: new Date(Date.now() + 3_600_000).toISOString() }] }] }),
-  )
   await page.setViewportSize({ width: 1024, height: 768 })
   await page.goto(`/?token=${token}`)
-  await expect(page.locator('.sidebar-footer .quota-mini')).toHaveCount(1)
-  await expect(page.locator('.new-session-open')).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.locator('.new-session-open')).toHaveAttribute('aria-haspopup', 'dialog')
   const share = () => page.evaluate(() => {
     const height = (sel: string) => document.querySelector(sel)!.getBoundingClientRect().height
     return height('.sidebar-body') / height('.sidebar')
   })
   await expect.poll(share).toBeGreaterThanOrEqual(0.6)
-  // the view links read as two short columns, none cut
-  const cut = await page.locator('.sidebar-nav button').evaluateAll((all) => all.filter((b) => b.scrollWidth > b.clientWidth).length)
-  expect(cut).toBe(0)
 })

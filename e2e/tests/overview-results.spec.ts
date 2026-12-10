@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 import fs from 'node:fs'
 import os from 'node:os'
 import { token } from '../playwright.config'
-import { showPane } from './pane'
+import { showPane, chooseAppMenu, showWorkspace } from './pane'
 
 // The Overview's results are the turns the owner hasn't seen on any device,
 // as the sidebar marks them: a reload keeps them, a look clears both.
@@ -36,7 +36,7 @@ const row = (page: Page, title: string) => page.locator('button.session', { hasT
 
 async function toWorkspace(page: Page) {
   if (test.info().project.name === 'mobile') await showPane(page, 'Sessions')
-  else await page.getByRole('radio', { name: 'Agents' }).click()
+  else await showWorkspace(page)
   await expect(overviewOf(page)).toHaveCount(0)
 }
 
@@ -116,15 +116,15 @@ test('Overview toggles back to the workspace and keeps workspace keys working', 
   await expect(overviewOf(page)).toBeVisible()
   await expect(toggle).toHaveAttribute('aria-pressed', 'true')
   const ink = await page.locator('h1').evaluate((el) => getComputedStyle(el).color)
-  await expect(toggle).toHaveCSS('border-top-color', ink)
+  await expect(toggle).toHaveCSS('border-bottom-color', ink)
   await expect(page.getByRole('banner').getByRole('button', { name: 'Focus', exact: true })).toHaveCount(0)
   // A second click leaves.
   await toggle.click()
   await expect(overviewOf(page)).toHaveCount(0)
   await expect(toggle).toHaveAttribute('aria-pressed', 'false')
-  // So does the Agents tab.
+  // So does the Workspace tab.
   await toggle.click()
-  await page.getByRole('radio', { name: 'Agents' }).click()
+  await showWorkspace(page)
   await expect(overviewOf(page)).toHaveCount(0)
   // And f: the workspace returns in Focus.
   await toggle.click()
@@ -144,7 +144,7 @@ test('a refused floating panel says so in a notice, not in the top bar', async (
     })
   })
   await page.goto(`/?token=${token}`)
-  await page.getByRole('button', { name: 'Open floating panel' }).click()
+  await chooseAppMenu(page, 'Open floating panel')
   const notice = page.getByRole('alert').filter({ hasText: "Couldn't open the floating panel" })
   await expect(notice).toContainText('requires user activation')
   await expect(page.getByRole('banner').getByRole('alert')).toHaveCount(0)

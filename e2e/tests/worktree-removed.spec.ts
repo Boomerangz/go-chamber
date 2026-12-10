@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { token } from '../playwright.config'
-import { openNewSession, showPane, showSessionDetails } from './pane'
+import { openNewSession, showPane, showSessionDetails, showChanges } from './pane'
 
 // What is left of a worktree session once its folder goes, and the ways to
 // make it go: the Changes pane, the row's menu, or along with the session.
@@ -39,9 +39,7 @@ async function worktreeSession(request: APIRequestContext, repo: string, branch:
 }
 
 async function openChanges(page: Page) {
-  const bar = page.getByRole('navigation', { name: 'Views' })
-  if (await bar.isVisible()) await bar.getByRole('button', { name: /^Changes/ }).click()
-  else await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: 'Changes' }).click()
+  await showChanges(page)
   return page.getByRole('region', { name: 'Changes' })
 }
 
@@ -82,6 +80,7 @@ test('a session whose worktree is removed stays in its repository, read-only, an
   await openNewSession(page)
   await expect(page.getByLabel('Working directory')).toHaveValue(repo)
   await expect(page.getByRole('group', { name: 'Recent folders' }).locator(`button[title="${worktree.path}"]`)).toHaveCount(0)
+  await page.getByRole('dialog', { name: 'New session' }).getByRole('button', { name: 'Cancel' }).click()
 
   // The conversation goes on in a fork in the repository.
   await showPane(page, 'Chat')
@@ -171,6 +170,7 @@ for (const width of [1024, 1440]) {
     await panel.getByRole('group', { name: 'Remove worktree?' }).getByRole('button', { name: /^Remove/ }).click()
     const notice = page.locator('.toast', { hasText: /^Worktree removed · branch \S+ kept$/ })
     await expect(notice).toBeVisible()
+    if (width <= 1100) await page.getByRole('button', { name: 'Close panel' }).click()
     await page.getByRole('button', { name: 'Fork into app' }).click()
     const note = page.getByRole('status', { name: 'Unmerged branch' })
     await expect(note).toBeVisible()

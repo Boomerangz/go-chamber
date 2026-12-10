@@ -1,3 +1,4 @@
+import { chooseAppMenu } from './pane'
 import { expect, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { createDecipheriv, createECDH, hkdfSync, randomBytes } from 'node:crypto'
@@ -64,7 +65,7 @@ test('Native sends the GitHub merge outcome with the browser closed', async ({ p
     const session = await response.json()
     await page.goto(`/s/${session.id}?token=${token}`)
     if (isMobile) await page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: /^Sessions/ }).click()
-    await page.getByRole('button', { name: 'Issues & PRs', exact: true }).click()
+    await chooseAppMenu(page, 'Issues & PRs')
     const board = page.getByRole('main', { name: 'Issues & PRs' })
     await expect(board.getByRole('combobox', { name: 'Project' })).toHaveValue(cwd)
     await board.getByRole('button', { name: 'Pull requests', exact: true }).click()

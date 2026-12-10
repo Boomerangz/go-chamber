@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { token } from '../playwright.config'
-import { showAppControls, openNewSession, showSessionDetails } from './pane'
+import { openNewSession, showSessionDetails, showChanges, showAccounts, showTerminals } from './pane'
 
 // Phones held sideways and touch tablets: the wide layout with a finger's
 // targets, a short window and the notch at a side.
@@ -71,8 +71,7 @@ test.describe('a phone held sideways', () => {
     await page.goto(`/s/${id}`)
     await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
     await expect.poll(() => edges(page, inset)).toEqual([])
-    await showAppControls(page)
-    await page.getByRole('radiogroup', { name: /mode/i }).getByRole('radio', { name: /^Terminal/ }).tap()
+    await showTerminals(page)
     await expect(page.locator('.term-sidebar')).toBeVisible()
     await expect.poll(() => edges(page, inset)).toEqual([])
   })
@@ -124,7 +123,7 @@ test.describe('a phone', () => {
         const r = el.getBoundingClientRect()
         return { x: r.x, y: r.y, width: r.width, height: r.height }
       }
-      return { c: box(g.querySelector('.section-title')!), chip: box(g.querySelector('button')!), field: box(document.querySelector('.new-session .folder-field')!) }
+      return { c: box(g.querySelector('.section-title')!), chip: box(g.querySelector('button')!), field: box(document.querySelector('.new-session-dialog .folder-field')!) }
     })
     // the caption leads the chips' first line, and the chip is narrower than the field
     expect(c.x + c.width).toBeLessThanOrEqual(chip.x)
@@ -174,6 +173,7 @@ test.describe('a phone', () => {
       ws.onMessage((m) => server.send(m))
     })
     await page.goto(`/?token=${token}`)
+    await showAccounts(page)
     const refresh = page.locator('.quotas-none').getByRole('button', { name: 'Refresh quotas' })
     await refresh.scrollIntoViewIfNeeded()
     expect(await side(refresh)).toBeGreaterThanOrEqual(40)
@@ -231,7 +231,7 @@ function changedRepo() {
 }
 
 async function openDock(page: Page, name: string) {
-  const button = page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: new RegExp(`^${name}`) })
+  const button = page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: name === 'Terminal' ? /^Session terminal\b/ : new RegExp(`^${name}`) })
   if ((await button.getAttribute('aria-pressed')) !== 'true') await button.tap()
   await expect(button).toHaveAttribute('aria-pressed', 'true')
 }
@@ -259,7 +259,7 @@ test.describe('a touch tablet', () => {
       const row = panel.locator('.diff-file-head').filter({ hasText: 'nested' })
       await expect(row).toBeVisible()
       for (const name of ['Copy path', 'View file']) expect(await side(row.getByRole('button', { name })), name).toBeGreaterThanOrEqual(36)
-      if (width <= 1100) expect(await side(page.locator('.topbar .show-sessions')), 'Show sessions').toBeGreaterThanOrEqual(36)
+      await expect(page.getByRole('complementary', { name: 'Sessions' })).toBeVisible()
       // the name's end and extension show whole, inside the row, and some of its start besides
       const tail = row.locator('.diff-base .midcut-tail')
       await expect(tail).toHaveText(/_1\.tsx$/)
@@ -292,7 +292,7 @@ test.describe('a tap on a touch screen', () => {
 
   test('every hover tint is for a pointer that hovers', async ({ page }) => {
     await page.goto(`/?token=${token}`)
-    await expect(page.getByRole('radiogroup', { name: 'Mode' })).toBeVisible()
+    await expect(page.getByRole('navigation', { name: 'Views' })).toBeVisible()
     const loose = await page.evaluate(() => {
       const out: string[] = []
       const visual = ['background', 'background-color', 'color', 'border-color', 'border-top-color', 'border-bottom-color', 'text-decoration', 'text-decoration-line', 'outline']
@@ -317,7 +317,7 @@ test.describe('a tap on a touch screen', () => {
     await page.goto(`/s/${id}`)
     await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
     expect(await page.evaluate(() => matchMedia('(hover: hover)').matches)).toBe(false)
-    await page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: /^Changes/ }).tap()
+    await showChanges(page)
     const toggle = page.locator('.diff-file-toggle').filter({ hasText: 'README' })
     await toggle.tap()
     await expect(toggle).toHaveAttribute('aria-expanded', 'true')

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { token } from '../playwright.config'
-import { openNewSession, showAppControls } from './pane'
+import { openNewSession, openAppMenu } from './pane'
 
 test('chimes when the agent asks for a decision once sounds are on', async ({ page }, info) => {
   // count synthesized tones instead of listening for them
@@ -26,7 +26,7 @@ test('chimes when the agent asks for a decision once sounds are on', async ({ pa
     })
   })
   await page.goto(`/?token=${token}`)
-  const toggle = page.getByRole('button', { name: 'Sounds' })
+  const toggle = (await openAppMenu(page)).getByRole('button', { name: 'Sounds' })
   await expect(toggle).toHaveAttribute('aria-pressed', 'false')
   await toggle.click()
   await expect(toggle).toHaveAttribute('aria-pressed', 'true')
@@ -34,6 +34,7 @@ test('chimes when the agent asks for a decision once sounds are on', async ({ pa
   // chimes within 600ms of each other make one sound: let the toggle's pass
   await page.waitForTimeout(700)
 
+  await page.keyboard.press('Escape')
   await openNewSession(page)
   await page.getByLabel('Working directory').fill('/tmp')
   await page.getByRole('button', { name: 'New session', exact: true }).click()
@@ -45,6 +46,6 @@ test('chimes when the agent asks for a decision once sounds are on', async ({ pa
   await expect.poll(() => page.evaluate(() => (window as unknown as { tones: number }).tones)).toBeGreaterThanOrEqual(3)
 
   await page.reload()
-  await showAppControls(page)
+  await openAppMenu(page)
   await expect(page.getByRole('button', { name: 'Sounds' })).toHaveAttribute('aria-pressed', 'true')
 })

@@ -1,23 +1,27 @@
 import { expect, test } from '@playwright/test'
 import { token } from '../playwright.config'
-import { openNewSession } from './pane'
+import { openNewSession, chooseAppMenu, showTerminals, openAppMenu } from './pane'
 
 test('floating panel approves a live request and can be reopened', async ({ page, context }, info) => {
   test.skip(info.project.name !== 'desktop', 'Document PiP is a desktop feature')
   await page.goto(`/?token=${token}`)
   const open = page.getByRole('button', { name: 'Open floating panel' })
+  await openAppMenu(page)
   await expect(open).toBeEnabled()
+  await page.keyboard.press('Escape')
   await openNewSession(page)
   await page.getByLabel('Working directory').fill('/tmp')
   await page.getByRole('button', { name: 'New session', exact: true }).click()
   await page.getByLabel('Message', { exact: true }).fill('pip prototype: please permission')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.request-title', { hasText: 'Run command' })).toBeVisible()
+  await openAppMenu(page)
   const childOpened = context.waitForEvent('page')
   await open.click()
   const child = await childOpened
   // The owner works elsewhere: a chat in view would see the result itself.
-  await page.getByRole('radio', { name: 'Terminal' }).click()
+  await expect(page.getByRole('dialog', { name: 'App menu' })).toBeHidden()
+  await showTerminals(page)
   // Headless Chromium inherits the context viewport instead of native PiP bounds.
   await child.setViewportSize({ width: 420, height: 560 })
   const request = child.getByRole('listitem').filter({ hasText: 'pip prototype: please permission' })
@@ -39,6 +43,7 @@ test('floating panel approves a live request and can be reopened', async ({ page
   const duration = await activity.getByLabel('Task elapsed').textContent()
   await expect(child.locator('body')).toHaveCSS('overflow', 'auto')
   await child.close()
+  await openAppMenu(page)
   await expect(open).toHaveAttribute('aria-pressed', 'false')
   const reopened = context.waitForEvent('page')
   await open.click()
@@ -54,7 +59,7 @@ test('floating panel receives a background session without selecting its chat', 
   test.skip(info.project.name !== 'desktop', 'Document PiP is a desktop feature')
   await page.goto(`/?token=${token}`)
   const opened = context.waitForEvent('page')
-  await page.getByRole('button', { name: 'Open floating panel' }).click()
+  await chooseAppMenu(page, 'Open floating panel')
   const child = await opened
   await child.setViewportSize({ width: 420, height: 560 })
   const created = await context.request.post('/api/sessions', { data: { agent: 'claude', cwd: '/tmp' } })

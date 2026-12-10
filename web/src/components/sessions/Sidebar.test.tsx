@@ -1,10 +1,12 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fail } from '../../stores/notices'
 import { resetStore, useSessionStore } from '../../stores/session'
 import type { Session } from '../../lib/api'
-import Sidebar, { type SidebarProps } from './Sidebar'
+import Sidebar from './Sidebar'
+import NewSessionDialog from './NewSessionDialog'
+import { useOverlay } from '../shell/overlay'
 import { resetCLIs } from '../../lib/clis'
 import * as api from '../../lib/api'
 
@@ -27,8 +29,7 @@ it('selects agents with the keyboard, skipping unavailable CLIs', async () => {
     { agent: 'codex', found: false },
     { agent: 'opencode', found: true },
   ])
-  render(<Sidebar sessions={[]} onCreate={vi.fn()} />)
-  await userEvent.click(screen.getByRole('button', { name: /Start a session/ }))
+  setup()
   const claude = await screen.findByRole('radio', { name: 'Claude' })
   await waitFor(() => expect(screen.getByRole('radio', { name: 'Codex' })).toBeDisabled())
   claude.focus()
@@ -41,49 +42,46 @@ it('selects agents with the keyboard, skipping unavailable CLIs', async () => {
 
 beforeEach(() => {
   localStorage.clear()
+  useOverlay.setState({ overlay: null })
   resetStore()
   resetCLIs()
   useSessionStore.setState({ searchMessages: vi.fn(async () => {}), sessionsStatus: 'ready' })
   Element.prototype.scrollIntoView = vi.fn()
 })
 
-function setup(onCreate: SidebarProps['onCreate'] = vi.fn(async () => true), sessions: Session[] = []) {
-  useSessionStore.setState({ sessions })
-  render(<Sidebar sessions={sessions} onCreate={onCreate} />)
+const originalCreateSession = useSessionStore.getState().createSession
+afterEach(() => useSessionStore.setState({ createSession: originalCreateSession }))
+
+type Create = (agent: Session['agent'], cwd: string, branch?: string, existing?: boolean) => Promise<boolean>
+
+function setup(onCreate: Create = vi.fn(async () => true), sessions: Session[] = []) {
+  useSessionStore.setState({
+    sessions,
+    createSession: (agent, cwd, branch, _inForm, existing) =>
+      existing ? onCreate(agent, cwd, branch, true) : onCreate(agent, cwd, branch),
+  })
+  render(<NewSessionDialog initialDestination="project" onClose={vi.fn()} />)
   return onCreate
 }
 
-describe('Sidebar new session', () => {
-  it('groups the four view links in one navigation strip, so they take lines, not a column', () => {
-    setup()
-    const nav = screen.getByRole('navigation', { name: 'Workspace' })
-    const names = within(nav).getAllByRole('button').map((b) => b.textContent?.trim())
-    expect(names).toEqual(['Overview', 'Issues & PRs', 'Scheduled tasks', 'Project knowledge'])
-    expect(within(nav).getByRole('button', { name: 'Open overview' })).toBeInTheDocument()
+describe('Sidebar', () => {
+  it('shows session creation and search', () => {
+    render(<Sidebar />)
+    expect(screen.getByRole('button', { name: 'New session…' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Search sessions')).toBeInTheDocument()
   })
 
-  it('keeps Accounts and Settings on one footer row, under the quotas', () => {
-    setup()
-    const row = document.querySelector('.sidebar-footer .footer-row')!
-    expect(within(row as HTMLElement).getByRole('button', { name: 'Accounts' })).toBeInTheDocument()
-    expect(within(row as HTMLElement).getByRole('button', { name: 'Settings' })).toBeInTheDocument()
-    const quotas = within(document.querySelector('.sidebar-footer') as HTMLElement).getByText(/quotas/)
-    expect(quotas.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  it('opens the project dialog from the group button', async () => {
+    useSessionStore.setState({ sessions: [session] })
+    render(<Sidebar />)
+    expect(screen.queryByLabelText('Working directory')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'New session in /src/app' }))
+    expect(useOverlay.getState()).toMatchObject({ overlay: 'new-session', newSessionFolder: '/src/app' })
+    useOverlay.setState({ overlay: null })
   })
+})
 
-  it('folds account details by default on desktop too and lets them be opened and closed', async () => {
-    setup()
-    const footer = document.querySelector('.sidebar-footer')!
-    const toggle = screen.getByRole('button', { name: 'Accounts' })
-    expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    expect(footer).toHaveAttribute('data-accounts', 'folded')
-    await userEvent.click(toggle)
-    expect(toggle).toHaveAttribute('aria-expanded', 'true')
-    expect(footer).not.toHaveAttribute('data-accounts')
-    await userEvent.click(toggle)
-    expect(footer).toHaveAttribute('data-accounts', 'folded')
-  })
-
+describe('New session dialog', () => {
   it('offers only agents whose CLI is installed, and says why not', async () => {
     localStorage.setItem('gc.lastAgent', 'codex')
     vi.mocked(api.listAgents).mockResolvedValueOnce([
@@ -100,26 +98,6 @@ describe('Sidebar new session', () => {
     await waitFor(() => expect(onCreate).toHaveBeenCalledWith('claude', '/tmp', undefined))
   })
 
-  it('folds the form behind one line on phones, and keeps it open for another session', async () => {
-    const onCreate = setup()
-    const form = document.querySelector('form.new-session')!
-    const open = screen.getByRole('button', { name: 'Start a session' })
-    expect(open).toHaveAttribute('aria-expanded', 'false')
-    expect(form).toHaveAttribute('data-folded')
-    await userEvent.click(open)
-    expect(open).toHaveAttribute('aria-expanded', 'true')
-    expect(form).not.toHaveAttribute('data-folded')
-    await userEvent.type(screen.getByLabelText('Working directory'), '/tmp')
-    await userEvent.click(screen.getByRole('button', { name: 'New session' }))
-    await waitFor(() => expect(onCreate).toHaveBeenCalled())
-    await waitFor(() => expect(form).not.toHaveAttribute('data-folded'))
-  })
-
-  it('unfolds by itself when the folder field takes focus', async () => {
-    setup()
-    await userEvent.click(screen.getByLabelText('Working directory'))
-    expect(document.querySelector('form.new-session')).not.toHaveAttribute('data-folded')
-  })
 
   it('asks for a folder first, pointing at the field', async () => {
     const onCreate = setup()
@@ -178,24 +156,11 @@ describe('Sidebar new session', () => {
     await userEvent.click(screen.getByRole('button', { name: 'New session' }))
     const busy = screen.getByRole('button', { name: 'Starting…' })
     expect(busy).toHaveAttribute('aria-busy', 'true')
-    expect(screen.getByRole('button', { name: 'New Claude session in /src/app' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled()
     await userEvent.click(busy)
     expect(onCreate).toHaveBeenCalledTimes(1)
     finish(true)
     expect(await screen.findByRole('button', { name: 'New session' })).not.toHaveAttribute('aria-busy')
-  })
-
-  it('clears the branch and unticks the worktree after a worktree session starts', async () => {
-    const onCreate = setup()
-    await userEvent.type(screen.getByLabelText('Working directory'), '/repo')
-    await userEvent.click(screen.getByLabelText('In a new worktree'))
-    await userEvent.type(screen.getByLabelText('Branch name'), 'fix-it')
-    await userEvent.click(screen.getByRole('button', { name: 'New session' }))
-    expect(onCreate).toHaveBeenCalledWith('claude', '/repo', 'fix-it')
-    await waitFor(() => expect(screen.getByLabelText('In a new worktree')).not.toBeChecked())
-    expect(screen.queryByLabelText('Branch name')).toBeNull()
-    await userEvent.click(screen.getByLabelText('In a new worktree'))
-    expect(screen.getByLabelText('Branch name')).toHaveValue('')
   })
 
   it('shows the branch the name becomes', async () => {
@@ -257,7 +222,6 @@ describe('Sidebar new session', () => {
     await userEvent.click(go)
     expect(onCreate).toHaveBeenLastCalledWith('claude', '/repo', 'fix-it', true)
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Continue on the existing branch' })).toBeNull())
-    expect(screen.queryByLabelText('Branch name')).toBeNull()
   })
 
   it('says where a branch is checked out, with nothing to continue', async () => {
@@ -364,15 +328,9 @@ describe('Sidebar new session', () => {
     expect(screen.getByRole('radio', { name: 'Claude' })).toHaveAttribute('aria-checked', 'true')
   })
 
-  it('starts a session in a group with the chosen agent', async () => {
-    const onCreate = setup(undefined, [session])
-    await userEvent.click(screen.getByRole('radio', { name: 'Codex' }))
-    await userEvent.click(screen.getByRole('button', { name: 'New Codex session in /src/app' }))
-    expect(onCreate).toHaveBeenCalledWith('codex', '/src/app', undefined)
-  })
 })
 
-describe('Sidebar folder', () => {
+describe('New session folder', () => {
   it('says why nothing started when no folder is chosen', async () => {
     setup()
     await userEvent.click(screen.getByRole('button', { name: 'New session' }))
@@ -423,16 +381,13 @@ describe('Sidebar folder', () => {
   it('keeps the recent folders in place while the page is open', () => {
     const at = (id: string, cwd: string, activeAt: string): Session => ({ ...session, id, cwd, activeAt })
     const chips = () => within(screen.getByRole('group', { name: 'Recent folders' })).getAllByRole('button').map((b) => b.textContent)
-    const { rerender } = render(<Sidebar sessions={[at('a', '/src/app', '2026-10-02T00:00:00Z'), at('b', '/src/site', '2026-10-01T00:00:00Z')]} onCreate={vi.fn(async () => true)} />)
+    setup(undefined, [at('a', '/src/app', '2026-10-02T00:00:00Z'), at('b', '/src/site', '2026-10-01T00:00:00Z')])
     expect(chips()).toEqual(['app', 'site'])
-    rerender(<Sidebar sessions={[at('a', '/src/app', '2026-10-02T00:00:00Z'), at('b', '/src/site', '2026-10-03T00:00:00Z')]} onCreate={vi.fn(async () => true)} />)
+    act(() => useSessionStore.setState({ sessions: [at('a', '/src/app', '2026-10-02T00:00:00Z'), at('b', '/src/site', '2026-10-03T00:00:00Z')] }))
     expect(chips()).toEqual(['app', 'site'])
-    rerender(
-      <Sidebar
-        sessions={[at('a', '/src/app', '2026-10-02T00:00:00Z'), at('b', '/src/site', '2026-10-03T00:00:00Z'), at('c', '/src/docs', '2026-10-04T00:00:00Z')]}
-        onCreate={vi.fn(async () => true)}
-      />,
-    )
+    act(() => useSessionStore.setState({ sessions: [
+      at('a', '/src/app', '2026-10-02T00:00:00Z'), at('b', '/src/site', '2026-10-03T00:00:00Z'), at('c', '/src/docs', '2026-10-04T00:00:00Z'),
+    ] }))
     expect(chips()).toEqual(['docs', 'app', 'site'])
   })
 
@@ -445,33 +400,15 @@ describe('Sidebar folder', () => {
     expect(within(chips).getByRole('button', { name: 'app' })).toBeInTheDocument()
   })
 
-  it('marks busy the "+" that started a session', async () => {
-    let finish!: (ok: boolean) => void
-    setup(vi.fn(() => new Promise<boolean>((r) => (finish = r))), [session])
-    await userEvent.click(screen.getByRole('button', { name: 'New Claude session in /src/app' }))
-    expect(screen.getByRole('button', { name: 'New Claude session in /src/app' })).toHaveAttribute('aria-busy', 'true')
-    finish(true)
-  })
 })
 
 describe('Sidebar search', () => {
   it('brings the list back to its top when the search changes', async () => {
-    setup(undefined, [session])
+    useSessionStore.setState({ sessions: [session] })
+    render(<Sidebar />)
     const body = document.querySelector('.sidebar-body')!
     body.scrollTop = 300
     await userEvent.type(screen.getByLabelText('Search sessions'), 'o')
     expect(body.scrollTop).toBe(0)
-  })
-})
-
-describe('Sidebar footer', () => {
-  it('has a sign-out form for phones, where the topbar hides it', async () => {
-    setup()
-    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }))
-    const button = screen.getByRole('button', { name: 'Sign out' })
-    const form = button.closest('form')!
-    expect(form).toHaveAttribute('action', '/logout')
-    expect(form).toHaveAttribute('method', 'post')
-    expect(form).toHaveClass('sidebar-signout')
   })
 })

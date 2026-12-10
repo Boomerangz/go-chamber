@@ -59,10 +59,10 @@
   .switcher { margin-top: 8vh; }
   .switcher-row { min-height: 40px; }
   .shortcut-list > div { grid-template-columns: 8em 1fr; }
-  /* A chat keeps one header; its details reveal the app-wide controls. */
-  .app[data-chat]:not(:has(.chat-header[data-details='open'])) { grid-template-rows: minmax(0, 1fr); }
-  .app[data-chat]:not(:has(.chat-header[data-details='open'])):has(> .update-banner) { grid-template-rows: auto minmax(0, 1fr); }
-  .app[data-chat]:not(:has(.chat-header[data-details='open'])) > .topbar { display: none; }
+  /* The phone chat header stays separate from the app menu. */
+  .app[data-chat]:not(:has(.topbar .health-reconnecting)) { grid-template-rows: minmax(0, 1fr); }
+  .app[data-chat]:not(:has(.topbar .health-reconnecting)):has(> .update-banner) { grid-template-rows: auto minmax(0, 1fr); }
+  .app[data-chat] > .topbar:not(:has(.health-reconnecting)) { display: none; }
   html[data-typing='chat'] .app[data-chat] .layout { padding-bottom: env(safe-area-inset-bottom); }
 }
 
@@ -72,6 +72,9 @@
   border: 1px solid var(--ink); border-radius: var(--r); background: var(--paper); color: var(--ink);
 }
 .settings[open] { display: flex; flex-direction: column; }
+.requests-dialog .request-tray { max-height: none; flex: 1; min-height: 0; }
+.requests-dialog > .tray-empty { display: block; padding: 16px; color: var(--ink-3); }
+.requests-dialog .shortcut-head { flex: none; }
 .settings::backdrop { background: color-mix(in srgb, var(--paper) 55%, transparent); }
 .settings-nav { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 16px; border-bottom: 1px solid var(--rule); }
 .settings-body { overflow: auto; padding: 4px 16px 16px; display: grid; gap: 20px; }

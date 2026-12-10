@@ -246,20 +246,20 @@
   /* opened, the row wraps: the usage line then counts for nothing when the
      row is laid out, so it never pushes "⋯" to a row of its own */
   .chat-header[data-fold][data-details='open'] .usage { flex: 1 1 0; max-width: max-content; }
-  .layout[data-dock='changes'] .chat-header[data-fold] .usage { flex: 0 0 0; max-width: 0; visibility: hidden; }
+  .layout[data-dock='changes']:not(:has(> .dock[data-overlay])) .chat-header[data-fold] .usage { flex: 0 0 0; max-width: 0; visibility: hidden; }
   .chat-header[data-fold][data-details='open'],
-  .layout[data-dock='changes'] .chat-header[data-fold] { flex-wrap: wrap; }
+  .layout[data-dock='changes']:not(:has(> .dock[data-overlay])) .chat-header[data-fold] { flex-wrap: wrap; }
   .chat-header[data-fold] .chat-meta { display: contents; }
   .chat-header[data-fold] .chat-more { display: inline-grid; place-items: center; flex: none; order: 1; }
   .chat-header[data-fold] .chat-tools { display: none; }
   .chat-header[data-fold][data-details='open'] .chat-tools,
-  .layout[data-dock='changes'] .chat-header[data-fold] .chat-tools {
+  .layout[data-dock='changes']:not(:has(> .dock[data-overlay])) .chat-header[data-fold] .chat-tools {
     display: flex; order: 2; flex-basis: 100%; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px 14px;
   }
 }
 
 @media (min-width: 721px) {
-  .layout[data-dock='changes'] .chat-header[data-fold] .chat-more { display: none; }
+  .layout[data-dock='changes']:not(:has(> .dock[data-overlay])) .chat-header[data-fold] .chat-more { display: none; }
 }
 
 /* the install command of a missing CLI: mono, on one line, copied whole */
@@ -272,7 +272,7 @@
   background: var(--paper); color: var(--ink);
 }
 .fork-dialog::backdrop { background: color-mix(in srgb, var(--paper) 55%, transparent); }
-.fork-dialog form { display: grid; gap: 14px; }
+.fork-dialog > form { display: grid; gap: 14px; }
 .native-delegate .field { display: block; width: 100%; }
 .native-delegate p { overflow-wrap: anywhere; }
 .native-delegate .settings-check { display: flex; align-items: center; }
@@ -301,7 +301,6 @@
   .native-details-heading h2 { white-space: normal; overflow-wrap: anywhere; }
   .chat-header .chat-tools[popover] :is(.chat-path-line, .rename-btn, .usage) { display: inline-flex; }
   .chat-tools[popover] .chat-fork { justify-self: start; }
-  .native-app-controls { border-top: 1px solid var(--rule); justify-content: flex-start; }
 }
 
 .native-workflows { display: contents; }

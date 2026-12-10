@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { token } from '../playwright.config'
-import { openNewSession, showPane } from './pane'
+import { openNewSession, showPane, showChanges } from './pane'
 
 // A session whose folder went away, and folders that were never there.
 
@@ -75,9 +75,7 @@ test('a gone folder offers no new work: no "+", no form prefill, no shell, no ch
   await expect(page.getByRole('group', { name: 'Folder gone' })).toBeVisible()
 
   // Changes says it plainly, with nothing to retry.
-  const bar = page.getByRole('navigation', { name: 'Views' })
-  if (await bar.isVisible()) await bar.getByRole('button', { name: /^Changes/ }).click()
-  else await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: 'Changes' }).click()
+  await showChanges(page)
   const changes = page.getByRole('region', { name: 'Changes' })
   await expect(changes.getByRole('status', { name: 'Folder gone' })).toContainText('no longer exists')
   await expect(changes.getByRole('button', { name: /Retry|Refresh/ })).toHaveCount(0)
@@ -85,7 +83,7 @@ test('a gone folder offers no new work: no "+", no form prefill, no shell, no ch
 
   // The docked terminal offers no shell there.
   if (!isMobile) {
-    await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: /^Terminal/ }).click()
+    await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: /^(?:Session terminal|Terminal)\b/ }).click()
     const shells = page.getByRole('region', { name: 'Terminals' })
     await expect(shells.getByRole('status', { name: 'Folder gone' })).toContainText('no longer exists')
     await expect(shells.getByRole('button', { name: /Open terminal in/ })).toHaveCount(0)

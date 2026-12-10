@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { requestJSON } from '../../lib/api'
-import { ServerPage, ServerSummary } from './ServerMonitor'
+import { ServerPage } from './ServerMonitor'
 import { useServerMetrics, type ServerMetrics } from './useServerMetrics'
 
 vi.mock('../../lib/api', () => ({ requestJSON: vi.fn() }))
@@ -19,10 +19,10 @@ it('shows host metrics and sorts processes by CPU or RAM', () => {
   fireEvent.change(screen.getByLabelText('Sort processes'), { target: { value: 'memory' } })
   expect(screen.getAllByRole('row')[1]).toHaveTextContent('ram-worker')
 })
-it('does not show stale summary numbers on failure', () => {
- render(<ServerSummary state={{ data: metrics, error: true }} />)
- expect(screen.getByRole('button')).toHaveTextContent('Server unavailable')
- expect(screen.queryByText(/25/)).not.toBeInTheDocument()
+it('labels the last successful sample when metrics are unavailable', () => {
+ render(<ServerPage state={{ data: metrics, error: true }} />)
+ expect(screen.getByRole('alert')).toHaveTextContent('Showing the last successful sample')
+ expect(screen.getByText('25.0%')).toBeInTheDocument()
 })
 it('shows warming up and partial process visibility', () => {
  render(<ServerPage state={{ data: { ...metrics, cpuPercent: null, processesPartial: true }, error: false }} />)
@@ -32,15 +32,15 @@ it('shows warming up and partial process visibility', () => {
 it('polls, handles failure, recovers and stops on unmount', async () => {
  vi.useFakeTimers()
  vi.mocked(requestJSON).mockResolvedValue(metrics)
- function Probe() { const state = useServerMetrics(true); return <ServerSummary state={state} /> }
+ function Probe() { const state = useServerMetrics(true); return <ServerPage state={state} /> }
  const view = render(<Probe />)
  await act(async () => { await vi.advanceTimersByTimeAsync(0) })
- expect(screen.getByRole('button')).toHaveTextContent('25%')
+ expect(screen.getByText('25.0%')).toBeInTheDocument()
  vi.mocked(requestJSON).mockRejectedValueOnce(new Error('offline'))
  await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
- expect(screen.getByRole('button')).toHaveTextContent('unavailable')
+ expect(screen.getByRole('alert')).toHaveTextContent('unavailable')
  await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
- expect(screen.getByRole('button')).toHaveTextContent('25%')
+ expect(screen.getByText('25.0%')).toBeInTheDocument()
  view.unmount()
  await vi.advanceTimersByTimeAsync(10000)
  expect(requestJSON).toHaveBeenCalledTimes(3)

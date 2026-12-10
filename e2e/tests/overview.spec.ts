@@ -1,3 +1,4 @@
+import { chooseAppMenu } from './pane'
 import { expect, test } from '@playwright/test'
 import { token } from '../playwright.config'
 
@@ -27,7 +28,7 @@ test('overview works without PiP, handles background work and returns from chat'
   if (info.project.name === 'mobile') {
     await page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: 'Sessions' }).click()
     await expect(overview).toHaveCount(0)
-    await page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: 'Overview' }).click()
+    await chooseAppMenu(page, 'Overview')
     await expect(overview).toBeVisible()
   }
 })

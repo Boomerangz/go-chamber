@@ -1,5 +1,5 @@
 import AgentAvatar from '../AgentAvatar'
-import { ChevronDown, GitCompareArrows, Plus, Search, Target, X } from 'lucide-react'
+import { ChevronDown, Ellipsis, GitCompareArrows, NotebookPen, Plus, Search, Target, X } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
 import { icon } from '../icon'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -33,7 +33,7 @@ import SessionMenu from './SessionMenu'
 import SessionGitContext from './SessionGitContext'
 import { failedTo } from '../../lib/failed'
 import { stableOrder } from '../../lib/stable-order'
-import { openMultiRunGroup, openNewChatDraft, useOverlay } from '../shell/overlay'
+import { openMultiRunGroup, openNewChatDraft, openProjectKnowledge, useOverlay } from '../shell/overlay'
 
 const RECENT = 5
 
@@ -42,19 +42,9 @@ const rowPinned = (node: ProjectSessionNode) => node.multiRun?.pinned ?? !!node.
 const failedIn = (node: SessionNode): boolean => sessionFailed(node.session) || node.children.some(failedIn)
 const rowKey = (node: ProjectSessionNode) => node.multiRun ? `run:${node.multiRun.id}` : node.session.id
 
-export interface SessionListProps {
-  onCreateIn: (cwd: string) => void
-  // agent is who a group's "+" starts; named on the button.
-  agent?: AgentKind
-  // creating disables the "+" buttons while a session is starting.
-  creating?: boolean
-  // creatingIn is the folder whose "+" started it, marked busy.
-  creatingIn?: string | null
-}
-
 // SessionList shows sessions grouped by project folder. Each group is
 // collapsed or shows a preview that can grow in batches.
-export default function SessionList({ onCreateIn, agent = 'claude', creating = false, creatingIn = null }: SessionListProps) {
+export default function SessionList({ onCreateIn }: { onCreateIn: (cwd: string) => void }) {
   const sessions = useSessionStore((s) => s.sessions)
   const activeId = useSessionStore((s) => s.activeId)
   const query = useSessionStore((s) => s.query)
@@ -104,7 +94,7 @@ export default function SessionList({ onCreateIn, agent = 'claude', creating = f
     const nodes = g.nodes.filter((n) => !rowPinned(n))
     const running = nodes.some(workingIn)
     return { ...g, nodes, count: nodes.length, running }
-  }).filter((g) => g.nodes.length > 0)
+  })
 
   // A folder that is gone takes no new session.
   const gone = useMemo(() => goneFolders(sessions), [sessions])
@@ -179,9 +169,6 @@ export default function SessionList({ onCreateIn, agent = 'claude', creating = f
           onSelect={(id) => void selectSession(id)}
           onCreateIn={openNewChatDraft}
           gone={false}
-          agent="native"
-          creating={false}
-          creatingIn={null}
           now={now}
         />}
         {pinned.length > 0 && (
@@ -207,9 +194,6 @@ export default function SessionList({ onCreateIn, agent = 'claude', creating = f
             onSelect={(id) => void selectSession(id)}
             onCreateIn={onCreateIn}
             gone={gone.has(g.cwd)}
-            agent={agent}
-            creating={creating}
-            creatingIn={creatingIn}
             now={now}
           />
         ))}
@@ -244,9 +228,6 @@ function Group(props: {
   onCreateIn: (cwd: string) => void
   // gone is set when the group's folder no longer exists.
   gone: boolean
-  agent: AgentKind
-  creating: boolean
-  creatingIn: string | null
   now: number
 }) {
   const { mode, activeId } = props
@@ -273,7 +254,7 @@ function Group(props: {
   const { shown, hidden } = visibleInGroup(group, props.searching ? 'all' : open ? 'recent' : 'collapsed', recent + extra, activeId)
   const waiting = group.nodes.reduce((n, node) => n + pendingIn(node, props.pendingBySession), 0)
   const unseen = group.nodes.reduce((n, node) => n + unseenIn(node, activeId), 0)
-  const createLabel = chat ? 'New chat' : `New ${agentName[props.agent]} session in ${group.cwd}`
+  const createLabel = chat ? 'New chat' : `New session in ${group.cwd}`
 
   return (
     <section className={chat ? 'group group-chats' : 'group'} data-mode={props.searching ? 'all' : open ? 'recent' : 'collapsed'} aria-label={chat ? 'Chats' : `Project ${group.name}`}>
@@ -309,13 +290,13 @@ function Group(props: {
             </span>
           )}
         </button>
+        {!chat && !props.gone && <ProjectActions cwd={group.cwd} />}
         {!props.gone && (
           <button
             className="btn btn-ghost btn-icon group-new"
             aria-label={createLabel}
             title={createLabel}
-            disabled={props.creating}
-            aria-busy={(props.creating && props.creatingIn === group.cwd) || undefined}
+            aria-haspopup="dialog"
             onClick={() => props.onCreateIn(group.cwd)}
           >
             <Plus {...icon(16)} />
@@ -337,6 +318,28 @@ function Group(props: {
       )}
     </section>
   )
+}
+
+function ProjectActions({ cwd }: { cwd: string }) {
+  const id = useId()
+  const trigger = useRef<HTMLButtonElement>(null)
+  const actions = useRef<HTMLDivElement>(null)
+  const openKnowledge = () => {
+    actions.current?.hidePopover()
+    trigger.current?.focus({ preventScroll: true })
+    openProjectKnowledge(cwd)
+  }
+  return <>
+    <button ref={trigger} type="button" className="btn btn-ghost btn-icon group-project-actions"
+      aria-label={`Project actions for ${cwd}`} title="Project actions" popoverTarget={id}>
+      <Ellipsis {...icon(16)} />
+    </button>
+    <div ref={actions} className="project-actions" id={id} popover="auto">
+      <button type="button" className="btn btn-ghost" autoFocus aria-haspopup="dialog" onClick={openKnowledge}>
+        <NotebookPen {...icon(14)} /> Project knowledge
+      </button>
+    </div>
+  </>
 }
 
 function pendingIn(node: SessionNode, bySession: Map<string, number>): number {

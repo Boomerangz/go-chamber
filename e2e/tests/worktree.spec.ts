@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { token } from '../playwright.config'
-import { openNewSession, showPane, showSessionDetails } from './pane'
+import { openNewSession, showPane, showSessionDetails, showChanges } from './pane'
 
 const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' }
 
@@ -37,9 +37,7 @@ test('works in a new worktree and shows its changes', async ({ page }, info) => 
   await expect(page.locator('.chat-header .chat-path')).toHaveAttribute('title', repo)
   await expect(page.locator('.chat-header .session-branch')).toHaveText(branch)
 
-  const bar = page.getByRole('navigation', { name: 'Views' })
-  if (await bar.isVisible()) await bar.getByRole('button', { name: /^Changes/ }).click()
-  else await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: 'Changes' }).click()
+  await showChanges(page)
   const panel = page.getByRole('region', { name: 'Changes' })
   // Nothing to merge until the branch has a commit.
   await expect(panel.getByText(/no commits yet/)).toBeVisible()
@@ -107,7 +105,7 @@ test('a worktree asks for its branch by name, and only a repository offers one',
   await folder.fill(plain)
   const box = page.getByRole('checkbox', { name: /In a new worktree/ })
   await expect(box).toBeDisabled()
-  await expect(page.locator('.worktree-off')).toHaveText(/not a git repository/)
+  await expect(box).toHaveAccessibleDescription(/not a git repository/)
   await folder.fill(repo)
   await expect(box).toBeEnabled()
   await box.check()

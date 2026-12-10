@@ -1,3 +1,4 @@
+import { showChanges } from './pane'
 import { expect, test, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -25,7 +26,7 @@ async function openAutoReview(page: Page, cwd: string, mobile: boolean): Promise
   expect(created.ok()).toBe(true)
   const source = await created.json()
   await page.goto(`/s/${source.id}?token=${token}`)
-  if (mobile) await page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: /^Changes/ }).click()
+  if (mobile) await showChanges(page)
   else await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: 'Changes' }).click()
   await page.getByRole('region', { name: 'Changes' }).getByRole('button', { name: 'Review', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Review changes' })

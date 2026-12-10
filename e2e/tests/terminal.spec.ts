@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import fs from 'node:fs'
 import os from 'node:os'
 import { token } from '../playwright.config'
-import { showAppControls, openNewSession, showShells } from './pane'
+import { openNewSession, showShells, showTerminals, showWorkspace } from './pane'
 
 // Transport upgrades have their own scenarios in terminal-rtc.spec.ts.
 test.beforeEach(async ({ page }) => {
@@ -13,8 +13,7 @@ test('WebSocket terminal renders large output and replays it after reload', asyn
   const dir = fs.realpathSync(fs.mkdtempSync(`${os.tmpdir()}/gc-term-compression-`))
   fs.writeFileSync(`${dir}/output.txt`, '\x1b[32mrepeated terminal output\x1b[0m\r\n'.repeat(2000) + 'COMPRESSED-HISTORY-END\r\n')
   await page.goto(`/?token=${token}`)
-  await showAppControls(page)
-  await page.getByRole('radio', { name: /^Terminal/ }).click()
+  await showTerminals(page)
   const panel = page.getByRole('region', { name: 'Terminals' })
   await panel.getByLabel('Terminal folder').fill(dir)
   await panel.getByRole('button', { name: 'New terminal' }).click()
@@ -40,8 +39,7 @@ test('WebSocket terminal renders large output and replays it after reload', asyn
 test('independent terminal: run a command, survive reload, exit, close', async ({ page }) => {
   const dir = fs.realpathSync(fs.mkdtempSync(`${os.tmpdir()}/gc-term-`))
   await page.goto(`/?token=${token}`)
-  await showAppControls(page)
-  await page.getByRole('radio', { name: /^Terminal/ }).click()
+  await showTerminals(page)
   const panel = page.getByRole('region', { name: 'Terminals' })
   await expect(page.getByRole('heading', { name: 'Start a session' })).toBeHidden()
   await panel.getByLabel('Terminal folder').fill(dir)
@@ -72,7 +70,7 @@ test('independent terminal: run a command, survive reload, exit, close', async (
 
   // Terminal mode survives a reload.
   await page.reload()
-  await expect(page.getByRole('radio', { name: /^Terminal/ })).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByRole('main', { name: 'Terminal' })).toBeVisible()
   // Tests run in parallel against one server: pick our own terminal.
   await showShells(page)
   await panel.getByRole('tab', { name: new RegExp(dir.split('/').pop()!) }).click()
@@ -91,8 +89,7 @@ test('independent terminal: run a command, survive reload, exit, close', async (
 
   await panel.getByRole('button', { name: `Close terminal ${dir.split('/').pop()}` }).click()
   await expect(panel.getByRole('tab', { name: new RegExp(dir.split('/').pop()!) })).toHaveCount(0)
-  await showAppControls(page)
-  await page.getByRole('radio', { name: 'Agents' }).click()
+  await showWorkspace(page)
   await expect(page.getByLabel('Search sessions')).toBeVisible()
 })
 
@@ -105,8 +102,7 @@ test('terminal in the session directory', async ({ page }) => {
   await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
 
   const panel = page.getByRole('region', { name: 'Terminals' })
-  await showAppControls(page)
-  await page.getByRole('radio', { name: /^Terminal/ }).click()
+  await showTerminals(page)
   await panel.getByRole('button', { name: `Open terminal in ${dir.split('/').pop()}` }).click()
   const screen = panel.getByTestId('terminal-view')
   await screen.click()
@@ -129,7 +125,7 @@ test('a shell that fails to open says so at the top of the dock, over its empty 
   await page.route('**/api/terminals', (route) =>
     route.request().method() === 'POST' ? route.fulfill({ status: 500, json: { error: 'pty: out of ptys' } }) : route.fallback(),
   )
-  await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: /^Terminal/ }).click()
+  await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: /^(?:Session terminal|Terminal)\b/ }).click()
   const panel = page.getByRole('region', { name: 'Terminals' })
   await panel.getByRole('button', { name: 'In session folder' }).click()
   const error = panel.getByRole('alert')
@@ -155,7 +151,7 @@ test('ad-hoc terminal docked next to the chat', async ({ page, isMobile }) => {
   const rail = page.getByRole('toolbar', { name: 'Dock' })
   const panel = page.getByRole('region', { name: 'Terminals' })
   await expect(panel).toBeHidden()
-  await rail.getByRole('button', { name: /^Terminal/ }).click()
+  await rail.getByRole('button', { name: /^(?:Session terminal|Terminal)\b/ }).click()
   await panel.getByRole('button', { name: 'In session folder' }).click()
   const screen = panel.getByTestId('terminal-view')
   await screen.click()
@@ -165,7 +161,7 @@ test('ad-hoc terminal docked next to the chat', async ({ page, isMobile }) => {
 
   await rail.getByRole('button', { name: 'Collapse dock' }).click()
   await expect(panel).toBeHidden()
-  await rail.getByRole('button', { name: /^Terminal/ }).click()
+  await rail.getByRole('button', { name: /^(?:Session terminal|Terminal)\b/ }).click()
   await panel.getByRole('button', { name: `Close terminal ${dir.split('/').pop()}` }).click()
   // A running shell asks before it is killed.
   await panel.getByRole('group', { name: /^Close terminal / }).getByRole('button', { name: 'Close', exact: true }).click()

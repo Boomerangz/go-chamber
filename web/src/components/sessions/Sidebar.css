@@ -2,28 +2,31 @@
 .worktree-branch .field[aria-invalid='true']:focus { box-shadow: 0 0 0 1px var(--bad); }
 /* the branch a typed name becomes, under the field, before it is made */
 .branch-preview { margin: -4px 0 0; font-family: var(--font-ui); font-size: var(--t-meta); color: var(--ink-3); overflow-wrap: anywhere; }
-.new-session .field-hint { overflow-wrap: anywhere; }
 /* the session's folder is gone: a quiet tag beside its status, the path in its tooltip */
 .session-gone { flex: none; border: 1px dashed currentColor; padding: 0 4px; line-height: 1.3; text-transform: lowercase; color: var(--bad); }
-/* goes on with a branch the server found already there */
-.new-session .branch-continue { margin: -4px 0 0; align-self: flex-start; justify-self: start; }
-/* the four views are two short columns read downwards, each as wide as
-   its longer label, so they take two lines and the sessions keep the column */
-.sidebar-nav {
-  display: grid; grid-template-rows: repeat(2, auto); grid-auto-flow: column;
-  grid-template-columns: max-content minmax(0, 1fr); gap: 2px; margin-left: 8px; margin-right: 8px;
+.group-project-actions { flex: none; }
+.project-actions { padding: 4px; border: 1px solid var(--rule-strong); border-radius: var(--r); background: var(--paper); color: var(--ink); }
+.project-actions .btn { gap: 8px; }
+@supports (position-area: bottom) {
+  .project-actions { inset: auto; margin: 0; position-area: bottom span-left; justify-self: end; position-try-fallbacks: flip-block; }
 }
-.sidebar-nav .issues-board-entry { justify-content: flex-start; gap: 5px; min-width: 0; padding: 0 4px; overflow: hidden; white-space: nowrap; }
-.sidebar-nav .issues-board-entry .icon { flex: none; }
-/* Accounts and Settings share the footer's last line */
-.footer-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
-@media (max-width: 720px) {
-  .sidebar-nav .issues-board-entry { height: 44px; }
+@media (max-width: 720px), (pointer: coarse) {
+  .project-actions .btn { min-height: 44px; }
 }
 
 .new-session-dialog { width: min(440px, calc(100vw - 28px)); }
 .new-session-dialog .segmented { grid-template-columns: repeat(2, 1fr); }
-.new-session-dialog .settings-check { display: flex; align-items: center; }
+.new-session-dialog form > .worktree-toggle { display: flex; align-items: center; }
+.new-session-dialog .worktree-branch { display: flex; align-items: center; gap: 6px; }
+.new-session-dialog .worktree-branch .field { min-width: 0; flex: 1; }
 .new-session-dialog textarea { resize: vertical; }
 .new-session-dialog .fork-dialog-actions { flex-wrap: wrap; }
 .new-session-dialog p[role='alert'] { color: var(--bad); overflow-wrap: anywhere; }
+@media (min-width: 351px) and (max-width: 720px) {
+  .new-session-dialog .session-agent-picker { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .session-agent-picker button { padding-inline: 4px; }
+  .session-agent-picker .avatar { display: none; }
+}
+
+.agent-quota-warnings { display: grid; gap: 4px; list-style: none; margin: 0; padding: 0; color: var(--req); font-size: var(--t-meta); }
+.agent-quota-warnings [data-blocked] { color: var(--bad); }

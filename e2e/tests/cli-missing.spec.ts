@@ -5,7 +5,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { e2eServerBinary } from '../playwright.config'
-import { showAppControls, openNewSession, showAccounts } from './pane'
+import { openNewSession, showAccounts, chooseAppMenu } from './pane'
 
 // A second go-chamber whose PATH has the Claude CLI but no Codex CLI: the
 // shared server's PATH can't be changed while it runs.
@@ -70,13 +70,13 @@ test('a missing Codex CLI is said plainly, and Codex is not offered', async ({ p
   await expect(codex).toBeDisabled()
   await expect(codex).toHaveAttribute('title', /Codex CLI not found on PATH/)
   await expect(page.getByRole('radio', { name: 'Claude' })).toHaveAttribute('aria-checked', 'true')
+  await page.getByRole('dialog', { name: 'New session' }).getByRole('button', { name: 'Cancel' }).click()
   await showAccounts(page)
   await expect(page.getByText('Codex CLI not found on PATH', { exact: true })).toBeVisible()
   await expect(page.getByText('npm install -g @openai/codex', { exact: true })).toBeVisible()
   await expect(page.getByText(/executable file not found/)).toHaveCount(0)
 
-  await showAppControls(page)
-  await page.getByRole('radio', { name: 'Diagnostics' }).click()
+  await chooseAppMenu(page, 'Diagnostics')
   const serverPanel = page.getByRole('region', { name: 'Server diagnostics' })
   await expect(serverPanel).toContainText('Codex CLInot found on PATH')
   await expect(serverPanel).toContainText(/Claude Code CLI\/.*\/bin\/claude/)

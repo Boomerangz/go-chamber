@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { token } from '../playwright.config'
-import { openNewSession, showPane, showSessionDetails } from './pane'
+import { openNewSession, showPane, showSessionDetails, chooseAppMenu } from './pane'
 const headers = { Authorization: `Bearer ${token}` }
 
 test('Native shows evaluation in progress and one final goal notice', async ({ page }) => {
@@ -379,7 +379,7 @@ test('Native starts, edits, resumes and removes a goal from the composer', async
  const session = await response.json()
  await page.goto(`/s/${session.id}?token=${token}`)
  await showPane(page, 'Sessions')
- await page.getByRole('button', { name: 'Settings', exact: true }).click()
+ await chooseAppMenu(page, 'Settings')
  const appSettings = page.getByRole('dialog', { name: 'Settings', exact: true })
  await appSettings.getByLabel('Default goal token budget').fill('1')
  await appSettings.getByRole('button', { name: 'Close', exact: true }).click()

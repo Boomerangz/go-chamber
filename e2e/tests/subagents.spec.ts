@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { token } from '../playwright.config'
-import { narrow, openNewSession, showPane } from './pane'
+import { narrow, openNewSession, showPane, chooseAppMenu } from './pane'
 
 test('stops a background subagent task', async ({ page }) => {
   await page.goto(`/?token=${token}`)
@@ -16,7 +16,7 @@ test('stops a background subagent task', async ({ page }) => {
   // A hook on the subagent's command sits among its steps, not in the chat;
   // it went fine, so it shows once all hooks are asked for.
   if (narrow(page)) await showPane(page, 'Sessions')
-  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await chooseAppMenu(page, 'Settings')
   await page.getByRole('radiogroup', { name: 'Hooks' }).getByRole('radio', { name: 'All' }).click()
   await page.getByRole('button', { name: 'Close', exact: true }).click()
   if (narrow(page)) await showPane(page, 'Chat')

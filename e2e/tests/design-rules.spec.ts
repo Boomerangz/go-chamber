@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { token } from '../playwright.config'
-import { openNewSession, showPane } from './pane'
+import { requestsButton, openNewSession, showPane, chooseAppMenu } from './pane'
 
 // DESIGN.md's shared rules, checked where jsdom can't: one look for a
 // choice, one disabled style, one way to draw keys, mono only for code and paths.
@@ -51,6 +51,7 @@ for (const scheme of ['light', 'dark'] as const) {
     expect(unchecked.appearance).toBe('none')
     expect(unchecked.radius).toBe('1px')
     expect(unchecked.background).toBe(unchecked.sheet)
+    await page.getByRole('dialog', { name: 'New session' }).getByRole('button', { name: 'Cancel' }).click()
     await showPane(page, 'Chat')
 
     await say(page, 'ask me something')
@@ -92,8 +93,7 @@ test('the request tray names the command and scope and fits the answer controls'
   const title = `tray row ${Date.now()}: please permission`
   await say(page, title)
   await expect(page.locator('.request.permission')).toBeVisible()
-  if (isMobile) await showPane(page, 'Requests')
-  else await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: /^Requests/ }).click()
+  await requestsButton(page).click()
   const row = page
     .getByRole('complementary', { name: 'Pending requests' })
     .locator('li')
@@ -154,7 +154,7 @@ test('Server links the live Claude process to its session', async ({ page, isMob
   await say(page, title)
   await expect(page.locator('.request.permission')).toBeVisible()
   if (isMobile) await showPane(page, 'Sessions')
-  await page.getByRole('radio', { name: 'Server' }).click()
+  await chooseAppMenu(page, 'Server')
   const server = page.getByRole('main', { name: 'Server monitoring' })
   const session = server.getByRole('button', { name: title, exact: true })
   await expect(session).toBeVisible({ timeout: 12_000 })
@@ -228,7 +228,7 @@ test('a subagent’s Stop is a bordered danger button right after its line', asy
 
 test('disabled controls are ink-3 on a rule border, never faded or filled', async ({ page }) => {
   await page.goto(`/?token=${token}`)
-  await page.locator('.topbar-end').waitFor()
+  await page.getByRole('heading', { name: 'DSX', exact: true }).waitFor()
   await page.evaluate(() => {
     const box = document.createElement('div')
     box.id = 'probe'
@@ -354,17 +354,17 @@ test('type keeps to the scale, the session title and the REQUIRES title lead', a
   expect(off).toEqual([])
 })
 
-// Quiet chrome: the new-session form is one line until asked for, and amber
+// Quiet chrome: the new-session action keeps the form out of the list, and amber
 // is rationed to what needs the owner: the REQUIRES block and the counts.
 // A waiting session's state word is ink like every other state, and Allow
 // inside the block is ink, so the block holds one hue.
-test('the new-session form folds to a line until n or a click opens it', async ({ page, isMobile }) => {
+test('n opens the shared new-session dialog and focuses the project', async ({ page, isMobile }) => {
   test.skip(isMobile, 'a phone folds it by the same rule; the key is desktop')
   await page.goto(`/?token=${token}`)
   const open = page.locator('.new-session-open')
   await expect(open).toBeVisible()
-  await expect(open).toHaveAttribute('aria-expanded', 'false')
-  await expect(page.getByRole('button', { name: 'New session', exact: true })).toBeHidden()
+  await expect(open).toHaveAttribute('aria-haspopup', 'dialog')
+  await expect(page.getByRole('dialog', { name: 'New session' })).toHaveCount(0)
   await page.locator('body').press('n')
   await expect(page.getByLabel('Working directory')).toBeFocused()
   await expect(page.getByRole('button', { name: 'New session', exact: true })).toBeVisible()
@@ -493,7 +493,7 @@ test('an arriving request draws its rule; an open one does not', async ({ page }
 test('the Issues board shows which kind is chosen', async ({ page, isMobile }) => {
   test.skip(isMobile, 'the same rule; one viewport is enough')
   await page.goto(`/?token=${token}`)
-  await page.getByRole('button', { name: 'Issues & PRs', exact: true }).click()
+  await chooseAppMenu(page, 'Issues & PRs')
   const kinds = page.getByRole('group', { name: 'Item type' })
   const chosen = kinds.locator('button[aria-pressed="true"]')
   const other = kinds.locator('button[aria-pressed="false"]')

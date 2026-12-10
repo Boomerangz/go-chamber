@@ -8,7 +8,7 @@ import ScheduledTasks from '../sessions/ScheduledTasks'
 import ProjectKnowledgeDialog from '../sessions/ProjectKnowledge'
 import NativeMultiRun from '../models/NativeMultiRun'
 import { replacingHistory } from './routeSync'
-import { openNewSessionDraft, useOverlay, type Overlay } from './overlay'
+import { openNewSessionDraft, openProjectSessionDraft, useOverlay, type Overlay } from './overlay'
 import { formatCombo, isMac, isStrayFocus, isTypingTarget, matches, nextIndex, notePointer, type Combo } from '../../lib/hotkeys'
 import Keys from '../ui/Keys'
 import { terminalAction, terminalShortcuts } from '../../lib/terminal-keys'
@@ -17,7 +17,8 @@ import { useSessionStore } from '../../stores/session'
 import { inWorkspace, leaveOverview, overviewShown, toggleOverview } from '../../lib/overview'
 import { noteBrowse } from '../../lib/browse'
 import './shell.css'
-import { chooseProject, focusIn } from './focus'
+import { focusIn } from './focus'
+import RequestsDialog from '../requests/RequestsDialog'
 
 // The help lists shortcuts in these groups, in this order.
 const GROUPS = ['Navigate', 'Chat', 'Requests', 'Terminal'] as const
@@ -150,7 +151,7 @@ function buildShortcuts(setOverlay: SetOverlay): Shortcut[] {
     { combo: { key: '?' }, group: 'Navigate', label: 'Show shortcuts', run: () => setOverlay((o) => (o === 'help' ? null : 'help')) },
     { combo: { key: ',' }, group: 'Navigate', label: 'Settings', run: () => setOverlay((o) => (o === 'settings' ? null : 'settings')) },
     { combo: { key: '/' }, group: 'Navigate', label: 'Search sessions', run: () => focusIn('.session-search input, input[type="search"]', 'sessions') },
-    { combo: { key: 'n' }, group: 'Navigate', label: 'New session: choose a folder', run: chooseProject },
+    { combo: { key: 'n' }, group: 'Navigate', label: 'New session: choose a folder', run: () => openProjectSessionDraft() },
     { combo: { key: 'n', mod: true }, group: 'Navigate', label: 'New session', anywhere: true, run: openNewSessionDraft },
     { combo: { key: 'j' }, group: 'Navigate', label: 'Next session', run: () => inWorkspace(() => stepSession(1), true) },
     { combo: { key: 'k' }, group: 'Navigate', label: 'Previous session', run: () => inWorkspace(() => stepSession(-1), true) },
@@ -173,6 +174,7 @@ function buildShortcuts(setOverlay: SetOverlay): Shortcut[] {
 // Hotkeys owns the app-wide shortcuts, the ⌘K switcher and the ? help.
 export default function Hotkeys() {
   const overlay = useOverlay((s) => s.overlay)
+  const newSessionFolder = useOverlay((s) => s.newSessionFolder)
   const multiRunFolder = useOverlay((s) => s.multiRunFolder)
   const multiRunSource = useOverlay((s) => s.multiRunSource)
   const multiRunGroup = useOverlay((s) => s.multiRunGroup)
@@ -245,7 +247,10 @@ export default function Hotkeys() {
   const close = () => useOverlay.setState({ overlay: null })
   if (overlay === 'switcher') return <QuickSwitcher onClose={close} />
   if (overlay === 'settings') return <SettingsDialog onClose={close} />
-  if (overlay === 'new-session' || overlay === 'new-chat') return <NewSessionDialog key={overlay} onClose={close} initialDestination={overlay === 'new-chat' ? 'chat' : undefined} />
+  if (overlay === 'new-session' || overlay === 'new-chat') return <NewSessionDialog key={overlay} onClose={close}
+    initialFolder={overlay === 'new-session' ? newSessionFolder : undefined}
+    initialDestination={overlay === 'new-chat' ? 'chat' : newSessionFolder === undefined ? undefined : 'project'} />
+  if (overlay === 'requests') return <RequestsDialog onClose={close} />
   if (overlay === 'scheduled-tasks') return <ScheduledTasks onClose={close} />
   if (overlay === 'project-knowledge') return <ProjectKnowledgeDialog initialFolder={useOverlay.getState().knowledgeFolder ?? ''}
     initialEntry={useOverlay.getState().knowledgeEntry} onClose={close} />

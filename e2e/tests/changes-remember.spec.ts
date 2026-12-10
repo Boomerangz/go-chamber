@@ -38,6 +38,72 @@ async function open(page: Page, title: string) {
 
 const dock = (page: Page) => page.getByRole('toolbar', { name: 'Dock' })
 
+test('Changes overlays the chat without moving the sessions list on a small laptop', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'the dock is desktop-only')
+  await page.setViewportSize({ width: 1024, height: 768 })
+  const dir = repo()
+  const id = await session(page, dir, 'Dock project session')
+  const current = await (await page.request.get(`/api/sessions/${id}`, { headers })).json()
+  const neighbors = Array.from({ length: 40 }, (_, i) => ({
+    id: `dock-neighbor-${i}`, agent: 'claude', title: `Project session ${i}`, cwd: `/tmp/dock-project-${i}`, status: 'idle',
+  }))
+  await page.route('**/api/sessions', (route) => route.fulfill({ json: [current, ...neighbors] }))
+  await page.goto(`/s/${id}?token=${token}`)
+  const sidebar = page.getByRole('complementary', { name: 'Sessions' })
+  const list = sidebar.locator('.sidebar-body')
+  const chat = page.getByRole('main', { name: 'Chat' })
+  const title = chat.getByRole('heading', { name: 'Dock project session' })
+  await expect(title).toBeVisible()
+  await expect(list.locator('button.session')).toHaveCount(neighbors.length + 1)
+  await list.evaluate((el) => { el.scrollTop = 380 })
+  const scroll = await list.evaluate((el) => el.scrollTop)
+  expect(scroll).toBeGreaterThan(0)
+  const chatBox = await chat.boundingBox()
+  const listBox = await list.boundingBox()
+
+  const changes = dock(page).getByRole('button', { name: 'Changes' })
+  await changes.click()
+  const panel = page.getByRole('region', { name: 'Changes' })
+  await expect(panel).toBeVisible()
+  await expect(sidebar).toBeVisible()
+  await expect(panel.getByText('app', { exact: true })).toBeVisible()
+  await expect(panel.getByText('main', { exact: true })).toBeVisible()
+  await expect(dock(page).getByText('Session terminal', { exact: true })).toBeVisible()
+  expect(await list.boundingBox()).toEqual(listBox)
+  expect(await chat.boundingBox()).toEqual(chatBox)
+  expect((await panel.boundingBox())!.x).toBeLessThan(chatBox!.x + chatBox!.width)
+
+  await panel.getByRole('button', { name: 'Wrap long lines' }).focus()
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+  await expect(changes).toBeFocused()
+  await expect(title).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/s/${id}`))
+  expect(await list.evaluate((el) => el.scrollTop)).toBe(scroll)
+})
+
+test('Context overlays the chat at laptop width and docks beside it on a wide screen', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'the dock is desktop-only')
+  const created = await page.request.post('/api/sessions', { headers, data: { agent: 'native', cwd: repo() } })
+  expect(created.ok()).toBe(true)
+  const { id } = await created.json() as { id: string }
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await page.goto(`/s/${id}?token=${token}`)
+  const context = dock(page).getByRole('button', { name: 'Context', exact: true })
+  await context.click()
+  const panel = page.getByRole('region', { name: 'Context details' })
+  const sidebar = page.getByRole('complementary', { name: 'Sessions' })
+  await expect(context.getByText('Context', { exact: true })).toBeVisible()
+  await expect(page.locator('.dock')).toHaveAttribute('data-overlay', 'true')
+  await expect(sidebar).toBeVisible()
+  await expect(panel).toBeVisible()
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(page.locator('.dock')).not.toHaveAttribute('data-overlay')
+  await expect(panel).toBeVisible()
+  await expect(sidebar).toBeVisible()
+})
+
 // Changes keeps the files a session had open, and where it was scrolled,
 // when the panel goes away and comes back: another dock tab, another session.
 test('Changes keeps a session’s open files and scroll across the dock, Overview and another session', async ({ page, isMobile }) => {
@@ -69,7 +135,7 @@ test('Changes keeps a session’s open files and scroll across the dock, Overvie
   }
 
   // over to Terminal and back
-  await dock(page).getByRole('button', { name: /^Terminal/ }).click()
+  await dock(page).getByRole('button', { name: /^(?:Session terminal|Terminal)\b/ }).click()
   await expect(panel).toHaveCount(0)
   await dock(page).getByRole('button', { name: 'Changes' }).click()
   await back('dock')

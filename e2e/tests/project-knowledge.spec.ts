@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import { token } from '../playwright.config'
-import { showPane } from './pane'
+import { openProjectKnowledge } from './pane'
 
 test('project knowledge persists notes, todos and plans and launches a plan in a worktree', async ({ page }, info) => {
   const project = info.outputPath('knowledge-project')
@@ -18,9 +18,7 @@ test('project knowledge persists notes, todos and plans and launches a plan in a
   await page.goto(`/s/${session.id}?token=${token}`)
   const knowledge = page.getByRole('dialog', { name: 'Project knowledge' })
   const open = async () => {
-    await showPane(page, 'Sessions')
-    await page.getByRole('button', { name: 'Project knowledge', exact: true }).click({ timeout: 3_000 })
-    await expect(knowledge).toBeVisible()
+    await openProjectKnowledge(page, project)
   }
   const add = async (tab: string, title: string, body?: string) => {
     await knowledge.getByRole('tab', { name: tab, exact: true }).click()
@@ -119,9 +117,7 @@ test('runs the saved plan as an audited goal in a new session or a worktree', as
   expect(invalid.status()).toBe(400)
   await page.goto(`/s/${session.id}?token=${token}`)
   for (const worktree of [false, true]) {
-    await showPane(page, 'Sessions')
-    await page.getByRole('button', { name: 'Project knowledge', exact: true }).click()
-    const knowledge = page.getByRole('dialog', { name: 'Project knowledge' })
+    const knowledge = await openProjectKnowledge(page, project)
     await knowledge.getByRole('tab', { name: 'Plans', exact: true }).click()
     await knowledge.getByRole('button', { name: 'Audited release', exact: true }).click()
     const target = worktree ? 'worktree' : 'new session'

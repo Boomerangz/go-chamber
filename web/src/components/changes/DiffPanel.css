@@ -9,6 +9,11 @@
   background: var(--paper);
 }
 .diff-head .section-title { margin: 0; }
+.diff-project { display: flex; flex: 1 0 100%; min-width: 0; align-items: center; gap: 8px; color: var(--ink-2); font-size: var(--t-meta); }
+.diff-project > span:first-child, .diff-branch > bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.diff-project > span:first-child { max-width: 65%; }
+.diff-branch { display: flex; min-width: 0; align-items: center; gap: 4px; font-family: var(--font-mono); }
+.diff-branch > svg { flex: none; }
 .diff-scope { display: flex; align-items: center; gap: 8px; font-size: var(--t-small); }
 .diff-scope > label { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .diff-scope > .btn { margin-left: auto; }

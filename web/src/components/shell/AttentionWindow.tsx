@@ -23,7 +23,7 @@ interface PictureInPictureAPI {
   requestWindow(options: { width: number; height: number }): Promise<Window>
 }
 
-export default function AttentionWindow() {
+export default function AttentionWindow({ labelled = false, onActivate }: { labelled?: boolean; onActivate?: () => void }) {
   const api = (window as Window & { documentPictureInPicture?: PictureInPictureAPI }).documentPictureInPicture
   const [child, setChild] = useState<Window | null>(null)
   const [opening, setOpening] = useState(false)
@@ -70,10 +70,10 @@ export default function AttentionWindow() {
     }
   }
   return <>
-    <button type="button" className="btn btn-ghost btn-icon pip-toggle" aria-label="Open floating panel"
+    <button type="button" className={`btn btn-ghost pip-toggle${labelled ? '' : ' btn-icon'}`} aria-label="Open floating panel"
       aria-pressed={!!child} aria-busy={opening || undefined} disabled={!api || opening}
       title={api ? 'Floating panel · keep agents visible above other apps' : 'Floating panel requires desktop Chrome or Edge (HTTPS or localhost)'}
-      onClick={() => void open()}><PictureInPicture2 size={16} /></button>
+      onClick={() => { void open(); onActivate?.() }}><PictureInPicture2 size={16} />{labelled && 'Floating panel'}</button>
     {child && createPortal(<AttentionPanel />, child.document.body)}
   </>
 }

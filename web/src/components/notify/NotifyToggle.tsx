@@ -9,7 +9,7 @@ const HTTPS_TITLE = 'Notifications need HTTPS (or localhost)'
 
 // NotifyToggle subscribes this browser to push notifications: the agent asks
 // for a decision or a turn ends while the tab is in the background.
-export default function NotifyToggle() {
+export default function NotifyToggle({ labelled = false, onActivate }: { labelled?: boolean; onActivate?: () => void }) {
   const [supported] = useState(pushSupported)
   const [needsHttps] = useState(pushNeedsHttps)
   // on is null until the browser says whether this device is subscribed:
@@ -37,21 +37,23 @@ export default function NotifyToggle() {
     return (
       <button
         type="button"
-        className="btn btn-ghost btn-icon notify-toggle"
+        className={`btn btn-ghost notify-toggle${labelled ? '' : ' btn-icon'}`}
         aria-label="Notifications"
         aria-pressed={false}
         aria-disabled="true"
         title={HTTPS_TITLE}
-        onClick={() =>
+        onClick={() => {
           notify({
             kind: 'info',
             title: 'Notifications need HTTPS',
             text: 'Browsers only send notifications to pages opened over HTTPS or on localhost. Open DSX that way to turn them on.',
             key: 'notify-toggle',
           })
-        }
+          onActivate?.()
+        }}
       >
         <BellOff {...icon(16)} />
+        {labelled && 'Notifications'}
       </button>
     )
   }
@@ -90,15 +92,19 @@ export default function NotifyToggle() {
   return (
     <button
       type="button"
-      className="btn btn-ghost btn-icon notify-toggle"
+      className={`btn btn-ghost notify-toggle${labelled ? '' : ' btn-icon'}`}
       aria-label="Notifications"
       aria-pressed={on === true}
       aria-busy={busy || undefined}
       title={title}
       disabled={busy || on === null || unavailable}
-      onClick={() => void toggle()}
+      onClick={() => {
+        void toggle()
+        onActivate?.()
+      }}
     >
       {on ? <Bell {...icon(16)} /> : <BellOff {...icon(16)} />}
+      {labelled && 'Notifications'}
     </button>
   )
 }

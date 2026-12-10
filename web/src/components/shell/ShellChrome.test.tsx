@@ -5,7 +5,7 @@ import { notify, resetNotices, useNotices } from '../../stores/notices'
 import { resetStore, useSessionStore } from '../../stores/session'
 import Notices from './Notices'
 import { useLayoutStore } from '../../stores/layout'
-import { DockRail, HealthStatus, ModeSwitch, PaneBar, ShowSessions, SignOut } from './Shell'
+import { DockRail, HealthStatus, ModeSwitch, PaneBar, RequestsButton, ShowSessions, SignOut } from './Shell'
 
 beforeEach(() => {
   resetStore()
@@ -113,20 +113,21 @@ describe('DockRail', () => {
     expect(screen.getByRole('button', { name: 'Terminal' })).toHaveAttribute('title', 'Terminal (t)')
   })
 
-  it('is one tab stop: the arrows move between its buttons', () => {
+  it('is one tab stop: the arrows move between the session tools', () => {
+    useSessionStore.setState({ activeId: 's1' })
     render(<DockRail />)
-    const [requests, terminal] = [screen.getByRole('button', { name: 'Requests' }), screen.getByRole('button', { name: 'Terminal' })]
-    expect(requests).toHaveAttribute('tabindex', '0')
-    expect(terminal).toHaveAttribute('tabindex', '-1')
-    requests.focus()
-    fireEvent.keyDown(requests, { key: 'ArrowDown' })
-    expect(terminal).toHaveFocus()
+    const terminal = screen.getByRole('button', { name: 'Session terminal' })
+    const changes = screen.getByRole('button', { name: 'Changes' })
     expect(terminal).toHaveAttribute('tabindex', '0')
-    // Changes is off without a session: skipped, so Down wraps to the top
+    expect(changes).toHaveAttribute('tabindex', '-1')
+    terminal.focus()
     fireEvent.keyDown(terminal, { key: 'ArrowDown' })
-    expect(requests).toHaveFocus()
-    fireEvent.keyDown(requests, { key: 'End' })
+    expect(changes).toHaveFocus()
+    expect(changes).toHaveAttribute('tabindex', '0')
+    fireEvent.keyDown(changes, { key: 'ArrowDown' })
     expect(terminal).toHaveFocus()
+    fireEvent.keyDown(terminal, { key: 'End' })
+    expect(changes).toHaveFocus()
   })
 
   it('takes the focus into a dock opened from the keyboard, not from a click', async () => {
@@ -169,9 +170,9 @@ describe('waiting counts', () => {
     })
   })
 
-  it('the dock rail counts turns cut off while asking, as the tray lists them', () => {
-    render(<DockRail />)
-    expect(screen.getByRole('button', { name: 'Requests 2' })).toHaveTextContent('2')
+  it('Needs attention counts turns cut off while asking, as the tray lists them', () => {
+    render(<RequestsButton />)
+    expect(screen.getByRole('button', { name: 'Needs attention 2' })).toHaveTextContent('2')
   })
 
   it('the phone Requests tab counts them too', () => {
@@ -184,49 +185,32 @@ describe('ModeSwitch', () => {
   it('is one tab stop whose arrows choose the mode', () => {
     useLayoutStore.setState({ mode: 'agents' })
     render(<ModeSwitch />)
-    const agents = screen.getByRole('radio', { name: 'Agents' })
-    expect(agents).toHaveAttribute('tabindex', '0')
-    expect(screen.getByRole('radio', { name: 'Terminal' })).toHaveAttribute('tabindex', '-1')
-    agents.focus()
-    fireEvent.keyDown(agents, { key: 'ArrowRight' })
+    const workspace = screen.getByRole('radio', { name: 'Workspace' })
+    const terminals = screen.getByRole('radio', { name: 'Terminals' })
+    expect(workspace).toHaveAttribute('tabindex', '0')
+    expect(terminals).toHaveAttribute('tabindex', '-1')
+    workspace.focus()
+    fireEvent.keyDown(workspace, { key: 'ArrowRight' })
     expect(useLayoutStore.getState().mode).toBe('terminal')
-    expect(screen.getByRole('radio', { name: 'Terminal' })).toHaveFocus()
-    fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' })
-    fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' })
-    expect(useLayoutStore.getState().mode).toBe('server')
-    expect(screen.getByRole('radio', { name: 'Server' })).toHaveFocus()
-    fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' })
-    expect(useLayoutStore.getState().mode).toBe('diagnostics')
-    fireEvent.keyDown(document.activeElement!, { key: 'Home' })
+    expect(terminals).toHaveFocus()
+    fireEvent.keyDown(terminals, { key: 'ArrowRight' })
     expect(useLayoutStore.getState().mode).toBe('agents')
+    expect(workspace).toHaveFocus()
   })
 
-  it('leaves the Overview for the workspace when Agents is chosen', () => {
+  it('leaves the Overview for the workspace when Workspace is chosen', () => {
     useLayoutStore.setState({ mode: 'agents' })
     useSessionStore.setState({ pane: 'overview', activeId: 's1' })
     render(<ModeSwitch />)
-    fireEvent.click(screen.getByRole('radio', { name: 'Agents' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Workspace' }))
     expect(useSessionStore.getState().pane).toBe('chat')
     act(() => useSessionStore.setState({ pane: 'overview', activeId: null }))
     act(() => useLayoutStore.setState({ mode: 'terminal' }))
-    fireEvent.click(screen.getByRole('radio', { name: 'Agents' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Workspace' }))
     expect(useLayoutStore.getState().mode).toBe('agents')
     expect(useSessionStore.getState().pane).toBe('sessions')
   })
 
-  it('carries the amber waiting count on the Agents tab while another mode is open', () => {
-    useLayoutStore.setState({ mode: 'terminal' })
-    useSessionStore.setState({
-      pendingRequests: [{ id: 'r1', sessionId: 's1', kind: 'permission' }, { id: 'r2', sessionId: 's1', kind: 'question' }] as never,
-    })
-    const { rerender } = render(<ModeSwitch />)
-    const agents = screen.getByRole('radio', { name: 'Agents' })
-    expect(agents.querySelector('.badge')).toHaveTextContent('2')
-    expect(agents).toHaveAttribute('title', expect.stringContaining('2 waiting for you'))
-    act(() => useLayoutStore.setState({ mode: 'agents' }))
-    rerender(<ModeSwitch />)
-    expect(screen.getByRole('radio', { name: 'Agents' }).querySelector('.badge')).toBeNull()
-  })
 })
 
 describe('Notices', () => {
@@ -257,13 +241,13 @@ describe('Notices', () => {
 describe('a request inbox that failed to load', () => {
   const failed = () => useSessionStore.setState({ requestsStatus: 'error', requestsError: 'database is locked' })
 
-  it('marks the Requests rail button, with the reason', () => {
+  it('marks Needs attention with the reason', () => {
     failed()
-    render(<DockRail />)
-    const button = screen.getByRole('button', { name: /^Requests/ })
-    expect(button).toHaveAccessibleName("Requests: couldn't load")
+    render(<RequestsButton />)
+    const button = screen.getByRole('button', { name: /^Needs attention/ })
+    expect(button).toHaveAccessibleName("Needs attention: couldn't load requests")
     expect(button).toHaveAttribute('title', expect.stringContaining('database is locked'))
-    expect(button.querySelector('.rail-count.failed')).toHaveTextContent('!')
+    expect(button.querySelector('.badge.failed')).toHaveTextContent('!')
   })
 
   it('marks the phone Requests tab', () => {
@@ -275,18 +259,10 @@ describe('a request inbox that failed to load', () => {
     expect(button.querySelector('.badge.failed')).toHaveTextContent('!')
   })
 
-  it('marks the Agents tab while another mode is open', () => {
-    failed()
-    useLayoutStore.setState({ mode: 'terminal' })
-    render(<ModeSwitch />)
-    const agents = screen.getByRole('radio', { name: /Agents/ })
-    expect(agents).toHaveAttribute('title', expect.stringContaining("requests couldn't load"))
-    expect(agents.querySelector('.badge.failed')).toHaveTextContent('!')
-  })
 
   it('shows no mark once the inbox loaded', () => {
     useSessionStore.setState({ requestsStatus: 'ready' })
-    render(<DockRail />)
-    expect(screen.getByRole('button', { name: 'Requests' }).querySelector('.failed')).toBeNull()
+    render(<RequestsButton />)
+    expect(screen.getByRole('button', { name: 'Needs attention' }).querySelector('.failed')).toBeNull()
   })
 })

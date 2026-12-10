@@ -1,3 +1,4 @@
+import { chooseAppMenu } from './pane'
 import { expect, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -27,7 +28,7 @@ test('Native browses GitHub and GitLab from the board and opens the selected PR 
     const gitlab = sessions.gitlab!
     await page.goto(`/s/${github.id}?token=${token}`)
     if (isMobile) await page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: /^Sessions/ }).click()
-    await page.getByRole('button', { name: 'Issues & PRs', exact: true }).click()
+    await chooseAppMenu(page, 'Issues & PRs')
     const board = page.getByRole('main', { name: 'Issues & PRs' })
     await expect(page).toHaveURL(/\/issues$/)
     await board.getByLabel('Search board').fill('not a matching issue')
@@ -61,7 +62,7 @@ test('Native browses GitHub and GitLab from the board and opens the selected PR 
     await board.getByRole('button', { name: 'Back to workspace' }).click()
     await expect(page).toHaveURL(new RegExp(`/s/${github.id}$`))
     if (isMobile) await page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: /^Sessions/ }).click()
-    await page.getByRole('button', { name: 'Issues & PRs', exact: true }).click()
+    await chooseAppMenu(page, 'Issues & PRs')
     await expect(board.getByLabel('Project')).toHaveValue(gitlab.cwd)
     await board.getByRole('button', { name: /Review the GitLab change/ }).click()
     await board.getByRole('button', { name: 'Open changes' }).click()
@@ -71,7 +72,7 @@ test('Native browses GitHub and GitLab from the board and opens the selected PR 
     await changes.getByRole('button', { name: 'remote.go', exact: true }).click()
     await expect(changes.locator('.diff-add')).toContainText('gitlab remote change')
     if (isMobile) await page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: /^Sessions/ }).click()
-    await page.getByRole('button', { name: 'Issues & PRs', exact: true }).click()
+    await chooseAppMenu(page, 'Issues & PRs')
     await board.getByLabel('Project').selectOption(github.cwd)
     await board.getByRole('button', { name: 'Issues', exact: true }).click()
     await board.getByRole('button', { name: /GitHub retry issue/ }).click()
@@ -81,7 +82,7 @@ test('Native browses GitHub and GitLab from the board and opens the selected PR 
     expect(new URL(page.url()).pathname).not.toBe(`/s/${github.id}`)
     expect(new URL(page.url()).pathname).not.toBe(`/s/${gitlab.id}`)
     if (!isMobile) {
-      await page.getByRole('button', { name: 'Issues & PRs', exact: true }).click()
+      await chooseAppMenu(page, 'Issues & PRs')
       await board.getByRole('button', { name: /GitHub retry issue/ }).click()
       await board.getByRole('button', { name: 'Start in worktree' }).click()
       await expect(board.getByRole('textbox', { name: 'Branch', exact: true })).toHaveValue('issue-12')

@@ -3,13 +3,14 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Keyboar
 import { createPortal } from 'react-dom'
 import { interrupt, type Session } from '../../lib/api'
 import { usePending } from '../../lib/pending'
-import { sessionTitle } from '../../lib/sessions'
+import { sessionTitle, startFolder } from '../../lib/sessions'
 import { describeError, fail, notify } from '../../stores/notices'
 import { useSessionStore } from '../../stores/session'
 import { useShellsWithin } from '../../stores/terminals'
 import { closingNote } from '../../lib/shells'
 import { icon } from '../icon'
 import { matches } from '../chat/useMedia'
+import { openProjectKnowledge } from '../shell/overlay'
 import TitleField from '../title/TitleField'
 import './SessionMenu.css'
 
@@ -367,6 +368,15 @@ function MenuSheet(props: {
           {running && (
             <button type="button" role="menuitem" tabIndex={-1} aria-busy={stopping || undefined} onClick={() => void stop()}>
               {stopping ? 'Stopping…' : 'Stop turn'}
+            </button>
+          )}
+          {archived && !session.chatWorkspace && (
+            <button type="button" role="menuitem" tabIndex={-1} aria-haspopup="dialog" onClick={() => {
+              const folder = startFolder(useSessionStore.getState().sessions)(session)
+              onClose(true)
+              openProjectKnowledge(folder)
+            }}>
+              Project knowledge
             </button>
           )}
           <button type="button" role="menuitem" tabIndex={-1} aria-busy={archiving || undefined} onClick={() => void archive()}>

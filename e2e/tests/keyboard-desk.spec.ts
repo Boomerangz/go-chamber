@@ -1,3 +1,4 @@
+import { showTerminals } from './pane'
 import { expect, test, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -106,7 +107,7 @@ test('the keyboard gets out of a docked terminal', async ({ page }) => {
 
   if (mac) {
     // In Terminal mode too, ⌘K goes to the app.
-    await page.getByRole('radio', { name: /^Terminal/ }).click()
+    await showTerminals(page)
     const full = page.getByRole('region', { name: 'Terminals' })
     await full.getByTestId('terminal-view').click()
     await page.keyboard.press('Meta+k')

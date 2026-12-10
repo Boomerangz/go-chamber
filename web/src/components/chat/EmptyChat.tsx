@@ -1,4 +1,3 @@
-import { useLayoutStore } from '../../stores/layout'
 import { useSessionStore } from '../../stores/session'
 import { folderNames, relativeTime, sessionTitle, startFolder } from '../../lib/sessions'
 import { useNow } from '../../lib/now'
@@ -6,7 +5,7 @@ import { owesAnswer } from '../../lib/status'
 import { isMac, useMedia } from './useMedia'
 import Keys from '../ui/Keys'
 import { LoadFailed, Skeleton } from '../ui/Loading'
-import { chooseProject } from '../shell/focus'
+import { openProjectSessionDraft, openRequests } from '../shell/overlay'
 import './EmptyChat.css'
 
 const MAX = 5
@@ -39,19 +38,17 @@ export default function EmptyChat() {
   // the rest wait in the Requests inbox
   const showRequests = () => {
     if (narrow) useSessionStore.getState().setPane('requests')
-    else if (useLayoutStore.getState().dock !== 'requests') useLayoutStore.getState().toggleDock('requests')
+    else openRequests()
   }
   return (
     <main className="chat empty panel" aria-label="Chat">
       <div className="hero">
         <h2>Start a session</h2>
         <p>
-          {narrow
-            ? 'Pick an agent and a project folder under Sessions, or open an existing session.'
-            : 'Pick an agent and a project folder on the left, or open an existing session.'}
+          Pick an agent and a project folder, or open an existing session.
         </p>
         <div className="empty-actions">
-          <button type="button" className="btn" onClick={chooseProject}>Choose a project</button>
+          <button type="button" className="btn" aria-haspopup="dialog" onClick={() => openProjectSessionDraft()}>Choose a project</button>
         </div>
         {status === 'error' && <LoadFailed onRetry={() => void useSessionStore.getState().loadSessions()}>Couldn't load sessions</LoadFailed>}
         {status === 'loading' && list.length === 0 && (

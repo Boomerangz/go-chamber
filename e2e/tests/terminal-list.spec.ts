@@ -1,3 +1,4 @@
+import { showTerminals, chooseAppMenu } from './pane'
 import { expect, test, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -22,7 +23,7 @@ test('shells in one folder are numbered, and a phone with nothing attached shows
   expect(opened.map((t) => t.title)).toEqual([name, `${name} 2`, `${name} 3`])
   await page.reload()
 
-  await page.getByRole('radio', { name: /^Terminal/ }).click()
+  await showTerminals(page)
   const panel = page.getByRole('region', { name: 'Terminals' })
   const list = panel.getByRole('tablist')
   await expect(list.getByRole('tab', { name: new RegExp(`${name} 3`) })).toBeVisible()
@@ -44,12 +45,12 @@ test('diagnostics fit the terminal table on a laptop and fold idle shells into a
   await page.goto(`/?token=${token}`)
   const idle = await open(page, dir)
   await page.reload()
-  await page.getByRole('radio', { name: /^Terminal/ }).click()
+  await showTerminals(page)
   const panel = page.getByRole('region', { name: 'Terminals' })
   await panel.getByLabel('Terminal folder').fill(dir)
   await panel.getByRole('button', { name: 'New terminal' }).click()
   await expect(panel.getByTestId('terminal-view')).toBeVisible()
-  await page.getByRole('radio', { name: /^Diagnostics/ }).click()
+  await chooseAppMenu(page, 'Diagnostics')
   const table = page.locator('.diagnostics-table-wrap')
   await expect(table.getByRole('rowheader').first()).toBeVisible()
   expect(await table.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)

@@ -811,7 +811,7 @@ export interface QuotaWindow {
 
 export interface QuotaSnapshot {
   agent: AgentKind
-  windows: QuotaWindow[]
+  windows: QuotaWindow[] | null
   plan?: string
   reached?: boolean
   updatedAt?: string

@@ -271,10 +271,11 @@ export default function ChatHeader({ session, status, unsettled, loading, notFou
                 {forking ? 'Forking…' : 'Fork'}
               </button>
             )}
-            {nativeSheet && <button type="button" className="btn btn-ghost native-app-controls" onClick={() => {
-              document.getElementById(toolsId)?.hidePopover()
-              useSessionStore.getState().setPane('sessions')
-            }}>Sessions and app controls</button>}
+            {phone && !session.chatWorkspace && <button type="button" className="btn btn-ghost session-changes" onClick={() => {
+              if (nativeSheet) document.getElementById(toolsId)?.hidePopover()
+              else setOpen(false)
+              useSessionStore.getState().setPane('changes')
+            }}>Changes</button>}
           </div>
         )}
       </div>

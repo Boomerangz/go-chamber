@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { token } from '../playwright.config'
-import { openNewSession, showPane } from './pane'
+import { dockButton, openNewSession, showPane } from './pane'
 
 async function newSession(page: Page) {
   await page.goto(`/?token=${token}`)
@@ -206,8 +206,8 @@ test('keeps the header compact and keeps model and autonomy visible beside Chang
   const height = async () => Math.round((await header.boundingBox())!.height)
   const base = await height()
   const dock = page.getByRole('toolbar', { name: 'Dock' })
-  for (const name of ['Requests', 'Terminal', 'Changes']) {
-    await dock.getByRole('button', { name }).click()
+  for (const name of ['Terminal', 'Changes']) {
+    await dockButton(page, name).click()
     if (name === 'Changes') {
       await expect(header.getByRole('button', { name: /^Model:/ })).toBeVisible()
       await expect(header.getByLabel('Permission mode')).toBeVisible()
@@ -215,7 +215,7 @@ test('keeps the header compact and keeps model and autonomy visible beside Chang
       await expect.poll(height).toBe(base)
     }
     await expect.poll(() => header.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
-    await dock.getByRole('button', { name }).click()
+    await dockButton(page, name).click()
   }
   // A Codex session, with its approvals choice, takes the same height.
   await showPane(page, 'Sessions')
@@ -225,7 +225,7 @@ test('keeps the header compact and keeps model and autonomy visible beside Chang
   await page.getByRole('button', { name: 'New session', exact: true }).click()
   await expect(page.locator('.chat-header .avatar-codex')).toBeVisible()
   await expect.poll(height).toBe(base)
-  await dock.getByRole('button', { name: 'Terminal' }).click()
+  await dock.getByRole('button', { name: /^Session terminal\b/ }).click()
   await expect.poll(height).toBe(base)
 })
 

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { token } from '../playwright.config'
-import { openNewSession } from './pane'
+import { dockButton, openNewSession } from './pane'
 
 // Tablet and small-laptop widths (721–1100px): the shell fits the window with
 // any dock open — nothing scrolls sideways, every top-bar control and the
@@ -17,9 +17,10 @@ async function newSession(page: Page) {
 }
 
 async function openDock(page: Page, name: string) {
-  const button = page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: new RegExp(`^${name}`) })
-  if ((await button.getAttribute('aria-pressed')) !== 'true') await button.click()
-  await expect(button).toHaveAttribute('aria-pressed', 'true')
+  const button = dockButton(page, name)
+  const active = 'aria-pressed'
+  if ((await button.getAttribute(active)) !== 'true') await button.click()
+  await expect(button).toHaveAttribute(active, 'true')
 }
 
 // offscreen lists what spills past the window's right edge, or scrolls it.
@@ -28,7 +29,7 @@ function offscreen(page: Page) {
     const out: string[] = []
     const w = window.innerWidth
     if (document.documentElement.scrollWidth > w) out.push(`page ${document.documentElement.scrollWidth}`)
-    const watch = ['.brand h1', '.topbar .show-sessions', '.mode-switch', '.topbar .focus-toggle', '.topbar .signout', '.dock-rail', '.layout > .chat']
+    const watch = ['.brand h1', '.topbar .show-sessions', '.mode-switch', '.topbar .focus-toggle', '.topbar .app-menu-open', '.dock-rail', '.layout > .chat']
     for (const s of watch) {
       const e = document.querySelector(s)
       if (!e) continue
@@ -50,22 +51,22 @@ test('no dock pushes the shell past the window at tablet widths', async ({ page,
   await newSession(page)
   for (let width = 721; width <= 1001; width += 40) {
     await page.setViewportSize({ width, height: 900 })
-    for (const name of ['Requests', 'Changes', 'Terminal']) {
+    for (const name of ['Changes', 'Terminal']) {
       await openDock(page, name)
       await expect.poll(() => offscreen(page), { message: `${width} ${name}` }).toEqual([])
     }
   }
 })
 
-// A small laptop (up to 1100px): an open dock takes the sessions list's
-// place, so the chat keeps a readable width beside it.
+// At laptop widths the chat keeps a readable width with either split docks
+// or a panel above it.
 test('the chat keeps its room beside a dock on a small laptop', async ({ page, isMobile }) => {
   test.skip(isMobile, 'a phone shows one pane at a time')
   await page.setViewportSize({ width: 1280, height: 900 })
   await newSession(page)
   for (const width of [1024, 1100]) {
     await page.setViewportSize({ width, height: 800 })
-    for (const name of ['Requests', 'Changes', 'Terminal']) {
+    for (const name of ['Changes', 'Terminal']) {
       await openDock(page, name)
       await expect.poll(() => page.locator('.layout > .chat').evaluate((e) => e.getBoundingClientRect().width), { message: `${width} ${name}` }).toBeGreaterThanOrEqual(480)
     }
@@ -78,7 +79,7 @@ test('the chat keeps its room beside a dock on a small laptop', async ({ page, i
 // targets measures the controls a finger reaches for, smallest side first.
 function targets(page: Page) {
   return page.evaluate(() => {
-    const list = ['.session-menu-trigger', '.chat-header .rename-btn', '.chat-path-copy', '.rail-btn', '.folder-field .browse', '.composer .btn', '.topbar-end .btn-icon', '.new-session .btn-primary']
+    const list = ['.session-menu-trigger', '.chat-header .rename-btn', '.chat-path-copy', '.rail-btn', '.folder-field .browse', '.composer .btn', '.topbar-end .btn-icon', '.new-session-dialog .btn-primary']
     const out: Record<string, number> = {}
     for (const s of list) {
       const e = document.querySelector(s)
@@ -98,13 +99,13 @@ test.describe('on a touch tablet', () => {
     test.skip(isMobile, 'a phone has these sizes by its width')
     await page.setViewportSize({ width: 1280, height: 900 })
     await newSession(page)
-    // the new-session form folds once a session starts; its controls are measured open
-    await openNewSession(page)
     for (const width of [768, 900, 1024]) {
       await page.setViewportSize({ width, height: 1000 })
       // the sessions list is shown (no dock open)
       await expect(page.locator('.layout > .sidebar')).toBeVisible()
+      await openNewSession(page)
       const sizes = await targets(page)
+      await page.getByRole('button', { name: 'Cancel', exact: true }).click()
       expect(Object.keys(sizes).length, `${width}`).toBeGreaterThanOrEqual(7)
       for (const [what, side] of Object.entries(sizes)) expect(side, `${width} ${what}`).toBeGreaterThanOrEqual(36)
       // the bigger rename pencil still leaves the title whole before the usage line shows
@@ -115,11 +116,11 @@ test.describe('on a touch tablet', () => {
           return !(usage && usage.getBoundingClientRect().width >= 1 && h2.scrollWidth > h2.clientWidth + 1)
         }), { message: `${width} title` })
         .toBe(true)
-      for (const name of ['Requests', 'Changes', 'Terminal']) {
+      for (const name of ['Changes', 'Terminal']) {
         await openDock(page, name)
         await expect.poll(() => offscreen(page), { message: `${width} ${name}` }).toEqual([])
       }
-      await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: /^Terminal/ }).click()
+      await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: /^(?:Session terminal|Terminal)\b/ }).click()
     }
   })
 })
@@ -132,7 +133,7 @@ test('a folder path scrolled to its end fades at its left edge', async ({ page }
   await openNewSession(page)
   const input = page.getByLabel('Working directory')
   const field = page.locator('.folder-field', { has: input })
-  await input.fill('/Users/someone/projects/clients/acme/services/backend/api-server')
+  await input.fill(`/Users/someone/${'long-directory/'.repeat(8)}api-server`)
   await input.blur()
   await expect(field).toHaveAttribute('data-fade', 'start')
   expect(await input.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
@@ -142,12 +143,13 @@ test('a folder path scrolled to its end fades at its left edge', async ({ page }
   await expect(field).not.toHaveAttribute('data-fade')
 })
 
-test('a mouse keeps the compact controls at tablet widths', async ({ page, isMobile }) => {
+test('labelled dock controls and compact mouse controls fit at tablet widths', async ({ page, isMobile }) => {
   test.skip(isMobile, 'a phone has finger-sized controls')
   await page.setViewportSize({ width: 900, height: 1000 })
   await newSession(page)
+  await openNewSession(page)
   const sizes = await targets(page)
-  expect(sizes['.rail-btn']).toBeLessThan(36)
+  expect(sizes['.rail-btn']).toBeGreaterThanOrEqual(44)
   expect(sizes['.folder-field .browse']).toBeLessThan(36)
 })
 
@@ -155,7 +157,7 @@ test('Show sessions in the top bar is a named icon beside a dock', async ({ page
   test.skip(isMobile, 'a phone shows one pane at a time')
   await page.setViewportSize({ width: 768, height: 1024 })
   await newSession(page)
-  await openDock(page, 'Changes')
+  await openDock(page, 'Terminal')
   const show = page.locator('.topbar .show-sessions')
   await expect(show).toBeVisible()
   await expect(show).toHaveAccessibleName('Show sessions')
@@ -186,6 +188,7 @@ function overlaps(page: Page) {
       }
     }
     add('h1', document.querySelector('.topbar .brand h1'))
+    add('Overview', document.querySelector('.topbar .overview-toggle'))
     add('show-sessions', document.querySelector('.topbar .show-sessions'))
     for (const b of document.querySelectorAll('.topbar .mode-switch [role="radio"]')) add(`mode ${b.textContent}`, b)
     for (const c of document.querySelectorAll('.topbar-end > *')) add(`end ${c.className || c.tagName}`, c)
@@ -221,7 +224,7 @@ test.describe('the top bar of a touch tablet', () => {
     await expect(modes.locator('.count')).toBeVisible()
     for (const width of [721, 768, 820, 900, 960, 961, 1024, 1100]) {
       await page.setViewportSize({ width, height: 1180 })
-      for (const name of ['Requests', 'Changes']) {
+      for (const name of ['Terminal', 'Changes']) {
         await openDock(page, name)
         await expect.poll(() => overlaps(page), { message: `${width} ${name}` }).toEqual([])
       }

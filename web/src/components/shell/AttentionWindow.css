@@ -61,7 +61,7 @@
   .overview-toggle, .pip-toggle { display: none; }
   /* the pane bar right below already leads to Sessions */
   .attention-overview .attention-leave { display: none; }
-  .attention-overview { padding: 16px 16px calc(76px + env(safe-area-inset-bottom)); }
+  .attention-overview { padding: 16px; }
 }
 /* the state leads the row's place, in the sidebar's own mark */
 .attention-where { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }

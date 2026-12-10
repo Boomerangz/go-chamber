@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useSessionStore } from './session'
-import { DOCK_MAX, DOCK_MIN, loadLayout, resetLayout, SIDEBAR_MAX, SIDEBAR_MIN, settleRestoredDock, sidebarShown, useLayoutStore, visibleDock } from './layout'
+import { DOCK_MAX, DOCK_MIN, loadLayout, resetLayout, SIDEBAR_MAX, SIDEBAR_MIN, sidebarShown, useLayoutStore, visibleDock } from './layout'
 
 const store = () => useLayoutStore.getState()
 
@@ -34,10 +34,11 @@ describe('layout store', () => {
   it('toggles a dock tab open, over to another tab and closed', () => {
     store().toggleDock('terminal')
     expect(store().dock).toBe('terminal')
-    store().toggleDock('requests')
-    expect(store().dock).toBe('requests')
-    expect(loadLayout().dock).toBe('requests')
-    store().toggleDock('requests')
+    useSessionStore.setState({ activeId: 's1' })
+    store().toggleDock('changes')
+    expect(store().dock).toBe('changes')
+    expect(loadLayout().dock).toBe('changes')
+    store().toggleDock('changes')
     expect(store().dock).toBeNull()
     expect(loadLayout().dock).toBeNull()
   })
@@ -83,28 +84,26 @@ describe('layout store', () => {
 
 describe('visibleDock', () => {
   it('shows the chosen dock outside focus', () => {
-    expect(visibleDock({ dock: 'terminal', focus: false }, 3)).toBe('terminal')
-    expect(visibleDock({ dock: null, focus: false }, 3)).toBeNull()
+    expect(visibleDock({ dock: 'terminal', focus: false })).toBe('terminal')
+    expect(visibleDock({ dock: null, focus: false })).toBeNull()
   })
 
-  it('in focus shows only the requests, and only while some wait', () => {
-    expect(visibleDock({ dock: 'terminal', focus: true }, 0)).toBeNull()
-    expect(visibleDock({ dock: 'terminal', focus: true }, 1)).toBe('requests')
-    expect(visibleDock({ dock: null, focus: true }, 2)).toBe('requests')
+  it('hides session tools in focus mode', () => {
+    expect(visibleDock({ dock: 'terminal', focus: true })).toBeNull()
   })
 
   it('collapses the changes dock to its rail without a session', () => {
-    expect(visibleDock({ dock: 'changes', focus: false }, 0, false)).toBeNull()
-    expect(visibleDock({ dock: 'changes', focus: false }, 0, true)).toBe('changes')
-    expect(visibleDock({ dock: 'terminal', focus: false }, 0, false)).toBe('terminal')
+    expect(visibleDock({ dock: 'changes', focus: false }, false)).toBeNull()
+    expect(visibleDock({ dock: 'changes', focus: false }, true)).toBe('changes')
+    expect(visibleDock({ dock: 'terminal', focus: false }, false)).toBe('terminal')
   })
 
   it('restores the context dock only for an open Native session', () => {
     localStorage.setItem('gc.layout', JSON.stringify({ dock: 'context', widths: { context: 360 } }))
     const layout = loadLayout()
     expect(layout.widths.context).toBe(360)
-    expect(visibleDock(layout, 0, true, false)).toBeNull()
-    expect(visibleDock(layout, 0, true, true)).toBe('context')
+    expect(visibleDock(layout, true, false)).toBeNull()
+    expect(visibleDock(layout, true, true)).toBe('context')
   })
 })
 
@@ -129,28 +128,18 @@ describe('panel sizes', () => {
   it('remembers a width per dock, clamped, and forgets it on reset', () => {
     store().setDockWidth('terminal', 640)
     store().setDockWidth('changes', 50)
-    store().setDockWidth('requests', 99999)
-    expect(store().widths).toEqual({ terminal: 640, changes: DOCK_MIN, requests: DOCK_MAX })
-    expect(loadLayout().widths).toEqual({ terminal: 640, changes: DOCK_MIN, requests: DOCK_MAX })
+    store().setDockWidth('context', 99999)
+    expect(store().widths).toEqual({ terminal: 640, changes: DOCK_MIN, context: DOCK_MAX })
+    expect(loadLayout().widths).toEqual({ terminal: 640, changes: DOCK_MIN, context: DOCK_MAX })
     store().setDockWidth('terminal', null)
-    expect(loadLayout().widths).toEqual({ changes: DOCK_MIN, requests: DOCK_MAX })
+    expect(loadLayout().widths).toEqual({ changes: DOCK_MIN, context: DOCK_MAX })
   })
 
-  it('collapses a restored Requests dock once nothing turns out to be pending, only on load', () => {
-    localStorage.setItem('gc.layout', JSON.stringify({ dock: 'requests' }))
+  it('ignores the legacy Requests dock and retains widths for session tools', () => {
+    localStorage.setItem('gc.layout', JSON.stringify({ dock: 'requests', widths: { requests: 400, terminal: 550 } }))
     resetLayout()
-    settleRestoredDock(0)
     expect(store().dock).toBeNull()
-    store().toggleDock('requests')
-    settleRestoredDock(0)
-    expect(store().dock).toBe('requests')
-  })
-
-  it('keeps a restored Requests dock while something waits', () => {
-    localStorage.setItem('gc.layout', JSON.stringify({ dock: 'requests' }))
-    resetLayout()
-    settleRestoredDock(2)
-    expect(store().dock).toBe('requests')
+    expect(store().widths).toEqual({ terminal: 550 })
   })
 
   it('remembers the sidebar width and whether it is shown', () => {
@@ -180,8 +169,10 @@ describe('panel sizes', () => {
       vi.stubGlobal('matchMedia', (q: string) => ({ matches: on && q.includes('1100px'), addEventListener() {}, removeEventListener() {} }))
     afterEach(() => vi.unstubAllGlobals())
 
-    it('an open dock crowds the sessions list out, and only then', () => {
-      expect(sidebarShown({ sidebar: true, focus: false }, 'changes', true)).toBe(false)
+    it('Changes and Context keep the sessions list available while split docks need its space', () => {
+      expect(sidebarShown({ sidebar: true, focus: false }, 'changes', true)).toBe(true)
+      expect(sidebarShown({ sidebar: true, focus: false }, 'context', true)).toBe(true)
+      expect(sidebarShown({ sidebar: true, focus: false }, 'terminal', true)).toBe(false)
       expect(sidebarShown({ sidebar: true, focus: false }, null, true)).toBe(true)
       expect(sidebarShown({ sidebar: true, focus: false }, 'changes', false)).toBe(true)
       expect(sidebarShown({ sidebar: false, focus: false }, null, false)).toBe(false)
@@ -193,6 +184,15 @@ describe('panel sizes', () => {
       store().toggleSidebar()
       expect(store().dock).toBeNull()
       expect(store().sidebar).toBe(true)
+    })
+
+    it('toggling the sessions list keeps an overlay open', () => {
+      crowded(true)
+      useLayoutStore.setState({ dock: 'changes', sidebar: true })
+      store().toggleSidebar()
+      expect(store()).toMatchObject({ sidebar: false, dock: 'changes' })
+      store().toggleSidebar()
+      expect(store()).toMatchObject({ sidebar: true, dock: 'changes' })
     })
 
     it('with room for both, the sessions list toggles as usual', () => {

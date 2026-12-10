@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { token } from '../playwright.config'
-import { narrow, openNewSession, showPane } from './pane'
+import { narrow, openNewSession, showPane, chooseAppMenu } from './pane'
 
 // A user Stop hook that blocks makes the agent answer twice; the chat
 // shows the hook between the answers and why it blocked. A hook that ran
@@ -26,7 +26,7 @@ for (const agent of ['Claude', 'Codex'] as const) {
     // Settings opens from the sessions sidebar, a separate pane on a phone.
     const choose = async (name: string) => {
       if (narrow(page)) await showPane(page, 'Sessions')
-      await page.getByRole('button', { name: 'Settings', exact: true }).click()
+      await chooseAppMenu(page, 'Settings')
       await page.getByRole('radiogroup', { name: 'Hooks' }).getByRole('radio', { name }).click()
       await page.getByRole('button', { name: 'Close', exact: true }).click()
       if (narrow(page)) await showPane(page, 'Chat')

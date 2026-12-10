@@ -6,7 +6,7 @@ import './toggles.css'
 
 // SoundToggle turns the chimes on or off; turning them on plays one, which
 // also lets the browser start audio from this click.
-export default function SoundToggle() {
+export default function SoundToggle({ labelled = false }: { labelled?: boolean }) {
   const [on, setOn] = useState(soundOn)
   const toggle = () => {
     setSoundOn(!on)
@@ -16,13 +16,14 @@ export default function SoundToggle() {
   return (
     <button
       type="button"
-      className="btn btn-ghost btn-icon sound-toggle"
+      className={`btn btn-ghost sound-toggle${labelled ? '' : ' btn-icon'}`}
       aria-label="Sounds"
       aria-pressed={on}
       title={on ? 'Sounds are on' : 'Chime when an agent needs me or finishes'}
       onClick={toggle}
     >
       {on ? <Volume2 {...icon(16)} /> : <VolumeX {...icon(16)} />}
+      {labelled && 'Sounds'}
     </button>
   )
 }

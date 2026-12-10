@@ -1,3 +1,4 @@
+import { chooseAppMenu } from './pane'
 import { expect, test } from '@playwright/test'
 import { token } from '../playwright.config'
 
@@ -40,10 +41,7 @@ test('signs in with the login form, returns to the page, and signs out', async (
   const cookie = (await page.context().cookies()).find((c) => c.name === 'gc_token')!
   expect(cookie.expires).toBeGreaterThan(Date.now() / 1000 + 300 * 24 * 3600)
 
-  const signOut = page.getByRole('button', { name: 'Sign out' })
-  if (await signOut.isVisible()) {
-    await signOut.click()
-    await page.getByRole('button', { name: 'Sign out' }).filter({ visible: true }).click()
-    await expect(page.getByLabel('Access token')).toBeVisible()
-  }
+  await chooseAppMenu(page, 'Sign out')
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await expect(page.getByLabel('Access token')).toBeVisible()
 })

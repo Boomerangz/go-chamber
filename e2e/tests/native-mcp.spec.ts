@@ -3,7 +3,7 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { token } from '../playwright.config'
-import { showPane } from './pane'
+import { showPane, chooseAppMenu } from './pane'
 
 test('Native settings apply personal and project MCP servers to existing sessions', async ({ page }, info) => {
   const cwd = realpathSync(mkdtempSync(path.join(tmpdir(), 'native-mcp-project-')))
@@ -33,7 +33,7 @@ test('Native settings apply personal and project MCP servers to existing session
     const settings = page.getByRole('dialog', { name: 'Settings' })
     const openMCP = async () => {
       await showPane(page, 'Sessions')
-      await page.getByRole('button', { name: 'Settings', exact: true }).click()
+      await chooseAppMenu(page, 'Settings')
       await settings.getByRole('button', { name: 'MCP servers' }).click()
     }
     const closeMCP = async () => {

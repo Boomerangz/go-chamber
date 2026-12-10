@@ -1,7 +1,7 @@
 import { expect, test as base } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
 import { token } from '../playwright.config'
-import { showPane } from './pane'
+import { openProjectKnowledge } from './pane'
 
 const test = base.extend<{ start: () => Promise<string> }>({
   start: async ({ request }, use, info) => {
@@ -34,7 +34,7 @@ const test = base.extend<{ start: () => Promise<string> }>({
   },
 })
 
-test('saves a project note from a message and returns to the exact older reply', async ({ page, start }) => {
+test('saves a project note from a message and returns to the exact older reply', async ({ page, start }, info) => {
   const source = await start()
   const other = await start()
   await page.goto(`/s/${source}?token=${token}`)
@@ -62,8 +62,7 @@ test('saves a project note from a message and returns to the exact older reply',
     await route.continue({ url: url.toString() })
   })
   await page.goto(`/s/${other}?token=${token}`)
-  await showPane(page, 'Sessions')
-  await page.getByRole('button', { name: 'Project knowledge', exact: true }).click()
+  await openProjectKnowledge(page, info.outputPath('message-notes'))
   await knowledge.getByRole('button', { name: 'native: Message that becomes a project note', exact: true }).click()
   await knowledge.getByRole('button', { name: 'Edit entry', exact: true }).click()
   await knowledge.getByRole('textbox', { name: 'Title', exact: true }).fill('Saved decision')

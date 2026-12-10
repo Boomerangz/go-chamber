@@ -1,3 +1,4 @@
+import { chooseAppMenu } from './pane'
 import { expect, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -21,7 +22,7 @@ for (const host of ['github', 'gitlab'] as const) {
       const session = await created.json()
       await page.goto(`/s/${session.id}?token=${token}`)
       if (isMobile) await page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: /^Sessions/ }).click()
-      await page.getByRole('button', { name: 'Issues & PRs', exact: true }).click()
+      await chooseAppMenu(page, 'Issues & PRs')
       const board = page.getByRole('main', { name: 'Issues & PRs' })
       if (!github) await board.getByRole('button', { name: 'Pull requests', exact: true }).click()
       const list = board.getByRole('region', { name: 'Board results' })

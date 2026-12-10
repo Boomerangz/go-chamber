@@ -242,18 +242,12 @@ describe('session rows', () => {
     }
   })
 
-  it('names the agent and folder on the group "+" button', async () => {
+  it('names the folder on the group "+" button', async () => {
     const onCreateIn = vi.fn()
     useSessionStore.setState({ sessions: [session('s1', 'One')] })
-    render(<SessionList agent="codex" onCreateIn={onCreateIn} />)
-    await userEvent.click(screen.getByRole('button', { name: 'New Codex session in /p' }))
+    render(<SessionList onCreateIn={onCreateIn} />)
+    await userEvent.click(screen.getByRole('button', { name: 'New session in /p' }))
     expect(onCreateIn).toHaveBeenCalledWith('/p')
-  })
-
-  it('disables the group "+" buttons while a session is starting', () => {
-    useSessionStore.setState({ sessions: [session('s1', 'One')] })
-    render(<SessionList creating onCreateIn={() => {}} />)
-    expect(screen.getByRole('button', { name: 'New Claude session in /p' })).toBeDisabled()
   })
 
   it('keeps relative times current', async () => {
@@ -379,12 +373,6 @@ describe('search failures and busy buttons', () => {
     expect(searchMessages).toHaveBeenCalledWith('zzz')
   })
 
-  it('marks busy only the "+" that is starting a session', () => {
-    useSessionStore.setState({ sessions: [session('s1', 'One'), { ...session('s2', 'Two'), cwd: '/q' }] })
-    render(<SessionList creating creatingIn="/q" onCreateIn={() => {}} />)
-    expect(screen.getByRole('button', { name: 'New Claude session in /q' })).toHaveAttribute('aria-busy', 'true')
-    expect(screen.getByRole('button', { name: 'New Claude session in /p' })).not.toHaveAttribute('aria-busy')
-  })
 })
 
 describe('worktree sessions', () => {
@@ -425,8 +413,8 @@ describe('a gone folder', () => {
       { ...session('b', 'Fine work'), cwd: '/work/fine', status: 'detached' },
     ] })
     render(<SessionList onCreateIn={() => {}} />)
-    expect(screen.queryByRole('button', { name: 'New Claude session in /work/doomed' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'New Claude session in /work/fine' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'New session in /work/doomed' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'New session in /work/fine' })).toBeInTheDocument()
     const lost = screen.getByRole('button', { name: /^Lost work/ })
     expect(lost.querySelector('.session-gone')).toHaveAttribute('title', 'Folder /work/doomed no longer exists')
     expect(screen.getByRole('button', { name: /^Fine work/ }).querySelector('.session-gone')).toBeNull()

@@ -1,3 +1,4 @@
+import { chooseAppMenu, showTerminals } from './pane'
 import { test as base, expect } from '@playwright/test'
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
@@ -84,7 +85,7 @@ test('v2 restores after a lost input ACK without executing the command twice', a
     })
   })
   await page.goto(`${v2.url}/?token=v2-test-token`)
-  await page.getByRole('radio', { name: /^Terminal/ }).click()
+  await showTerminals(page)
   await page.getByLabel('Terminal folder').fill(v2.dir)
   await page.getByRole('button', { name: 'New terminal' }).click()
   const view = page.getByTestId('terminal-view')
@@ -188,7 +189,7 @@ test('v2 loses an RTC input ACK, falls back to WebSocket and retries RTC without
   await expect(view).toContainText('rtc-restored-42')
   expect(fs.readFileSync(path.join(v2.dir, 'rtc-once.txt'), 'utf8')).toBe('hit')
   await expect.poll(async () => { const s = await fault(); return s.peers >= 2 && s.connected }, {timeout: 15000}).toBe(true)
-  await page.getByRole('radio', {name: 'Diagnostics', exact: true}).click()
+  await chooseAppMenu(page, 'Diagnostics')
   const metric = page.locator('article').filter({has: page.getByRole('heading', {name: 'WebRTC round trip', exact: true})})
   await expect(metric.locator('.diagnostic-value')).not.toContainText('—', {timeout: 10000})
 })
@@ -329,7 +330,7 @@ test('v2 keeps WebSocket interactive while a delayed RTC answer completes direct
   await expect.poll(() => page.evaluate(() =>
     (window as unknown as {__delayedRTCPeers: RTCPeerConnection[]}).__delayedRTCPeers.some((p) => p.connectionState === 'connected')
   ), {timeout: 25000}).toBe(true)
-  await page.getByRole('radio', {name: 'Diagnostics', exact: true}).click()
+  await chooseAppMenu(page, 'Diagnostics')
   await expect(page.locator('td[data-label="Connection"]').filter({hasText: /^webrtc$/})).toHaveCount(1)
   const metric = page.locator('article').filter({has: page.getByRole('heading', {name: 'WebRTC round trip', exact: true})})
   await expect(metric.locator('.diagnostic-value')).not.toContainText('—', {timeout: 10000})

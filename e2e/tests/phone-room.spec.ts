@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { token } from '../playwright.config'
-import { openNewSession, showPane } from './pane'
+import { openNewSession, showPane, openAppMenu, showAccounts } from './pane'
 
 // A phone keeps its height for the transcript: the composer stays one row of
 // icons, a request card isn't announced twice, and a working connection
@@ -98,16 +98,16 @@ test('account logins and OpenCode providers are folded by default on every scree
   })
   await page.goto(`/?token=${token}`)
   await showPane(page, 'Sessions')
-  const fold = page.getByRole('button', { name: 'Accounts' })
-  await expect(fold).toHaveAttribute('aria-expanded', 'false')
+  const menu = await openAppMenu(page)
   await expect(page.getByText(/Signed in as dev@example.com/)).toBeHidden()
   await expect(page.getByText(/Signed in with the CLI login/)).toBeHidden()
   await expect(page.getByText('Providers: openrouter')).toBeHidden()
-  await fold.click()
+  const accounts = await showAccounts(page)
   await expect(page.getByText(/Signed in as dev@example.com/)).toBeVisible()
   await expect(page.getByText(/Signed in with the CLI login/)).toBeVisible()
   await expect(page.getByText('Providers: openrouter')).toBeVisible()
-  await fold.click()
+  await accounts.getByRole('button', { name: 'Back to app menu' }).click()
+  await expect(menu).toBeVisible()
   await expect(page.getByText('Providers: openrouter')).toBeHidden()
 })
 

@@ -4,7 +4,7 @@ import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { token } from '../playwright.config'
-import { openNewSession } from './pane'
+import { dockButton, openNewSession } from './pane'
 
 async function newSession(page: Page, agent: 'Claude' | 'Codex') {
   await page.goto(`/?token=${token}`)
@@ -58,18 +58,17 @@ for (const agent of ['Claude', 'Codex'] as const) {
     await page.getByLabel('Message', { exact: true }).fill(LONG)
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     await expect(page.locator('.item.assistant', { hasText: `echo: ${LONG}` })).toBeVisible()
-    const dock = page.getByRole('toolbar', { name: 'Dock' })
     for (const width of [900, 1280, 1440]) {
       await page.setViewportSize({ width, height: 900 })
-      for (const name of ['none', 'Terminal', 'Changes', 'Requests']) {
-        const button = name === 'none' ? null : dock.getByRole('button', { name: new RegExp(`^${name}`) })
+      for (const name of ['none', 'Terminal', 'Changes']) {
+        const button = name === 'none' ? null : dockButton(page, name)
         if (button) await button.click()
         const what = `${agent} ${width} ${name}`
         await settle(page)
         await expectOneRow(page, what)
         const more = page.getByRole('button', { name: 'Session details' })
         if (name === 'Changes') {
-          await expect(page.locator('.chat-header').getByLabel('Permission mode')).toBeVisible()
+          if (width > 1100) await expect(page.locator('.chat-header').getByLabel('Permission mode')).toBeVisible()
         } else if (await more.isVisible()) {
           await more.click()
           await settle(page)
@@ -175,11 +174,10 @@ test('the title outranks the usage line, docked or not', async ({ page, isMobile
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     await expect(page.locator('.item.assistant', { hasText: `echo: ${title}` })).toBeVisible()
   }
-  const dock = page.getByRole('toolbar', { name: 'Dock' })
   const check = async (cases: readonly (readonly [number, string])[], what: string) => {
     for (const [width, name] of cases) {
       await page.setViewportSize({ width, height: 900 })
-      const button = name === 'none' ? null : dock.getByRole('button', { name: new RegExp(`^${name}`) })
+      const button = name === 'none' ? null : dockButton(page, name)
       if (button && (await button.getAttribute('aria-pressed')) !== 'true') await button.click()
       await settle(page)
       await expect.poll(() => titleFirst(page), { message: `${what} ${width} ${name}` }).toEqual([])

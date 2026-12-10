@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { token } from '../playwright.config'
-import { narrow, openNewSession, showPane } from './pane'
+import { closeRequestDialog, requestsButton, openNewSession, showPane, chooseAppMenu } from './pane'
 
 // startIn starts a session in cwd and sends text; with fail the server
 // refuses the message, which raises a failure notice. (A folder gone under
@@ -26,12 +26,12 @@ test('the top bar stays quiet while online and asks before signing out', async (
   await expect(health).toHaveText('')
   await expect(health).toHaveAttribute('title', /online/)
   if (!isMobile) {
-    await page.getByRole('button', { name: 'Keyboard shortcuts' }).click()
+    await chooseAppMenu(page, 'Keyboard shortcuts')
     await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible()
     await page.keyboard.press('Escape')
   }
   await showPane(page, 'Sessions')
-  await page.getByRole('button', { name: 'Sign out' }).filter({ visible: true }).click()
+  await chooseAppMenu(page, 'Sign out')
   await expect(page.getByText('Sign out?').filter({ visible: true })).toBeVisible()
   await page.getByRole('button', { name: 'Cancel' }).filter({ visible: true }).click()
   await expect(health).toBeVisible()
@@ -72,12 +72,11 @@ test('the list says who waits for you and marks what changed while you looked aw
   const row = page.locator(`.group-toggle[title="${waitingIn}"]`).locator('xpath=../..').locator('button.session')
   await expect(row).toContainText('waiting for you')
 
-  if (narrow(page)) await showPane(page, 'Requests')
-  else await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: /^Requests/ }).click()
+  await requestsButton(page).click()
   const line = page.getByRole('complementary', { name: 'Pending requests' }).getByRole('listitem').filter({ hasText: text })
   await line.getByRole('button', { name: 'Allow', exact: true }).click()
   await expect(line).toHaveCount(0)
-
+  await closeRequestDialog(page)
   await showPane(page, 'Sessions')
   await expect(row.locator('.session-unseen')).toHaveText('new')
   await row.click()
@@ -205,7 +204,7 @@ test('a failure notice covers no control: not the header, the dock rail, the com
     await showPane(page, 'Sessions')
     await openNewSession(page)
     const moved = (await toast.boundingBox())!
-    const field = (await page.locator('.new-session .folder-field').boundingBox())!
+    const field = (await page.locator('.new-session-dialog .folder-field').boundingBox())!
     expect(moved.y).toBeGreaterThan(field.y + field.height)
   }
 })

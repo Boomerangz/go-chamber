@@ -1,3 +1,4 @@
+import { showChanges } from './pane'
 import { expect, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -28,7 +29,7 @@ test('Native reviews staged changes in a linked session and exchanges feedback t
     const composer = page.getByLabel('Message', { exact: true })
     await composer.fill('Existing implementation draft')
     await composer.blur()
-    if (isMobile) await page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: /^Changes/ }).click()
+    if (isMobile) await showChanges(page)
     else await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: 'Changes' }).click()
     const changes = page.getByRole('region', { name: 'Changes' })
     await changes.getByRole('combobox', { name: 'Change scope' }).selectOption('staged')
@@ -119,7 +120,7 @@ test('Native prepares a review handoff in the implementation chat from the compo
     await send.click()
     await expect(page.getByText('native: native review cancellation probe', { exact: true })).toBeVisible()
     await composer.blur()
-    if (isMobile) await page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: /^Changes/ }).click()
+    if (isMobile) await showChanges(page)
     else await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: 'Changes' }).click()
     await page.getByRole('region', { name: 'Changes' }).getByRole('button', { name: 'Review', exact: true }).click()
     await dialog.getByLabel('Generate handoff from implementation chat').check()

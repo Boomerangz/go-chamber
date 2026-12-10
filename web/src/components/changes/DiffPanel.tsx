@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
-import { ChevronsDownUp, ChevronsUpDown, Copy, Eye, MessageSquarePlus, RefreshCw, WrapText } from 'lucide-react'
+import { ChevronsDownUp, ChevronsUpDown, Copy, Eye, GitBranch, MessageSquarePlus, RefreshCw, WrapText } from 'lucide-react'
 import * as api from '../../lib/api'
+import { basename } from '../../lib/format'
 import { parseDiff, totals, type DiffStat as Counts } from '../../lib/diff'
 import { isTypingTarget } from '../../lib/hotkeys'
 import { usePending } from '../../lib/pending'
@@ -322,6 +323,9 @@ function SessionDiffPanel({ sessionId, scope, onScope, bindScope, onPullRequest 
   const canReview = session?.agent === 'native' && !session.archivedAt && !folderGone && !listError &&
     !session.worktree?.removed && changes?.repository && files.length > 0
 
+  const project = session?.worktree?.repo || changes?.root || session?.cwd
+  const branch = changes?.location ? changes.location.branch : changes?.branch || session?.worktree?.branch
+  const commit = changes?.location?.commit
   if (!sessionId) return <p className="tray-empty">Open a session to see its changes</p>
   return (
     <section ref={panel} className="diff-panel" aria-label="Changes" onKeyDown={onKey} style={headHeight ? ({ '--diff-head-h': `${headHeight}px` } as CSSProperties) : undefined}>
@@ -361,6 +365,11 @@ function SessionDiffPanel({ sessionId, scope, onScope, bindScope, onPullRequest 
             </button>
           )}
         </span>
+        {project && <div className="diff-project">
+          <span title={project}>{basename(project) || project}</span>
+          {branch && <span className="diff-branch" title={branch}><GitBranch {...icon(13)} /><bdi>{branch}</bdi></span>}
+          {!branch && commit && <code title={commit}>{commit.slice(0, 8)}</code>}
+        </div>}
       </header>
       {session?.agent === 'native' && !session.archivedAt && !folderGone && !session.worktree?.removed && (
         <div className="pull-request-entry">

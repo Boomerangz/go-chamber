@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { token } from '../playwright.config'
-import { showAppControls, openNewSession, showPane } from './pane'
+import { openNewSession, showAccounts, showSessionDetails } from './pane'
 
 test('Claude weekly usage expires and a fresh report replaces it', async ({ page }) => {
   // This scenario owns its quota reports. Other tests' turns on the shared
@@ -20,7 +20,7 @@ test('Claude weekly usage expires and a fresh report replaces it', async ({ page
     agent: 'claude', windows: [{ name: 'seven_day', usedPct: usage, resetsAt: reset }],
   }] }))
   await page.goto(`/?token=${token}`)
-  await showPane(page, 'Sessions')
+  await showAccounts(page)
   const summary = page.locator('.quotas-details summary')
   await expect(summary).toContainText('99%')
   await page.clock.fastForward(60_000)
@@ -33,7 +33,7 @@ test('Claude weekly usage expires and a fresh report replaces it', async ({ page
   usage = 2
   reset = new Date(now.getTime() + 7 * 86_400_000).toISOString()
   await page.reload()
-  await showPane(page, 'Sessions')
+  await showAccounts(page)
   await expect(summary).toContainText('2%')
   await expect(summary).not.toContainText('awaiting update')
 })
@@ -49,9 +49,9 @@ test('shows codex quota bars and session usage', async ({ page }) => {
   await page.getByLabel('Message', { exact: true }).fill('hello')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
 
-  await showAppControls(page)
+  await showSessionDetails(page)
   await expect(page.getByLabel('Session usage')).toBeVisible()
-  await showPane(page, 'Sessions')
+  await showAccounts(page)
   const quotas = page.getByLabel('Quotas', { exact: true })
   await expect(quotas).toContainText('5h window')
   await expect(quotas).toContainText('25%')
@@ -68,7 +68,7 @@ test('shows claude quota bars', async ({ page }) => {
   await page.getByLabel('Message', { exact: true }).fill('hi')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.item.assistant').first()).toBeVisible()
-  await showPane(page, 'Sessions')
+  await showAccounts(page)
   await expect(page.getByLabel('Quotas', { exact: true })).toContainText('5h window')
 })
 
@@ -83,6 +83,7 @@ test('the folded quota line reads its reset whole', async ({ page, isMobile }) =
   await page.getByLabel('Message', { exact: true }).fill('hi')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.item.assistant').first()).toBeVisible()
+  await showAccounts(page)
   for (const width of [1440, 1024]) {
     await page.setViewportSize({ width, height: 900 })
     const when = page.locator('.quota-mini .quota-when').first()

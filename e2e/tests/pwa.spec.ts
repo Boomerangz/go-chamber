@@ -1,3 +1,4 @@
+import { openAppMenu } from './pane'
 import { chromium, expect, test } from '@playwright/test'
 import { token } from '../playwright.config'
 
@@ -20,7 +21,7 @@ test('the app is installable and its service worker runs', async ({ page, reques
   await expect(page.getByRole('status', { name: 'online' })).toBeVisible()
   const scope = await page.evaluate(async () => (await navigator.serviceWorker.ready).scope)
   expect(scope).toMatch(/\/$/)
-  await expect(page.getByRole('button', { name: 'Notifications' })).toBeVisible()
+  await expect((await openAppMenu(page)).getByRole('button', { name: 'Notifications' })).toBeVisible()
 })
 
 test('Chrome offers installation in a regular profile', async ({ baseURL }, testInfo) => {

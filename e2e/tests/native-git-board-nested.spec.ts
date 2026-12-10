@@ -1,3 +1,4 @@
+import { chooseAppMenu } from './pane'
 import { expect, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -29,7 +30,7 @@ test('Native browses nested checkouts and opens their activity and diffs in the 
     const session = await created.json()
     await page.goto(`/s/${session.id}?token=${token}`)
     if (isMobile) await page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: /^Sessions/ }).click()
-    await page.getByRole('button', { name: 'Issues & PRs', exact: true }).click()
+    await chooseAppMenu(page, 'Issues & PRs')
     const board = page.getByRole('main', { name: 'Issues & PRs' })
     const repo = board.getByRole('combobox', { name: 'Repository' })
     await expect(repo).toHaveValue('https://github.com/acme/review-example')
@@ -83,7 +84,7 @@ test('Native browses a checkout inside a project folder without its own Git repo
     const session = await created.json()
     await page.goto(`/s/${session.id}?token=${token}`)
     if (isMobile) await page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: /^Sessions/ }).click()
-    await page.getByRole('button', { name: 'Issues & PRs', exact: true }).click()
+    await chooseAppMenu(page, 'Issues & PRs')
     const board = page.getByRole('main', { name: 'Issues & PRs' })
     await board.getByRole('button', { name: 'Issues', exact: true }).click()
     await board.getByRole('region', { name: 'Board results' }).getByRole('button', { name: /GitHub retry issue/ }).click()

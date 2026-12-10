@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { mkdir } from 'node:fs/promises'
 import { token } from '../playwright.config'
-import { showPane } from './pane'
+import { openProjectKnowledge, showPane } from './pane'
 
 test('a project plan groups tasks and completion unlocks its dependent todo', async ({ page }, info) => {
   const cwd = info.outputPath('project')
@@ -14,9 +14,7 @@ test('a project plan groups tasks and completion unlocks its dependent todo', as
   expect(created.ok()).toBe(true)
   const session = await created.json()
   await page.goto(`/s/${session.id}?token=${token}`)
-  await showPane(page, 'Sessions')
-  await page.getByRole('button', { name: 'Project knowledge', exact: true }).click()
-  const knowledge = page.getByRole('dialog', { name: 'Project knowledge' })
+  const knowledge = await openProjectKnowledge(page, cwd)
   const add = async (tab: string, title: string, prepare?: () => Promise<void>) => {
     await knowledge.getByRole('tab', { name: tab, exact: true }).click()
     await knowledge.getByRole('button', { name: 'Add entry' }).click()

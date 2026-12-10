@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { token } from '../playwright.config'
-import { showSessionDetails, showAppControls, openNewSession, showShells } from './pane'
+import { showSessionDetails, openNewSession, showShells, showTerminals } from './pane'
 
 test('names a session and a terminal', async ({ page }, info) => {
   const name = `Release notes ${info.project.name}`
@@ -21,8 +21,7 @@ test('names a session and a terminal', async ({ page }, info) => {
   await page.reload()
   await expect(page.getByRole('heading', { name })).toBeVisible()
 
-  await showAppControls(page)
-  await page.getByRole('radio', { name: /^Terminal/ }).click()
+  await showTerminals(page)
   const panel = page.getByRole('region', { name: 'Terminals' })
   await panel.getByLabel('Terminal folder').fill('/tmp')
   await panel.getByRole('button', { name: 'New terminal' }).click()

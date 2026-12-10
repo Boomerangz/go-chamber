@@ -1,11 +1,14 @@
 import { expect, test } from '@playwright/test'
+import { mkdtempSync, realpathSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { token } from '../playwright.config'
-import { openNewSession, showPane } from './pane'
+import { closeRequestDialog, requestsButton, openNewSession, showPane } from './pane'
 
-async function newSession(page: import('@playwright/test').Page) {
+async function newSession(page: import('@playwright/test').Page, cwd = '/tmp') {
   await page.goto(`/?token=${token}`)
   await openNewSession(page)
-  await page.getByLabel('Working directory').fill('/tmp')
+  await page.getByLabel('Working directory').fill(cwd)
   await page.getByRole('button', { name: 'New session', exact: true }).click()
   await expect(page.getByLabel('Message', { exact: true })).toBeVisible()
 }
@@ -52,17 +55,11 @@ test('approves a permission from the requests tray without opening the session c
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.request-title', { hasText: 'Run command' })).toBeVisible()
 
-  const bar = page.getByRole('navigation', { name: 'Views' })
-  const dock = page.getByRole('toolbar', { name: 'Dock' })
-  // Wait for the page to show one of them: a phone's bar is not there yet
-  // right after the load.
-  await expect(bar.or(dock).first()).toBeVisible()
-  if (await bar.isVisible()) await bar.getByRole('button', { name: /^Requests/ }).click()
-  else await dock.getByRole('button', { name: /^Requests/ }).click()
+  await requestsButton(page).click()
   const line = page.getByRole('complementary', { name: 'Pending requests' }).getByRole('listitem').filter({ hasText: text })
   await line.getByRole('button', { name: 'Allow', exact: true }).click()
   await expect(line).toHaveCount(0)
-
+  await closeRequestDialog(page)
   await showPane(page, 'Chat')
   await expect(page.locator('.item.assistant', { hasText: /approved: run/ })).toBeVisible()
   await expect(page.locator('.request')).toHaveCount(0)
@@ -77,11 +74,7 @@ test('the requests tray shows a long command whole: nothing is clipped out of re
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.request-title', { hasText: 'Run command' })).toBeVisible()
 
-  const bar = page.getByRole('navigation', { name: 'Views' })
-  const dock = page.getByRole('toolbar', { name: 'Dock' })
-  await expect(bar.or(dock).first()).toBeVisible()
-  if (await bar.isVisible()) await bar.getByRole('button', { name: /^Requests/ }).click()
-  else await dock.getByRole('button', { name: /^Requests/ }).click()
+  await requestsButton(page).click()
   const line = page.getByRole('complementary', { name: 'Pending requests' }).getByRole('listitem').filter({ hasText: tailMark })
   const label = line.locator('.request-label')
   await expect(label).toBeVisible()
@@ -113,11 +106,7 @@ test('a plan is reviewed in its session: the tray offers no Allow for what it ca
   const sessionUrl = page.url()
   await expect(page.locator('.request.permission')).toBeVisible()
 
-  const bar = page.getByRole('navigation', { name: 'Views' })
-  const dock = page.getByRole('toolbar', { name: 'Dock' })
-  await expect(bar.or(dock).first()).toBeVisible()
-  if (await bar.isVisible()) await bar.getByRole('button', { name: /^Requests/ }).click()
-  else await dock.getByRole('button', { name: /^Requests/ }).click()
+  await requestsButton(page).click()
   const id = sessionUrl.match(/\/s\/([^/?]+)/)![1]!
   const line = page.getByRole('complementary', { name: 'Pending requests' }).getByRole('listitem').filter({ has: page.locator(`.tray-row[data-key^="${id}/"]`) })
   await expect(line.getByRole('button', { name: 'Review' })).toBeVisible()
@@ -128,15 +117,15 @@ test('a plan is reviewed in its session: the tray offers no Allow for what it ca
   await expect(page.locator('.request.permission')).toBeVisible()
 })
 
-test('in a narrow tray the command has the whole line, not a column beside its kind', async ({ page, isMobile }, info) => {
-  test.skip(isMobile, 'the dock beside the chat is a desktop layout')
-  await page.setViewportSize({ width: 1280, height: 800 })
+test('in the narrow inbox the command has the whole line, not a column beside its kind', async ({ page, isMobile }, info) => {
+  test.skip(!isMobile, 'phones have the narrow inbox')
+  await page.setViewportSize({ width: 390, height: 800 })
   const mark = `wide-${info.repeatEachIndex}-${Date.now()}`
   await newSession(page)
   await page.getByLabel('Message', { exact: true }).fill(`permission: find ./some/rather/long/path/to/a/project -name "*.generated.ts" -newer ./${mark} -delete`)
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.request-title')).toBeVisible()
-  await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: /^Requests/ }).click()
+  await requestsButton(page).click()
   const row = page.getByRole('complementary', { name: 'Pending requests' }).locator('.tray-row').filter({ hasText: mark })
   await expect(row).toBeVisible()
   const share = await row.evaluate((el) => el.querySelector('.request-label')!.getBoundingClientRect().width / el.getBoundingClientRect().width)
@@ -145,7 +134,8 @@ test('in a narrow tray the command has the whole line, not a column beside its k
 
 test('a request answered while another session is open leaves no card behind', async ({ page }, info) => {
   const text = `away ${info.project.name} ${info.repeatEachIndex} ${Date.now()}: please permission`
-  await newSession(page)
+  const cwd = realpathSync(mkdtempSync(path.join(tmpdir(), 'gc-request-cache-')))
+  await newSession(page, cwd)
   await page.getByLabel('Message', { exact: true }).fill(text)
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.request-title', { hasText: 'Run command' })).toBeVisible()
@@ -154,18 +144,15 @@ test('a request answered while another session is open leaves no card behind', a
   // another session, in the same page: the first chat stays remembered
   await showPane(page, 'Sessions')
   await openNewSession(page)
-  await page.getByLabel('Working directory').fill('/tmp')
+  await page.getByLabel('Working directory').fill(cwd)
   await page.getByRole('button', { name: 'New session', exact: true }).click()
   await expect(page).not.toHaveURL(new RegExp(first))
-  const bar = page.getByRole('navigation', { name: 'Views' })
-  const dock = page.getByRole('toolbar', { name: 'Dock' })
-  await expect(bar.or(dock).first()).toBeVisible()
-  if (await bar.isVisible()) await bar.getByRole('button', { name: /^Requests/ }).click()
-  else await dock.getByRole('button', { name: /^Requests/ }).click()
+  await requestsButton(page).click()
   const line = page.getByRole('complementary', { name: 'Pending requests' }).getByRole('listitem').filter({ hasText: text })
   await line.getByRole('button', { name: 'Allow', exact: true }).click()
   await expect(line).toHaveCount(0)
 
+  await closeRequestDialog(page)
   // from here on, no answered request may come back as a card, even briefly
   await page.evaluate(() => {
     const w = window as unknown as { sawCard: boolean }
@@ -188,9 +175,7 @@ test('approves a permission from the requests tray with the keyboard', async ({ 
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.request-title', { hasText: 'Run command' })).toBeVisible()
 
-  const bar = page.getByRole('navigation', { name: 'Views' })
-  if (await bar.isVisible()) await bar.getByRole('button', { name: /^Requests/ }).click()
-  else await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: /^Requests/ }).click()
+  await requestsButton(page).click()
   const line = page.getByRole('complementary', { name: 'Pending requests' }).getByRole('listitem').filter({ hasText: text })
   // Leave space on both sides of the answer controls, including before the grant description.
   expect(await line.locator('.tray-row').evaluate((el) => getComputedStyle(el).borderBottomWidth)).toBe('0px')
@@ -213,17 +198,10 @@ test('approves a permission from the requests tray with the keyboard', async ({ 
   await expect(line).toHaveCount(0)
   // Focus stays in the tray (the next line, or the tray itself), never the page.
   await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('.request-tray, .tray-empty'))).toBe(true)
-
+  await closeRequestDialog(page)
   await showPane(page, 'Chat')
   await expect(page.locator('.item.assistant', { hasText: /approved: run/ })).toBeVisible()
 })
-
-// openTray shows the requests inbox: the pane on phones, the dock on desktop.
-async function openTray(page: import('@playwright/test').Page) {
-  const bar = page.getByRole('navigation', { name: 'Views' })
-  if (await bar.isVisible()) await bar.getByRole('button', { name: /^Requests/ }).click()
-  else await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: /^Requests/ }).click()
-}
 
 test('the requests inbox says it failed to load instead of looking empty', async ({ page }) => {
   let failing = true
@@ -232,8 +210,8 @@ test('the requests inbox says it failed to load instead of looking empty', async
   )
   await page.goto(`/?token=${token}`)
   // Before the tray is opened, the way to it already says it failed.
-  await expect(page.getByRole('button', { name: "Requests: couldn't load" }).filter({ visible: true })).toHaveCount(1)
-  await openTray(page)
+  await expect(requestsButton(page)).toHaveAccessibleName(/couldn't load/)
+  await requestsButton(page).click()
   const failed = page.locator('.load-failed', { hasText: "Couldn't load requests" })
   await expect(failed).toBeVisible()
   await expect(page.getByText('No pending requests')).toHaveCount(0)
@@ -242,7 +220,8 @@ test('the requests inbox says it failed to load instead of looking empty', async
   failing = false
   await failed.getByRole('button', { name: 'Retry' }).click()
   await expect(failed).toHaveCount(0)
-  await expect(page.getByRole('button', { name: "Requests: couldn't load" })).toHaveCount(0)
+  await closeRequestDialog(page)
+  await expect(requestsButton(page)).not.toHaveAccessibleName(/couldn't load/)
 })
 
 test('a tray answer on its way names itself', async ({ page }, info) => {
@@ -258,7 +237,7 @@ test('a tray answer on its way names itself', async ({ page }, info) => {
     await held
     await route.fallback()
   })
-  await openTray(page)
+  await requestsButton(page).click()
   const line = page.getByRole('complementary', { name: 'Pending requests' }).getByRole('listitem').filter({ hasText: text })
   // Deny takes a reason here as on the request's block; nothing is sent before it
   await line.getByRole('button', { name: 'Deny', exact: true }).click()
@@ -268,6 +247,8 @@ test('a tray answer on its way names itself', async ({ page }, info) => {
   await expect(line.getByRole('button', { name: 'Allow', exact: true })).toBeDisabled()
   release()
   await expect(line).toHaveCount(0)
+  await closeRequestDialog(page)
+  await showPane(page, 'Chat')
   // the agent was told why
   await expect(page.locator('.item.assistant', { hasText: 'denied: wrong branch' })).toHaveCount(1)
 })
@@ -287,9 +268,7 @@ test('a turn cut off with a permission open still waits in the inbox', async ({ 
   await page.reload()
   await expect(page.locator('.chat-meta .status')).toHaveText(/waiting for you/)
 
-  const bar = page.getByRole('navigation', { name: 'Views' })
-  if (await bar.isVisible()) await bar.getByRole('button', { name: /^Requests/ }).click()
-  else await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: /^Requests/ }).click()
+  await requestsButton(page).click()
   const line = page.getByRole('complementary', { name: 'Pending requests' }).getByRole('listitem').filter({ hasText: text })
   // It names what the stopped permission asked (the fake runs the message).
   await expect(line.locator('.request-kind')).toHaveText(/interrupted/i)

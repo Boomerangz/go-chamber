@@ -1,3 +1,4 @@
+import { showTerminals } from './pane'
 import { expect, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -29,7 +30,7 @@ test('Ctrl-C stops a flooding command on a slow client, without reconnecting', a
     if (ws.url().includes('/pty')) sockets.push(ws.url())
   })
   await page.goto(`/?token=${token}`)
-  await page.getByRole('radio', { name: /^Terminal/ }).click()
+  await showTerminals(page)
   const panel = page.getByRole('region', { name: 'Terminals' })
   await panel.getByLabel('Terminal folder').fill(dir)
   await panel.getByRole('button', { name: 'New terminal' }).click()

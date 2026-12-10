@@ -14,8 +14,15 @@ test('picks a session folder with the folder picker', async ({ page }) => {
 
   await page.goto(`/?token=${token}`)
   await openNewSession(page)
-  await page.getByRole('button', { name: 'Browse' }).first().click()
+  const creation = page.getByRole('dialog', { name: 'New session', exact: true })
+  const browse = creation.getByRole('button', { name: 'Browse' })
   const picker = page.getByRole('dialog', { name: 'Choose a folder' })
+  await browse.click()
+  await expect(picker).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(picker).toHaveCount(0)
+  await expect(browse).toBeFocused()
+  await browse.click()
   // Parallel projects share the server, so recent-folder chips may repeat names.
   const list = picker.locator('.folder-list')
   await picker.getByLabel('Filter folders').fill(root)

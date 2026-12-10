@@ -36,7 +36,7 @@ test('a worktree header keeps its branch and its title readable beside a dock', 
   await page.request.post(`/api/sessions/${id}/messages`, { headers, data: { text: 'Fix flaky tests in CI' } })
   await page.goto(`/s/${id}?token=${token}`)
   await expect(page.locator('.chat-heading h2')).toHaveText('Fix flaky tests in CI')
-  await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: /^Terminal/ }).click()
+  await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: /^(?:Session terminal|Terminal)\b/ }).click()
   await expect(page.locator('.layout[data-dock="terminal"]')).toBeVisible()
   const branch = page.locator('.chat-header .session-branch')
   await expect(branch).toHaveText(`feature-x-${info.project.name}`)

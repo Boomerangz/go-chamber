@@ -3,14 +3,14 @@ import { execFileSync } from 'node:child_process'
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { token } from '../playwright.config'
-import { showPane } from './pane'
+import { showPane, chooseAppMenu } from './pane'
 
 test('a scheduled task can run now without consuming its next occurrence', async ({ page }, info) => {
   const headers = { Authorization: `Bearer ${token}` }
   const name = `Morning scheduled probe ${info.project.name}`
   await page.goto(`/?token=${token}`)
   await showPane(page, 'Sessions')
-  await page.getByRole('button', { name: 'Scheduled tasks', exact: true }).click()
+  await chooseAppMenu(page, 'Scheduled tasks')
   const dialog = page.getByRole('dialog', { name: 'Scheduled tasks' })
   await dialog.getByRole('button', { name: 'New task', exact: true }).click()
   await dialog.getByLabel('Name', { exact: true }).fill(name)
@@ -38,7 +38,7 @@ test('a scheduled task can run now without consuming its next occurrence', async
   expect(snapshot).toMatchObject({ agent: 'native', title: name, chatWorkspace: session })
   await page.reload()
   await showPane(page, 'Sessions')
-  await page.getByRole('button', { name: 'Scheduled tasks', exact: true }).click()
+  await chooseAppMenu(page, 'Scheduled tasks')
   await row.getByRole('button', { name: 'Runs', exact: true }).click()
   await expect(dialog.getByText('Complete', { exact: true })).toBeVisible()
 })
@@ -57,7 +57,7 @@ test('a scheduled message waits for a busy existing Native session and tracks it
   expect(busy.ok()).toBe(true)
 
   await showPane(page, 'Sessions')
-  await page.getByRole('button', { name: 'Scheduled tasks', exact: true }).click()
+  await chooseAppMenu(page, 'Scheduled tasks')
   const dialog = page.getByRole('dialog', { name: 'Scheduled tasks' })
   await dialog.getByRole('button', { name: 'New task' }).click()
   const name = `Scheduled follow-up ${info.project.name}`
@@ -109,7 +109,7 @@ test('scheduled runs create separate worktrees from the selected base branch', a
 
   await page.goto(`/?token=${token}`)
   await showPane(page, 'Sessions')
-  await page.getByRole('button', { name: 'Scheduled tasks', exact: true }).click()
+  await chooseAppMenu(page, 'Scheduled tasks')
   const dialog = page.getByRole('dialog', { name: 'Scheduled tasks' })
   await dialog.getByRole('button', { name: 'New task' }).click()
   const name = `Scheduled worktree ${info.project.name}`
@@ -153,7 +153,7 @@ test('scheduled cleanup removes an opted-in clean checkout and retains a checkou
 
   await page.goto(`/?token=${token}`)
   await showPane(page, 'Sessions')
-  await page.getByRole('button', { name: 'Scheduled tasks', exact: true }).click()
+  await chooseAppMenu(page, 'Scheduled tasks')
   const dialog = page.getByRole('dialog', { name: 'Scheduled tasks' })
   await dialog.getByRole('button', { name: 'New task' }).click()
   const name = `Scheduled cleanup ${info.project.name}`
@@ -207,7 +207,7 @@ test('a scheduled model override keeps the existing Native session defaults', as
   await expect(page.getByText('native: seed the existing conversation', { exact: true })).toBeVisible()
 
   await showPane(page, 'Sessions')
-  await page.getByRole('button', { name: 'Scheduled tasks', exact: true }).click()
+  await chooseAppMenu(page, 'Scheduled tasks')
   const dialog = page.getByRole('dialog', { name: 'Scheduled tasks' })
   await dialog.getByRole('button', { name: 'New task' }).click()
   const name = `Scheduled model ${info.project.name}`
@@ -258,7 +258,7 @@ test('cron expressions are validated and saved with a time zone', async ({ page 
   const name = `Cron schedule ${info.project.name}`
   await page.goto(`/?token=${token}`)
   await showPane(page, 'Sessions')
-  await page.getByRole('button', { name: 'Scheduled tasks', exact: true }).click()
+  await chooseAppMenu(page, 'Scheduled tasks')
   const dialog = page.getByRole('dialog', { name: 'Scheduled tasks' })
   await dialog.getByRole('button', { name: 'New task' }).click()
   await dialog.getByLabel('Name', { exact: true }).fill(name)
@@ -278,7 +278,7 @@ test('cron expressions are validated and saved with a time zone', async ({ page 
   await expect(row).toContainText('Next run')
   await page.reload()
   await showPane(page, 'Sessions')
-  await page.getByRole('button', { name: 'Scheduled tasks', exact: true }).click()
+  await chooseAppMenu(page, 'Scheduled tasks')
   await row.getByRole('button', { name: 'Edit', exact: true }).click()
   await expect(dialog.getByLabel('Cron expression')).toHaveValue('17 0 9 L * ?')
   await expect(dialog.getByLabel('Time zone')).toHaveValue('Europe/Paris')
@@ -296,7 +296,7 @@ test('project loops are imported, enabled, edited and run in the browser', async
 
   await page.goto(`/?token=${token}`)
   await showPane(page, 'Sessions')
-  await page.getByRole('button', { name: 'Scheduled tasks', exact: true }).click()
+  await chooseAppMenu(page, 'Scheduled tasks')
   const dialog = page.getByRole('dialog', { name: 'Scheduled tasks' })
   await dialog.getByLabel('Loop project folder').fill(project, { timeout: 3_000 })
   await dialog.getByRole('button', { name: 'Sync loops' }).click({ timeout: 3_000 })
@@ -318,7 +318,7 @@ test('project loops are imported, enabled, edited and run in the browser', async
   await renamed.getByRole('button', { name: 'Open run' }).click()
   await expect(page.getByText('native: write a digest of the project', { exact: true })).toBeVisible()
   await showPane(page, 'Sessions')
-  await page.getByRole('button', { name: 'Scheduled tasks', exact: true }).click()
+  await chooseAppMenu(page, 'Scheduled tasks')
   page.once('dialog', (confirmation) => confirmation.accept())
   await renamed.getByRole('button', { name: 'Delete', exact: true }).click()
   await expect(renamed).toHaveCount(0)

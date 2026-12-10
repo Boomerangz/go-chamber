@@ -74,8 +74,8 @@ export default function TerminalPanel({ sessionId }: { sessionId: string | null 
   return (
     <section className="terminals panel" aria-label="Terminals">
       <header className="dock-header">
-        <h2 className="section-title">Terminals</h2>
-        <button type="button" className="btn btn-ghost btn-icon" aria-label="Open in terminal mode" title="Open in terminal mode" onClick={() => setMode('terminal')}>
+        <h2 className="section-title">{sessionId ? 'Session terminal' : 'Terminals'}</h2>
+        <button type="button" className="btn btn-ghost btn-icon" aria-label="Open in terminal mode" title="Open Terminals" onClick={() => setMode('terminal')}>
           <Maximize2 {...icon(14)} />
         </button>
       </header>

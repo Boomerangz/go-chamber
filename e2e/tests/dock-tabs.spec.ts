@@ -27,7 +27,7 @@ test('the dock fits its terminal tabs before it clips one', async ({ page, isMob
   const { id } = (await r.json()) as { id: string }
   await page.setViewportSize({ width: 1100, height: 800 })
   await page.goto(`/s/${id}?token=${token}`)
-  await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: /^Terminal/ }).click()
+  await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: /^(?:Session terminal|Terminal)\b/ }).click()
   const panel = page.getByRole('region', { name: 'Terminals' })
   const add = panel.getByRole('button', { name: 'New terminal in session folder' })
   await add.click()

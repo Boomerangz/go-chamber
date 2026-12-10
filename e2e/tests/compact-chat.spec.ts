@@ -21,20 +21,21 @@ for (const width of [320, 390, 430]) {
     await expect(page.locator('.topbar')).toBeHidden()
     const navigation = page.getByRole('navigation', { name: 'Views' })
     expect((await navigation.boundingBox())!.height).toBeLessThanOrEqual(45)
-    for (const name of ['Sessions', 'Requests', 'Changes']) {
+    for (const name of ['Sessions', 'Chat', 'Requests', 'More']) {
       const button = navigation.getByRole('button', { name: new RegExp(`^${name}`) })
       expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     }
     await expect(header.locator('.status')).toBeVisible()
     await page.getByRole('button', { name: 'Session details' }).click()
-    await expect(page.getByRole('radiogroup', { name: 'Mode' })).toBeVisible()
+    await expect(page.locator('.topbar .mode-switch')).toBeHidden()
+    await expect(page.getByRole('button', { name: 'Changes', exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Rename session' })).toBeVisible()
     await expect(page.getByRole('button', { name: /^Model:/ })).toBeVisible()
     await page.getByRole('button', { name: 'Session details' }).click()
     await navigation.getByRole('button', { name: /^Sessions/ }).click()
     await expect(page.locator('.sidebar')).toBeVisible()
     await expect(page.getByLabel('Message', { exact: true })).toBeHidden()
-    await expect(page.getByRole('radiogroup', { name: 'Mode' })).toBeVisible()
+    await expect(page.locator('.topbar .mode-switch')).toBeHidden()
   })
 }
 

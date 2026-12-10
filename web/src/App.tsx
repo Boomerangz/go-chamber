@@ -1,25 +1,25 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { ServerPage, ServerSummary } from './components/server/ServerMonitor'
+import { ServerPage } from './components/server/ServerMonitor'
 import { useServerMetrics } from './components/server/useServerMetrics'
 import { monitorBrowser } from './lib/diagnostics'
+import { useCLIs } from './lib/clis'
 import DiffPanel from './components/changes/DiffPanel'
 import { ContextPanel } from './components/chat/NativeContext'
 import Chat from './components/chat/Chat'
 import EmptyChat from './components/chat/EmptyChat'
-import NotifyToggle from './components/notify/NotifyToggle'
-import SoundToggle from './components/notify/SoundToggle'
 import RequestTray from './components/requests/RequestTray'
 import Sidebar from './components/sessions/Sidebar'
-import { DockRail, DockSplitter, HealthStatus, ModeSwitch, PaneBar, ShowSessions, SidebarSplitter, SignOut } from './components/shell/Shell'
+import { DockFrame, HealthStatus, ModeSwitch, PaneBar, RequestsButton, ShowSessions, SidebarSplitter } from './components/shell/Shell'
 import { useSidebarShown } from './components/shell/sidebarShown'
 import Notices from './components/shell/Notices'
 import UpdateBanner from './components/shell/UpdateBanner'
 import Hotkeys from './components/shell/Hotkeys'
-import AttentionWindow, { AttentionPanel } from './components/shell/AttentionWindow'
-import { openShortcuts } from './components/shell/overlay'
+import { AttentionPanel } from './components/shell/AttentionWindow'
+import AppMenu from './components/shell/AppMenu'
+import { openAppMenu } from './components/shell/overlay'
 import { toggleOverview } from './lib/overview'
 import { useRouteSync } from './components/shell/routeSync'
-import { Focus } from 'lucide-react'
+import { Ellipsis, Focus } from 'lucide-react'
 import OverviewToggle from './components/shell/OverviewToggle'
 import { icon } from './components/icon'
 import { LoadingLine } from './components/ui/Loading'
@@ -32,7 +32,7 @@ import { sessionTitle } from './lib/sessions'
 import { attentionTitle } from './lib/title'
 import { unseenCount } from './lib/visits'
 import { useWaitingCount } from './lib/waiting'
-import { hasNativeSession, hasProjectSession, settleRestoredDock, useLayoutStore, useLayoutVars, visibleDock } from './stores/layout'
+import { hasNativeSession, hasProjectSession, useLayoutStore, useLayoutVars, visibleDock } from './stores/layout'
 import { useSessionStore } from './stores/session'
 import { followSessions, useTerminalStore } from './stores/terminals'
 
@@ -43,7 +43,6 @@ const TerminalWorkspace = lazy(() => import('./components/terminal/TerminalWorks
 
 export default function App() {
   const [health, retryHealth] = useHealth()
-  const serverMetrics = useServerMetrics(health === 'online')
   const sessions = useSessionStore((s) => s.sessions)
   const activeId = useSessionStore((s) => s.activeId)
   const hasNative = useSessionStore(hasNativeSession)
@@ -53,16 +52,16 @@ export default function App() {
   const loadRequests = useSessionStore((s) => s.loadRequests)
   const loadQuotas = useSessionStore((s) => s.loadQuotas)
   const connect = useSessionStore((s) => s.connect)
-  const createSession = useSessionStore((s) => s.createSession)
   const mode = useLayoutStore((s) => s.mode)
+  const serverMetrics = useServerMetrics(health === 'online' && mode === 'server')
   const focus = useLayoutStore((s) => s.focus)
   const toggleFocus = useLayoutStore((s) => s.toggleFocus)
-  const pending = useWaitingCount()
   const chosenDock = useLayoutStore((s) => s.dock)
-  const dock = visibleDock({ dock: chosenDock, focus }, pending, hasProject, hasNative)
+  const dock = visibleDock({ dock: chosenDock, focus }, hasProject, hasNative)
   const sidebar = useSidebarShown()
   const layoutVars = useLayoutVars(dock)
   const loadTerminals = useTerminalStore((s) => s.load)
+  const loadCLIs = useCLIs((s) => s.load)
 
   useAttentionTitle()
   usePresenceSession()
@@ -71,12 +70,13 @@ export default function App() {
   useEffect(() => {
     if (health === 'online') {
       void loadSessions()
-      void loadRequests().then(() => settleRestoredDock(useSessionStore.getState().pendingRequests.length))
+      void loadRequests()
       void loadQuotas()
       void loadTerminals()
+      void loadCLIs()
       connect()
     }
-  }, [health, loadSessions, loadRequests, loadQuotas, loadTerminals, connect])
+  }, [health, loadSessions, loadRequests, loadQuotas, loadTerminals, loadCLIs, connect])
 
   useEffect(() => monitorBrowser(), [])
   useEffect(() => followSessions(), [])
@@ -84,46 +84,37 @@ export default function App() {
   useRouteSync(health === 'online')
 
   return (
-    <div className="app" data-chat={health === 'online' && mode === 'agents' && pane === 'chat' && activeId ? true : undefined}>
+    <div className="app" data-online={health === 'online' || undefined}
+      data-chat={health === 'online' && mode === 'agents' && pane === 'chat' && activeId ? true : undefined}>
       <header className="topbar">
         <div className="brand">
           <h1>DSX</h1>
           {health === 'online' && pane !== 'issues' && <ShowSessions />}
         </div>
-        {health === 'online' && <ModeSwitch />}
+        {health === 'online' && <nav className="app-navigation" aria-label="Application">
+          <OverviewToggle pressed={mode === 'agents' && pane === 'overview'} onClick={toggleOverview} />
+          <ModeSwitch />
+        </nav>}
         <div className="topbar-end">
-          {health === 'online' && <ServerSummary state={serverMetrics} />}
           <HealthStatus health={health} />
+          {health === 'online' && <RequestsButton />}
           {health === 'online' && mode === 'agents' && pane !== 'overview' && pane !== 'issues' && (
             <button
               type="button"
               className="btn btn-ghost focus-toggle"
               aria-pressed={focus}
-              title={focus ? 'Show sessions and dock (f)' : 'Only the chat, until an agent needs you (f)'}
+              title={focus ? 'Show sessions and dock (f)' : 'Only the chat (f)'}
               onClick={toggleFocus}
             >
               <Focus {...icon(16)} className="icon bar-icon" />
               <span className="bar-label">Focus</span>
             </button>
           )}
-          {health === 'online' && <OverviewToggle pressed={mode === 'agents' && pane === 'overview'} onClick={toggleOverview} />}
-          {health === 'online' && <AttentionWindow />}
-          {health === 'online' && <span className="bar-rule" aria-hidden="true" />}
-          {health === 'online' && <NotifyToggle />}
-          {health === 'online' && <SoundToggle />}
-          {health === 'online' && <span className="bar-rule" aria-hidden="true" />}
           {health === 'online' && (
-            <button
-              type="button"
-              className="btn btn-ghost btn-icon shortcuts-help"
-              aria-label="Keyboard shortcuts"
-              title="Keyboard shortcuts (?)"
-              onClick={openShortcuts}
-            >
-              ?
+            <button type="button" className="btn btn-ghost app-menu-open" aria-label="App menu" aria-haspopup="dialog" onClick={openAppMenu}>
+              <Ellipsis {...icon(16)} /> Menu
             </button>
           )}
-          {health === 'online' && <SignOut className="signout" />}
         </div>
       </header>
       {health === 'online' && <UpdateBanner />}
@@ -161,19 +152,16 @@ export default function App() {
         </main>
       )}
       {health === 'online' && mode === 'agents' && (
-        <>
-          {pane === 'issues' ? <Suspense fallback={<LoadingLine>loading issues and pull requests…</LoadingLine>}><GitBoard /></Suspense>
-            : pane === 'overview' ? <AttentionPanel standalone /> : <div className="layout" data-pane={pane} data-dock={dock ?? 'closed'} data-focus={focus ? 'on' : undefined} data-sidebar={sidebar ? undefined : 'off'} style={layoutVars}>
-            <Sidebar sessions={sessions} onCreate={(agent, cwd, branch, existing) => (existing ? createSession(agent, cwd, branch, true, true) : createSession(agent, cwd, branch, true))} />
+        pane === 'issues' ? <Suspense fallback={<LoadingLine>loading issues and pull requests…</LoadingLine>}><GitBoard /></Suspense>
+            : pane === 'overview' ? <AttentionPanel standalone />
+          : <div className="layout" data-pane={pane} data-dock={dock ?? 'closed'} data-focus={focus ? 'on' : undefined} data-sidebar={sidebar ? undefined : 'off'} style={layoutVars}>
+            <Sidebar />
             <SidebarSplitter />
             {activeId ? <Chat key={activeId} /> : <EmptyChat />}
-            <div className="dock">
-              {dock && <DockSplitter dock={dock} />}
+            <DockFrame dock={dock}>
               {dock && (
                 <div className="dock-body">
-                  {dock === 'requests' ? (
-                    <RequestTray />
-                  ) : dock === 'changes' ? (
+                  {dock === 'changes' ? (
                     <DiffPanel key={activeId} sessionId={activeId} />
                   ) : dock === 'context' ? (
                     <ContextPanel />
@@ -182,17 +170,14 @@ export default function App() {
                   )}
                 </div>
               )}
-              <DockRail />
-            </div>
+            </DockFrame>
             <div className="requests-pane">{pane === 'requests' && <RequestTray />}</div>
             <div className="changes-pane">{pane === 'changes' && <DiffPanel key={activeId} sessionId={activeId} />}</div>
             <div className="context-pane">{pane === 'context' && <ContextPanel mobile />}</div>
-          </div>}
-          {pane !== 'issues' && <PaneBar />}
-        </>
+          </div>
       )}
       <Notices />
-      {health === 'online' && <Hotkeys />}
+      {health === 'online' && <><PaneBar /><AppMenu /><Hotkeys /></>}
     </div>
   )
 }

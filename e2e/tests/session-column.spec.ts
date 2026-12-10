@@ -1,3 +1,4 @@
+import { showAccounts } from './pane'
 import { expect, test } from '@playwright/test'
 import { token } from '../playwright.config'
 
@@ -19,7 +20,8 @@ for (const size of [{ width: 1920, height: 1080 }, { width: 1280, height: 720 },
       return b!.height / s!.height
     }
     expect(await room()).toBeGreaterThan(0.5)
-    await page.getByRole('button', { name: 'Accounts', exact: true }).click()
+    await showAccounts(page)
+    await page.keyboard.press('Escape')
     await expect.poll(() => body.evaluate((el) => getComputedStyle(el).overflowY)).toBe('auto')
     expect(await room()).toBeGreaterThan(0.5)
     const group = page.getByRole('region', { name: 'Project column', exact: true })
@@ -42,7 +44,7 @@ for (const size of [{ width: 1920, height: 1080 }, { width: 1280, height: 720 },
     await toggle.click()
     await expect(rows.locator('button.session')).toHaveCount(5)
     expect(await sidebar.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1)
-    await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeInViewport()
+    await expect(page.getByRole('button', { name: 'App menu', exact: true })).toBeInViewport()
   })
 }
 

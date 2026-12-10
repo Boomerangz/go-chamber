@@ -2,21 +2,22 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNow } from '../../lib/now'
 import type { Health } from '../../lib/api'
 import { useRequestsFailure, useWaitingCount } from '../../lib/waiting'
-import { Activity, ChevronsRight, LogOut, FileDiff, Gauge, Inbox, List, MessageSquareText, Server, SquareTerminal } from 'lucide-react'
+import { ChevronsRight, Ellipsis, LogOut, FileDiff, Gauge, Inbox, List, MessageSquareText, SquareTerminal, X } from 'lucide-react'
 import { icon } from '../icon'
 import { radioKey } from '../../lib/radio'
-import { DOCK_MAX, DOCK_MIN, SIDEBAR_MAX, SIDEBAR_MIN, hasNativeSession, hasProjectSession, useLayoutStore, visibleDock, type DockTab, type Mode } from '../../stores/layout'
+import { canOverlayChat, CROWDED, DOCK_MAX, DOCK_MIN, SIDEBAR_MAX, SIDEBAR_MIN, hasNativeSession, hasProjectSession, useLayoutStore, visibleDock, type Dock, type DockTab, type Mode } from '../../stores/layout'
+import { useMedia } from '../chat/useMedia'
 import { useSidebarShown } from './sidebarShown'
 import { formatCombo } from '../../lib/hotkeys'
 import { useSessionStore, type Pane } from '../../stores/session'
 import { useTerminalStore } from '../../stores/terminals'
 import { leaveOverview } from '../../lib/overview'
+import { openAppMenu, openRequests } from './overlay'
+import { openWorkspacePane } from './routeSync'
 
-const modes: { id: Mode; label: string; glyph: ReactNode }[] = [
-  { id: 'agents', label: 'Agents', glyph: <MessageSquareText {...icon(16)} className="mode-glyph" /> },
-  { id: 'terminal', label: 'Terminal', glyph: <SquareTerminal {...icon(16)} className="mode-glyph" /> },
-  { id: 'diagnostics', label: 'Diagnostics', glyph: <Activity {...icon(16)} className="mode-glyph" /> },
-  { id: 'server', label: 'Server', glyph: <Server {...icon(16)} className="mode-glyph" /> },
+const modes: { id: Mode; label: string }[] = [
+  { id: 'agents', label: 'Workspace' },
+  { id: 'terminal', label: 'Terminals' },
 ]
 
 // step finds where an arrow, Home or End moves among n items from at, or
@@ -33,15 +34,10 @@ function step(key: string, at: number, n: number): number | null {
 // radio group it is one tab stop; the arrows choose the mode.
 export function ModeSwitch() {
   const mode = useLayoutStore((s) => s.mode)
+  const pane = useSessionStore((s) => s.pane)
   const setMode = useLayoutStore((s) => s.setMode)
   const running = useTerminalStore((s) => s.terminals.filter((t) => t.status === 'running').length)
-  // What waits for the owner shows on the Agents tab while another mode
-  // hides the rail and the sidebar.
-  const pending = useWaitingCount()
-  const waiting = mode !== 'agents' ? pending : 0
-  const failure = useRequestsFailure()
-  const unknown = mode !== 'agents' && failure !== null
-  // Agents is the workspace: choosing it leaves the Overview too.
+  const current = mode === 'agents' && (pane === 'overview' || pane === 'issues') ? null : mode
   const chooseMode = (id: Mode) => {
     setMode(id)
     if (id === 'agents') {
@@ -62,22 +58,12 @@ export function ModeSwitch() {
           key={m.id}
           type="button"
           role="radio"
-          aria-checked={mode === m.id}
-          tabIndex={mode === m.id ? 0 : -1}
-          title={`${m.label} (${i + 1})${m.id === 'agents' && unknown ? ` · requests couldn't load: ${failure}` : m.id === 'agents' && waiting > 0 ? ` · ${waiting} waiting for you` : ''}`}
+          aria-checked={current === m.id}
+          tabIndex={current === m.id || (current !== 'terminal' && current !== 'agents' && i === 0) ? 0 : -1}
+          title={`${m.label} (${i + 1})`}
           onClick={() => chooseMode(m.id)}
         >
-          {m.glyph}<span className="mode-label">{m.label}</span>
-          {m.id === 'agents' && unknown && (
-            <span className="badge failed" aria-hidden="true">
-              !
-            </span>
-          )}
-          {m.id === 'agents' && !unknown && waiting > 0 && (
-            <span className="badge" aria-hidden="true">
-              {waiting}
-            </span>
-          )}
+          <span className="mode-label">{m.label}</span>
           {m.id === 'terminal' && running > 0 && <span className="count">{running}</span>}
         </button>
       ))}
@@ -91,24 +77,55 @@ function focusDock() {
   body?.querySelector<HTMLElement>('button:not([disabled]), input, select, textarea, a[href], [tabindex="0"]')?.focus()
 }
 
-// DockRail is the collapsed dock: one button per tab, with counts.
-export function DockRail() {
+export function RequestsButton() {
+  const pending = useWaitingCount()
+  const failure = useRequestsFailure()
+  const label = failure !== null ? "Needs attention: couldn't load requests" : pending > 0 ? `Needs attention ${pending}` : 'Needs attention'
+  return (
+    <button type="button" className="btn btn-ghost topbar-requests"
+      aria-label={label} title={failure !== null ? `Couldn't load requests: ${failure}` : 'Open requests from all sessions'}
+      aria-haspopup="dialog" onClick={openRequests}>
+      <Inbox {...icon(16)} />
+      <span className="topbar-requests-label">Needs attention</span>
+      {failure !== null ? <span className="badge failed" aria-hidden="true">!</span>
+        : pending > 0 ? <span className="badge" aria-hidden="true">{pending}</span> : null}
+    </button>
+  )
+}
+
+export function DockFrame({ dock, children }: { dock: Dock; children: ReactNode }) {
+  const crowded = useMedia(CROWDED)
+  const overlay = crowded && canOverlayChat(dock)
+  return (
+    <div className="dock" data-overlay={overlay || undefined} onKeyDown={(event) => {
+      if (!dock || !overlay || event.key !== 'Escape' || event.defaultPrevented ||
+        (event.target instanceof Element && event.target.closest('dialog[open]'))) return
+      event.preventDefault()
+      useLayoutStore.getState().toggleDock(dock)
+      event.currentTarget.querySelector<HTMLElement>(`[data-rail="${dock}"]`)?.focus({ preventScroll: true })
+    }}>
+      {dock && <DockSplitter dock={dock} overlay={overlay} />}
+      {children}
+      <DockRail overlay={overlay} />
+    </div>
+  )
+}
+
+// DockRail shows the session tools and closes the active panel.
+export function DockRail({ overlay = false }: { overlay?: boolean }) {
   const chosen = useLayoutStore((s) => s.dock)
   const focus = useLayoutStore((s) => s.focus)
   const toggleDock = useLayoutStore((s) => s.toggleDock)
-  const pending = useWaitingCount()
   const hasSession = useSessionStore((s) => Boolean(s.activeId))
   const hasProject = useSessionStore(hasProjectSession)
   const hasNative = useSessionStore(hasNativeSession)
   const running = useTerminalStore((s) => s.terminals.filter((t) => t.status === 'running').length)
-  const failure = useRequestsFailure()
   // Pressed is what is on screen, not what was last chosen.
-  const dock = visibleDock({ dock: chosen, focus }, pending, hasProject, hasNative)
+  const dock = visibleDock({ dock: chosen, focus }, hasProject, hasNative)
   // A toolbar is one tab stop; the arrows move between its buttons.
   const [current, setCurrent] = useState<string | null>(null)
   const tabs = [
-    { id: 'requests' as const, label: 'Requests', icon: <Inbox {...icon(16)} />, count: pending, key: '', off: '' },
-    { id: 'terminal' as const, label: 'Terminal', icon: <SquareTerminal {...icon(16)} />, count: running, key: 't', off: '' },
+    { id: 'terminal' as const, label: hasSession ? 'Session terminal' : 'Terminal', icon: <SquareTerminal {...icon(16)} />, count: running, key: 't', off: '' },
     ...(!hasSession || hasProject ? [{ id: 'changes' as const, label: 'Changes', icon: <FileDiff {...icon(16)} />, count: 0, key: 'd', off: hasProject ? '' : 'Open a session to see its changes' }] : []),
     ...(hasNative ? [{ id: 'context' as const, label: 'Context', icon: <Gauge {...icon(16)} />, count: 0, key: '', off: '' }] : []),
   ]
@@ -130,17 +147,15 @@ export function DockRail() {
         rail.current?.querySelector<HTMLElement>(`[data-rail="${ids[at]}"]`)?.focus()
       }}
     >
-      {tabs.map((t) => {
-        const failed = t.id === 'requests' && failure !== null
-        return (
+      {tabs.map((t) => (
         <button
           key={t.id}
           type="button"
           data-rail={t.id}
           className={`rail-btn rail-${t.id}`}
           aria-pressed={dock === t.id}
-          aria-label={failed ? `${t.label}: couldn't load` : t.count > 0 ? `${t.label} ${t.count}` : t.label}
-          title={failed ? `Couldn't load requests: ${failure}` : t.off || (t.key ? `${t.label} (${t.key})` : t.label)}
+          aria-label={t.count > 0 ? `${t.label} ${t.count}` : t.label}
+          title={t.off || (t.key ? `${t.label} (${t.key})` : t.label)}
           disabled={Boolean(t.off)}
           tabIndex={stop === t.id ? 0 : -1}
           onFocus={() => setCurrent(t.id)}
@@ -152,27 +167,17 @@ export function DockRail() {
           }}
         >
           {t.icon}
-          {failed ? (
-            <span className="rail-count failed" aria-hidden="true">
-              !
-            </span>
-          ) : (
-            t.count > 0 && (
-              <span className="rail-count" aria-hidden="true">
-                {t.count}
-              </span>
-            )
-          )}
+          <span className="rail-label">{t.label}</span>
+          {t.count > 0 && <span className="rail-count" aria-hidden="true">{t.count}</span>}
         </button>
-        )
-      })}
+      ))}
       {dock && !focus && (
         <button
           type="button"
           data-rail="collapse"
           className="rail-btn rail-collapse"
-          aria-label="Collapse dock"
-          title="Collapse"
+          aria-label={overlay ? 'Close panel' : 'Collapse dock'}
+          title={overlay ? 'Close panel (Esc)' : 'Collapse'}
           tabIndex={stop === 'collapse' ? 0 : -1}
           onFocus={() => setCurrent('collapse')}
           onClick={() => {
@@ -182,7 +187,7 @@ export function DockRail() {
             rail.current?.querySelector<HTMLElement>(`[data-rail="${dock}"]`)?.focus()
           }}
         >
-          <ChevronsRight {...icon(16)} />
+          {overlay ? <><X {...icon(16)} /><span className="rail-label">Close</span></> : <ChevronsRight {...icon(16)} />}
         </button>
       )}
     </div>
@@ -258,14 +263,14 @@ const windowWidth = (fallback: number) => (typeof window === 'undefined' ? fallb
 
 
 // DockSplitter sits on the open dock's left edge.
-export function DockSplitter({ dock }: { dock: DockTab }) {
+export function DockSplitter({ dock, overlay = false }: { dock: DockTab; overlay?: boolean }) {
   const width = useLayoutStore((s) => s.widths[dock])
   const shown = useSidebarShown()
   const sidebar = useLayoutStore((s) => (shown ? s.sidebarWidth ?? 300 : 0))
   const setDockWidth = useLayoutStore((s) => s.setDockWidth)
   const ref = useRef<HTMLSpanElement>(null)
   const measure = () => widthOf(ref.current?.closest('.dock'))
-  const max = Math.max(DOCK_MIN, Math.min(DOCK_MAX, windowWidth(DOCK_MAX) - sidebar - CHAT_MIN))
+  const max = Math.max(DOCK_MIN, Math.min(DOCK_MAX, windowWidth(DOCK_MAX) - sidebar - (overlay ? 0 : CHAT_MIN)))
   return (
     <span ref={ref} className="splitter-anchor">
       <Splitter
@@ -340,7 +345,7 @@ export function SidebarSplitter() {
   }
   const measure = () => widthOf(ref.current?.parentElement?.querySelector(':scope > .sidebar'))
   // The chat keeps its room beside the dock (or its rail) however wide the list is dragged.
-  const dock = widthOf(typeof document === 'undefined' ? null : document.querySelector('.layout > .dock'))
+  const dock = widthOf(typeof document === 'undefined' ? null : document.querySelector('.layout > .dock[data-overlay] .dock-rail, .layout > .dock:not([data-overlay])'))
   const max = Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, windowWidth(SIDEBAR_MAX) - dock - CHAT_MIN))
   return (
     <span ref={ref} className="splitter-anchor">
@@ -360,31 +365,31 @@ export function SidebarSplitter() {
 }
 
 const panes: { id: Pane; label: string; icon: ReactNode }[] = [
-  { id: 'overview', label: 'Overview', icon: <Activity {...icon(18)} /> },
   { id: 'sessions', label: 'Sessions', icon: <List {...icon(18)} /> },
   { id: 'chat', label: 'Chat', icon: <MessageSquareText {...icon(18)} /> },
   { id: 'requests', label: 'Requests', icon: <Inbox {...icon(18)} /> },
-  { id: 'changes', label: 'Changes', icon: <FileDiff {...icon(18)} /> },
 ]
 
 // PaneBar switches views on narrow screens; hidden on desktop by CSS.
 export function PaneBar() {
   const pane = useSessionStore((s) => s.pane)
-  const setPane = useSessionStore((s) => s.setPane)
-  const standalone = useSessionStore((s) => s.sessions.some((session) => session.id === s.activeId && session.chatWorkspace))
+  const mode = useLayoutStore((s) => s.mode)
   const pending = useWaitingCount()
   const failure = useRequestsFailure()
   return (
     <nav className="panebar" aria-label="Views">
-      {panes.filter((p) => !standalone || p.id !== 'changes').map((p) => {
+      {panes.map((p) => {
         const failed = p.id === 'requests' && failure !== null
         return (
           <button
             key={p.id}
-            aria-pressed={pane === p.id}
+            aria-pressed={mode === 'agents' && (pane === p.id || (p.id === 'chat' && (pane === 'changes' || pane === 'context')))}
             aria-label={failed ? `${p.label}: couldn't load` : undefined}
             title={failed ? `Couldn't load requests: ${failure}` : undefined}
-            onClick={() => setPane(p.id)}
+            onClick={() => {
+              if (p.id === 'requests' && (mode !== 'agents' || pane === 'issues')) openRequests()
+              else openWorkspacePane(p.id)
+            }}
           >
             {p.icon}
             <span className="panebar-label">{p.label}</span>
@@ -398,6 +403,10 @@ export function PaneBar() {
           </button>
         )
       })}
+      <button type="button" aria-haspopup="dialog" onClick={openAppMenu}>
+        <Ellipsis {...icon(18)} />
+        <span className="panebar-label">More</span>
+      </button>
     </nav>
   )
 }

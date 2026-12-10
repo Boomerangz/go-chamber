@@ -31,6 +31,8 @@ function rememberHidden(on: boolean) {
 const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])'
 
 export interface FolderPickerProps {
+  // A native modal makes portals outside it inert.
+  portalRoot?: Element | null
   // start is the folder shown first; home when empty.
   start?: string
   recent?: string[]
@@ -48,7 +50,7 @@ function failedName(path: string, listing: FolderListing | null): string {
 
 // FolderPicker browses the server's folders. Browsers can't hand out
 // absolute paths of local folders, so the listing comes from go-chamber.
-export default function FolderPicker({ start = '', recent = [], onPick, onClose }: FolderPickerProps) {
+export default function FolderPicker({ start = '', recent = [], portalRoot, onPick, onClose }: FolderPickerProps) {
   const [listing, setListing] = useState<FolderListing | null>(null)
   const [hidden, setHidden] = useState(hiddenRemembered)
   const [query, setQuery] = useState('')
@@ -156,7 +158,10 @@ export default function FolderPicker({ start = '', recent = [], onPick, onClose 
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        onClose()
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -323,6 +328,6 @@ export default function FolderPicker({ start = '', recent = [], onPick, onClose 
         </footer>
       </div>
     </div>,
-    document.body,
+    portalRoot ?? document.body,
   )
 }

@@ -111,9 +111,9 @@ test('Native session panels preserve the transcript height', async ({ page, isMo
     await expect(page.getByRole('group', { name: 'Session details' }).getByText('idle', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Close session details' }).click()
     await expect(panel).toBeFocused()
-    await panel.click()
-    await page.getByRole('button', { name: 'Sessions and app controls' }).click()
-    await expect(page.locator('.topbar')).toBeVisible()
+    await page.getByRole('button', { name: 'More', exact: true }).click()
+    await expect(page.getByRole('dialog', { name: 'App menu' })).toBeVisible()
+    await expect(page.locator('.topbar')).toBeHidden()
   }
 })
 

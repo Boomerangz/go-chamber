@@ -22,7 +22,7 @@ export interface FolderFieldProps {
 // FolderField is a path input with a Browse button that opens the folder
 // picker; the path can still be typed or pasted.
 export default function FolderField({ label, placeholder, value, onChange, recent, disabled, invalid, describedBy, inputRef }: FolderFieldProps) {
-  const [open, setOpen] = useState(false)
+  const [pickerRoot, setPickerRoot] = useState<Element | null>(null)
   const browse = useRef<HTMLButtonElement>(null)
   const box = useRef<HTMLDivElement>(null)
   // Scrolled past its start, the field fades its left edge: the first glyph
@@ -47,7 +47,7 @@ export default function FolderField({ label, placeholder, value, onChange, recen
   }, [])
   // Focus goes back where the picker was opened from.
   const close = () => {
-    setOpen(false)
+    setPickerRoot(null)
     browse.current?.focus()
   }
   return (
@@ -66,11 +66,13 @@ export default function FolderField({ label, placeholder, value, onChange, recen
         onScroll={(e) => measure(e.currentTarget)}
         onSelect={(e) => measure(e.currentTarget)}
       />
-      <button ref={browse} type="button" className="btn btn-ghost btn-xs browse" disabled={disabled} onClick={() => setOpen(true)}>
+      <button ref={browse} type="button" className="btn btn-ghost btn-xs browse" disabled={disabled}
+        onClick={(event) => setPickerRoot(event.currentTarget.closest('dialog[open]') ?? document.body)}>
         Browse
       </button>
-      {open && (
+      {pickerRoot && (
         <FolderPicker
+          portalRoot={pickerRoot}
           start={value.trim()}
           recent={recent}
           onPick={(path) => {

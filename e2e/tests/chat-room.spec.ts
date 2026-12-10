@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import os from 'node:os'
 import { token } from '../playwright.config'
-import { openNewSession } from './pane'
+import { dockButton, openNewSession } from './pane'
 
 // Between the phone and a wide screen the chat keeps its room: an open dock
 // and a dragged sessions list give way to it, never the other way round.
@@ -32,7 +32,7 @@ async function expectUsableChat(page: Page) {
   expect(hit).toBe(true)
 }
 
-const docks = ['Requests', 'Terminal', 'Changes'] as const
+const docks = ['Terminal', 'Changes'] as const
 
 test.describe('a 900px window', () => {
   test.use({ viewport: { width: 900, height: 800 } })
@@ -41,12 +41,16 @@ test.describe('a 900px window', () => {
       test.skip(isMobile, 'the dock is desktop-only')
       await page.addInitScript(() => Object.defineProperty(window, 'RTCPeerConnection', { value: undefined }))
       await startSession(page)
-      await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: new RegExp(`^${name}`) }).click()
+      await dockButton(page, name).click()
       await expect(page.locator('.dock-body')).toBeVisible()
-      await expectUsableChat(page)
-      // the dock took the sessions list's place; showing it again collapses the dock
-      await expect(page.locator('.layout')).toHaveAttribute('data-sidebar', 'off')
-      await page.getByRole('button', { name: 'Show sessions' }).first().click()
+      if (name === 'Changes') {
+        await expect(page.locator('.dock')).toHaveAttribute('data-overlay', 'true')
+        await page.getByRole('button', { name: 'Close panel' }).click()
+      } else {
+        await expectUsableChat(page)
+        await expect(page.locator('.layout')).toHaveAttribute('data-sidebar', 'off')
+        await page.getByRole('button', { name: 'Show sessions' }).first().click()
+      }
       await expect(page.locator('.dock-body')).toHaveCount(0)
       await expect(page.locator('.layout > .sidebar')).toBeVisible()
       await expectUsableChat(page)

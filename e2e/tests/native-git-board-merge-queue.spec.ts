@@ -1,3 +1,4 @@
+import { chooseAppMenu } from './pane'
 import { expect, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -21,7 +22,7 @@ test('Native distinguishes the GitHub merge queue, auto-merge and a completed me
     const session = await response.json()
     await page.goto(`/s/${session.id}?token=${token}`)
     if (isMobile) await page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: /^Sessions/ }).click()
-    await page.getByRole('button', { name: 'Issues & PRs', exact: true }).click()
+    await chooseAppMenu(page, 'Issues & PRs')
     const board = page.getByRole('main', { name: 'Issues & PRs' })
     const project = board.getByRole('combobox', { name: 'Project' })
     await expect(project).toHaveValue(cwd)
@@ -73,10 +74,15 @@ test('Native distinguishes the GitHub merge queue, auto-merge and a completed me
     await enqueue.click()
     await confirm.getByRole('button', { name: 'Confirm queue entry' }).click()
     await expect(preview.getByText('In merge queue · Position 3', { exact: true })).toBeVisible()
-    writeFileSync(queueFile, JSON.stringify({ required: true }))
     writeFileSync(path.join(cwd, '.git', 'board-merge-writes'), '{}')
-    await preview.getByRole('button', { name: 'Refresh merge status' }).click()
-    await expect(preview.getByText('Merged', { exact: true })).toBeVisible()
+    writeFileSync(queueFile, JSON.stringify({ required: true, merged: true }))
+    // The merge watcher can update the preview before the manual refresh.
+    const merged = preview.getByText('Merged', { exact: true })
+    await Promise.race([
+      preview.getByRole('button', { name: 'Refresh merge status' }).click(),
+      merged.waitFor(),
+    ])
+    await expect(merged).toBeVisible()
     await expect(preview.getByText('In merge queue · Position 3', { exact: true })).toHaveCount(0)
   } finally {
     rmSync(cwd, { recursive: true, force: true })

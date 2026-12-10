@@ -1,3 +1,4 @@
+import { showChanges } from './pane'
 import { expect, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -23,7 +24,7 @@ for (const host of ['github', 'gitlab'] as const) {
       expect(created.ok()).toBe(true)
       const source = await created.json()
       await page.goto(`/s/${source.id}?token=${token}`)
-      if (isMobile) await page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: /^Changes/ }).click()
+      if (isMobile) await showChanges(page)
       else await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: 'Changes' }).click()
       await page.getByRole('region', { name: 'Changes' }).getByRole('button', { name: 'Pull request', exact: true }).click()
       const changes = page.getByRole('region', { name: 'Pull request changes' })

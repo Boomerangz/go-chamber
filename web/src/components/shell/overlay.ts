@@ -2,9 +2,9 @@ import { create } from 'zustand'
 
 // Overlay is the keyboard sheet open over the app: the switcher, the
 // shortcut list or the settings.
-export type Overlay = 'switcher' | 'help' | 'settings' | 'multi-run' | 'new-session' | 'new-chat' | 'scheduled-tasks' | 'project-knowledge' | null
+export type Overlay = 'switcher' | 'help' | 'settings' | 'multi-run' | 'new-session' | 'new-chat' | 'scheduled-tasks' | 'project-knowledge' | 'requests' | 'app-menu' | 'accounts' | null
 
-export const useOverlay = create<{ overlay: Overlay; multiRunFolder: string; multiRunSource?: string; multiRunGroup?: string; knowledgeFolder?: string; knowledgeEntry?: string }>(
+export const useOverlay = create<{ overlay: Overlay; newSessionFolder?: string; multiRunFolder: string; multiRunSource?: string; multiRunGroup?: string; knowledgeFolder?: string; knowledgeEntry?: string }>(
   () => ({ overlay: null, multiRunFolder: '' }),
 )
 
@@ -18,8 +18,20 @@ export function openSettings(): void {
   useOverlay.setState({ overlay: 'settings' })
 }
 
+export function openRequests(): void {
+  useOverlay.setState({ overlay: 'requests' })
+}
+
+export function openAppMenu(): void {
+  useOverlay.setState({ overlay: 'app-menu' })
+}
+
 export function openNewSessionDraft(): void {
-  useOverlay.setState({ overlay: 'new-session' })
+  useOverlay.setState({ overlay: 'new-session', newSessionFolder: undefined })
+}
+
+export function openProjectSessionDraft(folder = ''): void {
+  useOverlay.setState({ overlay: 'new-session', newSessionFolder: folder })
 }
 
 export function openNewChatDraft(): void {

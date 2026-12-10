@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { token } from '../playwright.config'
+import { dockButton } from './pane'
 
 const headers = { Authorization: `Bearer ${token}` }
 
@@ -18,9 +19,9 @@ for (const [width, dock] of [
     const { id } = (await r.json()) as { id: string }
     await page.setViewportSize({ width, height: 900 })
     await page.goto(`/s/${id}?token=${token}`)
-    const bar = page.getByRole('toolbar', { name: 'Dock' })
-    const changes = bar.getByRole('button', { name: 'Changes' })
-    if (dock !== ((await changes.getAttribute('aria-pressed')) === 'true')) await changes.click()
+    // At 1100px Changes overlays the composer. The terminal still shares its width.
+    const tool = dockButton(page, width === 1100 ? 'Terminal' : 'Changes')
+    if (dock !== ((await tool.getAttribute('aria-pressed')) === 'true')) await tool.click()
     const composer = page.locator('form.composer')
     await expect(composer).toBeVisible()
     const idle = await composer.evaluate((el) => el.getBoundingClientRect().height)

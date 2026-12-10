@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { token } from '../playwright.config'
-import { openNewSession, showSessionDetails } from './pane'
+import { openAppMenu, openNewSession, showSessionDetails } from './pane'
 
 // Shared visual rules that jsdom can't see: computed styles, sizes and
 // contrast in the real browser.
@@ -22,7 +22,7 @@ async function contrastOf(page: Page, selector: string, prop: 'borderTopColor' |
 test('a disabled button stays quiet: no border on a ghost, no hover', async ({ page }, info) => {
   test.skip(info.project.name === 'mobile', 'hover is a pointer matter')
   await page.goto(`/?token=${token}`)
-  await page.locator('.topbar-end').waitFor()
+  await page.getByRole('heading', { name: 'DSX', exact: true }).waitFor()
   await page.evaluate(() => {
     const box = document.createElement('div')
     box.id = 'probe'
@@ -87,7 +87,7 @@ test.describe('reduced motion', () => {
   test.use({ reducedMotion: 'reduce' })
   test('a quick lookup still never flashes "searching…"', async ({ page }) => {
     await page.goto(`/?token=${token}`)
-    await page.locator('.topbar-end').waitFor()
+    await page.getByRole('heading', { name: 'DSX', exact: true }).waitFor()
     const hiddenAtFirst = await page.evaluate(() => {
       const note = document.createElement('div')
       note.className = 'completions-note searching'
@@ -119,7 +119,7 @@ test('diagnostic metrics are framed, so a bad one can turn red', async ({ page }
 test('phone controls are finger-sized', async ({ page }, info) => {
   test.skip(info.project.name !== 'mobile', 'phone layout only')
   await page.goto(`/?token=${token}`)
-  await openNewSession(page)
+  await openAppMenu(page)
   const sizeOf = (selector: string) =>
     page.locator(selector).first().evaluate((el) => {
       const r = el.getBoundingClientRect()
@@ -130,7 +130,9 @@ test('phone controls are finger-sized', async ({ page }, info) => {
     expect(w, selector).toBeGreaterThanOrEqual(36)
     expect(h, selector).toBeGreaterThanOrEqual(36)
   }
-  expect((await sizeOf('.new-session .segmented button')).h).toBeGreaterThanOrEqual(36)
+  await page.keyboard.press('Escape')
+  await openNewSession(page)
+  expect((await sizeOf('.new-session-dialog .segmented button')).h).toBeGreaterThanOrEqual(36)
 
   await page.getByLabel('Working directory').fill('/tmp')
   await page.getByRole('button', { name: 'New session', exact: true }).click()

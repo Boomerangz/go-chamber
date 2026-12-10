@@ -23,6 +23,16 @@ export function replacingHistory(run: () => void): void {
   }
 }
 
+export function openWorkspacePane(pane: Pane) {
+  const { mode, setMode } = useLayoutStore.getState()
+  const select = () => useSessionStore.getState().setPane(pane)
+  if (mode === 'agents') select()
+  else {
+    replacingHistory(select)
+    setMode('agents')
+  }
+}
+
 interface Entry {
   pane?: Pane
   // overChat: a phone pane opened from the chat, one Back step above it.

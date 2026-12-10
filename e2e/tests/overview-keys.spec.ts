@@ -1,3 +1,4 @@
+import { chooseAppMenu } from './pane'
 import { expect, test } from '@playwright/test'
 import { token } from '../playwright.config'
 
@@ -13,7 +14,7 @@ test('Overview opens on the first waiting row, whose keys answer it', async ({ p
   await page.goto(`/s/${id}?token=${token}`)
   await expect(page.locator('.request-title', { hasText: 'Run command' })).toBeVisible()
 
-  if (isMobile) await page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: 'Overview' }).click()
+  if (isMobile) await chooseAppMenu(page, 'Overview')
   else await page.getByRole('button', { name: 'Overview', exact: true }).click()
   const overview = page.getByRole('region', { name: 'Overview', exact: true })
   const line = overview.getByRole('listitem').filter({ hasText: tag })

@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test'
 import { token } from '../playwright.config'
-import { openNewSession } from './pane'
+import { closeRequestDialog, openNewSession, requestsButton } from './pane'
 
-test('focus leaves only the chat and opens the requests when the agent asks', async ({ page }, info) => {
+test('focus keeps the inline request visible and opens the global inbox on demand', async ({ page }, info) => {
   test.skip(info.project.name === 'mobile', 'one pane at a time already')
   const text = `focus ${info.repeatEachIndex} ${Date.now()}: please permission`
   await page.goto(`/?token=${token}`)
@@ -17,10 +17,16 @@ test('focus leaves only the chat and opens the requests when the agent asks', as
 
   await page.getByLabel('Message', { exact: true }).fill(text)
   await page.getByRole('button', { name: 'Send', exact: true }).click()
-  const line = page.getByRole('complementary', { name: 'Pending requests' }).getByRole('listitem').filter({ hasText: text })
+  await expect(page.locator('.request.permission').getByRole('button', { name: 'Allow', exact: true })).toBeVisible()
+  const inbox = page.getByRole('dialog', { name: 'Requests', exact: true })
+  await expect(inbox).toBeHidden()
+  await expect(page.getByRole('toolbar', { name: 'Dock' })).toBeHidden()
+  await requestsButton(page).click()
+  const line = inbox.getByRole('listitem').filter({ hasText: text })
   await expect(line).toBeVisible()
-  await page.screenshot({ path: 'test-results/focus.png' })
+  await page.screenshot({ path: info.outputPath('focus.png') })
   await line.getByRole('button', { name: 'Allow', exact: true }).click()
+  await closeRequestDialog(page)
   await expect(page.locator('.item.assistant', { hasText: /approved: run/ })).toBeVisible()
 
   // the focus survives a reload

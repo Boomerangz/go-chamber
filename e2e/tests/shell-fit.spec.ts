@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test'
 import fs from 'node:fs'
 import os from 'node:os'
 import { token } from '../playwright.config'
-import { showAppControls, openNewSession, showPane } from './pane'
+import { closeRequestDialog, requestsButton, openNewSession, showPane, showTerminals, showAccounts } from './pane'
 
 // Long names in the shell around the chat: they shorten on one line inside
 // their own box and never push past it.
@@ -30,8 +30,7 @@ test('a project chip shows its icon beside a shortened name, inside the list', a
   const cwd = `${dir}/${longName}`
   fs.mkdirSync(cwd)
   await startSession(page, cwd)
-  await showAppControls(page)
-  await page.getByRole('radio', { name: /^Terminal/ }).click()
+  await showTerminals(page)
   const sidebar = page.locator('.term-sidebar')
   // this test's own chip: its run on the other viewport names one the same
   const chip = sidebar.getByRole('button', { name: `Open terminal in ${longName}` }).and(sidebar.locator(`[title="${cwd}"]`))
@@ -58,7 +57,7 @@ test('the dock lists every shell under ▾ and attaches the one picked', async (
   await page.addInitScript(() => Object.defineProperty(window, 'RTCPeerConnection', { value: undefined }))
   const dir = fs.realpathSync(fs.mkdtempSync(`${os.tmpdir()}/gc-dockall-`))
   await startSession(page, dir)
-  await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: /^Terminal/ }).click()
+  await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: /^(?:Session terminal|Terminal)\b/ }).click()
   const panel = page.getByRole('region', { name: 'Terminals' })
   await panel.getByRole('button', { name: 'New terminal in session folder' }).click()
   await expect(panel.getByRole('tab', { selected: true })).toBeVisible()
@@ -85,7 +84,7 @@ test('numbered shells of a long folder keep their numbers in the dock tabs', asy
   const cwd = `${dir}/${shellName}`
   fs.mkdirSync(cwd)
   await startSession(page, cwd)
-  await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: /^Terminal/ }).click()
+  await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: /^(?:Session terminal|Terminal)\b/ }).click()
   const panel = page.getByRole('region', { name: 'Terminals' })
   await panel.getByRole('button', { name: 'New terminal in session folder' }).click()
   await expect(panel.getByRole('tab', { selected: true })).toBeVisible()
@@ -157,8 +156,7 @@ test('unreachable accounts and quotas are said once, in place, with one Retry', 
   await page.route('**/api/account?*', fail)
   await page.route('**/api/quotas', fail)
   await page.goto(`/?token=${token}`)
-  await showPane(page, 'Sessions')
-  const footer = page.locator('.sidebar-footer')
+  const footer = await showAccounts(page)
   await expect(footer.getByRole('alert')).toHaveText(/Couldn't reach the accounts/)
   await expect(footer.getByRole('alert')).toHaveCount(1)
   await expect(page.locator('.notices')).toHaveCount(0)
@@ -168,15 +166,16 @@ test('unreachable accounts and quotas are said once, in place, with one Retry', 
   await expect(footer).toContainText('Claude')
 })
 
-test('a word typed at a rail button just clicked fires no single-key shortcut', async ({ page, isMobile }) => {
+test('a word typed after clicking Requests fires no single-key shortcut', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard shortcuts are a desktop affordance')
   const dir = fs.realpathSync(fs.mkdtempSync(`${os.tmpdir()}/gc-stray-`))
   await startSession(page, dir)
-  const requests = page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: /^Requests/ })
+  const requests = requestsButton(page)
   await requests.click()
   await page.keyboard.type('fit')
   await expect(page.locator('.focus-toggle')).toHaveAttribute('aria-pressed', 'false')
   await expect(page.locator('.layout')).not.toHaveAttribute('data-dock', 'terminal')
+  await closeRequestDialog(page)
   // the keys still work from the page itself
   await page.locator('.chat-header').click({ position: { x: 4, y: 4 } })
   await page.keyboard.press('f')
@@ -186,17 +185,17 @@ test('a word typed at a rail button just clicked fires no single-key shortcut', 
 
 test.describe('the narrowest phone', () => {
   test.use({ viewport: { width: 320, height: 640 } })
-  test('the modes, a shell count included, fit beside the health mark', async ({ page }) => {
+  test('the terminal workspace and pane bar fit at 320px', async ({ page }) => {
     const headers = { Authorization: `Bearer ${token}` }
     const opened = await page.request.post('/api/terminals', { headers, data: { cwd: os.tmpdir() } })
     const { id } = (await opened.json()) as { id: string }
     try {
       await page.goto(`/?token=${token}`)
-      const modes = page.getByRole('radiogroup', { name: 'Mode' })
-      await expect(modes.locator('.count')).toBeVisible()
-      expect(await modes.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
-      const [m, h] = [await box(modes), await box(page.locator('.topbar .health'))]
-      expect(m.x + m.width).toBeLessThanOrEqual(h.x)
+      await showTerminals(page)
+      await expect(page.getByRole('main', { name: 'Terminal' })).toBeVisible()
+      const views = page.getByRole('navigation', { name: 'Views' })
+      await expect(views.getByRole('button', { name: 'More' })).toBeInViewport()
+      expect(await views.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
     } finally {
       await page.request.delete(`/api/terminals/${id}`, { headers })
     }
@@ -250,8 +249,7 @@ test('a path shortened at its start lines up with the title above it', async ({ 
   }
   try {
     await page.reload()
-    await showAppControls(page)
-    await page.getByRole('radio', { name: /^Terminal/ }).click()
+    await showTerminals(page)
     for (const name of ['billing-service', 'docs']) {
       const row = page.locator('.term-sidebar [role="tab"]').filter({ hasText: `projects/${name}` })
       expect(await row.locator('.path-head').evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true)
@@ -303,7 +301,7 @@ test('the dock terminal tabs scroll sideways only: no stray vertical scrollbar',
   await page.addInitScript(() => Object.defineProperty(window, 'RTCPeerConnection', { value: undefined }))
   const dir = fs.realpathSync(fs.mkdtempSync(`${os.tmpdir()}/gc-tabs-`))
   await startSession(page, dir)
-  await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: /^Terminal/ }).click()
+  await page.getByRole('toolbar', { name: 'Dock' }).getByRole('button', { name: /^(?:Session terminal|Terminal)\b/ }).click()
   const panel = page.getByRole('region', { name: 'Terminals' })
   await panel.getByRole('button', { name: 'New terminal in session folder' }).click()
   await expect(panel.getByRole('tab', { selected: true })).toBeVisible()
