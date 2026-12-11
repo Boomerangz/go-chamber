@@ -127,7 +127,7 @@ func TestChatShellDoesNotDiscoverParentRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	tools := &Tools{Cwd: chat, StandaloneChat: true}
-	output, err := tools.shell(t.Context(), "git rev-parse --show-toplevel", 0)
+	output, err := tools.shell(t.Context(), "git rev-parse --show-toplevel", 0, false)
 	if err == nil || !strings.Contains(output, "not a git repository") {
 		t.Fatalf("git discovered parent repository: %q, %v", output, err)
 	}

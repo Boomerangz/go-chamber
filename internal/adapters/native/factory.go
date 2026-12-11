@@ -25,6 +25,7 @@ type Factory struct {
 	Repo                      app.ConversationRepo
 	Providers                 map[string]Provider
 	Tools                     func(app.StartRequest) (app.NativeTools, error)
+	ReadOnlyShellEnabled      bool
 	Instructions              func(string) (string, error)
 	ChatInstructions          func(string) (string, error)
 	SkillCommands             func(string) ([]app.Command, error)
@@ -281,6 +282,12 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 	}); ok {
 		prepareTools = preparer.Prepare
 	}
+	var readOnlyShell app.NativeReadOnlyShell
+	if shell, ok := tools.(interface {
+		ReadOnlyShell() app.NativeReadOnlyShell
+	}); ok {
+		readOnlyShell = shell.ReadOnlyShell()
+	}
 	if metadata.Parent != "" && metadata.Background {
 		if parent := f.runtimes[metadata.Parent]; req.Passive && pending != "" && parent != nil {
 			finishBackground = parent.TrackBackgroundTask()
@@ -297,7 +304,7 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 	if f.OfficeDir != "" {
 		officeDir = filepath.Join(f.OfficeDir, string(req.SessionID))
 	}
-	runtime := app.NewNativeRuntime(app.NativeRuntimeConfig{OnTurnEnd: onTurnEnd, GoalAuditor: f.GoalAuditor, SessionID: req.SessionID, Conversation: conversation, Model: f.ModelClient(), Tools: wrapped, PrepareTools: prepareTools, Repo: f.Repo, Instructions: instructions, ContextWindow: window, LoadTurnStepLimit: f.LoadTurnStepLimit, LoadImages: f.LoadImages, LoadWorkspaceFile: loadWorkspaceFile, LoadProjectPins: loadProjectPins, OfficeDir: officeDir, PermissionMode: conversation.PermissionMode, PermissionRule: checkPermission, OnInterrupt: func() { f.interruptChildren(id) }, StopTask: func(ctx context.Context, child string) error {
+	runtime := app.NewNativeRuntime(app.NativeRuntimeConfig{OnTurnEnd: onTurnEnd, GoalAuditor: f.GoalAuditor, SessionID: req.SessionID, Conversation: conversation, Model: f.ModelClient(), Tools: wrapped, PrepareTools: prepareTools, ReadOnlyShell: readOnlyShell, Repo: f.Repo, Instructions: instructions, ContextWindow: window, LoadTurnStepLimit: f.LoadTurnStepLimit, LoadImages: f.LoadImages, LoadWorkspaceFile: loadWorkspaceFile, LoadProjectPins: loadProjectPins, OfficeDir: officeDir, PermissionMode: conversation.PermissionMode, PermissionRule: checkPermission, OnInterrupt: func() { f.interruptChildren(id) }, StopTask: func(ctx context.Context, child string) error {
 		args, _ := json.Marshal(map[string]string{"id": child})
 		_, err := wrapped.Execute(ctx, domain.ModelToolCall{Name: "stop_agent", Arguments: args})
 		return err

@@ -26,12 +26,15 @@ type NativeTools interface {
 	Execute(context.Context, domain.ModelToolCall) (string, error)
 }
 
+type NativeReadOnlyShell func(context.Context, domain.ModelToolCall) (string, error)
+
 type NativeRuntimeConfig struct {
 	SessionID         domain.SessionID
 	Conversation      domain.Conversation
 	Model             ModelClient
 	Tools             NativeTools
 	PrepareTools      func(context.Context) ([]string, error)
+	ReadOnlyShell     NativeReadOnlyShell
 	Repo              ConversationRepo
 	Instructions      string
 	ContextWindow     int
@@ -529,11 +532,11 @@ func (r *NativeRuntime) executeTurnTool(ctx context.Context, turn domain.TurnID,
 		case "spawn_agent", "wait_agent", "send_agent", "stop_agent":
 			return "", errors.New("complete the auto-review turn in the current session")
 		}
-		if options.reviewReadOnly && r.cfg.Tools.NeedsApproval(call) {
+		if options.reviewReadOnly && call.Name != "bash" && r.cfg.Tools.NeedsApproval(call) {
 			return "", errors.New("tool blocked in read-only review")
 		}
 	}
-	return r.execute(ctx, turn, call)
+	return r.execute(ctx, turn, call, options.reviewReadOnly)
 }
 func nativeFailure(err error) domain.TurnResult {
 	return domain.TurnResult{IsError: true, Error: err.Error()}
@@ -605,7 +608,7 @@ func (r *NativeRuntime) infer(ctx context.Context, turn domain.TurnID, handoff b
 	}
 	return res.Message, res.Usage, nil
 }
-func (r *NativeRuntime) execute(ctx context.Context, turn domain.TurnID, call domain.ModelToolCall) (output string, err error) {
+func (r *NativeRuntime) execute(ctx context.Context, turn domain.TurnID, call domain.ModelToolCall, reviewReadOnly bool) (output string, err error) {
 	if call.Name == planTool.Name {
 		return r.updatePlan(turn, call)
 	}
@@ -657,13 +660,22 @@ func (r *NativeRuntime) execute(ctx context.Context, turn domain.TurnID, call do
 		return "", err
 	}
 	needsApproval := r.cfg.Tools.NeedsApproval(call)
-	if needsApproval && r.cfg.PermissionMode == "read-only" {
-		return "", errors.New("tool blocked in read-only mode")
+	execute := r.cfg.Tools.Execute
+	if reviewReadOnly || r.cfg.PermissionMode == "read-only" {
+		switch {
+		case call.Name == "bash" && r.cfg.ReadOnlyShell != nil:
+			execute = r.cfg.ReadOnlyShell
+			needsApproval = false
+		case (call.Name == "bash" || needsApproval) && reviewReadOnly:
+			return "", errors.New("tool blocked in read-only review")
+		case call.Name == "bash" || needsApproval:
+			return "", errors.New("tool blocked in read-only mode")
+		}
 	}
 	if (needsApproval && effect != domain.NativePermissionAllow || effect == domain.NativePermissionAsk) && r.cfg.PermissionMode != "full-access" {
 		grant, valid := permissionGrant(call)
 		if valid && r.grants[grant] {
-			return r.cfg.Tools.Execute(ctx, call)
+			return execute(ctx, call)
 		}
 		answer, askErr := r.ask(ctx, turn, item.ID, call)
 		if askErr != nil {
@@ -679,7 +691,7 @@ func (r *NativeRuntime) execute(ctx context.Context, turn domain.TurnID, call do
 			r.grants[grant] = true
 		}
 	}
-	return r.cfg.Tools.Execute(ctx, call)
+	return execute(ctx, call)
 }
 
 func (r *NativeRuntime) checkPermissionRule(ctx context.Context, call domain.ModelToolCall) (domain.NativePermissionEffect, error) {

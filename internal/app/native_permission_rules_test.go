@@ -45,7 +45,7 @@ func TestNativePermissionRulesApplyBeforeSessionGrantsAndModes(t *testing.T) {
 				grant, _ := permissionGrant(call)
 				r.grants[grant] = true
 			}
-			_, err := r.execute(t.Context(), "turn", call)
+			_, err := r.execute(t.Context(), "turn", call, false)
 			if (err == nil) != tc.allowed || (tools.calls == 1) != tc.allowed {
 				t.Fatalf("executed %d times, err = %v", tools.calls, err)
 			}
@@ -73,7 +73,7 @@ func TestNativePermissionRuleAddedWhileRequestWaitsBlocksExecution(t *testing.T)
 	defer cancel()
 	finished := make(chan error, 1)
 	go func() {
-		_, err := r.execute(ctx, "turn", domain.ModelToolCall{Name: "read", Arguments: json.RawMessage(`{"path":"readme.md"}`)})
+		_, err := r.execute(ctx, "turn", domain.ModelToolCall{Name: "read", Arguments: json.RawMessage(`{"path":"readme.md"}`)}, false)
 		finished <- err
 	}()
 	for {
@@ -95,5 +95,41 @@ func TestNativePermissionRuleAddedWhileRequestWaitsBlocksExecution(t *testing.T)
 		case <-ctx.Done():
 			t.Fatal(ctx.Err())
 		}
+	}
+}
+
+func TestNativeReadOnlyShellDispatch(t *testing.T) {
+	call := domain.ModelToolCall{Name: "bash", Arguments: json.RawMessage(`{"command":"git diff"}`)}
+	for _, tc := range []struct {
+		name, mode             string
+		review, disableSandbox bool
+		effect                 domain.NativePermissionEffect
+		wantOutput, wantError  string
+	}{
+		{name: "read-only session", mode: "read-only", wantOutput: "sandboxed"},
+		{name: "read-only review of full access session", mode: "full-access", review: true, wantOutput: "sandboxed"},
+		{name: "full access", mode: "full-access", wantOutput: "unrestricted"},
+		{name: "deny takes precedence", mode: "read-only", effect: domain.NativePermissionDeny, wantError: "Native permission rule"},
+		{name: "allow cannot bypass missing sandbox", mode: "read-only", effect: domain.NativePermissionAllow, disableSandbox: true, wantError: "blocked in read-only mode"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tools := &nativeTestTools{name: "bash", permission: !tc.disableSandbox, exec: func(context.Context, domain.ModelToolCall) (string, error) {
+				return "unrestricted", nil
+			}}
+			var shell NativeReadOnlyShell
+			if !tc.disableSandbox {
+				shell = func(context.Context, domain.ModelToolCall) (string, error) { return "sandboxed", nil }
+			}
+			r := NewNativeRuntime(NativeRuntimeConfig{SessionID: "s", Tools: tools, PermissionMode: tc.mode, ReadOnlyShell: shell,
+				PermissionRule: func(context.Context, domain.ModelToolCall) (domain.NativePermissionEffect, error) {
+					return tc.effect, nil
+				},
+			})
+			t.Cleanup(func() { _ = r.Close() })
+			output, err := r.executeTurnTool(t.Context(), "turn", call, nativeTurnOptions{autoReview: tc.review, reviewReadOnly: tc.review})
+			if output != tc.wantOutput || (tc.wantError == "" && err != nil) || (tc.wantError != "" && (err == nil || !strings.Contains(err.Error(), tc.wantError))) {
+				t.Fatalf("output = %q, error = %v", output, err)
+			}
+		})
 	}
 }

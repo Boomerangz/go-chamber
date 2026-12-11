@@ -38,7 +38,7 @@ func (t *Tools) Definitions() []domain.ModelTool {
 		{Name: "read", Description: "Read a UTF-8 file or extract text from an Office document in the workspace or attached to this session. Follow the continuation offsets to read more.", Parameters: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"offset":{"type":"integer","minimum":1,"description":"First line to read, starting at 1."},"byte_offset":{"type":"integer","minimum":1,"description":"First byte within that line, starting at 1. Use the value from the continuation hint for long lines."},"limit":{"type":"integer","minimum":1}},"required":["path"],"additionalProperties":false}`)},
 		{Name: "write", Description: "Create or replace a file inside the workspace.", Parameters: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"}},"required":["path","content"],"additionalProperties":false}`)},
 		{Name: "edit", Description: "Replace exactly one occurrence of old_text with new_text. Ambiguous matches are rejected.", Parameters: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"old_text":{"type":"string"},"new_text":{"type":"string"}},"required":["path","old_text","new_text"],"additionalProperties":false}`)},
-		{Name: "bash", Description: "Run a shell command in the workspace after approval. Long output keeps its start and end; the note in the middle says where the full output is saved. Timeout defaults to 120 seconds.", Parameters: json.RawMessage(`{"type":"object","properties":{"command":{"type":"string"},"timeout":{"type":"integer","minimum":1,"maximum":600}},"required":["command"],"additionalProperties":false}`)},
+		{Name: "bash", Description: "Run a shell command in the workspace. In read-only mode, commands require a read-only sandbox. Long output keeps its start and end; the note in the middle says where the full output is saved. Timeout defaults to 120 seconds.", Parameters: json.RawMessage(`{"type":"object","properties":{"command":{"type":"string"},"timeout":{"type":"integer","minimum":1,"maximum":600}},"required":["command"],"additionalProperties":false}`)},
 	}
 	for _, tool := range discoveryDefinitions() {
 		tools = append(tools, domain.ModelTool{Name: tool.Name, Description: tool.Description, Parameters: tool.Parameters})
@@ -55,13 +55,14 @@ func (t *Tools) Execute(ctx context.Context, call domain.ModelToolCall) (string,
 	if call.Name == "ls" || call.Name == "find" || call.Name == "grep" {
 		return t.discover(ctx, call.Name, call.Arguments)
 	}
+	if call.Name == "bash" {
+		return t.executeShell(ctx, call, false)
+	}
 	var args struct {
 		Path       string  `json:"path"`
 		Content    *string `json:"content"`
 		Old        *string `json:"old_text"`
 		New        *string `json:"new_text"`
-		Command    string  `json:"command"`
-		Timeout    int     `json:"timeout"`
 		Offset     int     `json:"offset"`
 		ByteOffset int     `json:"byte_offset"`
 		Limit      int     `json:"limit"`
@@ -70,9 +71,6 @@ func (t *Tools) Execute(ctx context.Context, call domain.ModelToolCall) (string,
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&args); err != nil {
 		return "", fmt.Errorf("invalid tool arguments: %w", err)
-	}
-	if call.Name == "bash" {
-		return t.shell(ctx, args.Command, args.Timeout)
 	}
 	if call.Name != "read" && call.Name != "write" && call.Name != "edit" {
 		return "", errors.New("unknown filesystem tool")
@@ -251,7 +249,27 @@ func writeAtomic(root *os.Root, path string, data []byte) error {
 	return root.Rename(temp, path)
 }
 
-func (t *Tools) shell(ctx context.Context, command string, seconds int) (string, error) {
+func (t *Tools) ExecuteReadOnlyShell(ctx context.Context, call domain.ModelToolCall) (string, error) {
+	if call.Name != "bash" {
+		return "", errors.New("read-only shell supports only bash")
+	}
+	return t.executeShell(ctx, call, true)
+}
+
+func (t *Tools) executeShell(ctx context.Context, call domain.ModelToolCall, readOnly bool) (string, error) {
+	var args struct {
+		Command string `json:"command"`
+		Timeout int    `json:"timeout"`
+	}
+	decoder := json.NewDecoder(strings.NewReader(string(call.Arguments)))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&args); err != nil {
+		return "", fmt.Errorf("invalid tool arguments: %w", err)
+	}
+	return t.shell(ctx, args.Command, args.Timeout, readOnly)
+}
+
+func (t *Tools) shell(ctx context.Context, command string, seconds int, readOnly bool) (string, error) {
 	if command == "" {
 		return "", errors.New("command required")
 	}
@@ -263,7 +281,16 @@ func (t *Tools) shell(ctx context.Context, command string, seconds int) (string,
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(seconds)*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "/bin/bash", "-c", command)
+	var cmd *exec.Cmd
+	if readOnly {
+		var err error
+		cmd, err = readOnlyCommand(ctx, command)
+		if err != nil {
+			return "", err
+		}
+	} else {
+		cmd = exec.CommandContext(ctx, "/bin/bash", "-c", command)
+	}
 	cmd.Dir = t.Cwd
 	if t.StandaloneChat {
 		cwd, err := filepath.EvalSymlinks(t.Cwd)

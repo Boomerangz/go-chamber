@@ -68,6 +68,30 @@ test('Native catalog refresh, streaming, approval, question, fork and resume', a
  await expect(page.getByText('native: branch',{exact:true})).toBeVisible()
 })
 
+test('Native read-only shell shows Git diffs but blocks writes from child processes', async ({ page }) => {
+ test.skip(process.platform !== 'darwin', 'Native read-only shell sandbox is available on macOS')
+ const cwd = realpathSync(mkdtempSync(path.join(tmpdir(), 'native-read-only-shell-')))
+ try {
+  const git = (...args: string[]) => execFileSync('git', args, { cwd })
+  git('init', '-q')
+  writeFileSync(path.join(cwd, 'tracked.txt'), 'before\n')
+  git('add', 'tracked.txt')
+  writeFileSync(path.join(cwd, 'tracked.txt'), 'read-only diff marker\n')
+  const response = await page.request.post('/api/sessions', {
+   headers, data: { agent: 'native', cwd, model: 'openrouter:test/native', permissionMode: 'read-only' },
+  })
+  expect(response.ok()).toBe(true)
+  const session = await response.json()
+  await page.goto(`/s/${session.id}?token=${token}`)
+  await page.getByLabel('Message', { exact: true }).fill('native read-only shell probe')
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(page.getByText('Read-only shell succeeded', { exact: true })).toBeVisible()
+  expect(existsSync(path.join(cwd, 'forbidden.txt'))).toBe(false)
+ } finally {
+  rmSync(cwd, { recursive: true, force: true })
+ }
+})
+
 test('Native shows failed bash output and remembers approval only for the same command', async ({ page }) => {
  const cwd = realpathSync(mkdtempSync(path.join(tmpdir(), 'native-bash-')))
  try {

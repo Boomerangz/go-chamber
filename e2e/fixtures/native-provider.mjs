@@ -241,6 +241,10 @@ http.createServer(async (req, res) => {
   delta={content:text.includes('updated revision of the pin')?'Pin context: updated revision'
    : text.includes('first revision of the pin')?'Pin context: first revision':'Pin context: absent'}
  }
+ if(text==='native read-only shell probe') {
+  if(!results.length)call('bash',{command:`git diff | grep -F '+read-only diff marker' || exit 1; if /bin/bash -c 'printf written > forbidden.txt'; then exit 2; fi; printf 'sandbox probe passed'`})
+  else delta={content:results[0].content.startsWith('Tool error:') || !results[0].content.includes('sandbox probe passed') ? 'Read-only shell failed' : 'Read-only shell succeeded'}
+ }
  if(text==='native bash failure') {
   if(!results.length)call('bash',{command:'printf "check failed"; exit 7'})
   else delta={content:results[0].content.includes('check failed') && results[0].content.includes('7')?'model received failed command output':'command result missing'}

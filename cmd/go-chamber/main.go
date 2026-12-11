@@ -86,6 +86,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	nativeAuthPath := fl.String("native-codex-auth", "", "native Codex OAuth file; defaults to data/native/codex.json")
 	nativeCodexURL := fl.String("native-codex-url", "", "native Codex endpoint override")
 	nativeRouterURL := fl.String("native-openrouter-url", "", "OpenRouter compatible endpoint override")
+	nativeReadOnlyShell := fl.Bool("native-read-only-shell", false, "enable the experimental macOS sandbox for Native read-only shell commands")
 	nativeGoalAuditor := fl.String("native-goal-auditor", "", "provider:model that audits /goal progress; defaults to the session's model")
 	nativeRouterKey := fl.String("native-openrouter-key-file", "", "OpenRouter key file (otherwise OPENROUTER_API_KEY)")
 	codexIdle := fl.Duration("codex-idle-timeout", 2*time.Minute, "unload idle Codex threads after this long (0 keeps them)")
@@ -200,7 +201,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	sessionFiles := fsys.SessionFiles{Root: *dataDir}
-	nativeFactory := &native.Factory{GoalAuditor: *nativeGoalAuditor, LoadImages: native.LoadImages(filepath.Join(*dataDir, "images")), LoadWorkspaceFile: fsys.ReadWorkspaceText, OfficeDir: officeDir, CopyForkOfficeAttachments: sessionFiles.CopyAvailableOfficeAttachments, Repo: store.Conversations(), Providers: providers, Tools: func(req app.StartRequest) (app.NativeTools, error) {
+	nativeFactory := &native.Factory{ReadOnlyShellEnabled: *nativeReadOnlyShell, GoalAuditor: *nativeGoalAuditor, LoadImages: native.LoadImages(filepath.Join(*dataDir, "images")), LoadWorkspaceFile: fsys.ReadWorkspaceText, OfficeDir: officeDir, CopyForkOfficeAttachments: sessionFiles.CopyAvailableOfficeAttachments, Repo: store.Conversations(), Providers: providers, Tools: func(req app.StartRequest) (app.NativeTools, error) {
 		base := &nativetools.Tools{Cwd: req.Cwd, StandaloneChat: req.ChatWorkspace != "", ReadRoots: append(append([]string{}, skillRoots...), filepath.Join(*dataDir, "transcripts"), filepath.Join(officeDir, string(req.SessionID))), OutputDir: filepath.Join(outputsDir, string(req.SessionID))}
 		return mcpclient.NewDynamic(base, req.Cwd, func(ctx context.Context) ([]mcpclient.Config, error) {
 			return nativeMCPSettings.Effective(ctx, req.SessionID)

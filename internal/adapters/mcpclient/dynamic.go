@@ -101,6 +101,15 @@ func (t *Dynamic) Execute(ctx context.Context, call domain.ModelToolCall) (strin
 	return t.base.Execute(ctx, call)
 }
 
+func (t *Dynamic) ReadOnlyShell() app.NativeReadOnlyShell {
+	if shell, ok := t.base.(interface {
+		ExecuteReadOnlyShell(context.Context, domain.ModelToolCall) (string, error)
+	}); ok {
+		return shell.ExecuteReadOnlyShell
+	}
+	return nil
+}
+
 func (t *Dynamic) Close() error {
 	for _, binding := range t.bindings {
 		_ = binding.tools.Close()
