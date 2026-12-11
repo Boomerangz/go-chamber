@@ -7,12 +7,13 @@ import (
 	"testing/fstest"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
 func TestRTCUnavailableInterfaceLeavesSignalingRetryable(t *testing.T) {
 	e := newTermEnv(t)
 	term, _ := e.terms.Open(context.Background(), app.OpenTerminal{})
-	h := NewServer(Config{Token: testToken, Static: fstest.MapFS{}, Terminals: e.terms, RTCInterface: "go-chamber-nonexistent"})
+	h := NewServer(Config{Token: testToken, Static: fstest.MapFS{}, Terminals: e.terms, RTCSettings: fixedRTCSettings{domain.RTCSettings{Enabled: true, Interface: "go-chamber-nonexistent"}}})
 	for range 2 {
 		r := do(h, authed("POST", "/api/terminals/"+string(term.ID)+"/rtc", `{"type":"offer","sdp":"v=0\r\n"}`))
 		if r.Code != http.StatusServiceUnavailable {

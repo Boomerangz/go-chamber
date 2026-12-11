@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net"
 	"net/http"
 	"sync/atomic"
@@ -12,50 +11,28 @@ import (
 
 	"github.com/igorzygin/go-chamber/internal/app"
 	"github.com/igorzygin/go-chamber/internal/domain"
-	"github.com/pion/stun/v4"
 	"github.com/pion/webrtc/v4"
 )
 
-// ICEServer is shared with the authenticated browser for direct connection
-// discovery and optional TURN relay. Credentials never enter diagnostics.
-type ICEServer struct {
-	URLs       []string `json:"urls"`
-	Username   string   `json:"username,omitempty"`
-	Credential string   `json:"credential,omitempty"`
-}
-
-func ParseICEServers(raw string) ([]ICEServer, error) {
-	var servers []ICEServer
-	if err := json.Unmarshal([]byte(raw), &servers); err != nil {
-		return nil, fmt.Errorf("invalid ICE servers JSON")
-	}
-	for _, server := range servers {
-		if len(server.URLs) == 0 {
-			return nil, fmt.Errorf("ICE server has no URLs")
-		}
-		for _, url := range server.URLs {
-			uri, err := stun.ParseURI(url)
-			if err != nil {
-				return nil, fmt.Errorf("invalid ICE server URL")
-			}
-			if (uri.Scheme == stun.SchemeTypeTURN || uri.Scheme == stun.SchemeTypeTURNS) && (server.Username == "" || server.Credential == "") {
-				return nil, fmt.Errorf("TURN server requires username and credential")
-			}
-		}
-	}
-	return servers, nil
-}
-
 func (s *server) rtcRoutes() {
-	s.mux.HandleFunc("GET /api/rtc/config", func(w http.ResponseWriter, _ *http.Request) {
-		servers := s.cfg.ICEServers
-		if servers == nil {
-			servers = []ICEServer{}
+	if s.cfg.RTCSettings != nil {
+		s.mux.HandleFunc("GET /api/settings/webrtc", s.getRTCSettings)
+		s.mux.HandleFunc("PUT /api/settings/webrtc", s.setRTCSettings)
+	}
+	s.mux.HandleFunc("GET /api/rtc/config", func(w http.ResponseWriter, r *http.Request) {
+		settings, err := s.loadRTCSettings(r.Context())
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		if !settings.Enabled {
+			settings.ICEServers = nil
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		writeJSON(w, http.StatusOK, struct {
-			ICEServers []ICEServer `json:"iceServers"`
-		}{servers})
+			Enabled    bool               `json:"enabled"`
+			ICEServers []domain.ICEServer `json:"iceServers"`
+		}{settings.Enabled, nonNilICEServers(settings.ICEServers)})
 	})
 	if s.cfg.Terminals != nil {
 		s.mux.HandleFunc("POST /api/terminals/{id}/rtc", s.terminalRTC)
@@ -63,6 +40,15 @@ func (s *server) rtcRoutes() {
 }
 
 func (s *server) terminalRTC(w http.ResponseWriter, r *http.Request) {
+	rtc, parent, err := s.rtcOfferSettings(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if !rtc.Enabled {
+		writeJSON(w, http.StatusServiceUnavailable, errorBody{Error: "WebRTC is disabled"})
+		return
+	}
 	v2 := r.URL.Query().Get("v") == "2" && s.terminalProtocol() == 2
 	if s.terminalProtocol() == 2 && !v2 {
 		http.Error(w, "terminal protocol v2 required", http.StatusUpgradeRequired)
@@ -87,17 +73,13 @@ func (s *server) terminalRTC(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusTooManyRequests, errorBody{Error: "too many RTC connections"})
 		return
 	}
-	parent := s.cfg.Lifecycle
-	if parent == nil {
-		parent = context.Background()
-	}
 	ctx, cancel := context.WithCancel(parent)
 	config := webrtc.Configuration{}
-	for _, server := range s.cfg.ICEServers {
+	for _, server := range rtc.ICEServers {
 		config.ICEServers = append(config.ICEServers, webrtc.ICEServer{URLs: server.URLs, Username: server.Username, Credential: server.Credential})
 	}
 	settings := webrtc.SettingEngine{}
-	if name := s.cfg.RTCInterface; name != "" {
+	if name := rtc.Interface; name != "" {
 		network, err := newRTCInterfaceNet(name)
 		if err != nil {
 			cancel()

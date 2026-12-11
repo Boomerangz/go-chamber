@@ -68,8 +68,8 @@ received-byte counters measure decompressed terminal bytes, not network traffic.
 Compression reduces transfer volume during large output, but does not remove
 network round-trip latency for individual keystrokes.
 
-Terminals open immediately through WebSocket and attempt an encrypted, reliable,
-ordered WebRTC DataChannel. HTTPS carries authenticated offer/answer signaling;
+Terminals open immediately through WebSocket. If enabled on the server, they
+attempt an encrypted, reliable, ordered WebRTC DataChannel. HTTPS carries authenticated offer/answer signaling;
 terminal bytes then use the selected ICE path. A direct connection bypasses
 the HTTP proxy and reverse TCP tunnel. A failed attempt leaves WebSocket active;
 a lost peer restores WebSocket and replays scrollback. The switch replays the
@@ -77,29 +77,36 @@ screen once, so input is briefly held while terminal queries in replay are
 processed. Inputs already sent are never retried, to avoid executing commands twice.
 
 WebRTC needs a secure browser context (HTTPS or localhost) and reachable UDP.
-The default discovery service is `stun:stun.cloudflare.com:3478`. STUN discovers
-addresses; it does not relay terminal data. The browser and go-chamber both
-contact it when negotiating a terminal connection. Symmetric NAT or blocked
-UDP may require TURN; without a reachable path the terminal uses WebSocket.
+WebRTC is off by default. Open **Settings → Terminal & keyboard → WebRTC** to
+configure it. The settings apply to the server and are saved in its database.
+The ICE servers and server network interface are both empty by default. With
+WebRTC enabled, leaving ICE servers empty uses only host candidates. STUN
+helps discover addresses without relaying data. Symmetric NAT or blocked UDP
+may require TURN; without a reachable path the terminal uses WebSocket.
 
-Set `GO_CHAMBER_ICE_SERVERS` or `-rtc-ice` to a JSON array of ICE servers:
+The ICE servers field accepts a JSON array:
 
 ```json
 [{"urls":["stun:stun.example.org:3478"]},
  {"urls":["turn:turn.example.org:3478"],"username":"user","credential":"password"}]
 ```
 
-Use an environment variable for credentials. The authenticated browser receives
-the ICE configuration; exports contain neither credentials, SDP nor candidate
-addresses. `-rtc-ice '[]'` uses only host candidates, useful for local tests.
+TURN credentials are stored in the local database and shared with the
+authenticated browser for negotiation. Diagnostic exports contain neither
+credentials, SDP nor candidate addresses.
 Only the terminal stream uses this transport; chat event delivery stays on its
 existing server connection. Actual latency improvement depends on the selected
 network route; compare WebRTC RTT with WebSocket RTT on Diagnostics.
 
 On a split-VPN or multihomed server, STUN discovery and peer UDP may follow
-different routes. `-rtc-interface en12` pins RTC UDP sockets and candidate
-gathering to that interface. On macOS this sets IP_BOUND_IF/IPV6_BOUND_IF;
+different routes. Set **Server network interface** (for example, `en12`) to pin
+RTC UDP sockets and candidate gathering to that interface. On macOS this sets IP_BOUND_IF/IPV6_BOUND_IF;
 on Linux it uses SO_BINDTODEVICE (which may require network capabilities).
 An unavailable interface fails RTC signaling and leaves WebSocket usable.
 The default empty setting follows OS routing. Choose the physical interface
 for a direct path; this setting applies only to WebRTC UDP sockets.
+
+Disabling WebRTC disconnects existing peers; terminals fall back to WebSocket.
+ICE server and interface edits apply to new peers. When upgrading a launch
+configuration, remove `-rtc-ice`, `-rtc-interface` and `GO_CHAMBER_ICE_SERVERS`
+and enter the desired values in Settings.

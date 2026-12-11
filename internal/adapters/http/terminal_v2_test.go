@@ -171,7 +171,7 @@ func testRTCV2Channels(t *testing.T, answerDelay time.Duration, interfaces ...st
 	if len(interfaces) > 0 {
 		name := interfaces[0]
 		e.ts.Close()
-		e.ts = httptest.NewServer(NewServer(Config{Token: testToken, Static: fstest.MapFS{}, Terminals: e.terms, RTCInterface: name}))
+		e.ts = httptest.NewServer(NewServer(Config{Token: testToken, Static: fstest.MapFS{}, Terminals: e.terms, RTCSettings: fixedRTCSettings{domain.RTCSettings{Enabled: true, Interface: name}}}))
 		t.Cleanup(e.ts.Close)
 		settings.SetInterfaceFilter(func(candidate string) bool { return candidate == name })
 		settings.SetIncludeLoopbackCandidate(true)

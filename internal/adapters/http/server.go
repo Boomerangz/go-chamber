@@ -28,10 +28,8 @@ type Config struct {
 	Version string
 	Monitor app.ServerMonitor
 	// Lifecycle closes direct peer connections when the application shuts down.
-	Lifecycle  context.Context
-	ICEServers []ICEServer
-	// RTCInterface optionally pins discovery and peer UDP to one network link.
-	RTCInterface string
+	Lifecycle   context.Context
+	RTCSettings app.RTCSettingsRepo
 	// Token is the single-user access token; required.
 	Token string
 	// Static is the built web UI (index.html at the root).
@@ -99,11 +97,12 @@ type OAuth interface {
 }
 
 type server struct {
-	cfg      Config
-	mux      *http.ServeMux
-	started  time.Time
-	rtcSlots chan struct{}
-	rtcStats rtcDiagnostics
+	cfg          Config
+	mux          *http.ServeMux
+	started      time.Time
+	rtcSlots     chan struct{}
+	rtcStats     rtcDiagnostics
+	rtcLifecycle rtcLifecycle
 }
 
 func NewServer(cfg Config) http.Handler {

@@ -1,8 +1,13 @@
-import { chooseAppMenu, showTerminals } from './pane'
-import { expect, test } from '@playwright/test'
-import { token } from '../playwright.config'
+import { chooseAppMenu, openSettingsCategory, showTerminals } from './pane'
+import { expect, test as base } from '@playwright/test'
+import { enableWebRTC, terminalToken, withTerminalServer, type TerminalServer } from './terminal-server'
 
-test('uses a direct DataChannel and restores WebSocket after peer loss', async ({ page }) => {
+const test = base.extend<{ rtcServer: TerminalServer }>({
+ rtcServer: async ({}, use) => withTerminalServer(use),
+})
+
+test('uses a direct DataChannel and restores WebSocket after peer loss', async ({ page, rtcServer }) => {
+ await enableWebRTC(rtcServer)
  await page.addInitScript(() => {
   const NativePeer = RTCPeerConnection
   const peers: RTCPeerConnection[] = []
@@ -11,7 +16,7 @@ test('uses a direct DataChannel and restores WebSocket after peer loss', async (
    constructor(config?: RTCConfiguration) { super(config); peers.push(this) }
   }
  })
- await page.goto(`/?token=${token}`)
+ await page.goto(`${rtcServer.url}/?token=${terminalToken}`)
  await showTerminals(page)
  const panel = page.getByRole('region', { name: 'Terminals' })
  await panel.getByLabel('Terminal folder').fill('/tmp')
@@ -42,9 +47,10 @@ test('uses a direct DataChannel and restores WebSocket after peer loss', async (
  await expect(screen.locator('.xterm-rows')).toContainText('process exited with code 0')
 })
 
-test('keeps the terminal usable when signaling is unavailable', async ({ page }) => {
- await page.route('**/api/rtc/config', (route) => route.fulfill({ status: 503, body: '{}' }))
- await page.goto(`/?token=${token}`)
+test('keeps the terminal usable when signaling is unavailable', async ({ page, rtcServer }) => {
+ await enableWebRTC(rtcServer)
+ await page.route('**/api/terminals/*/rtc', (route) => route.fulfill({ status: 503, body: '{}' }))
+ await page.goto(`${rtcServer.url}/?token=${terminalToken}`)
  await showTerminals(page)
  const panel = page.getByRole('region', { name: 'Terminals' })
  await panel.getByLabel('Terminal folder').fill('/tmp')
@@ -55,18 +61,19 @@ test('keeps the terminal usable when signaling is unavailable', async ({ page })
  await expect(screen.locator('.xterm-rows')).toContainText('ws-3')
  await chooseAppMenu(page, 'Diagnostics')
  await expect(page.getByRole('region', { name: 'Terminal diagnostics' })).toContainText('websocket')
- await expect(page.getByRole('region', { name: 'Terminal diagnostics' })).toContainText('config · http · HTTP 503')
+ await expect(page.getByRole('region', { name: 'Terminal diagnostics' })).toContainText('signaling · http · HTTP 503')
 })
 
 
-test('opens a direct channel with available candidates while gathering remains pending', async ({ page }) => {
+test('opens a direct channel with available candidates while gathering remains pending', async ({ page, rtcServer }) => {
+ await enableWebRTC(rtcServer)
  await page.addInitScript(() => {
   const NativePeer = RTCPeerConnection
   window.RTCPeerConnection = class extends NativePeer {
    override get iceGatheringState(): RTCIceGatheringState { return 'gathering' }
   }
  })
- await page.goto(`/?token=${token}`)
+ await page.goto(`${rtcServer.url}/?token=${terminalToken}`)
  await showTerminals(page)
  const panel = page.getByRole('region', { name: 'Terminals' })
  await panel.getByLabel('Terminal folder').fill('/tmp')
@@ -86,32 +93,47 @@ test('opens a direct channel with available candidates while gathering remains p
  await expect(screen.locator('.xterm-rows')).toContainText('gathered-42')
 })
 
-test('turns WebRTC off and on for this device from Diagnostics', async ({ page }) => {
- await page.goto(`/?token=${token}`)
+test('starts with empty WebRTC settings, saves them and switches an open terminal', async ({ page, rtcServer }) => {
+ await page.goto(`${rtcServer.url}/?token=${terminalToken}`)
  await showTerminals(page)
  const panel = page.getByRole('region', { name: 'Terminals' })
  await panel.getByLabel('Terminal folder').fill('/tmp')
  await panel.getByRole('button', { name: 'New terminal' }).click()
- // a shell attaches once its view shows: leaving before the open is
- // answered (a busy server) leaves it "Not attached", with no channel at all
  await expect(panel.getByTestId('terminal-view')).toBeVisible()
  await chooseAppMenu(page, 'Diagnostics')
  const table = page.getByRole('region', { name: 'Terminal diagnostics' })
+ await expect(table.locator('tbody')).toContainText('websocket')
+ const dialog = page.getByRole('dialog', { name: 'Settings', exact: true })
+ const settings = dialog.getByRole('region', { name: 'Terminal WebRTC' })
+ const toggle = settings.getByRole('checkbox', { name: 'Enable WebRTC for terminals' })
+ const ice = settings.getByLabel('ICE servers (JSON)')
+ const iface = settings.getByLabel('Server network interface')
+ const save = settings.getByRole('button', { name: 'Save WebRTC settings' })
+ const open = async () => {
+  await openSettingsCategory(page, 'Terminal & keyboard')
+  await expect(save).toBeEnabled()
+ }
+ await open()
+ await expect(toggle).not.toBeChecked()
+ await expect(ice).toHaveValue('')
+ await expect(iface).toHaveValue('')
+ await toggle.check()
+ await save.click()
+ await expect(settings.getByRole('status')).toHaveText('WebRTC settings saved')
+ await dialog.getByRole('button', { name: 'Close', exact: true }).click()
  await expect(table.locator('tbody')).toContainText('webrtc', { timeout: 15000 })
- const toggle = table.getByRole('checkbox', { name: 'Use WebRTC for terminals on this device' })
+ await open()
  await expect(toggle).toBeChecked()
  await toggle.uncheck()
+ await ice.fill('[{"urls":["stun:stun.example.org:3478"]}]')
+ await iface.fill('example0')
+ await save.click()
+ await expect(settings.getByRole('status')).toHaveText('WebRTC settings saved')
+ await dialog.getByRole('button', { name: 'Close', exact: true }).click()
  await expect(table.locator('tbody')).toContainText('websocket')
  await page.reload()
- await chooseAppMenu(page, 'Diagnostics')
+ await open()
  await expect(toggle).not.toBeChecked()
- await showTerminals(page)
- const screen = panel.getByTestId('terminal-view')
- await screen.click()
- await page.keyboard.type('echo ws-only-$((3+4))\n')
- await expect(screen.locator('.xterm-rows')).toContainText('ws-only-7')
- await chooseAppMenu(page, 'Diagnostics')
- await expect(table.locator('tbody')).toContainText('websocket')
- await toggle.check()
- await expect(table.locator('tbody')).toContainText('webrtc', { timeout: 15000 })
+ await expect(ice).toHaveValue(/stun:stun.example.org:3478/)
+ await expect(iface).toHaveValue('example0')
 })

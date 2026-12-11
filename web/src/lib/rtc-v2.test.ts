@@ -40,7 +40,7 @@ const setup = (gathering = 'complete') => {
   vi.useFakeTimers(); vi.stubGlobal('RTCPeerConnection', Peer)
   Peer.gathering = gathering
   resetDiagnostics()
-  const fetcher = vi.fn(async (_url: string, _init?: RequestInit) => ({ok: true, status: 200, json: async () => ({type: 'answer', sdp: 'answer'})}))
+  const fetcher = vi.fn(async (url: string, _init?: RequestInit) => ({ok: true, status: 200, json: async () => url === '/api/rtc/config' ? { enabled: true, iceServers: [] } : {type: 'answer', sdp: 'answer'}}))
   vi.stubGlobal('fetch', fetcher)
   const route = vi.fn(), wire = rtcV2Wire('terminal/1', 'tab', route)
   return {wire, route, fetcher}

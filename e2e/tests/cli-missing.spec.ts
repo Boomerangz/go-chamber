@@ -36,7 +36,7 @@ test.beforeAll(async () => {
   symlinkSync(path.join(repoRoot, 'bin', 'fakes', 'claude'), path.join(bin, 'claude'))
   const port = await freePort()
   base = `http://127.0.0.1:${port}`
-  server = spawn(e2eServerBinary, ['-addr', `127.0.0.1:${port}`, '-data', data, '-rtc-ice', '[]', '-no-opencode'], {
+  server = spawn(e2eServerBinary, ['-addr', `127.0.0.1:${port}`, '-data', data, '-no-opencode'], {
     env: { HOME: root, SHELL: '/bin/sh', CLAUDE_CONFIG_DIR: path.join(data, 'claude'), PATH: `${bin}:/usr/bin:/bin`, GOCOVERDIR: process.env.GOCOVERDIR },
     stdio: 'ignore',
   })

@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { resetAppearance, useAppearanceStore } from '../../stores/appearance'
 import { resetLayout, useLayoutStore } from '../../stores/layout'
 import { resetTerminals, useTerminalStore } from '../../stores/terminals'
@@ -12,8 +12,11 @@ import { pageIds, settingsPages } from './settingsCatalog'
 beforeEach(() => {
   localStorage.clear()
   resetAppearance()
+  vi.spyOn(api, 'getRTCSettings').mockResolvedValue({ enabled: false, iceServers: [], interface: '' })
   HTMLDialogElement.prototype.showModal ||= function (this: HTMLDialogElement) { this.setAttribute('open', '') }
 })
+
+afterEach(() => vi.restoreAllMocks())
 
 it('sets the sheet, the scheme, the text size and the width', async () => {
   render(<SettingsDialog onClose={() => {}} />)
@@ -102,7 +105,6 @@ it('chooses the terminal font from the ones this client has', async () => {
   await userEvent.selectOptions(font, 'Default')
   expect(useTerminalStore.getState().fontFamily).toBeNull()
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
 })
 
 it('keeps a chosen font listed and offers no full list where the browser has none', async () => {
@@ -198,4 +200,24 @@ it.each(pageIds)('provides a visible anchor for each search result on %s', async
   const anchors = Array.from(page?.querySelectorAll<HTMLElement>('[data-setting]') ?? [])
   expect(anchors.map((anchor) => anchor.dataset.setting).sort()).toEqual(items.map(([key]) => key).sort())
   for (const anchor of anchors) expect(anchor).toBeVisible()
+})
+
+it('finds WebRTC settings, rejects malformed ICE JSON and saves a valid configuration', async () => {
+  const save = vi.spyOn(api, 'saveRTCSettings').mockImplementation(async (draft) => draft)
+  render(<SettingsDialog onClose={() => {}} />)
+  await userEvent.type(screen.getByRole('searchbox', { name: 'Search settings' }), 'turn ice')
+  await userEvent.keyboard('{Enter}')
+  const settings = within(screen.getByRole('region', { name: 'Terminal WebRTC' }))
+  const ice = settings.getByLabelText('ICE servers (JSON)')
+  const submit = settings.getByRole('button', { name: 'Save WebRTC settings' })
+  await userEvent.type(ice, 'invalid json')
+  await userEvent.click(submit)
+  expect(settings.getByRole('alert')).toHaveTextContent('ICE servers must be a JSON array.')
+  expect(save).not.toHaveBeenCalled()
+  await userEvent.clear(ice)
+  await userEvent.type(settings.getByLabelText('Server network interface'), 'en12')
+  await userEvent.click(settings.getByRole('checkbox', { name: 'Enable WebRTC for terminals' }))
+  await userEvent.click(submit)
+  expect(save).toHaveBeenCalledWith({ enabled: true, iceServers: [], interface: 'en12' })
+  expect(await settings.findByRole('status')).toHaveTextContent('WebRTC settings saved')
 })

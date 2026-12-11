@@ -45,6 +45,8 @@
 .settings-font-size, .settings-status-control { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .settings-font-size .field { width: 5rem; }
 .settings-font-size .settings-error, .settings-status-control .settings-error { flex-basis: 100%; }
+.rtc-settings-field { display: grid; gap: 4px; }
+.rtc-settings-form textarea.field { height: auto; padding: 8px 10px; resize: vertical; font-family: var(--font-mono); }
 @container (max-width: 460px) {
   .settings-page .settings-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
 }

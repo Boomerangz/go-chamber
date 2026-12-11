@@ -45,7 +45,7 @@ beforeEach(() => {
  Peer.instances = []
  Peer.gathering = false
  vi.stubGlobal('RTCPeerConnection', Peer)
- vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, json: async () => url === '/api/rtc/config' ? { iceServers: [] } : { type: 'answer', sdp: 'answer-sdp' } })))
+ vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, json: async () => url === '/api/rtc/config' ? { enabled: true, iceServers: [] } : { type: 'answer', sdp: 'answer-sdp' } })))
 })
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers() })
 
@@ -168,7 +168,7 @@ it('expires an unanswered echo without depending on ICE statistics support', asy
 
 it('closes the peer if an authenticated offer request fails', async () => {
  vi.stubGlobal('fetch', vi.fn()
-  .mockResolvedValueOnce({ ok: true, json: async () => ({ iceServers: [] }) })
+  .mockResolvedValueOnce({ ok: true, json: async () => ({ enabled: true, iceServers: [] }) })
   .mockResolvedValueOnce({ ok: false }))
  const onClose = vi.fn()
  connectRTC('t1', { onOpen: vi.fn(), onMessage: vi.fn(), onClose, onRoute: vi.fn() })
@@ -239,7 +239,7 @@ it('retains connectivity timeout and exports candidate types only', async () => 
 })
 
 it('keeps remote candidate counts and ICE error codes after connectivity failure', async () => {
- vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, json: async () => url === '/api/rtc/config' ? { iceServers: [] } : { type: 'answer', sdp: 'a=candidate:1 1 udp 123 192.0.2.2 4000 typ host\r\n' } })))
+ vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, json: async () => url === '/api/rtc/config' ? { enabled: true, iceServers: [] } : { type: 'answer', sdp: 'a=candidate:1 1 udp 123 192.0.2.2 4000 typ host\r\n' } })))
  connectRTC('failure-ice', { onOpen: vi.fn(), onMessage: vi.fn(), onClose: vi.fn(), onRoute: vi.fn() })
  await vi.advanceTimersByTimeAsync(0)
  const peer = Peer.instances[0] as Peer & { onicecandidateerror?: (event: { errorCode: number; errorText: string; url: string }) => void }
@@ -283,7 +283,7 @@ it.each(['close', 'error'] as const)('preserves the reason for channel %s', asyn
 it.each(['config', 'offer', 'signaling', 'answer'] as const)('retains the %s stage when setup throws', async (stage) => {
  const secret = new Error('private URL and credentials')
  if (stage === 'config') vi.stubGlobal('fetch', vi.fn(async () => { throw secret }))
- if (stage === 'signaling') vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce({ ok: true, json: async () => ({ iceServers: [] }) }).mockRejectedValueOnce(secret))
+ if (stage === 'signaling') vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce({ ok: true, json: async () => ({ enabled: true, iceServers: [] }) }).mockRejectedValueOnce(secret))
  if (stage === 'offer') vi.stubGlobal('RTCPeerConnection', class extends Peer { override createOffer = vi.fn(async () => { throw secret }) })
  if (stage === 'answer') vi.stubGlobal('RTCPeerConnection', class extends Peer { override setRemoteDescription = vi.fn(async () => { throw secret }) })
  const onClose = vi.fn()

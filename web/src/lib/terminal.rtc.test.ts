@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { connectTerminal } from './terminal'
 import { connectRTC } from './rtc'
 import { diagnostics } from './diagnostics'
@@ -15,7 +15,8 @@ class Socket {
  close = vi.fn()
  constructor() { Socket.instances.push(this) }
 }
-afterEach(() => { vi.clearAllMocks(); vi.unstubAllGlobals(); Socket.instances = []; setRTCEnabled(true); localStorage.clear() })
+beforeEach(() => setRTCEnabled(true))
+afterEach(() => { vi.clearAllMocks(); vi.unstubAllGlobals(); Socket.instances = []; setRTCEnabled(false) })
 it('upgrades without mixing streams and falls back after a lost peer', () => {
  vi.stubGlobal('WebSocket', Socket); vi.stubGlobal('RTCPeerConnection', class {})
  const handlers = { onOutput: vi.fn(), onReady: vi.fn(), onReset: vi.fn(), onExit: vi.fn(), onGiveUp: vi.fn() }

@@ -1,3 +1,4 @@
+import { setRTCEnabled } from './transport'
 import { recordRTCAttempt, type RTCAttempt } from './diagnostics'
 
 export interface V2Wire {
@@ -67,8 +68,13 @@ export function rtcV2Wire(id: string, client: string, onRoute?: (route: 'direct'
     return response.json()
   }
   void (async () => {
-    const config = await request('/api/rtc/config') as RTCConfiguration
+    const config = await request('/api/rtc/config') as RTCConfiguration & { enabled: boolean }
     if (stopped) return
+    if (!config.enabled) {
+      setRTCEnabled(false)
+      if (!stopped) { wire.close(); wire.onclose?.(new CloseEvent('close')) }
+      return
+    }
     peer = new RTCPeerConnection(config)
     peer.onicecandidateerror = (event) => { if (!stopped) { iceErrors.add(event.errorCode); report() } }
     peer.oniceconnectionstatechange = () => { if (!stopped) report() }

@@ -92,12 +92,6 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	codexIdle := fl.Duration("codex-idle-timeout", 2*time.Minute, "unload idle Codex threads after this long (0 keeps them)")
 	idle := fl.Duration("idle-timeout", 15*time.Minute, "close idle Claude processes after this long (0 keeps them)")
 	mergeWatchInterval := fl.Duration("git-merge-watch-interval", 30*time.Second, "polling interval for active GitHub merge watches")
-	iceDefault := os.Getenv("GO_CHAMBER_ICE_SERVERS")
-	if iceDefault == "" {
-		iceDefault = `[{"urls":["stun:stun.cloudflare.com:3478"]}]`
-	}
-	iceJSON := fl.String("rtc-ice", iceDefault, "WebRTC ICE servers JSON (STUN/TURN); [] uses host candidates only")
-	rtcInterface := fl.String("rtc-interface", "", "bind WebRTC UDP to this network interface; empty follows OS routing")
 	mcpApprovals := fl.Bool("mcp-allow-approvals", false, "let MCP clients grant agents' permission requests (they can always deny)")
 	mcpCommands := fl.Bool("mcp-allow-commands", false, "let authenticated MCP clients run bounded commands as the go-chamber server user (unsafe; off by default)")
 	mcpAutoReview := fl.Bool("mcp-allow-auto-review", false, "let MCP clients delegate Codex approval requests to its reviewer agent (off by default)")
@@ -113,10 +107,6 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	version, err := executableVersion()
 	if err != nil {
 		return fmt.Errorf("identify build: %w", err)
-	}
-	iceServers, err := httpapi.ParseICEServers(*iceJSON)
-	if err != nil {
-		return err
 	}
 	// Worktrees are created from inside other repositories, so the data
 	// directory must not be relative.
@@ -364,8 +354,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 			Version:                 version,
 			Lifecycle:               ctx,
 			Monitor:                 hostmonitor.New(),
-			ICEServers:              iceServers,
-			RTCInterface:            *rtcInterface,
+			RTCSettings:             store.RTCSettings(),
 			Token:                   token,
 			Static:                  web.Dist(),
 			Sessions:                manager,

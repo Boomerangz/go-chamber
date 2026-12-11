@@ -24,7 +24,7 @@ const test = base.extend<{ chime: { url: string; request: APIRequestContext } }>
     const { port } = probe.address() as { port: number }
     await new Promise<void>((resolve) => probe.close(() => resolve()))
     const url = `http://127.0.0.1:${port}`
-    const server = spawn(e2eServerBinary, ['-addr', `127.0.0.1:${port}`, '-data', dir, '-tmux=false', '-rtc-ice', '[]'], {
+    const server = spawn(e2eServerBinary, ['-addr', `127.0.0.1:${port}`, '-data', dir, '-tmux=false'], {
       env: { ...process.env, PATH: `${path.resolve('../bin/fakes')}:${process.env.PATH}`, CLAUDE_CONFIG_DIR: path.join(dir, 'claude') }, stdio: 'ignore',
     })
     try {

@@ -1,27 +1,11 @@
 import { chooseAppMenu, showTerminals } from './pane'
 import { test as base, expect } from '@playwright/test'
-import { spawn } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
-import net from 'node:net'
-import { e2eServerBinary } from '../playwright.config'
+import { enableWebRTC, terminalToken, withTerminalServer, type TerminalServer } from './terminal-server'
 
-// A separate server keeps experimental v2 out of legacy protocol scenarios.
-const test = base.extend<object, { v2: { url: string; dir: string } }>({
-  v2: [async ({}, use) => {
-    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gc-v2-')))
-    fs.writeFileSync(path.join(dir, 'token'), 'v2-test-token')
-    const port = await new Promise<number>((resolve) => {
-      const probe = net.createServer(); probe.listen(0, '127.0.0.1', () => { const port = (probe.address() as net.AddressInfo).port; probe.close(() => resolve(port)) })
-    })
-    const url = `http://127.0.0.1:${port}`
-    const proc = spawn(e2eServerBinary, ['-addr', `127.0.0.1:${port}`, '-data', dir, '-tmux=false', '-terminal-v2', '-rtc-ice', '[]'], { env: { ...process.env, SHELL: '/bin/zsh', HOME: dir, ZDOTDIR: dir }, stdio: 'ignore' })
-    try {
-      await expect.poll(async () => { try { return (await fetch(`${url}/api/health`)).status } catch { return 0 } }, { timeout: 15000 }).toBe(401)
-      await use({ url, dir })
-    } finally { proc.kill('SIGTERM'); await new Promise<void>((resolve) => proc.once('exit', () => resolve())) }
-  }, { scope: 'worker' }],
+const test = base.extend<object, { v2: TerminalServer }>({
+  v2: [async ({}, use) => withTerminalServer(use, true), { scope: 'worker' }],
 })
 
 test('v2 sends subsequent keystrokes while earlier input ACKs are withheld', async ({ page, v2 }) => {
@@ -47,7 +31,7 @@ test('v2 sends subsequent keystrokes while earlier input ACKs are withheld', asy
       ws.send(message)
     })
   })
-  await page.goto(`${v2.url}/?token=v2-test-token`)
+  await page.goto(`${v2.url}/?token=${terminalToken}`)
   const created = await page.request.post(`${v2.url}/api/terminals`, {data: {cwd: v2.dir}})
   const {id} = await created.json() as {id: string}
   await page.goto(`${v2.url}/t/${id}`)
@@ -84,7 +68,7 @@ test('v2 restores after a lost input ACK without executing the command twice', a
       ws.send(message)
     })
   })
-  await page.goto(`${v2.url}/?token=v2-test-token`)
+  await page.goto(`${v2.url}/?token=${terminalToken}`)
   await showTerminals(page)
   await page.getByLabel('Terminal folder').fill(v2.dir)
   await page.getByRole('button', { name: 'New terminal' }).click()
@@ -101,7 +85,7 @@ test('v2 restores after a lost input ACK without executing the command twice', a
 })
 
 test('v2 history is paged and searched without replaying into the interactive screen', async ({ page, v2 }) => {
-  await page.goto(`${v2.url}/?token=v2-test-token`)
+  await page.goto(`${v2.url}/?token=${terminalToken}`)
   const created = await page.request.post(`${v2.url}/api/terminals`, {data: {cwd: v2.dir, cols: 80, rows: 24}})
   const {id} = await created.json() as {id: string}
   await page.goto(`${v2.url}/t/${id}`)
@@ -124,7 +108,7 @@ test('v2 history is paged and searched without replaying into the interactive sc
 })
 
 test('v2 first tab controls; another tab explicitly takes control', async ({ page, context, v2 }) => {
-  await page.goto(`${v2.url}/?token=v2-test-token`)
+  await page.goto(`${v2.url}/?token=${terminalToken}`)
   const response = await page.request.post(`${v2.url}/api/terminals`, { data: { cwd: v2.dir, cols: 80, rows: 24 } })
   const { id } = await response.json() as { id: string }
   await page.goto(`${v2.url}/t/${id}`)
@@ -143,6 +127,7 @@ test('v2 first tab controls; another tab explicitly takes control', async ({ pag
 })
 
 test('v2 loses an RTC input ACK, falls back to WebSocket and retries RTC without duplicate input', async ({ page, v2 }) => {
+  await enableWebRTC(v2)
   let sockets = 0
   await page.routeWebSocket('**/api/terminals/*/pty?*', (ws) => { sockets++; ws.connectToServer() })
   await page.addInitScript(() => {
@@ -172,7 +157,7 @@ test('v2 loses an RTC input ACK, falls back to WebSocket and retries RTC without
       }
     }
   })
-  await page.goto(`${v2.url}/?token=v2-test-token`)
+  await page.goto(`${v2.url}/?token=${terminalToken}`)
   const created = await page.request.post(`${v2.url}/api/terminals`, {data: {cwd: v2.dir}})
   const {id} = await created.json() as {id: string}
   await page.goto(`${v2.url}/t/${id}`)
@@ -204,7 +189,7 @@ test('v2 delayed echo is predicted only at a verified prompt; password input is 
       try { ws.send(message); if (typeof message === 'string' && JSON.parse(message).type === 'pong') pong = true } catch { /* Page closed during delayed delivery. */ }
     }, 120))
   })
-  await page.goto(`${v2.url}/?token=v2-test-token`)
+  await page.goto(`${v2.url}/?token=${terminalToken}`)
   const created = await page.request.post(`${v2.url}/api/terminals`, {data: {cwd: v2.dir}})
   const {id} = await created.json() as {id: string}
   await page.goto(`${v2.url}/t/${id}`)
@@ -246,7 +231,7 @@ test('v2 bounds a stalled output window, resynchronizes flood and accepts Ctrl-C
       ws.send(message)
     })
   })
-  await page.goto(`${v2.url}/?token=v2-test-token`)
+  await page.goto(`${v2.url}/?token=${terminalToken}`)
   const created = await page.request.post(`${v2.url}/api/terminals`, {data: {cwd: v2.dir}})
   const {id} = await created.json() as {id: string}
   await page.goto(`${v2.url}/t/${id}`)
@@ -278,7 +263,7 @@ test('v2 bounds a stalled output window, resynchronizes flood and accepts Ctrl-C
 })
 
 test('v2 shell to alternate-screen TUI to shell restores without polluting history', async ({ page, v2 }) => {
-  await page.goto(`${v2.url}/?token=v2-test-token`)
+  await page.goto(`${v2.url}/?token=${terminalToken}`)
   const created = await page.request.post(`${v2.url}/api/terminals`, {data: {cwd: v2.dir}})
   const {id} = await created.json() as {id: string}
   await page.goto(`${v2.url}/t/${id}`)
@@ -301,6 +286,7 @@ test('v2 shell to alternate-screen TUI to shell restores without polluting histo
 })
 
 test('v2 keeps WebSocket interactive while a delayed RTC answer completes direct connection', async ({ page, v2 }) => {
+  await enableWebRTC(v2)
   test.setTimeout(45000)
   await page.addInitScript(() => {
     const peers: RTCPeerConnection[] = []
@@ -319,7 +305,7 @@ test('v2 keeps WebSocket interactive while a delayed RTC answer completes direct
     await new Promise((resolve) => setTimeout(resolve, 13000))
     await route.fulfill({response})
   })
-  await page.goto(`${v2.url}/?token=v2-test-token`)
+  await page.goto(`${v2.url}/?token=${terminalToken}`)
   const created = await page.request.post(`${v2.url}/api/terminals`, {data: {cwd: v2.dir}})
   const {id} = await created.json() as {id: string}
   await page.goto(`${v2.url}/t/${id}`)

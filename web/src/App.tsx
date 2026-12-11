@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { ServerPage } from './components/server/ServerMonitor'
 import { useServerMetrics } from './components/server/useServerMetrics'
 import { monitorBrowser } from './lib/diagnostics'
+import { refreshRTCEnabled, setRTCEnabled } from './lib/transport'
 import { useCLIs } from './lib/clis'
 import DiffPanel from './components/changes/DiffPanel'
 import { ContextPanel } from './components/chat/NativeContext'
@@ -77,6 +78,13 @@ export default function App() {
       connect()
     }
   }, [health, loadSessions, loadRequests, loadQuotas, loadTerminals, loadCLIs, connect])
+
+  useEffect(() => {
+    if (health !== 'online') { setRTCEnabled(false); return }
+    const controller = new AbortController()
+    void refreshRTCEnabled(controller.signal)
+    return () => controller.abort()
+  }, [health])
 
   useEffect(() => monitorBrowser(), [])
   useEffect(() => followSessions(), [])

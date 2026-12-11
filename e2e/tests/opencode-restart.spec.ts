@@ -19,7 +19,7 @@ test('OpenCode conversation resumes after backend and native server restart', as
   const url = `http://127.0.0.1:${address.port}`
   let process: ChildProcess | undefined
   const start = async () => {
-    process = spawn(e2eServerBinary, ['-addr', `127.0.0.1:${address.port}`, '-data', data, '-rtc-ice', '[]'], {
+    process = spawn(e2eServerBinary, ['-addr', `127.0.0.1:${address.port}`, '-data', data], {
       env: { ...globalThis.process.env, PATH: `${path.join(root, 'bin/fakes')}:${globalThis.process.env.PATH}`, FAKEOPENCODE_DATA: path.join(data, 'native') },
       stdio: 'ignore',
     })

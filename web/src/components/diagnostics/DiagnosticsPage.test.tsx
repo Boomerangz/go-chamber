@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { useNotices } from '../../stores/notices'
 import { useTerminalStore } from '../../stores/terminals'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { setRTCEnabled } from '../../lib/transport'
 import { diagnostics } from '../../lib/diagnostics'
 import DiagnosticsPage from './DiagnosticsPage'
 import { useDiagnostics, type ServerDiagnostics } from './useDiagnostics'
@@ -22,9 +23,10 @@ const state = (over: Partial<ReturnType<typeof useDiagnostics>>) =>
   vi.mocked(useDiagnostics).mockReturnValue({ client: diagnostics(), server: null, error: null, socketStatus: 'online', retry: vi.fn(), ...over })
 
 describe('DiagnosticsPage', () => {
-  beforeEach(() => { vi.clearAllMocks(); localStorage.removeItem('gc.terminal.rtc') })
+  beforeEach(() => { vi.clearAllMocks(); setRTCEnabled(false) })
 
   it('explains an empty RTC metric when terminals use WebSocket', () => {
+    setRTCEnabled(true)
     const client = diagnostics()
     client.terminals = [{id: 'fallback', receivedBytes: 0, pendingBytes: 0, peakPendingBytes: 0, reconnects: 0, transport: 'websocket'}]
     state({client})
@@ -35,10 +37,9 @@ describe('DiagnosticsPage', () => {
   })
 
   it('explains that disabled RTC cannot produce echo samples', () => {
-    localStorage.setItem('gc.terminal.rtc', 'off')
     state({})
     render(<DiagnosticsPage />)
-    expect(screen.getByRole('heading', {name: 'WebRTC round trip'}).closest('article')).toHaveTextContent('WebRTC is disabled on this device.')
+    expect(screen.getByRole('heading', {name: 'WebRTC round trip'}).closest('article')).toHaveTextContent('WebRTC is disabled on the server.')
   })
 
   it('shows where each agent CLI is, or how to install a missing one', () => {

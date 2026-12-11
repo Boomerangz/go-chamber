@@ -93,7 +93,7 @@ func newTermEnv(t *testing.T, mods ...func(*app.TerminalsConfig)) termEnv {
 	t.Cleanup(terms.CloseAll)
 	ts := httptest.NewServer(NewServer(Config{
 		Token: testToken, Static: fstest.MapFS{"index.html": {Data: []byte("app")}},
-		Terminals: terms,
+		Terminals: terms, RTCSettings: fixedRTCSettings{domain.RTCSettings{Enabled: true}},
 	}))
 	t.Cleanup(ts.Close)
 	return termEnv{terms: terms, factory: factory, ts: ts}

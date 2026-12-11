@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { diagnostics, resetDiagnostics, type MetricKey } from '../../lib/diagnostics'
 import { downloadText } from '../../lib/download'
-import { rtcEnabled, setRTCEnabled } from '../../lib/transport'
+import { onRTCChange, rtcEnabled } from '../../lib/transport'
 import { useSessionStore } from '../../stores/session'
 import { useTerminalStore } from '../../stores/terminals'
 import { useDiagnostics } from './useDiagnostics'
@@ -25,7 +25,7 @@ const bytes = (value: number) => value >= 1048576 ? `${(value / 1048576).toFixed
 
 export default function DiagnosticsPage() {
   const [enabled, setEnabled] = useState(true)
-  const [rtc, setRTC] = useState(rtcEnabled)
+  const rtc = useSyncExternalStore(onRTCChange, rtcEnabled)
   const { client, server, error, socketStatus, retry } = useDiagnostics(enabled)
   const connection = useSessionStore((s) => s.connection)
   const terminalNames = useTerminalStore((s) => s.terminals)
@@ -38,7 +38,7 @@ export default function DiagnosticsPage() {
     return !remote || (remote.clients === 0 && remote.queuedBytes === 0 && remote.laggedClients === 0)
   }
   const ids = all.filter((id) => !quiet(id))
-  const rtcWaiting = !rtc ? 'WebRTC is disabled on this device.'
+  const rtcWaiting = !rtc ? 'WebRTC is disabled on the server.'
     : !client.terminals.length ? 'Open a terminal in this browser tab to measure WebRTC RTT.'
     : client.terminals.some((t) => t.transport === 'webrtc') ? 'WebRTC is connected; waiting for a control-channel echo.'
     : 'Terminals in this tab currently use WebSocket. See WebRTC attempt below for connection progress or failure.'
@@ -115,15 +115,6 @@ export default function DiagnosticsPage() {
       </section>
       <section className="panel diagnostics-terminals" aria-label="Terminal diagnostics">
         <h3>Terminal queues</h3>
-        <label className="diagnostics-toggle">
-          <input
-            type="checkbox"
-            checked={rtc}
-            onChange={(e) => { setRTCEnabled(e.target.checked); setRTC(e.target.checked) }}
-          />
-          Use WebRTC for terminals on this device
-        </label>
-        <p className="diagnostics-note">Off keeps terminals on the WebSocket through the server. Open terminals switch right away.</p>
         {ids.length ? (
           <div className="diagnostics-table-wrap"><table>
             <thead><tr><th>Terminal</th><th>Connection</th><th>Route</th><th>WebRTC attempt</th><th>WebRTC RTT</th><th>Browser pending</th><th>Browser peak</th><th>Reconnects</th><th>Server queued</th><th>Lag resyncs</th><th>Clients</th><th>Recovery</th><th>Processed age</th><th>Input pending</th><th>Output unacked</th></tr></thead>

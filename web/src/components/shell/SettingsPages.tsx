@@ -10,6 +10,7 @@ import NativeMCPSettings from './NativeMCPSettings'
 import NativePermissionSettings from './NativePermissionSettings'
 import NativeUsageSettings from './NativeUsageSettings'
 import NativeRuntimeSettings from './NativeRuntimeSettings'
+import RTCSettings from './RTCSettings'
 import ChatDefaultsSettings from './ChatDefaultsSettings'
 import { GoalDefaults } from '../chat/NativeGoal'
 import { OfficeDefaults } from '../composer/OfficeDocuments'
@@ -189,6 +190,7 @@ function TerminalAndKeyboard() {
         System font smoothing in the terminal
       </label>
     </section>
+    <RTCSettings />
     <section>
       <h4 className="section-title">Keyboard</h4>
       <label className="settings-check" data-setting="single-key-shortcuts">

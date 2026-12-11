@@ -374,6 +374,20 @@ export function saveChatDefaults(defaults: ChatDefaults): Promise<ChatDefaults> 
   return request<ChatDefaults>('/api/settings/chats', { ...json(defaults), method: 'PUT' })
 }
 
+export interface RTCSettings {
+  enabled: boolean
+  iceServers: { urls: string[]; username?: string; credential?: string }[]
+  interface: string
+}
+
+export function getRTCSettings(signal?: AbortSignal): Promise<RTCSettings> {
+  return request<RTCSettings>('/api/settings/webrtc', { signal })
+}
+
+export function saveRTCSettings(settings: RTCSettings): Promise<RTCSettings> {
+  return request<RTCSettings>('/api/settings/webrtc', { ...json(settings), method: 'PUT' })
+}
+
 export interface NativeRuntimeSettings {
   turnStepLimit: number
 }

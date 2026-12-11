@@ -23,10 +23,11 @@ export const settingsPages = {
     ['accounts', 'Accounts & quotas', 'connect sign in login providers cli subscription'],
     ['usage', 'Native usage', 'tokens costs history'],
   ) },
-  terminal: { title: 'Terminal & keyboard', description: 'Fonts and keyboard shortcuts', scope: 'This browser · Applies immediately', icon: SquareTerminal, items: items(
+  terminal: { title: 'Terminal & keyboard', description: 'Fonts, transport and keyboard shortcuts', scope: 'This browser and server', icon: SquareTerminal, items: items(
     ['terminal-font', 'Terminal font', 'family typeface monospace'],
     ['terminal-font-size', 'Terminal font size', 'scale zoom pixels'],
     ['terminal-smoothing', 'Terminal font smoothing', 'antialiasing'],
+    ['terminal-webrtc', 'WebRTC', 'terminal transport network interface ice stun turn websocket'],
     ['single-key-shortcuts', 'Single-key shortcuts', 'keyboard hotkeys character keys'],
     ['keyboard-shortcuts', 'Keyboard shortcuts', 'help hotkeys key bindings'],
   ) },

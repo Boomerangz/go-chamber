@@ -171,7 +171,7 @@ func TestRunOmitsDisabledClaudeAndOpenCode(t *testing.T) {
 	dir := t.TempDir()
 	done := make(chan error, 1)
 	go func() {
-		done <- run(ctx, []string{"-addr", "127.0.0.1:0", "-data", dir, "-tmux=false", "-rtc-ice", "[]", "-no-claude", "-no-opencode"}, out)
+		done <- run(ctx, []string{"-addr", "127.0.0.1:0", "-data", dir, "-tmux=false", "-no-claude", "-no-opencode"}, out)
 	}()
 	t.Cleanup(func() {
 		cancel()

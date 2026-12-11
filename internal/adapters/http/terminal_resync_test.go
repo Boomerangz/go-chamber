@@ -31,7 +31,8 @@ func newScriptedTermEnv(t *testing.T) (termEnv, chan app.TerminalOutput) {
 	output := make(chan app.TerminalOutput)
 	ts := httptest.NewServer(NewServer(Config{
 		Token: testToken, Static: fstest.MapFS{"index.html": {Data: []byte("app")}},
-		Terminals: scriptedTerms{Terminals: base.terms, output: output},
+		Terminals:   scriptedTerms{Terminals: base.terms, output: output},
+		RTCSettings: fixedRTCSettings{domain.RTCSettings{Enabled: true}},
 	}))
 	t.Cleanup(ts.Close)
 	return termEnv{terms: base.terms, factory: base.factory, ts: ts}, output

@@ -1,3 +1,4 @@
+import { setRTCEnabled } from './transport'
 import { recordTerminalRTT, recordRTCAttempt, type RTCAttempt } from './diagnostics'
 
 export type RTCRoute = 'direct' | 'relay' | 'unknown'
@@ -76,8 +77,13 @@ export function connectRTC(id: string, handlers: RTCHandlers): RTCConnection {
   } catch { /* Stats support is optional; the data channel can still work. */ }
  }
  const negotiate = async () => {
-  const config = await request('/api/rtc/config') as RTCConfiguration
+  const config = await request('/api/rtc/config') as RTCConfiguration & { enabled: boolean }
   if (stopped) return
+  if (!config.enabled) {
+    setRTCEnabled(false)
+    if (!stopped) { close(); handlers.onClose() }
+    return
+  }
   peer = new RTCPeerConnection(config)
   channel = peer.createDataChannel('terminal', { ordered: true })
   channel.binaryType = 'arraybuffer'

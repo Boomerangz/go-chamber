@@ -27,7 +27,7 @@ function freePort(): Promise<number> {
 }
 
 async function start() {
-  server = spawn(e2eServerBinary, ['-addr', `127.0.0.1:${port}`, '-data', path.join(root, 'data'), '-tmux=false', '-rtc-ice', '[]'], {
+  server = spawn(e2eServerBinary, ['-addr', `127.0.0.1:${port}`, '-data', path.join(root, 'data'), '-tmux=false'], {
     env: { HOME: root, SHELL: '/bin/sh', PATH: '/usr/bin:/bin', GOCOVERDIR: process.env.GOCOVERDIR },
     stdio: 'ignore',
   })

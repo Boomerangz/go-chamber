@@ -1,31 +1,26 @@
-// Terminals upgrade to a direct WebRTC channel unless this device turns it
-// off: from some networks it is no faster than the WebSocket through the
-// server, and much slower for bulk output.
-const KEY = 'gc.terminal.rtc'
-
-let fallback = true
+let enabled = false
+let revision = 0
 const listeners = new Set<(on: boolean) => void>()
 
-export function rtcEnabled(): boolean {
-  try {
-    return localStorage.getItem(KEY) !== 'off'
-  } catch {
-    return fallback
-  }
-}
+export function rtcEnabled(): boolean { return enabled }
 
 export function setRTCEnabled(on: boolean): void {
-  fallback = on
-  try {
-    localStorage.setItem(KEY, on ? 'on' : 'off')
-  } catch {
-    // storage unavailable: the setting lasts for this page only
-  }
+  revision++
+  if (enabled === on) return
+  enabled = on
   for (const listener of listeners) listener(on)
 }
 
-// onRTCChange calls listener with each new setting until the returned
-// function is called.
+export async function refreshRTCEnabled(signal: AbortSignal): Promise<void> {
+  const started = revision
+  try {
+    const response = await fetch('/api/rtc/config', { credentials: 'same-origin', cache: 'no-store', signal })
+    if (!response.ok) return
+    const config = await response.json() as { enabled?: boolean }
+    if (!signal.aborted && started === revision) setRTCEnabled(config.enabled === true)
+  } catch { return }
+}
+
 export function onRTCChange(listener: (on: boolean) => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)

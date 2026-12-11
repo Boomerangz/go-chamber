@@ -27,15 +27,34 @@ func TestRTCConfigRequiresAuthentication(t *testing.T) {
 	}
 }
 
-func TestParseICEServers(t *testing.T) {
-	for _, raw := range []string{`[]`, `[{"urls":["stun:stun.example.org:3478"]}]`, `[{"urls":["turn:turn.example.org:3478"],"username":"u","credential":"p"}]`} {
-		if _, err := ParseICEServers(raw); err != nil {
-			t.Fatalf("valid ICE config rejected: %v", err)
+type fixedRTCSettings struct{ domain.RTCSettings }
+
+func (f fixedRTCSettings) LoadRTCSettings(context.Context) (domain.RTCSettings, error) {
+	return f.RTCSettings, nil
+}
+
+func (fixedRTCSettings) SaveRTCSettings(context.Context, domain.RTCSettings) error {
+	return fmt.Errorf("test settings are read-only")
+}
+
+func TestValidateICEServers(t *testing.T) {
+	for _, tc := range []struct {
+		json  string
+		valid bool
+	}{
+		{`[]`, true},
+		{`[{"urls":["stun:stun.example.org:3478"]}]`, true},
+		{`[{"urls":["turn:turn.example.org:3478"],"username":"u","credential":"p"}]`, true},
+		{`[{}]`, false},
+		{`[{"urls":["https://example.org"]}]`, false},
+		{`[{"urls":["turn:example.org:3478"]}]`, false},
+	} {
+		var servers []domain.ICEServer
+		if err := json.Unmarshal([]byte(tc.json), &servers); err != nil {
+			t.Fatal(err)
 		}
-	}
-	for _, raw := range []string{`{`, `[{}]`, `[{"urls":["https://example.org"]}]`, `[{"urls":["turn:example.org:3478"]}]`} {
-		if _, err := ParseICEServers(raw); err == nil {
-			t.Fatal("invalid ICE config accepted")
+		if err := validateICEServers(servers); (err == nil) != tc.valid {
+			t.Fatalf("validate %s: %v", tc.json, err)
 		}
 	}
 }
