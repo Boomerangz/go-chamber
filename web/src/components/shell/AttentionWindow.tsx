@@ -2,14 +2,13 @@ import StatusMark from '../sessions/StatusMark'
 import { useEffect, useRef, useState, type MouseEvent, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { PictureInPicture2 } from 'lucide-react'
-import { agentName, sessionTitle, shelvedIds } from '../../lib/sessions'
+import { agentName, sessionTitle } from '../../lib/sessions'
 import { basename } from '../../lib/format'
 import { markSeen, type Session } from '../../lib/api'
 import { failedTo } from '../../lib/failed'
 import { sessionFailed } from '../../lib/status'
 import { isUnseen } from '../../lib/visits'
 import { useWaitingCount } from '../../lib/waiting'
-import { fleet } from '../../lib/fleet'
 import { brief, elapsed, useAttention } from '../../stores/attention'
 import { fail } from '../../stores/notices'
 import { useSessionStore } from '../../stores/session'
@@ -158,18 +157,24 @@ export function AttentionPanel({ standalone = false }: { standalone?: boolean })
     dropped.current = false
     void useAttention.getState().refresh(useSessionStore.getState().sessions, { catchUp })
   }, [connection, refreshKey])
-  const archived = shelvedIds(sessions)
   const top = sessions.filter((s) => !s.parentId)
-  const { running } = fleet(sessions, requests, waitingCount)
-  // A result is news until the owner looks at the session on any device.
+  const belongsTo = (id: string, root: string) => {
+    const visited = new Set<string>()
+    let current = sessions.find((s) => s.id === id)
+    while (current && !visited.has(current.id)) {
+      if (current.id === root) return true
+      visited.add(current.id)
+      current = sessions.find((s) => s.id === current?.parentId)
+    }
+    return false
+  }
   const isResult = (s: Session) => s.status !== 'running' && isUnseen(s) && !entries[s.id]?.dismissed
-  const failed = standalone ? sessions.filter((s) => sessionFailed(s) && !archived.has(s.id)) : []
-  const failedIds = new Set(failed.map((s) => s.id))
-  const visible = top.filter((s) => !failedIds.has(s.id) && (s.status === 'running' || isResult(s)))
-  const visibleIds = new Set(visible.map((s) => s.id))
-  const idle = standalone ? top.filter((s) => !archived.has(s.id) && !failedIds.has(s.id) && !visibleIds.has(s.id)) : []
-  const priority = (s: Session) => requests.some((r) => r.sessionId === s.id) ? 0 : isResult(s) && sessionFailed(s) ? 1 : isResult(s) ? 3 : 2
-  visible.sort((a, b) => priority(a) - priority(b))
+  const working = top.filter((s) => s.status === 'running')
+  const running = working.filter((s) => !requests.some((r) => belongsTo(r.sessionId, s.id))).length
+  const results = sessions.filter(isResult).sort((a, b) => (timestamp(b.endedAt) ?? 0) - (timestamp(a.endedAt) ?? 0))
+  const recent = results.filter((s) => now - (timestamp(s.endedAt) ?? now) <= 7 * 24 * 60 * 60 * 1000)
+  const older = results.filter((s) => !recent.includes(s))
+  const visible = [...working, ...recent, ...older]
   const returnToChat = () => {
     useLayoutStore.getState().setMode('agents')
     if (!standalone) window.focus()
@@ -187,21 +192,16 @@ export function AttentionPanel({ standalone = false }: { standalone?: boolean })
       const target = event.target as Element
       if (target.closest('.tray-row')) returnToChat()
     }}><RequestTray batch={standalone} /></div>
-    {failed.length > 0 && <section aria-label="Needs a look">
-      <h2 className="section-title">Needs a look</h2>
-      {failed.map((s) => <article className="attention-session" key={s.id} data-outcome="Failed">
-        <div className="attention-session-head"><span>{basename(s.cwd)} · {agentName[s.agent]}</span><strong className="attention-outcome">Failed</strong></div>
-        <button className="attention-task" onClick={() => open(s)}>{sessionTitle(s)}</button>
-      </article>)}
-    </section>}
     <section aria-label="Session activity">
       <h2 className="section-title">Session activity</h2>
       {sessionsStatus === 'loading' && <LoadingLine>loading sessions…</LoadingLine>}
       {sessionsStatus === 'error' && <LoadFailed onRetry={() => void useSessionStore.getState().loadSessions()}>{failedTo('load sessions', sessionsError)}</LoadFailed>}
-      {visible.map((s) => {
+      {(() => {
+        const card = (s: Session) => {
+        const parent = s.parentId ? sessions.find((candidate) => candidate.id === s.parentId) : undefined
         const entry = entries[s.id]
         const done = s.status !== 'running'
-        const pending = requests.filter((r) => r.sessionId === s.id)
+        const pending = requests.filter((r) => belongsTo(r.sessionId, s.id))
         const waits = pending.map((r) => timestamp(r.openedAt) ?? entry?.waiting[r.id]).filter((at): at is number => at !== undefined)
         const waitSince = waits.length ? Math.min(...waits) : undefined
         const actions = Object.values(entry?.actions || {})
@@ -220,17 +220,19 @@ export function AttentionPanel({ standalone = false }: { standalone?: boolean })
         return <article className="attention-session" key={s.id} data-outcome={done ? outcome : undefined}>
           <div className="attention-session-head"><span className="attention-where">{!done && !pending.length && <StatusMark shown="running" />}{basename(s.cwd)} · {agentName[s.agent]}</span><span aria-label="Task elapsed" title={done ? 'Task duration' : 'Time since the task started'}>{clock}</span></div>
           <button className="attention-task" title={task} onClick={() => { if (done) void markResultSeen(s.id); open(s) }}>{task}</button>
+          {s.parentId && <p className="attention-latest">Subagent of {parent ? sessionTitle(parent) : s.parentId}</p>}
           {latest && <p className="attention-latest" title={latest}>{latest}</p>}
           {done ? <>
             <div className="attention-result-line">
               <strong className="attention-outcome">{outcome}</strong>
+              {s.endedAt && timestamp(s.endedAt) !== undefined && <time dateTime={s.endedAt} title="Completed">{new Date(s.endedAt).toLocaleString()}</time>}
               {entry?.result && <p className="attention-result" title={entry.result}>{brief(entry.result)}</p>}
               <div className="attention-result-actions">
                 <button className="btn btn-xs" onClick={() => { void markResultSeen(s.id); open(s) }}>Open result</button>
-                <button className="btn btn-xs btn-ghost" aria-label="Dismiss result" onClick={() => void markResultSeen(s.id)}>Dismiss</button>
+                <button className="btn btn-xs btn-ghost" onClick={() => void markResultSeen(s.id)}>Mark seen</button>
               </div>
             </div>
-          </> : pending.length ? <button type="button" className="attention-waiting" title="Answer it in Waiting for you above" onClick={(e) => pointToRequest(e, s.id)}>
+          </> : pending.length ? <button type="button" className="attention-waiting" title="Answer it in Waiting for you above" onClick={(e) => pointToRequest(e, pending[0].sessionId)}>
             <span>Waiting for you · answer above</span>
             {waitClock && <span aria-label="Waiting elapsed">{elapsed(waitSince, now)}</span>}
           </button> : <p className="attention-action">
@@ -240,16 +242,15 @@ export function AttentionPanel({ standalone = false }: { standalone?: boolean })
           </p>}
           {entry?.historyError && <LoadFailed onRetry={() => void useAttention.getState().refresh([s])}>{failedTo('load activity', entry.historyError)}</LoadFailed>}
         </article>
-      })}
+        }
+        return <>
+          {working.length > 0 && <><h3 className="section-title">Working tasks</h3>{working.map(card)}</>}
+          {recent.length > 0 && <><h3 className="section-title">Unseen results</h3>{recent.map(card)}</>}
+          {older.length > 0 && <details><summary>Older than 7 days ({older.length})</summary>{older.map(card)}</details>}
+        </>
+      })()}
       {sessionsStatus === 'ready' && visible.length === 0 && <p className="attention-empty">No active tasks or new results</p>}
     </section>
-    {idle.length > 0 && <section aria-label="Idle sessions">
-      <h2 className="section-title">Idle sessions</h2>
-      {idle.map((s) => <article className="attention-session" key={s.id}>
-        <div className="attention-session-head"><span className="attention-where"><StatusMark shown={s.status === 'detached' ? 'detached' : 'idle'} />{basename(s.cwd)} · {agentName[s.agent]}</span></div>
-        <button className="attention-task" onClick={() => open(s)}>{sessionTitle(s)}</button>
-      </article>)}
-    </section>}
     {!standalone && <footer>Keep the main DSX tab open to receive updates.</footer>}
   </section>
 }

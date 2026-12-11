@@ -131,7 +131,7 @@ it('shows the task clock, current action, waiting time and retained result', asy
   expect(screen.getByText('Fixed tests')).toBeInTheDocument()
   act(() => vi.advanceTimersByTime(10000))
   expect(screen.getByLabelText('Task elapsed')).toHaveTextContent('1:03')
-  fireEvent.click(screen.getByRole('button', { name: 'Dismiss result' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Mark seen' }))
   expect(screen.queryByText('Fixed tests')).toBeNull()
   expect(api.markSeen).toHaveBeenCalledWith('s')
 })
@@ -176,9 +176,9 @@ it("shows the server's unseen results after a reload, and Dismiss marks the sess
   expect(screen.getByText('Failed')).toBeInTheDocument()
   // The turn's length comes from the server when this page didn't watch it.
   expect(screen.getByLabelText('Task elapsed')).toHaveTextContent('1:30')
-  expect(within(screen.getByRole('region', { name: 'Idle sessions' })).getByText('Read already')).toBeVisible()
+  expect(screen.queryByText('Read already')).toBeNull()
   expect(api.fetchEvents).toHaveBeenCalledTimes(1)
-  fireEvent.click(screen.getByRole('button', { name: 'Dismiss result' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Mark seen' }))
   expect(screen.queryByText('Tests failed')).toBeNull()
   expect(api.markSeen).toHaveBeenCalledWith('s')
 })
@@ -343,13 +343,112 @@ it('says a working session runs with the square mark and its word, and marks res
   render(<AttentionPanel standalone />)
   const working = screen.getByRole('button', { name: 'Build it' }).closest('article')!
   expect(working.querySelector('.session-status-running')).toHaveTextContent('running')
-  const resting = screen.getByRole('button', { name: 'Rest' }).closest('article')!
-  expect(within(resting).getByRole('img', { name: 'idle' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Rest' })).toBeNull()
 })
 
 it("names a failed session's agent as every other row does", () => {
   useSessionStore.setState({ sessions: [ended({ agent: 'codex', lastTurnFailed: true })] })
   render(<AttentionPanel standalone />)
-  const row = screen.getByRole('region', { name: 'Needs a look' })
+  const row = screen.getByRole('region', { name: 'Session activity' })
   expect(within(row).getByText(/project · Codex/)).toBeInTheDocument()
+})
+
+it('keeps child and archived requests first, with child waits in the parent context', () => {
+  useSessionStore.setState({ sessions: [
+    { id: 'parent', agent: 'claude', cwd: '/p', status: 'running', title: 'Parent task' },
+    { id: 'child', parentId: 'parent', agent: 'claude', cwd: '/p', status: 'running', title: 'Child task' },
+    { id: 'archived', agent: 'claude', cwd: '/p', status: 'idle', title: 'Archived task', archivedAt: new Date().toISOString() },
+  ], pendingRequests: [
+    { id: 'child-request', sessionId: 'child', kind: 'question', state: 'pending', title: 'Child question' },
+    { id: 'archived-request', sessionId: 'archived', kind: 'question', state: 'pending', title: 'Archived question' },
+  ] })
+  render(<AttentionPanel standalone />)
+  expect(screen.getByText('0 running · 2 waiting')).toBeInTheDocument()
+  expect(screen.getByText('Child question')).toBeInTheDocument()
+  expect(screen.getByText('Archived question')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Child task' })).toBeNull()
+  const parent = screen.getByRole('button', { name: 'Parent task' }).closest('article')!
+  expect(within(parent).getByText(/Waiting for you/)).toBeInTheDocument()
+  expect(screen.getByRole('complementary', { name: 'Pending requests' }).compareDocumentPosition(parent) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+it('shows unseen failed results and collapses old results without marking them seen', () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-01-10T12:00:00Z'))
+  useSessionStore.setState({ sessions: [
+    ended({ id: 'fresh', title: 'Fresh failure', lastTurnFailed: true, endedAt: '2026-01-09T12:00:00Z' }),
+    ended({ id: 'old', title: 'Old result', endedAt: '2026-01-01T12:00:00Z' }),
+    ended({ id: 'read', title: 'Already read', lastTurnFailed: true, endedAt: '2026-01-09T12:00:00Z', seen: { at: '2026-01-10T00:00:00Z' } }),
+  ] })
+  render(<AttentionPanel standalone />)
+  expect(screen.getByRole('button', { name: 'Fresh failure' })).toBeVisible()
+  expect(screen.queryByText('Already read')).toBeNull()
+  expect(screen.queryByRole('region', { name: 'Needs a look' })).toBeNull()
+  expect(screen.queryByRole('region', { name: 'Idle sessions' })).toBeNull()
+  const old = screen.getByText(/Older than 7 days/).closest('details')!
+  expect(old).not.toHaveAttribute('open')
+  expect(api.markSeen).not.toHaveBeenCalled()
+  fireEvent.click(within(old).getByText(/Older than 7 days/))
+  expect(screen.getByRole('button', { name: 'Old result' })).toBeVisible()
+  expect(api.markSeen).not.toHaveBeenCalled()
+  expect(document.querySelector('time[datetime="2026-01-09T12:00:00Z"]')).not.toBeNull()
+})
+
+it('keeps archived active work visible and includes unseen child results in parent context', () => {
+  const now = Date.now()
+  useSessionStore.setState({ sessions: [
+    ended({ id: 'parent', title: 'Parent task', status: 'running', archivedAt: new Date(now).toISOString() }),
+    ended({ id: 'child', parentId: 'parent', title: 'Child result', endedAt: new Date(now - 1000).toISOString() }),
+  ] })
+  render(<AttentionPanel standalone />)
+  expect(screen.getByRole('button', { name: 'Parent task' })).toBeVisible()
+  const child = screen.getByRole('button', { name: 'Child result' }).closest('article')!
+  expect(within(child).getByText(/Parent task/)).toBeVisible()
+  fireEvent.click(within(child).getByRole('button', { name: 'Mark seen' }))
+  expect(api.markSeen).toHaveBeenCalledWith('child')
+  expect(screen.getByRole('button', { name: 'Parent task' })).toBeVisible()
+})
+
+it('retains archived root and child results through completion until each is seen', async () => {
+  const now = new Date().toISOString()
+  const parent = ended({ id: 'parent', title: 'Archived parent', status: 'running', archivedAt: now })
+  const child = ended({ id: 'child', parentId: 'parent', title: 'Archived child', archivedAt: now, endedAt: now })
+  const inherited = ended({ id: 'inherited', parentId: 'parent', title: 'Child of archived parent', endedAt: now })
+  useSessionStore.setState({ sessions: [parent, child, inherited] })
+  render(<AttentionPanel standalone />)
+  await act(async () => {})
+  expect(screen.getByRole('button', { name: 'Archived parent' })).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Archived child' })).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Child of archived parent' })).toBeVisible()
+  act(() => useSessionStore.setState({ sessions: [{ ...parent, status: 'idle', endedAt: now }, child, inherited] }))
+  const parentCard = screen.getByRole('button', { name: 'Archived parent' }).closest('article')!
+  expect(within(parentCard).getByText('Finished')).toBeVisible()
+  fireEvent.click(within(parentCard).getByRole('button', { name: 'Mark seen' }))
+  expect(api.markSeen).toHaveBeenCalledWith('parent')
+  expect(screen.queryByRole('button', { name: 'Archived parent' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Archived child' })).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Child of archived parent' })).toBeVisible()
+})
+
+it('also collapses old results in the floating panel', () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-01-10T12:00:00Z'))
+  useSessionStore.setState({ sessions: [ended({ endedAt: '2026-01-01T12:00:00Z' })] })
+  render(<AttentionPanel />)
+  expect(screen.getByText(/Older than 7 days/).closest('details')).not.toHaveAttribute('open')
+  expect(api.markSeen).not.toHaveBeenCalled()
+})
+
+it('loads an unseen child result after reload', async () => {
+  const now = Date.now()
+  vi.mocked(api.fetchEvents).mockImplementation(async (id) => id === 'child' ? [
+    { sessionId: id, seq: 1, type: 'turn.started' },
+    { sessionId: id, seq: 2, type: 'turn.ended', result: { text: 'Child finished work' } },
+  ] : [])
+  useSessionStore.setState({ sessions: [
+    ended({ id: 'parent', title: 'Parent task', seen: { at: new Date(now).toISOString() } }),
+    ended({ id: 'child', parentId: 'parent', title: 'Child task', endedAt: new Date(now - 1000).toISOString() }),
+  ] })
+  render(<AttentionPanel standalone />)
+  expect(await screen.findByText('Child finished work')).toBeVisible()
 })

@@ -61,9 +61,9 @@ test('Overview results follow the seen state the sidebar shows, across reloads',
 
   // Dismiss is a look: the sidebar's mark goes too, and stays gone.
   await page.goto(`/overview?token=${token}`)
-  await card.getByRole('button', { name: 'Dismiss result' }).click()
+  await card.getByRole('button', { name: 'Mark seen' }).click()
   await expect(card).toHaveCount(0)
-  await expect(overview.getByRole('region', { name: 'Idle sessions' }).getByRole('button', { name: title, exact: true })).toBeVisible()
+  await expect(overview.getByRole('button', { name: title, exact: true })).toHaveCount(0)
   await expect.poll(() => looked(page.request, id)).toBe(true)
   await page.reload()
   await expect(overview.getByRole('heading', { name: 'Overview' })).toBeVisible()
@@ -175,6 +175,27 @@ test('Overview is dense on a desktop and plain on a phone', async ({ page }, inf
     const cardHeight = await card.evaluate((el) => el.getBoundingClientRect().height)
     expect(cardHeight).toBeLessThan(110)
   }
-  await card.getByRole('button', { name: 'Dismiss result' }).click()
+  await card.getByRole('button', { name: 'Mark seen' }).click()
   await expect(card).toHaveCount(0)
+})
+
+
+test('old unseen results stay collapsed without being marked seen', async ({ page }, info) => {
+  const title = `old result ${info.project.name} ${Date.now()}`
+  const id = await newSession(page.request)
+  await page.clock.install()
+  await page.goto(`/overview?token=${token}`)
+  await send(page.request, id, title)
+  const overview = overviewOf(page)
+  const card = overview.locator('.attention-session', { hasText: title })
+  await expect(card.locator('.attention-outcome')).toHaveText('Done')
+  await expect(card.locator('time')).toHaveAttribute('datetime', /.+/)
+  await page.clock.fastForward(8 * 24 * 60 * 60 * 1000)
+  const older = overview.locator('details').filter({ hasText: 'Older than 7 days' })
+  await expect(older).not.toHaveAttribute('open')
+  await expect(card).toBeHidden()
+  expect(await looked(page.request, id)).toBe(false)
+  await older.locator('summary').click()
+  await expect(card).toBeVisible()
+  expect(await looked(page.request, id)).toBe(false)
 })

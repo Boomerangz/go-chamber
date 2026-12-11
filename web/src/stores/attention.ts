@@ -124,7 +124,7 @@ let generation = 0
 // followed tells the sessions the panel shows: the running ones and those
 // whose last turn the owner hasn't seen.
 function followed(session: Session): boolean {
-  return !session.parentId && (session.status === 'running' || isUnseen(session))
+  return (!session.parentId && session.status === 'running') || isUnseen(session)
 }
 
 // A small projection of every session, independent of the selected transcript.
