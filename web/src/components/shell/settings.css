@@ -1,0 +1,66 @@
+.settings.settings-workspace {
+  width: min(960px, calc(100vw - 48px));
+  height: min(740px, calc(100dvh - 48px));
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+}
+.settings-split > [hidden], .settings-page[hidden] { display: none; }
+.settings-head { flex: none; gap: 8px; padding: 8px 14px 8px 18px; }
+.settings-head h2 { flex: 1; margin: 0; }
+.settings-split { display: grid; grid-template-columns: 244px minmax(0, 1fr); flex: 1; min-height: 0; }
+.settings-index { border-right: 1px solid var(--rule); display: flex; flex-direction: column; min-height: 0; }
+.settings-search { display: flex; align-items: center; gap: 8px; padding: 14px 12px 12px; color: var(--ink-2); }
+.settings-search input { width: 100%; min-width: 0; color: var(--ink); }
+.settings-nav, .settings-results { display: grid; align-content: start; gap: 3px; overflow: auto; padding: 0 8px 12px; }
+.settings-nav-item {
+  width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px; min-height: 44px; text-align: start;
+  border: 1px solid transparent; border-radius: var(--r); background: transparent; color: var(--ink); cursor: pointer;
+  font-size: var(--t-small);
+}
+.settings-nav-item > span { flex: 1; min-width: 0; }
+.settings-nav-item svg { flex: none; color: var(--ink-2); }
+.settings-nav-item small { display: block; font-size: var(--t-meta); color: var(--ink-3); line-height: 1.35; }
+.settings-nav-item[aria-current='page'] { background: var(--paper-2); border-color: var(--rule); font-weight: 600; }
+.settings-nav-item[aria-current='page'] small { font-weight: 400; }
+.settings-nav-item:focus-visible { outline-offset: -2px; }
+@media (hover: hover) { .settings-nav-item:hover { background: var(--paper-2); } }
+.settings-chevron { display: none; }
+.settings-results p { margin: 8px; color: var(--ink-2); font-size: var(--t-small); }
+.settings-body { min-width: 0; overflow: auto; container-type: inline-size; }
+.settings-page { display: grid; align-content: start; gap: 24px; padding: 22px 26px 28px; }
+.settings-page section { display: grid; gap: 10px; min-width: 0; }
+.settings-page section > .section-title { margin: 0; }
+.settings-page-head h3 { font-size: var(--t-title); margin: 0 0 4px; }
+.settings-page-head h3:focus { outline: none; }
+.settings-page-head p, .settings-page .settings-detail { margin: 0; color: var(--ink-2); font-size: var(--t-meta); }
+.settings-page .settings-error { color: var(--bad); font-size: var(--t-meta); margin: 0; }
+.settings-page .settings-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); }
+.settings-page .settings-row > *, .settings-page .settings-label { min-width: 0; overflow-wrap: anywhere; }
+.settings-page .settings-label, .settings-page .settings-check { color: var(--ink); font-size: var(--t-small); }
+.settings-page .segmented { grid-template-columns: none; grid-auto-columns: 1fr; grid-auto-flow: column; width: fit-content; max-width: 100%; }
+.settings-page .segmented button { height: auto; min-height: 32px; padding: 4px 8px; line-height: 1.3; font-size: var(--t-meta); white-space: normal; }
+.settings-page [data-setting] { scroll-margin: 12px; }
+.settings-font { flex-wrap: wrap; }
+.settings-font-size, .settings-status-control { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.settings-font-size .field { width: 5rem; }
+.settings-font-size .settings-error, .settings-status-control .settings-error { flex-basis: 100%; }
+@container (max-width: 460px) {
+  .settings-page .settings-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}
+@media (max-width: 720px) {
+  .settings.settings-workspace { width: 100%; height: 100dvh; margin: 0; border: 0; border-radius: 0; }
+  .settings-head { padding: max(4px, env(safe-area-inset-top)) 8px 4px; }
+  .settings-head h2 { padding-inline-start: 8px; }
+  .settings-head .btn-icon { min-width: 44px; min-height: 44px; }
+  .settings-split { display: flex; flex-direction: column; }
+  .settings-index, .settings-body { flex: 1; }
+  .settings-index { border: 0; }
+  .settings-nav, .settings-results { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .settings-nav-item { min-height: 54px; }
+  .settings-chevron { display: block; }
+  .settings-page { padding: 16px 16px max(24px, env(safe-area-inset-bottom)); }
+  .settings-search input { font-size: 16px; min-height: 44px; }
+  .settings-page .field, .settings-page .segmented button, .settings-page .btn { min-height: 44px; }
+  .settings-page .settings-check { min-height: 44px; }
+}

@@ -41,7 +41,7 @@ export default function NativeRuntimeSettings() {
     }
   }
 
-  return <section aria-label="Native turn limits">
+  return <section aria-label="Native turn limits" data-setting="turn-limit" tabIndex={-1}>
     <form className="chat-defaults-form" onSubmit={(event) => void submit(event)}>
       <label className="settings-row">
         <span className="settings-label">Maximum steps per turn</span>

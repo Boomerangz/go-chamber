@@ -9,13 +9,14 @@ const HTTPS_TITLE = 'Notifications need HTTPS (or localhost)'
 
 // NotifyToggle subscribes this browser to push notifications: the agent asks
 // for a decision or a turn ends while the tab is in the background.
-export default function NotifyToggle({ labelled = false, onActivate }: { labelled?: boolean; onActivate?: () => void }) {
+export default function NotifyToggle({ labelled = false, showStatus = false, onActivate }: { labelled?: boolean; showStatus?: boolean; onActivate?: () => void }) {
   const [supported] = useState(pushSupported)
   const [needsHttps] = useState(pushNeedsHttps)
   // on is null until the browser says whether this device is subscribed:
   // showing "off" first and flipping to "on" reads as a glitch.
   const [on, setOn] = useState<boolean | null>(null)
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
   // unavailable is set when the service worker never started.
   const [unavailable, setUnavailable] = useState(false)
   // blocked: the browser's site settings deny notifications; asking again
@@ -31,6 +32,7 @@ export default function NotifyToggle({ labelled = false, onActivate }: { labelle
   }, [supported])
 
   if (!supported) {
+    if (showStatus) return <p className="settings-detail">{needsHttps ? HTTPS_TITLE : 'This browser does not support web push.'}</p>
     // Over plain HTTP (a LAN address) the browser offers no push at all:
     // say so rather than leave the owner looking for the bell.
     if (!needsHttps) return null
@@ -58,10 +60,11 @@ export default function NotifyToggle({ labelled = false, onActivate }: { labelle
     )
   }
   const toggle = async () => {
+    setError('')
     // The owner may have unblocked it since: look again before saying so.
     if (!on && pushBlocked()) {
       setBlocked(true)
-      notify({
+      if (!showStatus) notify({
         kind: 'error',
         title: 'Notifications are blocked',
         text: "Allow notifications for this site in the browser's site settings, then click the bell again.",
@@ -77,7 +80,9 @@ export default function NotifyToggle({ labelled = false, onActivate }: { labelle
     } catch (err) {
       if (err instanceof WorkerUnavailable) setUnavailable(true)
       setBlocked(pushBlocked())
-      fail(on ? "Couldn't turn notifications off" : "Couldn't turn notifications on", pushFailure(err), 'notify-toggle')
+      const message = pushFailure(err)
+      if (showStatus) setError(message)
+      else fail(on ? "Couldn't turn notifications off" : "Couldn't turn notifications on", message, 'notify-toggle')
     } finally {
       setBusy(false)
     }
@@ -89,12 +94,12 @@ export default function NotifyToggle({ labelled = false, onActivate }: { labelle
       : blocked
         ? 'Blocked in browser site settings'
         : 'Notify me when an agent needs me'
-  return (
+  const button = (
     <button
       type="button"
       className={`btn btn-ghost notify-toggle${labelled ? '' : ' btn-icon'}`}
-      aria-label="Notifications"
-      aria-pressed={on === true}
+      aria-label={showStatus ? (on ? 'Turn off web push' : 'Turn on web push') : 'Notifications'}
+      aria-pressed={showStatus ? undefined : on === true}
       aria-busy={busy || undefined}
       title={title}
       disabled={busy || on === null || unavailable}
@@ -104,7 +109,14 @@ export default function NotifyToggle({ labelled = false, onActivate }: { labelle
       }}
     >
       {on ? <Bell {...icon(16)} /> : <BellOff {...icon(16)} />}
-      {labelled && 'Notifications'}
+      {labelled && (showStatus ? (on ? 'Turn off' : 'Turn on') : 'Notifications')}
     </button>
   )
+  if (!showStatus) return button
+  const status = unavailable || blocked ? title : busy ? 'Updating…' : on === null ? 'Checking…' : on ? 'On' : 'Off'
+  return <div className="settings-status-control">
+    {button}
+    <p className="settings-detail" role="status">{status}</p>
+    {error && <p className="settings-error" role="alert">{error}</p>}
+  </div>
 }

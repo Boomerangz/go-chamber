@@ -18,9 +18,9 @@ function cost(value: NativeUsageTotals) {
 export default function NativeUsageSettings() {
   const [expanded, setExpanded] = useState(false)
   return <section aria-label="Native usage history" className="native-usage">
-    <h3 className="section-title">
-      <button type="button" className="btn btn-xs" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>Native usage</button>
-    </h3>
+    <h5 className="section-title">
+      <button type="button" className="btn btn-xs" data-setting="usage" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>Native usage</button>
+    </h5>
     {expanded && <UsageHistory />}
   </section>
 }

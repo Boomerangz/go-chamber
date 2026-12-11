@@ -1,0 +1,246 @@
+import { useId, useState, type ComponentType } from 'react'
+import { type TextSize, type Theme, isDark, useAppearanceStore } from '../../stores/appearance'
+import { DEFAULT_SCHEME, schemes } from '../../lib/schemes'
+import type { Hooks } from '../../lib/tree'
+import { useLayoutStore } from '../../stores/layout'
+import { FONT_DEFAULT, FONT_MAX, FONT_MIN, useTerminalStore } from '../../stores/terminals'
+import { allFonts, knownFonts } from '../../lib/fonts'
+import { radioKey } from '../../lib/radio'
+import NativeMCPSettings from './NativeMCPSettings'
+import NativePermissionSettings from './NativePermissionSettings'
+import NativeUsageSettings from './NativeUsageSettings'
+import NativeRuntimeSettings from './NativeRuntimeSettings'
+import ChatDefaultsSettings from './ChatDefaultsSettings'
+import { GoalDefaults } from '../chat/NativeGoal'
+import { OfficeDefaults } from '../composer/OfficeDocuments'
+import { WalkthroughDefaults } from '../changes/WalkthroughModel'
+import NotifyToggle from '../notify/NotifyToggle'
+import SoundToggle from '../notify/SoundToggle'
+import { openShortcuts } from './overlay'
+import type { SettingsPageId } from './settingsCatalog'
+
+const modes: [Theme, string][] = [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]
+const sizes: [TextSize, string][] = [['small', 'Small'], ['default', 'Default'], ['large', 'Large']]
+// hooks: the ones that stopped the agent or failed, every run, or none but failures
+const hookChoices: [Hooks, string][] = [['some', 'Blocked or failed'], ['all', 'All'], ['off', 'Failures only']]
+
+function Choice<T extends string>(props: { id: string; label: string; options: [T, string][]; value: T; onChange: (v: T) => void }) {
+  return (
+    <div className="settings-row" data-setting={props.id}>
+      <span className="settings-label">{props.label}</span>
+      <div className="segmented" role="radiogroup" aria-label={props.label} onKeyDown={radioKey}>
+        {props.options.map(([v, word]) => (
+          <button key={v} type="button" role="radio" aria-checked={props.value === v} tabIndex={props.value === v ? 0 : -1} onClick={() => props.onChange(v)}>
+            {word}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+// Each card previews its scheme on the sheet in use, in its own colours.
+function Schemes() {
+  const { scheme, theme, setScheme } = useAppearanceStore()
+  const dark = theme === 'system' ? isDark() : theme === 'dark'
+  const cards = [
+    { id: DEFAULT_SCHEME, name: 'Chamber', p: null },
+    ...schemes.map((s) => ({ id: s.id, name: s.name, p: dark ? s.dark : s.light })),
+  ]
+  return (
+    <div className="scheme-grid" role="radiogroup" aria-label="Color scheme" onKeyDown={radioKey}>
+      {cards.map(({ id, name, p }) => (
+        <button key={id} type="button" role="radio" aria-checked={scheme === id} tabIndex={scheme === id ? 0 : -1} className="scheme-card" onClick={() => setScheme(id)}>
+          <span
+            className="scheme-swatch"
+            data-default={p ? undefined : ''}
+            style={p ? { background: p.paper, color: p.ink, borderColor: p.rule } : undefined}
+          >
+            <span>Aa</span>
+            <i style={p ? { background: p.act } : undefined} />
+            <i style={p ? { background: p.req } : undefined} />
+            <i style={p ? { background: p.bad } : undefined} />
+          </span>
+          <span className="scheme-name">{name}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+// TerminalFont picks the terminal's font from the ones this browser has:
+// the well-known ones at once, every installed one once the owner asks
+// (the browser wants a click, and its leave, to list them).
+function TerminalFont() {
+  const family = useTerminalStore((s) => s.fontFamily)
+  const setFamily = useTerminalStore((s) => s.setFontFamily)
+  const [fonts, setFonts] = useState(knownFonts)
+  const [refused, setRefused] = useState(false)
+  const listed = family && !fonts.includes(family) ? [family, ...fonts] : fonts
+  return (
+    <div className="settings-row" data-setting="terminal-font">
+      <span className="settings-label">Terminal font</span>
+      <div className="settings-font">
+        <select className="field field-sm" aria-label="Terminal font" value={family ?? ''} onChange={(e) => setFamily(e.target.value || null)}>
+          <option value="">Default</option>
+          {listed.map((f) => <option key={f} value={f} style={{ fontFamily: JSON.stringify(f) }}>{f}</option>)}
+        </select>
+        {'queryLocalFonts' in window && (
+          <button
+            type="button"
+            className="btn btn-xs"
+            title={refused ? 'The browser did not allow listing fonts' : 'List every fixed-width font installed here'}
+            onClick={() => void allFonts().then((all) => (all ? setFonts(all) : setRefused(true)))}
+          >
+            All installed fonts
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function TerminalFontSize() {
+  const size = useTerminalStore((s) => s.fontSize)
+  const setSize = useTerminalStore((s) => s.setFontSize)
+  const [draft, setDraft] = useState<string | null>(null)
+  const [invalid, setInvalid] = useState(false)
+  const id = useId()
+  const hint = `${id}-hint`
+  const error = `${id}-error`
+  const commit = () => {
+    if (draft === null) return
+    const value = Number(draft)
+    if (!Number.isInteger(value) || value < FONT_MIN || value > FONT_MAX) {
+      setInvalid(true)
+      return
+    }
+    if (value !== size) setSize(value)
+    setDraft(null)
+    setInvalid(false)
+  }
+  return <div className="settings-row" data-setting="terminal-font-size">
+    <div>
+      <label className="settings-label" htmlFor={id}>Terminal font size</label>
+      <p className="settings-detail" id={hint}>Pixels. Default: {FONT_DEFAULT}. Apply with Enter or by leaving the field.</p>
+    </div>
+    <div className="settings-font-size">
+      <input id={id} className="field field-sm" type="number" min={FONT_MIN} max={FONT_MAX} step={1}
+        value={draft ?? size} aria-invalid={invalid || undefined} aria-describedby={invalid ? `${hint} ${error}` : hint}
+        onChange={(event) => { setDraft(event.target.value); setInvalid(false) }} onBlur={commit}
+        onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); commit() } }} />
+      <button type="button" className="btn btn-xs" onClick={() => { setSize(null); setDraft(null); setInvalid(false) }}>Reset font size</button>
+      {invalid && <p id={error} role="alert" className="settings-error">Enter a whole number from {FONT_MIN}–{FONT_MAX}.</p>}
+    </div>
+  </div>
+}
+
+function Appearance() {
+  const { theme, text, wide, agentIcons, smoothing, setTheme, setText, setWide, setAgentIcons, setSmoothing } = useAppearanceStore()
+  return <>
+    <section>
+      <h4 className="section-title">Theme</h4>
+      <Choice id="theme" label="Color mode" options={modes} value={theme} onChange={setTheme} />
+      <div className="settings-row settings-row-top" data-setting="color-scheme">
+        <span className="settings-label">Color scheme</span>
+        <Schemes />
+      </div>
+      <Choice id="agent-icons" label="Agent icons" options={[['mono', 'Monochrome'], ['color', 'Color']]} value={agentIcons} onChange={setAgentIcons} />
+    </section>
+    <section>
+      <h4 className="section-title">Reading</h4>
+      <Choice id="text-size" label="Text size" options={sizes} value={text} onChange={setText} />
+      <label className="settings-check" data-setting="wide-transcript">
+        <input type="checkbox" checked={wide} onChange={(event) => setWide(event.target.checked)} />
+        Wide transcript
+      </label>
+      <label className="settings-check" data-setting="font-smoothing">
+        <input type="checkbox" checked={smoothing} onChange={(event) => setSmoothing(event.target.checked)} />
+        System font smoothing
+      </label>
+    </section>
+  </>
+}
+
+function Chat() {
+  const hooks = useLayoutStore((s) => s.hooks)
+  const setHooks = useLayoutStore((s) => s.setHooks)
+  return <>
+    <section>
+      <h4 className="section-title">Transcript</h4>
+      <Choice id="hooks" label="Hooks" options={hookChoices} value={hooks} onChange={setHooks} />
+    </section>
+    <OfficeDefaults />
+  </>
+}
+
+function TerminalAndKeyboard() {
+  const smoothing = useAppearanceStore((s) => s.termSmoothing)
+  const setSmoothing = useAppearanceStore((s) => s.setTermSmoothing)
+  const keys = useLayoutStore((s) => s.characterShortcuts)
+  const setKeys = useLayoutStore((s) => s.setCharacterShortcuts)
+  return <>
+    <section>
+      <h4 className="section-title">Terminal</h4>
+      <TerminalFont />
+      <TerminalFontSize />
+      <label className="settings-check" data-setting="terminal-smoothing">
+        <input type="checkbox" checked={smoothing} onChange={(event) => setSmoothing(event.target.checked)} />
+        System font smoothing in the terminal
+      </label>
+    </section>
+    <section>
+      <h4 className="section-title">Keyboard</h4>
+      <label className="settings-check" data-setting="single-key-shortcuts">
+        <input type="checkbox" checked={keys} onChange={(event) => setKeys(event.target.checked)} />
+        Single-key shortcuts
+      </label>
+      <div><button type="button" className="btn" data-setting="keyboard-shortcuts" onClick={openShortcuts}>Show keyboard shortcuts</button></div>
+    </section>
+  </>
+}
+
+const pages = {
+  appearance: Appearance,
+  chat: Chat,
+  agents: function Agents({ onAccounts }: PageActions) {
+    return <>
+      <ChatDefaultsSettings />
+      <section>
+        <h4 className="section-title">Native runtime</h4>
+        <NativeRuntimeSettings />
+      </section>
+      <section>
+        <h4 className="section-title">Accounts &amp; usage</h4>
+        <div><button type="button" className="btn" data-setting="accounts" onClick={onAccounts}>Open accounts &amp; quotas</button></div>
+        <NativeUsageSettings />
+      </section>
+    </>
+  },
+  terminal: TerminalAndKeyboard,
+  notifications: function Notifications() {
+    return <>
+      <section className="settings-row" data-setting="push" tabIndex={-1}>
+        <div><h4 className="section-title">Web push</h4><p className="settings-detail">Receive alerts when you are not watching a session.</p></div>
+        <NotifyToggle labelled showStatus />
+      </section>
+      <section className="settings-row" data-setting="sounds">
+        <div><h4 className="section-title">Chimes</h4><p className="settings-detail">Play a sound when an agent needs you or finishes.</p></div>
+        <div><SoundToggle labelled /></div>
+      </section>
+    </>
+  },
+  projects: function Projects() {
+    return <><GoalDefaults /><WalkthroughDefaults /></>
+  },
+  integrations: function Integrations() {
+    return <><NativeMCPSettings /><NativePermissionSettings /></>
+  },
+} satisfies Record<SettingsPageId, ComponentType<PageActions>>
+
+interface PageActions { onAccounts: () => void }
+
+export default function SettingsPage({ page, onAccounts }: PageActions & { page: SettingsPageId }) {
+  const Content = pages[page]
+  return <Content onAccounts={onAccounts} />
+}

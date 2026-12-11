@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { token } from '../playwright.config'
-import { showPane, chooseAppMenu } from './pane'
+import { showPane, openSettingsCategory } from './pane'
 
 test('Native permission rules block writes in the selected project and can be removed', async ({ page }) => {
   const cwd = await realpath(await mkdtemp(path.join(tmpdir(), 'native-rules-')))
@@ -23,7 +23,7 @@ test('Native permission rules block writes in the selected project and can be re
     const settings = page.getByRole('dialog', { name: 'Settings' })
     const openRules = async () => {
       await showPane(page, 'Sessions')
-      await chooseAppMenu(page, 'Settings')
+      await openSettingsCategory(page, 'Integrations & permissions')
       await settings.getByRole('button', { name: 'Native permission rules', exact: true }).click({ timeout: 3_000 })
     }
     const closeRules = async () => {
@@ -98,7 +98,7 @@ test('Native imports reviewed repository rules into linked worktrees', async ({ 
     await send(1)
     await rm(output)
     await showPane(page, 'Sessions')
-    await chooseAppMenu(page, 'Settings')
+    await openSettingsCategory(page, 'Integrations & permissions')
     const settings = page.getByRole('dialog', { name: 'Settings' })
     await settings.getByRole('button', { name: 'Native permission rules', exact: true }).click()
     const review = settings.getByRole('button', { name: 'Review repository rules' })

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { Activity, ArrowLeft, CalendarClock, GitPullRequest, Keyboard, Server, Settings, SquareTerminal, Users, X } from 'lucide-react'
 import { useLayoutStore } from '../../stores/layout'
 import { Accounts } from '../account/AccountPanel'
@@ -7,7 +7,7 @@ import NotifyToggle from '../notify/NotifyToggle'
 import SoundToggle from '../notify/SoundToggle'
 import QuotaWidget from '../quota/QuotaWidget'
 import AttentionWindow from './AttentionWindow'
-import { openAppMenu, openScheduledTasks, openSettings, openShortcuts, useOverlay } from './overlay'
+import { openAccounts, openAppMenu, openScheduledTasks, openSettings, openShortcuts, useOverlay } from './overlay'
 import { SignOut } from './Shell'
 import { openWorkspacePane } from './routeSync'
 import './AppMenu.css'
@@ -23,7 +23,7 @@ export default function AppMenu() {
   const accountEntry = useRef<HTMLButtonElement>(null)
   const menuBody = useRef<HTMLDivElement>(null)
   // Keep login progress and the floating window alive when the menu closes.
-  const [visitedAccounts, setVisitedAccounts] = useState(false)
+  const visitedAccounts = useOverlay((state) => state.accountsVisited)
   useEffect(() => {
     const element = dialog.current
     if (!element) return
@@ -34,7 +34,8 @@ export default function AppMenu() {
     if (!element.open) {
       element.showModal()
       if (menuBody.current) menuBody.current.scrollTop = 0
-      first.current?.focus()
+      if (accounts) back.current?.focus()
+      else first.current?.focus()
     } else if (accounts) back.current?.focus()
     else accountEntry.current?.focus()
   }, [open, accounts])
@@ -82,12 +83,8 @@ export default function AppMenu() {
         </div>
         <div className="app-menu-group">
           <button type="button" className="btn btn-ghost" aria-haspopup="dialog" onClick={openSettings}><Settings {...icon(16)} /> Settings</button>
-          <button type="button" ref={accountEntry} className="btn btn-ghost" onClick={() => {
-            setVisitedAccounts(true)
-            useOverlay.setState({ overlay: 'accounts' })
-          }}><Users {...icon(16)} /> Accounts &amp; quotas</button>
-          <NotifyToggle labelled onActivate={close} />
-          <SoundToggle labelled />
+          <button type="button" ref={accountEntry} className="btn btn-ghost" onClick={openAccounts}><Users {...icon(16)} /> Accounts &amp; quotas</button>
+          {open && !accounts && <><NotifyToggle labelled onActivate={close} /><SoundToggle labelled /></>}
           <button type="button" className="btn btn-ghost" aria-haspopup="dialog" onClick={openShortcuts}>
             <Keyboard {...icon(16)} /> Keyboard shortcuts
           </button>

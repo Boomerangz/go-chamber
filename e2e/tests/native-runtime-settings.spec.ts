@@ -1,4 +1,4 @@
-import { chooseAppMenu } from './pane'
+import { openSettingsCategory } from './pane'
 import { expect, test } from '@playwright/test'
 import { token } from '../playwright.config'
 
@@ -8,9 +8,7 @@ test('saves the Native turn step limit and restores it after reload', async ({ p
   const url = '/api/settings/native'
   await page.goto(`/?token=${token}`)
   const openNativeSettings = async () => {
-    await chooseAppMenu(page, 'Settings')
-    const dialog = page.getByRole('dialog', { name: 'Settings' })
-    await dialog.getByRole('button', { name: 'Native', exact: true }).click()
+    const dialog = await openSettingsCategory(page, 'Agents & models')
     return dialog.getByRole('region', { name: 'Native turn limits' })
   }
   const settings = await openNativeSettings()

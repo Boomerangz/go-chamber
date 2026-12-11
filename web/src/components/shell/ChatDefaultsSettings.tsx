@@ -66,8 +66,9 @@ export default function ChatDefaultsSettings() {
     }
   }
 
-  return <section aria-label="Chat defaults" tabIndex={-1}>
-    <h3 className="section-title">Chat defaults</h3>
+  return <section aria-label="Chat defaults" data-setting="chat-defaults" tabIndex={-1}>
+    <h4 className="section-title">Chat defaults</h4>
+    <p className="settings-detail">Applies to new chats created outside a project.</p>
     {draft ? <form className="chat-defaults-form" onSubmit={(event) => void submit(event)}>
       <label className="settings-row">
         <span className="settings-label">Agent</span>

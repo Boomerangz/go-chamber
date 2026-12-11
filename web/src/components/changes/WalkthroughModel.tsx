@@ -23,8 +23,8 @@ export function WalkthroughDefaults() {
   const model = useLayoutStore((s) => s.walkthroughModel)
   const setModel = useLayoutStore((s) => s.setWalkthroughModel)
   return <section aria-label="Changes walkthrough">
-    <h3 className="section-title">Changes walkthrough</h3>
-    <label className="settings-row">
+    <h4 className="section-title">Changes walkthrough</h4>
+    <label className="settings-row" data-setting="walkthrough-model">
       <span className="settings-label">Default model</span>
       <WalkthroughModel label="Default walkthrough model" value={model} onChange={setModel} />
     </label>

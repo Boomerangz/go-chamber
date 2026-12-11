@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { token } from '../playwright.config'
-import { openNewSession, showPane, chooseAppMenu } from './pane'
+import { openNewSession, showPane, openSettingsCategory } from './pane'
 
 test('Settings set the sheet, the colour scheme, the transcript size and its width, and keeps them', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' })
@@ -21,7 +21,7 @@ test('Settings set the sheet, the colour scheme, the transcript size and its wid
   const before = { size: await size(), width: await width() }
 
   await showPane(page, 'Sessions')
-  await chooseAppMenu(page, 'Settings')
+  await openSettingsCategory(page, 'Appearance')
   await page.getByRole('radio', { name: 'Dark' }).click()
   await page.getByRole('radio', { name: /Nord/ }).click()
   await page.getByRole('radio', { name: 'Color', exact: true }).click()

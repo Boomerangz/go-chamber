@@ -76,14 +76,9 @@
 .requests-dialog > .tray-empty { display: block; padding: 16px; color: var(--ink-3); }
 .requests-dialog .shortcut-head { flex: none; }
 .settings::backdrop { background: color-mix(in srgb, var(--paper) 55%, transparent); }
-.settings-nav { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 16px; border-bottom: 1px solid var(--rule); }
-.settings-body { overflow: auto; padding: 4px 16px 16px; display: grid; gap: 20px; }
-.settings-body section { display: grid; gap: 10px; }
 .settings-row { display: grid; grid-template-columns: 110px minmax(0, 1fr); align-items: center; gap: 12px; }
 .settings-row-top { align-items: start; }
 .settings-label { font-size: var(--t-meta); color: var(--ink-3); }
-.settings .segmented { grid-template-columns: repeat(3, 1fr); }
-.settings .segmented button { height: 28px; font-size: var(--t-meta); font-weight: 400; }
 .settings-font { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .settings-font select { flex: 1; min-width: 0; }
 .settings-check { display: flex; align-items: center; gap: 8px; font-size: var(--t-meta); color: var(--ink-2); }

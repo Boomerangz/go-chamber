@@ -28,6 +28,27 @@ describe('NotifyToggle', () => {
     expect(container).toBeEmptyDOMElement()
   })
 
+  it('explains unavailable web push in Settings instead of hiding it', () => {
+    vi.mocked(push.pushSupported).mockReturnValueOnce(false)
+    vi.mocked(push.pushNeedsHttps).mockReturnValueOnce(true)
+    render(<NotifyToggle labelled showStatus />)
+    expect(screen.getByText('Notifications need HTTPS (or localhost)')).toBeVisible()
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('shows the status and inline failure in Settings', async () => {
+    vi.mocked(push.enablePush).mockRejectedValueOnce(new Error('Push service did not answer'))
+    render(<NotifyToggle labelled showStatus />)
+    const button = screen.getByRole('button', { name: 'Turn on web push' })
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Off'))
+    await userEvent.click(button)
+    expect(screen.getByRole('alert')).toHaveTextContent('Push service did not answer')
+    await userEvent.click(button)
+    expect(screen.getByRole('button', { name: 'Turn off web push' })).toBeEnabled()
+    expect(screen.getByRole('status')).toHaveTextContent('On')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('stays off and says why when the service worker never started', async () => {
     vi.mocked(push.pushEnabled).mockRejectedValueOnce(new push.WorkerUnavailable())
     render(<NotifyToggle />)

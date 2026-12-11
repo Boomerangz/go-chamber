@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 
 // showPane opens a view on narrow screens, where only one pane is visible at
 // a time; on desktop every pane is already shown and this is a no-op.
@@ -67,6 +67,17 @@ export async function openAppMenu(page: Page) {
 export async function chooseAppMenu(page: Page, name: string) {
   const menu = await openAppMenu(page)
   await menu.getByRole('button', { name, exact: true }).click()
+}
+
+export async function openSettingsCategory(page: Page, name: string) {
+  await chooseAppMenu(page, 'Settings')
+  const dialog = page.getByRole('dialog', { name: 'Settings', exact: true })
+  await selectSettingsCategory(dialog, name)
+  return dialog
+}
+
+export async function selectSettingsCategory(dialog: Locator, name: string) {
+  await dialog.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name, exact: true }).click()
 }
 
 export async function showTerminals(page: Page) {

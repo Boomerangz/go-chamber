@@ -2,13 +2,13 @@ import { expect, test } from '@playwright/test'
 import fs from 'node:fs'
 import os from 'node:os'
 import { token } from '../playwright.config'
-import { showPane, showShells, chooseAppMenu, showTerminals } from './pane'
+import { showPane, showShells, openSettingsCategory, selectSettingsCategory, showTerminals } from './pane'
 
 test('Settings pick the terminal font from the ones this browser has, and keep it', async ({ page }) => {
   const dir = fs.realpathSync(fs.mkdtempSync(`${os.tmpdir()}/gc-term-font-`))
   await page.goto(`/?token=${token}`)
   await showPane(page, 'Sessions')
-  await chooseAppMenu(page, 'Settings')
+  await openSettingsCategory(page, 'Terminal & keyboard')
   const select = page.getByRole('combobox', { name: 'Terminal font' })
   await expect(select).toHaveValue('')
   // Whichever fixed-width font this machine offers first.
@@ -29,9 +29,9 @@ test('Settings pick the terminal font from the ones this browser has, and keep i
   const smoothing = (el: Element) => getComputedStyle(el).getPropertyValue('-webkit-font-smoothing')
   expect(await rows.evaluate(smoothing)).toBe('auto')
   expect(await page.locator('body').evaluate(smoothing)).toBe('auto')
-  const settings = async (change: () => Promise<void>) => {
-    await chooseAppMenu(page, 'Settings')
-    await change()
+  const settings = async (change: (dialog: Awaited<ReturnType<typeof openSettingsCategory>>) => Promise<void>) => {
+    const dialog = await openSettingsCategory(page, 'Appearance')
+    await change(dialog)
     await page.keyboard.press('Escape')
     await expect(rows).toBeAttached()
   }
@@ -40,8 +40,11 @@ test('Settings pick the terminal font from the ones this browser has, and keep i
   await settings(() => page_.uncheck())
   expect(await rows.evaluate(smoothing)).toBe('auto')
   expect(await page.locator('body').evaluate(smoothing)).toBe('antialiased')
-  await settings(async () => {
+  await settings(async (dialog) => {
     await page_.check()
+    const back = dialog.getByRole('button', { name: 'Back to settings categories' })
+    if (await back.isVisible()) await back.click()
+    await selectSettingsCategory(dialog, 'Terminal & keyboard')
     await term.uncheck()
   })
   expect(await rows.evaluate(smoothing)).toBe('antialiased')

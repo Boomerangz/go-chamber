@@ -27,8 +27,8 @@ export function BudgetField({ budget, onChange, label = 'Goal token budget' }: {
 
 export function GoalDefaults() {
   const [budget, setBudget] = useState(loadDefaultGoalBudget)
-  return <section aria-label="Native goals">
-    <h3 className="section-title">Native goals</h3>
+  return <section aria-label="Native goals" data-setting="goal-budget">
+    <h4 className="section-title">Native goals</h4>
     <BudgetField label="Default goal token budget" budget={budget} onChange={(value) => {
       setBudget(value)
       saveDefaultGoalBudget(value)

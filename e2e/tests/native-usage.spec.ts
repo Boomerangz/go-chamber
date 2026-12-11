@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { token } from '../playwright.config'
-import { showPane, chooseAppMenu } from './pane'
+import { showPane, openSettingsCategory } from './pane'
 
 test('Native usage shows token history and separates reported from unknown cost', async ({ page }, info) => {
   const headers = { Authorization: `Bearer ${token}` }
@@ -21,7 +21,7 @@ test('Native usage shows token history and separates reported from unknown cost'
   await send(pricedModel, 'native usage priced')
   await send(unpricedModel, 'native usage unpriced')
   await showPane(page, 'Sessions')
-  await chooseAppMenu(page, 'Settings')
+  await openSettingsCategory(page, 'Agents & models')
   const settings = page.getByRole('dialog', { name: 'Settings' })
   await settings.getByRole('button', { name: 'Native usage', exact: true }).click({ timeout: 3000 })
   await settings.getByLabel('Usage period').selectOption('7')
@@ -37,5 +37,5 @@ test('Native usage shows token history and separates reported from unknown cost'
   const unpriced = models.getByRole('row').filter({ hasText: unpricedModel })
   await expect(unpriced).toContainText('Not reported')
   await expect(settings.getByRole('table', { name: 'Usage by provider' })).toContainText('OpenRouter')
-  await expect(settings.getByText('UTC', { exact: false })).toBeVisible()
+  await expect(settings.getByText('UTC', { exact: true })).toBeVisible()
 })

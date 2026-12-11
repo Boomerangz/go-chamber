@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileS
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { token } from '../playwright.config'
-import { openNewSession, showPane, showSessionDetails, chooseAppMenu } from './pane'
+import { openNewSession, showPane, showSessionDetails, openSettingsCategory } from './pane'
 
 test('a folderless Native chat keeps its files until the last fork is deleted', async ({ page }) => {
   const headers = { Authorization: `Bearer ${token}` }
@@ -80,7 +80,7 @@ test('settings give Chats their own model and reasoning', async ({ page, isMobil
       native: { model: 'openrouter:test/native', effort: 'medium' },
     })))
     await page.goto(`/?token=${token}`)
-    await chooseAppMenu(page, 'Settings')
+    await openSettingsCategory(page, 'Agents & models')
     const settings = page.getByRole('dialog', { name: 'Settings' })
     const defaults = settings.getByRole('region', { name: 'Chat defaults', exact: true })
     await defaults.getByRole('combobox', { name: 'Agent', exact: true }).selectOption('native')
@@ -92,7 +92,7 @@ test('settings give Chats their own model and reasoning', async ({ page, isMobil
     saved = true
     await expect(defaults.getByRole('status')).toHaveText('Chat defaults saved')
     await page.reload()
-    await chooseAppMenu(page, 'Settings')
+    await openSettingsCategory(page, 'Agents & models')
     await expect(defaults.getByRole('combobox', { name: 'Model', exact: true })).toHaveValue('openrouter:test/reviewer')
     await expect(defaults.getByRole('combobox', { name: 'Reasoning effort', exact: true })).toHaveValue('high')
     await settings.getByRole('button', { name: 'Close', exact: true }).click()

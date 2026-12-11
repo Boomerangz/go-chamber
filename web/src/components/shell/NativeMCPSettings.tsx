@@ -39,9 +39,9 @@ export default function NativeMCPSettings() {
   const [expanded, setExpanded] = useState(false)
   return (
     <section aria-label="MCP settings" className="settings-mcp">
-      <h3 className="section-title">
-        <button type="button" className="btn btn-xs" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>MCP servers</button>
-      </h3>
+      <h4 className="section-title">
+        <button type="button" className="btn btn-xs" data-setting="mcp" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>MCP servers</button>
+      </h4>
       {expanded && <ServerSettings key={id ?? ''} id={id} />}
     </section>
   )

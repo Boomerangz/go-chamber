@@ -35,8 +35,8 @@ export default function OfficeDocuments({ names, onChoose, onClose }: {
 export function OfficeDefaults() {
   const [mode, setMode] = useState<OfficeMode>(loadOfficeMode)
   return <section aria-label="Chat attachments">
-    <h3 className="section-title">Chat attachments</h3>
-    <label className="settings-row">
+    <h4 className="section-title">Chat attachments</h4>
+    <label className="settings-row" data-setting="office-documents">
       <span className="settings-label">Office documents</span>
       <select className="field" value={mode} onChange={(event) => {
         const selected = event.target.value as OfficeMode

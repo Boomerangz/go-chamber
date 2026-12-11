@@ -11,11 +11,11 @@ export default function NativePermissionSettings() {
   const session = useSessionStore((state) => state.activeId)
   const [expanded, setExpanded] = useState(false)
   return <section aria-label="Native permissions" className="settings-permissions">
-    <h3 className="section-title">
-      <button type="button" className="btn btn-xs" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+    <h4 className="section-title">
+      <button type="button" className="btn btn-xs" data-setting="permissions" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
         Native permission rules
       </button>
-    </h3>
+    </h4>
     {expanded && <PermissionRules key={session ?? ''} session={session} />}
   </section>
 }

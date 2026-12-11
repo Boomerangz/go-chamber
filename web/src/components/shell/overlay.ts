@@ -4,7 +4,7 @@ import { create } from 'zustand'
 // shortcut list or the settings.
 export type Overlay = 'switcher' | 'help' | 'settings' | 'multi-run' | 'new-session' | 'new-chat' | 'scheduled-tasks' | 'project-knowledge' | 'requests' | 'app-menu' | 'accounts' | null
 
-export const useOverlay = create<{ overlay: Overlay; newSessionFolder?: string; multiRunFolder: string; multiRunSource?: string; multiRunGroup?: string; knowledgeFolder?: string; knowledgeEntry?: string }>(
+export const useOverlay = create<{ overlay: Overlay; accountsVisited?: boolean; newSessionFolder?: string; multiRunFolder: string; multiRunSource?: string; multiRunGroup?: string; knowledgeFolder?: string; knowledgeEntry?: string }>(
   () => ({ overlay: null, multiRunFolder: '' }),
 )
 
@@ -20,6 +20,10 @@ export function openSettings(): void {
 
 export function openRequests(): void {
   useOverlay.setState({ overlay: 'requests' })
+}
+
+export function openAccounts(): void {
+  useOverlay.setState({ overlay: 'accounts', accountsVisited: true })
 }
 
 export function openAppMenu(): void {

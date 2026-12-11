@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { token } from '../playwright.config'
-import { showPane, chooseAppMenu, showChanges } from './pane'
+import { showPane, openSettingsCategory, showChanges } from './pane'
 
 test('Native generates a walkthrough, opens its diff and flags a changed snapshot', async ({ page, isMobile }) => {
   const cwd = realpathSync(mkdtempSync(path.join(tmpdir(), 'native-walkthrough-')))
@@ -307,7 +307,7 @@ test('Native walkthroughs reuse each model and language without generating on sw
     const session = await created.json()
     await page.goto(`/s/${session.id}?token=${token}`)
     await showPane(page, 'Sessions')
-    await chooseAppMenu(page, 'Settings')
+    await openSettingsCategory(page, 'Projects & automation')
     const settings = page.getByRole('dialog', { name: 'Settings' })
     await settings.getByRole('combobox', { name: 'Default walkthrough model' }).selectOption('openrouter:test/reviewer')
     await settings.getByRole('button', { name: 'Close', exact: true }).click()
