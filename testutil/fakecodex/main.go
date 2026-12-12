@@ -119,6 +119,11 @@ func main() {
 	enc = json.NewEncoder(out)
 
 	mode := envOr("FAKECODEX_MODE", "auto")
+	var extraModel string
+	if file := os.Getenv("FAKECODEX_MODEL_FILE"); file != "" {
+		data, _ := os.ReadFile(file)
+		extraModel = strings.TrimSpace(string(data))
+	}
 	if pidfile := os.Getenv("FAKECODEX_CHILD_PIDFILE"); pidfile != "" {
 		// A shell command the server started.
 		child := exec.Command("sleep", "20")
@@ -271,10 +276,14 @@ func main() {
 					"path": cwd + "/.codex/skills/review/SKILL.md", "scope": "repo"},
 			}}}})
 		case "model/list":
-			respond(m.ID, map[string]any{"data": []any{
+			catalog := []any{
 				effort("fake-large", "low", "medium", "high"),
 				effort("fake-small", "low", "medium"),
-			}, "nextCursor": nil})
+			}
+			if extraModel != "" {
+				catalog = append(catalog, effort(extraModel, "low", "medium", "high"))
+			}
+			respond(m.ID, map[string]any{"data": catalog, "nextCursor": nil})
 		case "account/rateLimits/read":
 			respond(m.ID, map[string]any{"rateLimits": map[string]any{
 				"primary":   map[string]any{"usedPercent": 25, "resetsAt": time.Now().Add(5 * time.Hour).Unix(), "windowDurationMins": 300},

@@ -38,7 +38,7 @@ func TestLiveModelCatalogProtocols(t *testing.T) {
 					t.Error("wrong catalog request")
 				}
 				if wire == Codex {
-					if r.URL.Path != "/codex/models" || r.URL.Query().Get("client_version") != "0.172.0" || r.Header.Get("ChatGPT-Account-ID") != "account" {
+					if r.URL.Path != "/codex/models" || r.URL.Query().Get("client_version") != defaultCatalogClientVersion || r.Header.Get("ChatGPT-Account-ID") != "account" {
 						t.Error("wrong Codex catalog route")
 					}
 					_, _ = fmt.Fprint(w, `{"models":[{"slug":"fresh-codex","display_name":"Fresh Codex","visibility":"list","supported_in_api":true,"input_modalities":["text","image"],"default_reasoning_level":"medium","supported_reasoning_levels":[{"effort":"low"},{"effort":"medium"}]},{"slug":"internal","visibility":"hide","supported_in_api":true}]}`)
@@ -64,6 +64,41 @@ func TestLiveModelCatalogProtocols(t *testing.T) {
 				t.Fatalf("%+v", models[0])
 			}
 		})
+	}
+}
+
+func TestCodexCatalogFollowsAvailableClientVersions(t *testing.T) {
+	var installed, published string
+	tests := []struct{ installed, published, override, want string }{
+		{"0.1.0", "", "", defaultCatalogClientVersion},
+		{"0.999.1", "", "", "0.999.1"},
+		{"0.999.2", "0.999.1", "", "0.999.2"},
+		{"", "0.999.3", "", "0.999.3"},
+		{"", "0.999.4", "", "0.999.4"},
+		{"", "", "", defaultCatalogClientVersion},
+		{"0.999.2", "0.999.4", "0.300.0", "0.300.0"},
+	}
+	versions := make(chan string, len(tests))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		versions <- r.URL.Query().Get("client_version")
+		_, _ = fmt.Fprint(w, `{"models":[{"slug":"model","visibility":"list"}]}`)
+	}))
+	defer srv.Close()
+	client := &Client{
+		Wire: Codex, BaseURL: srv.URL, Credentials: StaticCredentials{Token: "key", AccountID: "account"},
+		CodexCLIVersion: func(context.Context) string { return installed },
+		CodexReleaseVersion: func(context.Context) string {
+			return published
+		},
+	}
+	for _, tc := range tests {
+		installed, published, client.CatalogClientVersion = tc.installed, tc.published, tc.override
+		if _, err := client.ListModels(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if got := <-versions; got != tc.want {
+			t.Fatalf("client version with installed %q, published %q and override %q: got %q, want %q", tc.installed, tc.published, tc.override, got, tc.want)
+		}
 	}
 }
 

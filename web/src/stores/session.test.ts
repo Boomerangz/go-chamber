@@ -1530,3 +1530,14 @@ it('refreshes native catalogs on reopening and retains the last list on failure'
   await store().loadModels('native', undefined, true)
   expect(api.listModels).toHaveBeenLastCalledWith('native', undefined, true)
 })
+
+it('revalidates the Codex catalog on reopening and can bypass its server cache', async () => {
+  const initial = [{ id: 'old', name: 'Old' }]
+  const updated = [{ id: 'new', name: 'New' }]
+  vi.mocked(api.listModels).mockResolvedValueOnce(initial).mockResolvedValueOnce(updated).mockResolvedValueOnce(updated)
+  await store().loadModels('codex')
+  await store().loadModels('codex')
+  expect(store().models.codex).toEqual(updated)
+  await store().loadModels('codex', undefined, true)
+  expect(api.listModels).toHaveBeenLastCalledWith('codex', undefined, true)
+})

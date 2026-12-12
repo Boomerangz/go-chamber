@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/igorzygin/go-chamber/internal/adapters/codex"
 	"github.com/igorzygin/go-chamber/internal/adapters/openai"
 	"github.com/igorzygin/go-chamber/internal/app"
 	"github.com/igorzygin/go-chamber/internal/domain"
@@ -70,6 +71,8 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 			return errors.New("codex subscription does not accept -key-env")
 		}
 		c.Credentials = auth
+		c.CodexCLIVersion = (&codex.Factory{}).ClientVersion
+		c.CodexReleaseVersion = (&codex.PublishedVersion{}).Version
 	} else if *keyEnv != "" {
 		key := os.Getenv(*keyEnv)
 		if key == "" {

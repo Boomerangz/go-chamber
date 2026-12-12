@@ -146,7 +146,11 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		authPath = filepath.Join(*dataDir, "native", "codex.json")
 	}
 	nativeAuth := &openai.CodexAuth{Path: authPath}
-	nativeCodex := &openai.Client{Wire: openai.Codex, BaseURL: *nativeCodexURL, Credentials: nativeAuth}
+	nativeCodex := &openai.Client{
+		Wire: openai.Codex, BaseURL: *nativeCodexURL, Credentials: nativeAuth,
+		CodexCLIVersion:     codexFactory.ClientVersion,
+		CodexReleaseVersion: (&codex.PublishedVersion{}).Version,
+	}
 	var routerCredentials openai.CredentialSource
 	if *nativeRouterKey != "" {
 		routerCredentials = openai.KeyFile{Path: *nativeRouterKey}

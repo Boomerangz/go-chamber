@@ -34,6 +34,9 @@ type Factory struct {
 	mu     sync.Mutex
 	server *Server
 	closed bool
+
+	catalogOnce sync.Once
+	catalog     *app.ModelCache
 }
 
 func (f *Factory) binary() string {
@@ -124,18 +127,6 @@ func (f *Factory) StartLogin(ctx context.Context, agent domain.AgentKind) (app.L
 		return app.LoginChallenge{}, err
 	}
 	return srv.StartLogin(ctx, agent)
-}
-
-// Models implements app.ModelCatalog.
-func (f *Factory) Models(ctx context.Context, agent domain.AgentKind) ([]app.ModelInfo, error) {
-	if agent != domain.AgentCodex {
-		return nil, fmt.Errorf("codex: unsupported agent %q", agent)
-	}
-	srv, err := f.ensureServer(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return srv.Models(ctx)
 }
 
 // Close terminates the shared app-server.

@@ -61,6 +61,24 @@ test('chooses the Codex model and remembers it for new sessions', async ({ page 
   await ask(page, 'model: fake-small effort: low')
 })
 
+test('refreshes the Codex model picker in an existing session', async ({ page }) => {
+  await page.goto(`/?token=${token}`)
+  await newSession(page, 'Codex')
+  await ask(page, 'model:  effort: ')
+  await showSessionDetails(page)
+  await page.getByRole('button', { name: /^Model:/ }).click()
+  const menu = page.getByRole('dialog', { name: 'Choose model' })
+  await expect(menu.getByRole('radio', { name: /^Fake-small/ })).toBeVisible()
+  await page.route('**/api/agents/codex/models?refresh=true', async (route) => {
+    const response = await route.fetch()
+    const models = await response.json()
+    await route.fulfill({ response, json: [...models, { id: 'fake-new', name: 'Fake-new' }] })
+  })
+  await menu.getByRole('button', { name: 'Refresh models' }).click()
+  await menu.getByRole('radio', { name: 'Fake-new' }).click()
+  await ask(page, 'model: fake-new effort: ')
+})
+
 test('names the default model once', async ({ page }) => {
   await page.goto(`/?token=${token}`)
   await newSession(page, 'Codex')

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"go/version"
 	"io"
 	"net/http"
 	"net/url"
@@ -14,9 +15,9 @@ import (
 	"github.com/igorzygin/go-chamber/internal/app"
 )
 
-// This is a tested protocol compatibility version, not a model list or a
-// dependency on an installed CLI. Codex filters models by this query value.
-const defaultCatalogClientVersion = "0.172.0"
+// Codex filters models by client version. Keep a tested baseline in case
+// version discovery is unavailable.
+const defaultCatalogClientVersion = "0.177.3"
 
 var _ app.InferenceModelCatalog = (*Client)(nil)
 
@@ -31,13 +32,6 @@ func (c *Client) ListModels(ctx context.Context) ([]app.ModelInfo, error) {
 		endpoint = strings.TrimSuffix(endpoint, "/responses")
 	}
 	endpoint += "/models"
-	if c.Wire == Codex {
-		version := c.CatalogClientVersion
-		if version == "" {
-			version = defaultCatalogClientVersion
-		}
-		endpoint += "?" + url.Values{"client_version": {version}}.Encode()
-	}
 	var auth StaticCredentials
 	if c.Credentials != nil {
 		auth, err = c.Credentials.Credential(ctx)
@@ -50,6 +44,9 @@ func (c *Client) ListModels(ctx context.Context) ([]app.ModelInfo, error) {
 	}
 	if c.Wire == OpenRouter && auth.Token == "" {
 		return nil, errors.New("openrouter API key required")
+	}
+	if c.Wire == Codex {
+		endpoint += "?" + url.Values{"client_version": {c.catalogVersion(ctx)}}.Encode()
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
@@ -87,6 +84,23 @@ func (c *Client) ListModels(ctx context.Context) ([]app.ModelInfo, error) {
 		return nil, errors.New("invalid model catalog body")
 	}
 	return decodeModels(raw, c.Wire)
+}
+
+func (c *Client) catalogVersion(ctx context.Context) string {
+	if c.CatalogClientVersion != "" {
+		return c.CatalogClientVersion
+	}
+	latest := defaultCatalogClientVersion
+	for _, source := range []func(context.Context) string{c.CodexCLIVersion, c.CodexReleaseVersion} {
+		if source == nil {
+			continue
+		}
+		candidate := source(ctx)
+		if version.Compare("go"+candidate, "go"+latest) > 0 {
+			latest = candidate
+		}
+	}
+	return latest
 }
 
 type catalogModel struct {

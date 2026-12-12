@@ -119,10 +119,8 @@ func (r *Router) ModelsInFolder(ctx context.Context, agent domain.AgentKind, cwd
 }
 
 func (r *Router) RefreshModels(ctx context.Context, agent domain.AgentKind) ([]app.ModelInfo, error) {
-	if agent == domain.AgentNative {
-		if c, ok := r.Native.(app.RefreshableModelCatalog); ok {
-			return c.RefreshModels(ctx, agent)
-		}
+	if c, ok := r.factory(agent).(app.RefreshableModelCatalog); ok {
+		return c.RefreshModels(ctx, agent)
 	}
 	return r.Models(ctx, agent)
 }

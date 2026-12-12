@@ -17,6 +17,8 @@ const agentConfig = { claude: 'Claude settings', codex: 'Codex config', opencode
 export default function ModelPicker({ session }: { session: Session }) {
   const cwd = session.agent === 'opencode' ? session.cwd : undefined
   const key = modelCatalogKey(session.agent, cwd)
+  const searchable = session.agent === 'opencode' || session.agent === 'native'
+  const refreshable = searchable || session.agent === 'codex'
   const [search, setSearch] = useState('')
   const models = useSessionStore((s) => s.models[key])
   const status = useSessionStore((s) => s.modelsStatus[key])
@@ -107,7 +109,6 @@ export default function ModelPicker({ session }: { session: Session }) {
         title={pending ? 'Changing the model…' : undefined}
         onClick={() => {
           if (open) return close(false)
-          // A listing that failed is asked for again when the menu opens.
           void loadModels(session.agent, cwd)
           setOpen(true)
         }}
@@ -118,8 +119,13 @@ export default function ModelPicker({ session }: { session: Session }) {
       </button>
       {open && (
         <div className="model-menu" role="dialog" aria-label="Choose model" ref={menu}>
-          {(session.agent === 'opencode' || session.agent === 'native') && <div className="model-search"><input className="field" type="search" aria-label="Search models" placeholder="Model or provider…" value={search} onChange={(e) => setSearch(e.target.value)} /><button className="btn btn-xs" onClick={() => void loadModels(session.agent, cwd, true)}>Refresh models</button></div>}
-          {list.some((m) => m.stale) && <p role="status">Saved model list — provider refresh failed. Try Refresh models.</p>}
+          {refreshable && (
+            <div className="model-search">
+              {searchable && <input className="field" type="search" aria-label="Search models" placeholder="Model or provider…" value={search} onChange={(e) => setSearch(e.target.value)} />}
+              <button type="button" className="btn btn-xs" disabled={status === 'loading'} onClick={() => void loadModels(session.agent, cwd, true)}>Refresh models</button>
+            </div>
+          )}
+          {list.some((m) => m.stale) && <p role="status">Refresh failed. Showing the last available model list.</p>}
           <div className="model-options" role="radiogroup" aria-label="Model" onKeyDown={walkRadios}>
             <ModelOption
               checked={modelChecked('')}

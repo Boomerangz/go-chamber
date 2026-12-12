@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -543,6 +544,38 @@ func TestCodexModelCatalog(t *testing.T) {
 	if _, err := f.Models(context.Background(), domain.AgentClaude); err == nil {
 		t.Fatal("codex factory must reject claude")
 	}
+}
+
+func TestCodexCatalogRefreshUsesNewProcessWhileThreadStaysAttached(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	file := filepath.Join(dir, "extra-model")
+	f := &Factory{Binary: fakeBin, Env: []string{"FAKECODEX_MODEL_FILE=" + file}}
+	t.Cleanup(f.Close)
+	runtime, err := f.Start(ctx, app.StartRequest{Agent: domain.AgentCodex, SessionID: "s1", Cwd: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = runtime.Close() })
+	server := f.server
+	models, err := f.Models(ctx, domain.AgentCodex)
+	if err != nil || len(models) != 2 {
+		t.Fatalf("initial catalog: %+v %v", models, err)
+	}
+	if err := os.WriteFile(file, []byte("new-model"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	models, err = f.RefreshModels(ctx, domain.AgentCodex)
+	if err != nil || !slices.ContainsFunc(models, func(m app.ModelInfo) bool { return m.ID == "new-model" }) {
+		t.Fatalf("refreshed catalog: %+v %v", models, err)
+	}
+	if f.server != server || !server.alive() {
+		t.Fatal("refresh replaced the server with an attached thread")
+	}
+	if err := runtime.Send(ctx, "t1", "still attached"); err != nil {
+		t.Fatal(err)
+	}
+	drainCodex(t, runtime.(*Runtime), func(e domain.Event) bool { return e.Type == domain.EventTurnEnded })
 }
 
 func TestCodexShowsAStopHookThatBlocks(t *testing.T) {

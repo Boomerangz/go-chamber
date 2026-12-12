@@ -41,10 +41,14 @@ func (s StaticCredentials) Credential(context.Context) (StaticCredentials, error
 type Client struct {
 	// CatalogClientVersion overrides the tested Codex catalog compatibility version.
 	CatalogClientVersion string
-	BaseURL              string
-	Wire                 Wire
-	Credentials          CredentialSource
-	HTTP                 *http.Client
+	// CodexCLIVersion optionally supplies the installed Codex release version.
+	CodexCLIVersion func(context.Context) string
+	// CodexReleaseVersion optionally supplies the latest published stable version.
+	CodexReleaseVersion func(context.Context) string
+	BaseURL             string
+	Wire                Wire
+	Credentials         CredentialSource
+	HTTP                *http.Client
 }
 
 var _ app.ModelClient = (*Client)(nil)
