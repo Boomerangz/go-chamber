@@ -42,13 +42,16 @@ type Factory struct {
 	// GoalAuditor is the provider:model that audits goal progress; empty
 	// means each session's own model.
 	GoalAuditor string
-	mu          sync.Mutex
-	caches      map[string]*app.ModelCache
-	runtimes    map[string]*app.NativeRuntime
-	closed      bool
-	taskMu      sync.Mutex
-	startMu     sync.Mutex
-	tasks       map[string]string
+	// Extensions optionally supplies the tool registry, hooks, commands and
+	// presets; nil keeps the legacy Tools callback path.
+	Extensions *app.Extensions
+	mu         sync.Mutex
+	caches     map[string]*app.ModelCache
+	runtimes   map[string]*app.NativeRuntime
+	closed     bool
+	taskMu     sync.Mutex
+	startMu    sync.Mutex
+	tasks      map[string]string
 }
 
 func (f *Factory) Models(ctx context.Context, agent domain.AgentKind) ([]app.ModelInfo, error) {
@@ -194,7 +197,34 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 	if f.PermissionRules != nil {
 		checkPermission = f.PermissionRules.Bind(ctx, req)
 	}
-	tools, err := f.Tools(req)
+	profile, err := f.runtimeProfile(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	useRegistry := f.Extensions != nil && f.Extensions.Tools != nil
+	var runtimeRef *app.NativeRuntime
+	var tools app.NativeTools
+	if useRegistry {
+		meta := app.ConversationMeta{
+			ID: conversation.ID, Parent: conversation.Parent, Depth: conversation.Depth, Background: conversation.Background,
+			Model: conversation.Model, Effort: conversation.Effort, PermissionMode: conversation.PermissionMode, ChatWorkspace: req.ChatWorkspace,
+		}
+		build := app.ToolBuild{
+			Request: req, Conversation: meta, Preset: profile.Preset,
+			Emit: func(ev domain.Event) {
+				if runtimeRef != nil {
+					runtimeRef.Emit(ev)
+				}
+			},
+		}
+		tools, err = f.Extensions.Tools.Build(ctx, build, profile.ToolSelection)
+	} else {
+		if f.Tools == nil {
+			err = errors.New("native tools are not configured")
+		} else {
+			tools, err = f.Tools(req)
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -207,6 +237,9 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 		}
 	}()
 	instructions := "You are a coding assistant working in the user's workspace. Use tools to inspect files before editing. Respect AGENTS.md and user permissions. Never retry an unknown tool outcome without inspecting state."
+	if persona := strings.TrimSpace(profile.Instructions); persona != "" {
+		instructions += "\n\n" + persona
+	}
 	loadInstructions := f.Instructions
 	if req.ChatWorkspace != "" {
 		loadInstructions = f.ChatInstructions
@@ -219,7 +252,16 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 		instructions += "\n\n" + extra
 	}
 	if canSpawnAgents(conversation) {
-		instructions += "\n\nUse update_plan when a plan would help. Delegate with spawn_agent only when a task is independent and bounded, and never have two agents, yourself included, change the same files at once."
+		var hints []string
+		if profile.ToolPolicy.Allows("update_plan") {
+			hints = append(hints, "Use update_plan when a plan would help.")
+		}
+		if profile.Selection.Allows("agents", "spawn_agent") {
+			hints = append(hints, "Delegate with spawn_agent only when a task is independent and bounded, and never have two agents, yourself included, change the same files at once.")
+		}
+		if len(hints) > 0 {
+			instructions += "\n\n" + strings.Join(hints, " ")
+		}
 	} else {
 		instructions += "\n\nYou are a subagent executing a bounded task for your parent. Complete the assigned task yourself using your tools. Do not delegate or start other agents, including through shell commands or external services. Report your result or blockers to your parent."
 	}
@@ -256,14 +298,21 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 	id := conversation.ID
 	metadata := conversation
 	metadata.Messages = nil
-	wrapped := &taskTools{base: tools, factory: f, parent: metadata, session: req.SessionID}
+	finalTools := tools
+	var legacyWrapped *taskTools
+	if !useRegistry {
+		legacyWrapped = &taskTools{base: tools, factory: f, parent: metadata, session: req.SessionID}
+		finalTools = legacyWrapped
+	}
 	var loadProjectPins func(context.Context) ([]domain.ProjectEntry, error)
-	if f.ProjectKnowledge != nil && req.ChatWorkspace == "" {
+	if f.ProjectKnowledge != nil && req.ChatWorkspace == "" && profile.Selection.Allows("knowledge", "project_knowledge") {
 		folder := req.Cwd
 		if req.WorktreeRepo != "" {
 			folder = req.WorktreeRepo
 		}
-		wrapped.base = knowledgeTools{NativeTools: tools, knowledge: f.ProjectKnowledge, folder: folder, session: req.SessionID}
+		if !useRegistry {
+			legacyWrapped.base = knowledgeTools{NativeTools: tools, knowledge: f.ProjectKnowledge, folder: folder, session: req.SessionID}
+		}
 		loadProjectPins = func(ctx context.Context) ([]domain.ProjectEntry, error) {
 			scope, err := f.ProjectKnowledge.Resolve(ctx, folder)
 			if err != nil {
@@ -304,9 +353,9 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 	if f.OfficeDir != "" {
 		officeDir = filepath.Join(f.OfficeDir, string(req.SessionID))
 	}
-	runtime := app.NewNativeRuntime(app.NativeRuntimeConfig{OnTurnEnd: onTurnEnd, GoalAuditor: f.GoalAuditor, SessionID: req.SessionID, Conversation: conversation, Model: f.ModelClient(), Tools: wrapped, PrepareTools: prepareTools, ReadOnlyShell: readOnlyShell, Repo: f.Repo, Instructions: instructions, ContextWindow: window, LoadTurnStepLimit: f.LoadTurnStepLimit, LoadImages: f.LoadImages, LoadWorkspaceFile: loadWorkspaceFile, LoadProjectPins: loadProjectPins, OfficeDir: officeDir, PermissionMode: conversation.PermissionMode, PermissionRule: checkPermission, OnInterrupt: func() { f.interruptChildren(id) }, StopTask: func(ctx context.Context, child string) error {
+	runtime := app.NewNativeRuntime(app.NativeRuntimeConfig{OnTurnEnd: onTurnEnd, GoalAuditor: f.GoalAuditor, SessionID: req.SessionID, Conversation: conversation, Model: f.ModelClient(), Tools: finalTools, PrepareTools: prepareTools, ReadOnlyShell: readOnlyShell, Repo: f.Repo, Instructions: instructions, Cwd: req.Cwd, Hooks: profile.Hooks, ToolPolicy: profile.ToolPolicy, Commands: profile.Commands, Preset: profile.Preset, ContextWindow: window, LoadTurnStepLimit: f.LoadTurnStepLimit, LoadImages: f.LoadImages, LoadWorkspaceFile: loadWorkspaceFile, LoadProjectPins: loadProjectPins, OfficeDir: officeDir, PermissionMode: conversation.PermissionMode, PermissionRule: checkPermission, OnInterrupt: func() { f.interruptChildren(id) }, StopTask: func(ctx context.Context, child string) error {
 		args, _ := json.Marshal(map[string]string{"id": child})
-		_, err := wrapped.Execute(ctx, domain.ModelToolCall{Name: "stop_agent", Arguments: args})
+		_, err := finalTools.Execute(ctx, domain.ModelToolCall{Name: "stop_agent", Arguments: args})
 		return err
 	}, OnClose: func() {
 		f.mu.Lock()
@@ -317,7 +366,10 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 		}
 	}})
 	f.runtimes[id] = runtime
-	wrapped.emit = runtime.Emit
+	runtimeRef = runtime
+	if legacyWrapped != nil {
+		legacyWrapped.emit = runtime.Emit
+	}
 	if conversation.Goal != nil {
 		runtime.ReportGoal()
 	}
@@ -335,6 +387,30 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 	attached = true
 	return runtime, nil
 }
+func (f *Factory) runtimeProfile(ctx context.Context, req app.StartRequest) (app.RuntimeProfile, error) {
+	ext := f.Extensions
+	if ext != nil && ext.Presets != nil {
+		if req.PresetID == "" && req.Preset.ID != "" {
+			return ext.Presets.ProfileOf(req.Preset)
+		}
+		snap := domain.SessionSnapshot{Agent: req.Agent, Cwd: req.Cwd, ChatWorkspace: req.ChatWorkspace, Preset: req.PresetID}
+		if req.WorktreeRepo != "" {
+			snap.Worktree = &domain.Worktree{Repo: req.WorktreeRepo, Path: req.Cwd}
+		}
+		return ext.Presets.Profile(ctx, snap, req.PresetID)
+	}
+	if req.PresetID != "" && req.Preset.ID == "" {
+		return app.RuntimeProfile{}, fmt.Errorf("%w: %s", app.ErrPresetNotFound, req.PresetID)
+	}
+	var tools *app.ToolRegistry
+	var hooks *app.HookRunner
+	var commands *app.CommandRegistry
+	if ext != nil {
+		tools, hooks, commands = ext.Tools, ext.Hooks, ext.Commands
+	}
+	return app.BuildRuntimeProfile(req.Preset, tools, hooks, commands, nil)
+}
+
 func (f *Factory) Close() error {
 	f.mu.Lock()
 	f.closed = true

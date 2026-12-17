@@ -37,6 +37,11 @@ type NativeRuntimeConfig struct {
 	ReadOnlyShell     NativeReadOnlyShell
 	Repo              ConversationRepo
 	Instructions      string
+	Cwd               string
+	Hooks             *HookRunner
+	ToolPolicy        ToolPolicy
+	Commands          *CommandRegistry
+	Preset            domain.AgentPreset
 	ContextWindow     int
 	LoadTurnStepLimit func(context.Context) (int, error)
 	LoadImages        func(context.Context, []Image) ([]domain.ModelImage, error)
@@ -328,6 +333,49 @@ func (r *NativeRuntime) persist() error {
 	defer cancel()
 	return r.cfg.Repo.SaveConversation(ctx, r.cfg.Conversation)
 }
+
+func (r *NativeRuntime) noticeHookFailures(turn domain.TurnID, failures []HookFailure) {
+	for _, failure := range failures {
+		message := fmt.Sprintf("Hook %q failed: %v", hookName(failure.Hook), failure.Err)
+		r.notice(turn, message)
+	}
+}
+
+type turnCommandOutcome struct {
+	handled bool
+	reply   string
+	err     error
+}
+
+func (r *NativeRuntime) dispatchTurnCommand(ctx context.Context, turn domain.TurnID, text *string) turnCommandOutcome {
+	if r.cfg.Commands == nil || text == nil || *text == "/compact" {
+		return turnCommandOutcome{}
+	}
+	name, args, ok := ParseSlashCommand(*text)
+	if !ok {
+		return turnCommandOutcome{}
+	}
+	registration, found := r.cfg.Commands.Lookup(name)
+	if !found || registration.Handler == nil {
+		return turnCommandOutcome{}
+	}
+	result, err := registration.Handler(ctx, CommandInput{
+		SessionID: r.cfg.SessionID, TurnID: turn, Cwd: r.cfg.Cwd,
+		PresetID: string(r.cfg.Preset.ID), Args: args,
+	})
+	if err != nil {
+		message := fmt.Sprintf("Command /%s failed: %v", name, err)
+		return turnCommandOutcome{handled: true, reply: message, err: errors.New(message)}
+	}
+	if result.Handled {
+		return turnCommandOutcome{handled: true, reply: result.Reply}
+	}
+	if result.Prompt != "" {
+		*text = result.Prompt
+	}
+	return turnCommandOutcome{}
+}
+
 func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text string, images []domain.ModelImage, options nativeTurnOptions) (result domain.TurnResult) {
 	if model := r.modelFor(ctx).model; model != r.measuredModel {
 		r.measuredModel = model
@@ -349,12 +397,22 @@ func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text st
 			text += options.goalContext
 		}
 	}
-	settled := goalCommand && goalPrompt == ""
-	pursued := false
-	if text != "/compact" && !settled {
-		r.refreshProjectReferences(ctx, turn)
-		r.appendContextMessage(domain.ModelMessage{Role: "user", Text: text, Images: images})
+	var command turnCommandOutcome
+	if !goalCommand {
+		command = r.dispatchTurnCommand(ctx, turn, &text)
 	}
+	// Registered before the cleanup defer so it runs after persistence and
+	// result finalization, before EventTurnEnded is emitted by send.
+	defer func() {
+		if r.cfg.Hooks == nil {
+			return
+		}
+		ev := TurnAfterEvent{SessionID: r.cfg.SessionID, TurnID: turn, Text: text, Result: result, Preset: r.cfg.Preset, Cwd: r.cfg.Cwd}
+		r.noticeHookFailures(turn, r.cfg.Hooks.RunTurnAfter(ctx, ev))
+	}()
+	settled := (goalCommand && goalPrompt == "") || command.handled
+	pursued := false
+	var turnInstructions string
 	defer func() {
 		r.finishSteering(turn)
 		// A goal is active only while its turn runs: any exit that left it
@@ -384,8 +442,39 @@ func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text st
 			}
 		}
 	}()
-	if settled {
+	if r.cfg.Hooks != nil {
+		ev := TurnBeforeEvent{SessionID: r.cfg.SessionID, TurnID: turn, Text: text, Images: images, Preset: r.cfg.Preset, Cwd: r.cfg.Cwd}
+		decision, failures := r.cfg.Hooks.RunTurnBefore(ctx, ev)
+		r.noticeHookFailures(turn, failures)
+		if decision.Deny {
+			reason := decision.Reason
+			if reason == "" {
+				reason = "turn blocked by hook"
+			}
+			r.notice(turn, reason)
+			return domain.TurnResult{Text: reason}
+		}
+		if decision.Feedback != "" {
+			r.notice(turn, decision.Feedback)
+		}
+		turnInstructions = decision.Instructions
+	}
+	if command.err != nil {
+		r.notice(turn, command.reply)
+		return nativeFailure(command.err)
+	}
+	if command.handled {
+		if command.reply != "" {
+			r.notice(turn, command.reply)
+		}
+		return domain.TurnResult{Text: command.reply}
+	}
+	if goalCommand && goalPrompt == "" {
 		return domain.TurnResult{Text: goalReply}
+	}
+	if text != "/compact" && !settled {
+		r.refreshProjectReferences(ctx, turn)
+		r.appendContextMessage(domain.ModelMessage{Role: "user", Text: text, Images: images})
 	}
 	if err := r.persist(); err != nil {
 		return nativeFailure(err)
@@ -454,7 +543,30 @@ func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text st
 				return result
 			}
 		}
-		message, usage, err := r.infer(ctx, turn, false)
+		var stepInstructions string
+		if r.cfg.Hooks != nil {
+			profile := r.modelFor(ctx)
+			tools := r.definitions()
+			names := make([]string, 0, len(tools))
+			for _, tool := range tools {
+				names = append(names, tool.Name)
+			}
+			ev := StepBeforeEvent{
+				SessionID: r.cfg.SessionID, TurnID: turn, Step: step, Model: profile.model, Effort: profile.effort,
+				Tools: names, ContextTokens: r.contextTokens(ctx), Preset: r.cfg.Preset, Cwd: r.cfg.Cwd,
+			}
+			decision, failures := r.cfg.Hooks.RunStepBefore(ctx, ev)
+			r.noticeHookFailures(turn, failures)
+			if decision.Deny {
+				reason := decision.Reason
+				if reason == "" {
+					reason = "step blocked by hook"
+				}
+				return nativeFailure(fmt.Errorf("step %d blocked by hook: %s", step, reason))
+			}
+			stepInstructions = decision.Instructions
+		}
+		message, usage, err := r.infer(ctx, turn, false, joinText(turnInstructions, stepInstructions))
 		budgetReached := pursuing && r.stopAtGoalBudget(turn, goal)
 		r.measure(usage, len(r.cfg.Conversation.Messages))
 		result.InputTokens += usage.Input
@@ -483,6 +595,18 @@ func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text st
 		if err = r.persist(); err != nil {
 			return nativeFailure(err)
 		}
+		if r.cfg.Hooks != nil {
+			profile := r.modelFor(ctx)
+			callNames := make([]string, 0, len(message.ToolCalls))
+			for _, call := range message.ToolCalls {
+				callNames = append(callNames, call.Name)
+			}
+			ev := StepAfterEvent{
+				SessionID: r.cfg.SessionID, TurnID: turn, Step: step, Model: profile.model, Effort: profile.effort,
+				Text: message.Text, Usage: usage, ToolCalls: callNames, Preset: r.cfg.Preset, Cwd: r.cfg.Cwd,
+			}
+			r.noticeHookFailures(turn, r.cfg.Hooks.RunStepAfter(ctx, ev))
+		}
 		if budgetReached {
 			return result
 		}
@@ -509,7 +633,7 @@ func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text st
 			if err = ctx.Err(); err != nil {
 				return nativeFailure(err)
 			}
-			output, toolErr := r.executeTurnTool(ctx, turn, call, options)
+			output, toolErr := r.executeTurnToolStep(ctx, turn, step, call, options)
 			if toolErr != nil {
 				failure := "Tool error: " + toolErr.Error()
 				if output != "" {
@@ -527,16 +651,11 @@ func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text st
 }
 
 func (r *NativeRuntime) executeTurnTool(ctx context.Context, turn domain.TurnID, call domain.ModelToolCall, options nativeTurnOptions) (string, error) {
-	if options.autoReview {
-		switch call.Name {
-		case "spawn_agent", "wait_agent", "send_agent", "stop_agent":
-			return "", errors.New("complete the auto-review turn in the current session")
-		}
-		if options.reviewReadOnly && call.Name != "bash" && r.cfg.Tools.NeedsApproval(call) {
-			return "", errors.New("tool blocked in read-only review")
-		}
-	}
-	return r.execute(ctx, turn, call, options.reviewReadOnly)
+	return r.executeTool(ctx, turn, 0, call, options.reviewReadOnly, options.autoReview)
+}
+
+func (r *NativeRuntime) executeTurnToolStep(ctx context.Context, turn domain.TurnID, step int, call domain.ModelToolCall, options nativeTurnOptions) (string, error) {
+	return r.executeTool(ctx, turn, step, call, options.reviewReadOnly, options.autoReview)
 }
 func nativeFailure(err error) domain.TurnResult {
 	return domain.TurnResult{IsError: true, Error: err.Error()}
@@ -568,8 +687,11 @@ func (r *NativeRuntime) drainOrFinishSteering(turn domain.TurnID) bool {
 	r.absorb(turn, texts)
 	return len(texts) > 0
 }
-func (r *NativeRuntime) infer(ctx context.Context, turn domain.TurnID, handoff bool) (domain.ModelMessage, domain.ModelUsage, error) {
+func (r *NativeRuntime) infer(ctx context.Context, turn domain.TurnID, handoff bool, extraInstructions string) (domain.ModelMessage, domain.ModelUsage, error) {
 	instructions := r.cfg.Instructions
+	if extraInstructions != "" {
+		instructions = joinText(instructions, extraInstructions)
+	}
 	name := ""
 	var tools []domain.ModelTool
 	if handoff {
@@ -609,16 +731,65 @@ func (r *NativeRuntime) infer(ctx context.Context, turn domain.TurnID, handoff b
 	return res.Message, res.Usage, nil
 }
 func (r *NativeRuntime) execute(ctx context.Context, turn domain.TurnID, call domain.ModelToolCall, reviewReadOnly bool) (output string, err error) {
-	if call.Name == planTool.Name {
-		return r.updatePlan(turn, call)
+	return r.executeTool(ctx, turn, 0, call, reviewReadOnly, false)
+}
+
+func cloneToolCall(call domain.ModelToolCall) domain.ModelToolCall {
+	call.Arguments = append([]byte(nil), call.Arguments...)
+	return call
+}
+
+func (r *NativeRuntime) applyToolAfter(ctx context.Context, turn domain.TurnID, step int, call domain.ModelToolCall, output string, toolErr error) (string, error) {
+	if r.cfg.Hooks == nil {
+		return output, toolErr
 	}
-	item := domain.Item{ID: domain.ItemID(rand.Text()), SessionID: r.cfg.SessionID, TurnID: turn, Kind: domain.ItemToolCall, Status: domain.ItemStreaming, Name: call.Name, Input: call.Arguments}
+	var exitCode *int
 	if call.Name == "bash" {
-		item.Kind = domain.ItemCommand
+		var exit interface{ ExitCode() int }
+		if errors.As(toolErr, &exit) {
+			code := exit.ExitCode()
+			exitCode = &code
+		} else if toolErr == nil {
+			code := 0
+			exitCode = &code
+		}
 	}
-	r.Emit(domain.Event{Type: domain.EventItemUpdated, Item: &item})
-	defer func() {
-		done := item
+	ev := &ToolAfterEvent{
+		SessionID: r.cfg.SessionID, TurnID: turn, Step: step, Preset: r.cfg.Preset, Cwd: r.cfg.Cwd,
+		Call: cloneToolCall(call), Output: output, ExitCode: exitCode,
+	}
+	if toolErr != nil {
+		ev.Error = toolErr.Error()
+	}
+	decision, failures := r.cfg.Hooks.RunToolAfter(ctx, ev)
+	r.noticeHookFailures(turn, failures)
+	if decision.Output != nil {
+		output = *decision.Output
+	}
+	if decision.Feedback != "" {
+		output = joinText(output, decision.Feedback)
+	}
+	return output, toolErr
+}
+
+func (r *NativeRuntime) executeTool(ctx context.Context, turn domain.TurnID, step int, call domain.ModelToolCall, reviewReadOnly, autoReview bool) (output string, err error) {
+	known := false
+	for _, tool := range r.definitions() {
+		if tool.Name == call.Name {
+			known = true
+			break
+		}
+	}
+	emitItem := func(c domain.ModelToolCall) *domain.Item {
+		item := domain.Item{ID: domain.ItemID(rand.Text()), SessionID: r.cfg.SessionID, TurnID: turn, Kind: domain.ItemToolCall, Status: domain.ItemStreaming, Name: c.Name, Input: append([]byte(nil), c.Arguments...)}
+		if c.Name == "bash" {
+			item.Kind = domain.ItemCommand
+		}
+		r.Emit(domain.Event{Type: domain.EventItemUpdated, Item: &item})
+		return &item
+	}
+	finishItem := func(item *domain.Item, output string, err error) {
+		done := *item
 		done.Status = domain.ItemCompleted
 		done.Text = output
 		if done.Kind == domain.ItemCommand {
@@ -641,19 +812,56 @@ func (r *NativeRuntime) execute(ctx context.Context, turn domain.TurnID, call do
 			}
 		}
 		r.Emit(domain.Event{Type: domain.EventItemUpdated, Item: &done})
-	}()
-	known := false
-	for _, tool := range r.definitions() {
-		if tool.Name == call.Name {
-			known = true
-			break
-		}
 	}
 	if !known {
-		return "", fmt.Errorf("unknown tool %q", call.Name)
+		toolErr := fmt.Errorf("unknown tool %q", call.Name)
+		item := emitItem(call)
+		finishItem(item, "", toolErr)
+		return "", toolErr
 	}
+	if r.cfg.Hooks != nil {
+		ev := &ToolBeforeEvent{
+			SessionID: r.cfg.SessionID, TurnID: turn, Step: step, Preset: r.cfg.Preset, Cwd: r.cfg.Cwd,
+			Call: cloneToolCall(call),
+		}
+		decision, failures := r.cfg.Hooks.RunToolBefore(ctx, ev)
+		r.noticeHookFailures(turn, failures)
+		// Hooks may only rewrite arguments: the tool name and id stay under
+		// runtime policy and permission checks.
+		call.Arguments = append(call.Arguments[:0:0], ev.Call.Arguments...)
+		if decision.Deny {
+			reason := decision.Reason
+			if reason == "" {
+				reason = "tool call blocked by hook"
+			}
+			toolErr := fmt.Errorf("tool call %s denied: %s", call.Name, reason)
+			item := emitItem(call)
+			finishItem(item, "", toolErr)
+			return "", toolErr
+		}
+	}
+	if autoReview {
+		switch call.Name {
+		case "spawn_agent", "wait_agent", "send_agent", "stop_agent":
+			return "", errors.New("complete the auto-review turn in the current session")
+		}
+		if reviewReadOnly && call.Name != "bash" {
+			if call.Name == planTool.Name || call.Name == "ask_user" || r.cfg.Tools.NeedsApproval(call) {
+				return "", errors.New("tool blocked in read-only review")
+			}
+		}
+	}
+	if call.Name == planTool.Name {
+		output, err = r.updatePlan(turn, call)
+		return r.applyToolAfter(ctx, turn, step, call, output, err)
+	}
+	item := emitItem(call)
+	defer func() {
+		finishItem(item, output, err)
+	}()
 	if call.Name == "ask_user" {
-		return r.question(ctx, turn, item.ID, call)
+		output, err = r.question(ctx, turn, item.ID, call)
+		return r.applyToolAfter(ctx, turn, step, call, output, err)
 	}
 	effect, err := r.checkPermissionRule(ctx, call)
 	if err != nil {
@@ -667,22 +875,27 @@ func (r *NativeRuntime) execute(ctx context.Context, turn domain.TurnID, call do
 			execute = r.cfg.ReadOnlyShell
 			needsApproval = false
 		case (call.Name == "bash" || needsApproval) && reviewReadOnly:
-			return "", errors.New("tool blocked in read-only review")
+			err = errors.New("tool blocked in read-only review")
+			return "", err
 		case call.Name == "bash" || needsApproval:
-			return "", errors.New("tool blocked in read-only mode")
+			err = errors.New("tool blocked in read-only mode")
+			return "", err
 		}
 	}
 	if (needsApproval && effect != domain.NativePermissionAllow || effect == domain.NativePermissionAsk) && r.cfg.PermissionMode != "full-access" {
 		grant, valid := permissionGrant(call)
 		if valid && r.grants[grant] {
-			return execute(ctx, call)
+			output, err = execute(ctx, call)
+			return r.applyToolAfter(ctx, turn, step, call, output, err)
 		}
 		answer, askErr := r.ask(ctx, turn, item.ID, call)
 		if askErr != nil {
-			return "", askErr
+			err = askErr
+			return "", err
 		}
 		if !answer.Allow {
-			return "", fmt.Errorf("permission denied: %s", answer.Message)
+			err = fmt.Errorf("permission denied: %s", answer.Message)
+			return "", err
 		}
 		if _, err := r.checkPermissionRule(ctx, call); err != nil {
 			return "", err
@@ -691,7 +904,8 @@ func (r *NativeRuntime) execute(ctx context.Context, turn domain.TurnID, call do
 			r.grants[grant] = true
 		}
 	}
-	return execute(ctx, call)
+	output, err = execute(ctx, call)
+	return r.applyToolAfter(ctx, turn, step, call, output, err)
 }
 
 func (r *NativeRuntime) checkPermissionRule(ctx context.Context, call domain.ModelToolCall) (domain.NativePermissionEffect, error) {
@@ -747,8 +961,17 @@ func (r *NativeRuntime) waitRequest(ctx context.Context, req domain.Request) (Re
 
 var _ AgentRuntime = (*NativeRuntime)(nil)
 
+var askUserTool = domain.ModelTool{Name: "ask_user", Description: "Ask the user a question and wait for their answer.", Parameters: json.RawMessage(`{"type":"object","properties":{"question":{"type":"string"},"options":{"type":"array","items":{"type":"string"}}},"required":["question"],"additionalProperties":false}`)}
+
 func (r *NativeRuntime) definitions() []domain.ModelTool {
-	return append(r.cfg.Tools.Definitions(), planTool, domain.ModelTool{Name: "ask_user", Description: "Ask the user a question and wait for their answer.", Parameters: json.RawMessage(`{"type":"object","properties":{"question":{"type":"string"},"options":{"type":"array","items":{"type":"string"}}},"required":["question"],"additionalProperties":false}`)})
+	tools := append([]domain.ModelTool(nil), r.cfg.Tools.Definitions()...)
+	if r.cfg.ToolPolicy.Allows("update_plan") {
+		tools = append(tools, planTool)
+	}
+	if r.cfg.ToolPolicy.Allows("ask_user") {
+		tools = append(tools, askUserTool)
+	}
+	return tools
 }
 func (r *NativeRuntime) question(ctx context.Context, turn domain.TurnID, item domain.ItemID, call domain.ModelToolCall) (string, error) {
 	var input struct {

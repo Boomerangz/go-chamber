@@ -112,6 +112,7 @@ type Session struct {
 	autoContinue  bool
 	reviewer      ApprovalReviewer
 	mode          string
+	preset        PresetID
 	createdAt     time.Time
 	activeAt      time.Time
 	model         string
@@ -155,6 +156,8 @@ type SessionSnapshot struct {
 	// Model and Effort are empty when the agent's configuration decides.
 	Model  string `json:"model,omitempty"`
 	Effort string `json:"effort,omitempty"`
+	// Preset is the Native agent preset chosen for this session.
+	Preset string `json:"preset,omitempty"`
 	// Worktree is set when go-chamber created the session folder as a git worktree.
 	Worktree *Worktree `json:"worktree,omitempty"`
 	// ArchivedAt is set while the session is hidden from the list.
@@ -222,6 +225,9 @@ func NewForkSession(id SessionID, parent *Session, target ...AgentKind) (*Sessio
 	s.title = strings.TrimSpace(parent.title + " (fork)")
 	if agent == parent.agent {
 		s.model, s.effort, s.reviewer, s.mode = parent.model, parent.effort, parent.reviewer, parent.mode
+		if agent == AgentNative {
+			s.preset = parent.preset
+		}
 	}
 	return s, nil
 }
@@ -246,7 +252,7 @@ func RestoreSession(snap SessionSnapshot) (*Session, error) {
 		id: snap.ID, agent: snap.Agent, cwd: snap.Cwd, title: snap.Title, titleSource: restoredTitleSource(snap.Title),
 		nativeID: snap.NativeID, parentID: snap.ParentID, forkOf: snap.ForkOf, status: StatusDetached,
 		chatWorkspace: snap.ChatWorkspace,
-		reviewer:      snap.ApprovalReviewer, mode: snap.PermissionMode, createdAt: snap.CreatedAt, activeAt: snap.ActiveAt,
+		reviewer:      snap.ApprovalReviewer, mode: snap.PermissionMode, preset: PresetID(snap.Preset), createdAt: snap.CreatedAt, activeAt: snap.ActiveAt,
 		model: snap.Model, effort: snap.Effort, archivedAt: snap.ArchivedAt,
 		seen: snap.Seen, endedAt: snap.EndedAt, lastTurnFailed: snap.LastTurnFailed, pinned: snap.Pinned, pinRevision: snap.PinRevision,
 	}
@@ -446,7 +452,7 @@ func (s *Session) Snapshot() SessionSnapshot {
 		ChatWorkspace: s.chatWorkspace,
 		Status:        s.status, Title: s.title, Interruption: s.interruption, AutoContinue: s.autoContinue,
 		ApprovalReviewer: s.reviewer, PermissionMode: s.mode, CreatedAt: s.createdAt, ActiveAt: s.activeAt,
-		Model: s.model, Effort: s.effort, Worktree: s.Worktree(), ArchivedAt: s.archivedAt,
+		Model: s.model, Effort: s.effort, Preset: string(s.preset), Worktree: s.Worktree(), ArchivedAt: s.archivedAt,
 		Seen: s.seen, EndedAt: s.endedAt, LastTurnFailed: s.lastTurnFailed, BackgroundTasks: s.backgroundTasks, Goal: s.goal,
 	}
 }

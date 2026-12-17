@@ -131,3 +131,13 @@
 .scheme-swatch[data-default] i:nth-of-type(3) { background: var(--bad); }
 .scheme-name { font-size: var(--t-meta); color: var(--ink-2); }
 @media (max-width: 720px) { .settings-row { grid-template-columns: minmax(0, 1fr); gap: 6px; } }
+.agent-presets { display: grid; gap: 8px; }
+.agent-preset { border: 1px solid var(--rule); border-radius: var(--r); padding: 8px 10px; display: grid; min-width: 0; gap: 6px; font-size: var(--t-meta); }
+.agent-preset-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.agent-presets-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.agent-presets-form { border: 1px solid var(--rule); border-radius: var(--r); padding: 8px 10px; }
+.agent-presets-form fieldset { display: grid; min-width: 0; gap: 8px; border: 0; padding: 0; font-size: var(--t-meta); }
+.agent-presets-form label { display: grid; gap: 4px; }
+.agent-presets-form .field { box-sizing: border-box; width: 100%; min-width: 0; }
+.agent-preset-commands { display: grid; gap: 6px; }
+.agent-preset-command { display: grid; gap: 4px; border: 1px solid var(--rule); border-radius: var(--r); padding: 6px; }

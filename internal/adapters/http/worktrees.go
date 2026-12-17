@@ -53,11 +53,26 @@ func (s *server) createWorktree(w http.ResponseWriter, r *http.Request) {
 		Model  string           `json:"model"`
 		Effort string           `json:"effort"`
 		Mode   string           `json:"permissionMode"`
+		Preset string           `json:"preset"`
 		// Continue checks out the existing branch instead of making one.
 		Continue bool `json:"continue"`
 	}
 	if !decode(w, r, &body) {
 		return
+	}
+	if body.Preset != "" {
+		if body.Agent != domain.AgentNative {
+			writeJSON(w, http.StatusBadRequest, errorBody{Error: app.ErrPresetUnsupported.Error()})
+			return
+		}
+		if s.cfg.Extensions == nil || s.cfg.Extensions.Presets == nil {
+			writeJSON(w, http.StatusBadRequest, errorBody{Error: app.ErrPresetNotFound.Error()})
+			return
+		}
+		if _, err := s.cfg.Extensions.Presets.ResolveAt(r.Context(), body.Cwd, body.Preset); err != nil {
+			s.fail(w, err)
+			return
+		}
 	}
 	create := s.cfg.Worktrees.Create
 	if body.Continue {
@@ -76,6 +91,17 @@ func (s *server) createWorktree(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.Mode != "" && s.cfg.Sessions != nil {
 		if session, err = s.cfg.Sessions.SetPermissionMode(r.Context(), session.ID, body.Mode); err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
+	if body.Preset != "" {
+		setter, ok := s.cfg.Sessions.(presetSessionSetter)
+		if !ok {
+			writeJSON(w, http.StatusBadRequest, errorBody{Error: app.ErrPresetUnsupported.Error()})
+			return
+		}
+		if session, err = setter.SetPreset(r.Context(), session.ID, body.Preset); err != nil {
 			s.fail(w, err)
 			return
 		}

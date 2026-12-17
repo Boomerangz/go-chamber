@@ -17,19 +17,19 @@ type commandIn struct {
 	TimeoutSeconds int      `json:"timeout_seconds,omitempty" jsonschema:"1 to 60 seconds; default 15"`
 }
 
-func (s *Server) runCommand(ctx context.Context, _ *sdk.CallToolRequest, in commandIn) (*sdk.CallToolResult, app.CommandResult, error) {
+func (s *Server) runCommand(ctx context.Context, _ *sdk.CallToolRequest, in commandIn) (*sdk.CallToolResult, app.CommandRunResult, error) {
 	if s.cfg.Commands == nil || !s.cfg.AllowCommands {
-		return nil, app.CommandResult{}, errors.New("MCP commands are disabled")
+		return nil, app.CommandRunResult{}, errors.New("MCP commands are disabled")
 	}
 	if in.Program == "" || !filepath.IsAbs(in.Cwd) {
-		return nil, app.CommandResult{}, errors.New("program and absolute cwd are required")
+		return nil, app.CommandRunResult{}, errors.New("program and absolute cwd are required")
 	}
 	seconds := in.TimeoutSeconds
 	if seconds == 0 {
 		seconds = 15
 	}
 	if seconds < 1 || seconds > 60 {
-		return nil, app.CommandResult{}, errors.New("timeout_seconds must be between 1 and 60")
+		return nil, app.CommandRunResult{}, errors.New("timeout_seconds must be between 1 and 60")
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(seconds)*time.Second)
 	defer cancel()

@@ -26,6 +26,7 @@ import (
 	"github.com/igorzygin/go-chamber/internal/adapters/fsys"
 	"github.com/igorzygin/go-chamber/internal/adapters/git"
 	"github.com/igorzygin/go-chamber/internal/adapters/githost"
+	"github.com/igorzygin/go-chamber/internal/adapters/hooks"
 	"github.com/igorzygin/go-chamber/internal/adapters/hostmonitor"
 	httpapi "github.com/igorzygin/go-chamber/internal/adapters/http"
 	"github.com/igorzygin/go-chamber/internal/adapters/hub"
@@ -195,12 +196,29 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	sessionFiles := fsys.SessionFiles{Root: *dataDir}
-	nativeFactory := &native.Factory{ReadOnlyShellEnabled: *nativeReadOnlyShell, GoalAuditor: *nativeGoalAuditor, LoadImages: native.LoadImages(filepath.Join(*dataDir, "images")), LoadWorkspaceFile: fsys.ReadWorkspaceText, OfficeDir: officeDir, CopyForkOfficeAttachments: sessionFiles.CopyAvailableOfficeAttachments, Repo: store.Conversations(), Providers: providers, Tools: func(req app.StartRequest) (app.NativeTools, error) {
-		base := &nativetools.Tools{Cwd: req.Cwd, StandaloneChat: req.ChatWorkspace != "", ReadRoots: append(append([]string{}, skillRoots...), filepath.Join(*dataDir, "transcripts"), filepath.Join(officeDir, string(req.SessionID))), OutputDir: filepath.Join(outputsDir, string(req.SessionID))}
-		return mcpclient.NewDynamic(base, req.Cwd, func(ctx context.Context) ([]mcpclient.Config, error) {
-			return nativeMCPSettings.Effective(ctx, req.SessionID)
-		}), nil
-	}, SkillCommands: func(cwd string) ([]app.Command, error) { return nativetools.SkillCommands(cwd, skillRoots) }, Instructions: func(cwd string) (string, error) { return nativetools.InstructionsWithSkills(cwd, skillRoots) }}
+	toolRegistry := app.NewToolRegistry()
+	if err := toolRegistry.RegisterProvider(nativetools.Provider{NewTools: func(req app.StartRequest) *nativetools.Tools {
+		return &nativetools.Tools{Cwd: req.Cwd, StandaloneChat: req.ChatWorkspace != "", ReadRoots: append(append([]string{}, skillRoots...), filepath.Join(*dataDir, "transcripts"), filepath.Join(officeDir, string(req.SessionID))), OutputDir: filepath.Join(outputsDir, string(req.SessionID))}
+	}}); err != nil {
+		return err
+	}
+	if err := toolRegistry.RegisterProvider(mcpclient.Provider{Load: func(ctx context.Context, req app.StartRequest) ([]mcpclient.Config, error) {
+		return nativeMCPSettings.Effective(ctx, req.SessionID)
+	}}); err != nil {
+		return err
+	}
+	nativeFactory := &native.Factory{ReadOnlyShellEnabled: *nativeReadOnlyShell, GoalAuditor: *nativeGoalAuditor, LoadImages: native.LoadImages(filepath.Join(*dataDir, "images")), LoadWorkspaceFile: fsys.ReadWorkspaceText, OfficeDir: officeDir, CopyForkOfficeAttachments: sessionFiles.CopyAvailableOfficeAttachments, Repo: store.Conversations(), Providers: providers, SkillCommands: func(cwd string) ([]app.Command, error) { return nativetools.SkillCommands(cwd, skillRoots) }, Instructions: func(cwd string) (string, error) { return nativetools.InstructionsWithSkills(cwd, skillRoots) }}
+	if err := nativeFactory.RegisterProviders(toolRegistry); err != nil {
+		return err
+	}
+	commandRegistry := app.NewCommandRegistry()
+	hookRunner := app.NewHookRunner()
+	agentPresets := app.NewAgentPresets(store.AgentPresets(), store.Sessions(), git.Repo{}.ProjectRoot, toolRegistry).
+		WithPathResolver(filepath.EvalSymlinks).
+		WithCommands(commandRegistry).WithHooks(hookRunner).WithHookFactory(hooks.New).
+		WithLogger(func(format string, args ...any) { _, _ = fmt.Fprintf(os.Stderr, format+"\n", args...) })
+	extensions := &app.Extensions{Tools: toolRegistry, Hooks: hookRunner, Commands: commandRegistry, Presets: agentPresets}
+	nativeFactory.Extensions = extensions
 	nativeFactory.ChatInstructions = func(cwd string) (string, error) {
 		return nativetools.ChatInstructionsWithSkills(cwd, skillRoots)
 	}
@@ -242,6 +260,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	// Neither headless Claude nor Codex's app-server names its sessions.
 	titler := &claude.Titler{}
 	manager := app.NewManager(app.ManagerConfig{
+		Presets:          agentPresets,
 		NativeGoals:      store.NativeGoals(),
 		Repo:             store.Sessions(),
 		Transcripts:      fsys.TranscriptFiles{Root: *dataDir},
@@ -370,13 +389,15 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 			OfficeDir:               officeDir,
 			ReadWorkspaceAttachment: fsys.ReadWorkspaceFile,
 			Complete: app.NewCompleter(app.CompleterConfig{
-				Sessions: store.Sessions(),
-				Files:    &fsys.Files{},
-				Commands: runtimes,
+				Sessions:   store.Sessions(),
+				Files:      &fsys.Files{},
+				Commands:   runtimes,
+				Extensions: extensions,
 			}),
 			Worktrees:             worktrees,
 			NativeMCP:             nativeMCPSettings,
 			NativePermissionRules: nativePermissionRules,
+			Extensions:            extensions,
 			NativeUsage:           nativeUsage,
 			NativeRuntimeSettings: nativeRuntimeSettings,
 			ProjectKnowledge:      projectKnowledge,

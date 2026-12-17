@@ -30,6 +30,11 @@ import {
   TIMEOUT_MS,
   getUnmerged,
   markSeen,
+  setSessionPreset,
+  getToolSets,
+  listAgentPresets,
+  saveAgentPreset,
+  removeAgentPreset,
 } from './api'
 import { describeError } from '../stores/notices'
 
@@ -437,5 +442,51 @@ describe('forkSession', () => {
     }))
     await forkSession('a b')
     expect(fn.mock.calls.at(-1)?.[1]?.body).toBeUndefined()
+  })
+})
+
+
+describe('agent preset API', () => {
+  it('sets a session preset', async () => {
+    const fn = stubFetch(async () => json({ id: 's 1', preset: 'reviewer' }))
+    const got = await setSessionPreset('s 1', 'reviewer')
+    expect(got.preset).toBe('reviewer')
+    expect(fn.mock.calls[0]![0]).toBe('/api/sessions/s%201/preset')
+    expect(JSON.parse(String(fn.mock.calls[0]![1]?.body))).toEqual({ preset: 'reviewer' })
+  })
+
+  it('lists tool sets and presets with and without a location', async () => {
+    const fn = stubFetch(async () => json({ sets: [], groups: [], tools: [] }))
+    await getToolSets()
+    expect(fn.mock.calls[0]![0]).toBe('/api/native/tool-sets')
+    const list = stubFetch(async () => json({ presets: [] }))
+    await listAgentPresets()
+    await listAgentPresets({ session: 's 1' })
+    await listAgentPresets({ cwd: '/repo/x' })
+    expect(list.mock.calls.map(([url]) => url)).toEqual([
+      '/api/agent-presets',
+      '/api/agent-presets?session=s%201',
+      '/api/agent-presets?cwd=%2Frepo%2Fx',
+    ])
+  })
+
+  it('saves and removes presets by scope', async () => {
+    const fn = stubFetch(async () => json({ presets: [] }))
+    const preset = { id: 'my id', name: 'Mine', agent: 'native' as const, toolSets: ['read-only'] }
+    await saveAgentPreset('personal', preset, { session: 's1' })
+    expect(fn.mock.calls[0]![0]).toBe('/api/agent-presets/personal/my%20id?session=s1')
+    expect(fn.mock.calls[0]![1]).toMatchObject({ method: 'PUT' })
+    expect(JSON.parse(String(fn.mock.calls[0]![1]?.body))).toEqual(preset)
+    await removeAgentPreset('project', 'my id', { cwd: '/repo' })
+    expect(fn.mock.calls[1]![0]).toBe('/api/agent-presets/project/my%20id?cwd=%2Frepo')
+    expect(fn.mock.calls[1]![1]).toMatchObject({ method: 'DELETE' })
+  })
+
+  it('sends presets on session and worktree creation only when chosen', async () => {
+    const fn = stubFetch(async () => json({ id: 'n' }, 201))
+    await createSession('native', '/repo', { model: 'm', effort: 'high' }, 'reviewer')
+    expect(JSON.parse(String(fn.mock.calls[0]![1]?.body))).toEqual({ agent: 'native', cwd: '/repo', model: 'm', effort: 'high', preset: 'reviewer' })
+    await createWorktreeSession('native', '/repo', 'b', undefined, false, 'reviewer')
+    expect(JSON.parse(String(fn.mock.calls[1]![1]?.body))).toEqual({ agent: 'native', cwd: '/repo', branch: 'b', preset: 'reviewer' })
   })
 })

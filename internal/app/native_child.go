@@ -138,6 +138,7 @@ func (m *Manager) StartNativeChild(ctx context.Context, parentID domain.SessionI
 	for _, setupErr := range []error{
 		child.SetModel(req.Model, req.Effort),
 		child.SetPermissionMode(req.PermissionMode),
+		child.SetPreset(parent.Preset()),
 		child.SetChatWorkspace(parent.ChatWorkspace()),
 		child.SetWorktree(wt),
 	} {

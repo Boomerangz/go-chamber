@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { getChatDefaults, type AgentKind, type ChatDefaults, type Session } from '../../lib/api'
+import { getChatDefaults, listAgentPresets, type AgentKind, type AgentPresetEntry, type ChatDefaults, type Session } from '../../lib/api'
 import { branchError, branchPreview, continuable, folderError } from '../../lib/branch'
 import { cliMissingText, missingCLIs, useCLIs } from '../../lib/clis'
 import { recentFolders } from '../../lib/folders'
@@ -45,6 +45,8 @@ export default function NewSessionDialog({ onClose, initialDestination, initialF
     return [initialFolder, active && startFolder(sessions)(active), lastFolder()].find((folder) => folder && !gone.has(folder)) ?? ''
   })
   const [message, setMessage] = useState('')
+  const [presets, setPresets] = useState<AgentPresetEntry[]>([])
+  const [preset, setPreset] = useState('')
   const [wantWorktree, setWorktree] = useState(false)
   const [branch, setBranch] = useState('')
   const [error, setError] = useState('')
@@ -75,6 +77,21 @@ export default function NewSessionDialog({ onClose, initialDestination, initialF
     if (initialFolder === '') folderInput.current?.focus()
   }, [initialFolder])
   useEffect(() => { void loadCLIs() }, [loadCLIs])
+  useEffect(() => {
+    if (chat || agent !== 'native') return
+    const controller = new AbortController()
+    const dir = cwd.trim()
+    void listAgentPresets(dir ? { cwd: dir } : undefined, controller.signal).then(
+      (result) => {
+        if (controller.signal.aborted) return
+        const entries = result.presets.filter((entry) => !(entry.builtIn && entry.id === 'default'))
+        setPresets(entries)
+        setPreset((current) => current && entries.some((entry) => entry.id === current) ? current : '')
+      },
+      () => { if (!controller.signal.aborted) setPresets([]) },
+    )
+    return () => controller.abort()
+  }, [chat, agent, cwd])
   useEffect(() => {
     if (!chat || chatDefaults !== undefined) return
     let live = true
@@ -108,7 +125,7 @@ export default function NewSessionDialog({ onClose, initialDestination, initialF
     }
     const store = useSessionStore.getState()
     const profile = agent ? (chatDefaults?.agent === agent ? chatDefaults : { agent, model: '', effort: '' }) : undefined
-    const ok = chat ? await store.createChat(prepare, profile) : await store.createSession(agent ?? picked, dir, name, true, existing, prepare)
+    const ok = chat ? await store.createChat(prepare, profile) : await store.createSession(agent ?? picked, dir, name, true, existing, prepare, agent === 'native' && preset ? preset : undefined)
     if (!ok) {
       const reason = lastError()
       const folder = !chat && reason && folderError(reason)
@@ -176,6 +193,14 @@ export default function NewSessionDialog({ onClose, initialDestination, initialF
       {quotaWarnings.length > 0 && <ul className="agent-quota-warnings">
         {quotaWarnings.map(({ id, name, text, blocked }) => <li key={id} id={`agent-quota-${id}`} data-blocked={blocked || undefined}>{name} {text}</li>)}
       </ul>}
+      {!chat && agent === 'native' && presets.length > 0 && (
+        <label>Agent preset
+          <select className="field" value={preset} disabled={pending} onChange={(event) => { setPreset(event.target.value); resetError() }}>
+            <option value="">Default</option>
+            {presets.map((entry) => <option key={`${entry.scope}:${entry.id}`} value={entry.id}>{entry.name}{entry.scope === 'builtin' ? '' : ` · ${entry.scope}`}</option>)}
+          </select>
+        </label>
+      )}
       {!chat && <>
         <FolderField label="Working directory" placeholder="Project folder" value={cwd} recent={recentFolders(sessions, 6)} disabled={pending}
           inputRef={folderInput} invalid={folderProblem !== null} describedBy={folderProblem ? 'new-session-folder-hint' : undefined}

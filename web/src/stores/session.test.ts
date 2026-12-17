@@ -23,6 +23,7 @@ vi.mock('../lib/api', () => ({
   listModels: vi.fn(),
   setModel: vi.fn(),
   setPermissionMode: vi.fn(),
+  setSessionPreset: vi.fn(),
   setAutoContinue: vi.fn(),
   importHistory: vi.fn(),
   fetchHealth: vi.fn(),
@@ -1540,4 +1541,29 @@ it('revalidates the Codex catalog on reopening and can bypass its server cache',
   expect(store().models.codex).toEqual(updated)
   await store().loadModels('codex', undefined, true)
   expect(api.listModels).toHaveBeenLastCalledWith('codex', undefined, true)
+})
+
+
+describe('agent preset session state', () => {
+  it('sends the preset when creating a Native session', async () => {
+    ;(api.createSession as Mock).mockResolvedValueOnce({ id: 'n', agent: 'native', cwd: '/repo', status: 'detached', preset: 'reviewer' })
+    expect(await store().createSession('native', '/repo', undefined, true, false, undefined, 'reviewer')).toBe(true)
+    expect(api.createSession).toHaveBeenCalledWith('native', '/repo', undefined, 'reviewer')
+    expect(store().sessions.find((s) => s.id === 'n')?.preset).toBe('reviewer')
+  })
+
+  it('switches a session preset and updates the snapshot', async () => {
+    const initial: Session = { id: 's1', agent: 'native', cwd: '/repo', status: 'idle', preset: 'default' }
+    useSessionStore.setState({ sessions: [initial], activeId: 's1' })
+    ;(api.setSessionPreset as Mock).mockResolvedValueOnce({ ...initial, preset: 'reviewer' })
+    expect(await store().setSessionPreset('s1', 'reviewer')).toBe(true)
+    expect(api.setSessionPreset).toHaveBeenCalledWith('s1', 'reviewer')
+    expect(store().sessions[0]?.preset).toBe('reviewer')
+  })
+
+  it('reports a refused preset switch', async () => {
+    ;(api.setSessionPreset as Mock).mockRejectedValueOnce(new Error('nope'))
+    expect(await store().setSessionPreset('s1', 'missing')).toBe(false)
+    expect(lastError()).toBe('nope')
+  })
 })

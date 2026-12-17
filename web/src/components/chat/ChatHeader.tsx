@@ -8,6 +8,7 @@ import NativeDelegateDialog from './NativeDelegateDialog'
 import { ContextGauge } from './NativeContext'
 import ModelPicker from '../models/ModelPicker'
 import PermissionModeSelect from '../models/PermissionModeSelect'
+import PresetSelect from '../models/PresetSelect'
 import EditableTitle from '../title/EditableTitle'
 import PathText from '../ui/PathText'
 import { icon } from '../icon'
@@ -253,11 +254,18 @@ export default function ChatHeader({ session, status, unsettled, loading, notFou
               <ModelPicker session={session} />
             </span>
             {caps.permissionModes && <PermissionModeSelect session={session} />}
+            <PresetSelect session={session} />
             <ApprovalReviewerSelect session={session} />
             {session.agent === 'codex' && (
               <span className="permission-timing" title="Permission and reviewer changes apply to the next turn.">
                 <span className="permission-timing-short">next turn</span>
                 <span className="permission-timing-full">Permission and reviewer changes apply to the next turn.</span>
+              </span>
+            )}
+            {session.agent === 'native' && session.preset && (
+              <span className="permission-timing" title="Preset changes apply from the next turn.">
+                <span className="permission-timing-short">next turn</span>
+                <span className="permission-timing-full">Preset changes apply from the next turn.</span>
               </span>
             )}
             {session.agent === 'native' && !session.parentId && !session.archivedAt && !session.folderGone && (

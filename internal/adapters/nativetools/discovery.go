@@ -204,7 +204,7 @@ type discoveredSkill struct {
 
 func discoverSkills(cwd string, extraRoots []string) ([]discoveredSkill, error) {
 	roots := append([]string{filepath.Join(cwd, ".agents/skills"), filepath.Join(cwd, ".claude/skills"), filepath.Join(cwd, ".codex/skills")}, extraRoots...)
-	seen := map[string]bool{"compact": true, "handoff-review": true}
+	seen := map[string]bool{"compact": true, "goal": true, "handoff-review": true}
 	var skills []discoveredSkill
 	for _, dir := range roots {
 		paths, err := filepath.Glob(filepath.Join(dir, "*", "SKILL.md"))

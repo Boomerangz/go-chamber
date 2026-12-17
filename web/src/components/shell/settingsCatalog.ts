@@ -19,6 +19,7 @@ export const settingsPages = {
   ) },
   agents: { title: 'Agents & models', description: 'Defaults, runtime limits and accounts', scope: 'This server', icon: Bot, items: items(
     ['chat-defaults', 'Chat defaults', 'new agent model provider reasoning effort'],
+    ['agent-presets', 'Agent presets', 'native persona tool sets tools commands hooks'],
     ['turn-limit', 'Maximum steps per turn', 'native runtime limit tool calls'],
     ['accounts', 'Accounts & quotas', 'connect sign in login providers cli subscription'],
     ['usage', 'Native usage', 'tokens costs history'],

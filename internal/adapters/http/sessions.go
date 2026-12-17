@@ -149,11 +149,25 @@ func (s *server) createSession(w http.ResponseWriter, r *http.Request) {
 		Model  string           `json:"model"`
 		Effort string           `json:"effort"`
 		Mode   string           `json:"permissionMode"`
+		Preset string           `json:"preset"`
 	}
 	if !decode(w, r, &body) {
 		return
 	}
-	session, err := s.cfg.Sessions.CreateSession(r.Context(), body.Agent, body.Cwd)
+	var session domain.SessionSnapshot
+	var err error
+	if body.Preset != "" {
+		creator, ok := s.cfg.Sessions.(interface {
+			CreateSessionWithPreset(context.Context, domain.AgentKind, string, string) (domain.SessionSnapshot, error)
+		})
+		if !ok {
+			writeJSON(w, http.StatusBadRequest, errorBody{Error: app.ErrPresetUnsupported.Error()})
+			return
+		}
+		session, err = creator.CreateSessionWithPreset(r.Context(), body.Agent, body.Cwd, body.Preset)
+	} else {
+		session, err = s.cfg.Sessions.CreateSession(r.Context(), body.Agent, body.Cwd)
+	}
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -522,6 +536,8 @@ func (s *server) fail(w http.ResponseWriter, err error) {
 		errors.Is(err, domain.ErrInvalidTaskSchedule), errors.Is(err, app.ErrInvalidScheduledTask),
 		errors.Is(err, domain.ErrInvalidReviewer), errors.Is(err, domain.ErrInvalidModel),
 		errors.Is(err, domain.ErrInvalidPermissionMode),
+		errors.Is(err, app.ErrInvalidAgentPreset), errors.Is(err, app.ErrInvalidPreset),
+		errors.Is(err, app.ErrPresetNotFound), errors.Is(err, app.ErrPresetUnsupported),
 		errors.Is(err, app.ErrInvalidTerminalSize), errors.Is(err, app.ErrTitleTooLong):
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
 	case errors.Is(err, app.ErrFolderNotFound):

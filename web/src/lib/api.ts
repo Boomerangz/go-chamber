@@ -56,6 +56,8 @@ export interface Session {
   // model and effort are empty when the agent's configuration decides.
   model?: string
   effort?: string
+  // preset is the Native agent preset chosen for the session.
+  preset?: string
   // worktree is set when go-chamber created the session folder as a git worktree.
   worktree?: Worktree
   // archivedAt is set while the session is put away from the list.
@@ -358,8 +360,8 @@ export interface ChatDefaults extends ModelChoice {
   agent: AgentKind
 }
 
-export function createSession(agent: AgentKind, cwd: string, choice?: ModelChoice): Promise<Session> {
-  return request<Session>('/api/sessions', json({ agent, cwd, ...choice }), SLOW_MS)
+export function createSession(agent: AgentKind, cwd: string, choice?: ModelChoice, preset?: string): Promise<Session> {
+  return request<Session>('/api/sessions', json({ agent, cwd, ...choice, ...(preset ? { preset } : {}) }), SLOW_MS)
 }
 
 export function createChat(agent: AgentKind, choice?: ModelChoice): Promise<Session> {
@@ -809,6 +811,10 @@ export function setPermissionMode(id: string, mode: string): Promise<Session> {
   return request<Session>(`/api/sessions/${encodeURIComponent(id)}/permission-mode`, json({ mode }))
 }
 
+export function setSessionPreset(id: string, preset: string): Promise<Session> {
+  return request<Session>(`/api/sessions/${encodeURIComponent(id)}/preset`, json({ preset }))
+}
+
 export function stopTask(id: string, taskId: string): Promise<void> {
   return request<void>(
     `/api/sessions/${encodeURIComponent(id)}/tasks/${encodeURIComponent(taskId)}/stop`,
@@ -989,8 +995,8 @@ export interface ChangeLocation {
 
 // createWorktreeSession starts a session in a new worktree on a new branch,
 // or with existing on the branch that is already there.
-export function createWorktreeSession(agent: AgentKind, cwd: string, branch: string, choice?: ModelChoice, existing?: boolean): Promise<Session> {
-  return request<Session>('/api/worktrees', json({ agent, cwd, branch, ...choice, ...(existing ? { continue: true } : {}) }), LONG_MS)
+export function createWorktreeSession(agent: AgentKind, cwd: string, branch: string, choice?: ModelChoice, existing?: boolean, preset?: string): Promise<Session> {
+  return request<Session>('/api/worktrees', json({ agent, cwd, branch, ...choice, ...(existing ? { continue: true } : {}), ...(preset ? { preset } : {}) }), LONG_MS)
 }
 
 export type ChangeScope = '' | 'uncommitted' | 'staged' | 'unstaged' | 'branch'
@@ -1403,6 +1409,92 @@ export function saveNativeMCP(id: string | null, server: NativeMCPServer): Promi
 
 export function removeNativeMCP(id: string | null, server: NativeMCPServer): Promise<NativeMCPSettings> {
   return request(`/api/native/mcp/${server.scope}/${encodeURIComponent(server.name)}${nativeMCPQuery(id)}`, { method: 'DELETE' })
+}
+
+export type AgentPresetScope = 'personal' | 'project'
+
+export interface PresetCommand {
+  name: string
+  description?: string
+  argumentHint?: string
+  prompt: string
+}
+
+export type PresetHookEvent = 'turn.before' | 'turn.after' | 'step.before' | 'step.after' | 'tool.before' | 'tool.after'
+
+export interface PresetHook {
+  name?: string
+  event: PresetHookEvent
+  command: string
+  args?: string[]
+  timeoutSeconds?: number
+}
+
+export interface AgentPreset {
+  id: string
+  name: string
+  description?: string
+  agent: 'native'
+  instructions?: string
+  toolSets?: string[]
+  excludeTools?: string[]
+  commands?: PresetCommand[]
+  hooks?: PresetHook[]
+}
+
+export interface AgentPresetEntry extends AgentPreset {
+  scope: AgentPresetScope | 'builtin'
+  builtIn: boolean
+}
+
+export interface AgentPresetList {
+  project?: string
+  presets: AgentPresetEntry[]
+}
+
+export interface ToolSetInfo {
+  name: string
+  description?: string
+  groups?: string[]
+  tools?: string[]
+}
+
+export interface ToolInfo {
+  name: string
+  group?: string
+}
+
+export interface ToolSetsCatalog {
+  sets: ToolSetInfo[]
+  groups: string[]
+  tools: ToolInfo[]
+}
+
+export interface PresetLocation {
+  session?: string | null
+  cwd?: string
+}
+
+function presetQuery(location?: PresetLocation): string {
+  if (location?.session) return `?session=${encodeURIComponent(location.session)}`
+  if (location?.cwd) return `?cwd=${encodeURIComponent(location.cwd)}`
+  return ''
+}
+
+export function getToolSets(signal?: AbortSignal): Promise<ToolSetsCatalog> {
+  return request<ToolSetsCatalog>('/api/native/tool-sets', { signal })
+}
+
+export function listAgentPresets(location?: PresetLocation, signal?: AbortSignal): Promise<AgentPresetList> {
+  return request<AgentPresetList>(`/api/agent-presets${presetQuery(location)}`, { signal })
+}
+
+export function saveAgentPreset(scope: AgentPresetScope, preset: AgentPreset, location?: PresetLocation): Promise<AgentPresetList> {
+  return request<AgentPresetList>(`/api/agent-presets/${scope}/${encodeURIComponent(preset.id)}${presetQuery(location)}`, { ...json(preset), method: 'PUT' })
+}
+
+export function removeAgentPreset(scope: AgentPresetScope, id: string, location?: PresetLocation): Promise<AgentPresetList> {
+  return request<AgentPresetList>(`/api/agent-presets/${scope}/${encodeURIComponent(id)}${presetQuery(location)}`, { method: 'DELETE' })
 }
 
 export interface NativePermissionRule {

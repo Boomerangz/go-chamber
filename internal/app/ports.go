@@ -130,6 +130,11 @@ type StartRequest struct {
 	// ApprovalReviewer chooses who reviews approval requests; empty keeps
 	// the agent's own configuration. Agents without the notion ignore it.
 	ApprovalReviewer domain.ApprovalReviewer
+	// PresetID is the Native preset selected by the session (empty restores
+	// standard behaviour).
+	PresetID string
+	// Preset is the resolved preset passed to the Native factory.
+	Preset domain.AgentPreset
 }
 
 // ApprovalReviewerSetter is implemented by runtimes that can change the

@@ -35,9 +35,9 @@ func (o *limitedOutput) Write(p []byte) (int, error) {
 	return n, nil
 }
 
-func (Runner) Run(ctx context.Context, program string, args []string, cwd string) (app.CommandResult, error) {
+func (Runner) Run(ctx context.Context, program string, args []string, cwd string) (app.CommandRunResult, error) {
 	if program == "" || !filepath.IsAbs(cwd) {
-		return app.CommandResult{}, errors.New("program and absolute cwd are required")
+		return app.CommandRunResult{}, errors.New("program and absolute cwd are required")
 	}
 	cmd := exec.CommandContext(ctx, program, args...)
 	cmd.Dir = cwd
@@ -53,7 +53,7 @@ func (Runner) Run(ctx context.Context, program string, args []string, cwd string
 	var stdout, stderr limitedOutput
 	cmd.Stdout, cmd.Stderr = io.Writer(&stdout), io.Writer(&stderr)
 	err := cmd.Run()
-	out := app.CommandResult{Stdout: string(stdout.data), Stderr: string(stderr.data), StdoutTruncated: stdout.truncated, StderrTruncated: stderr.truncated}
+	out := app.CommandRunResult{Stdout: string(stdout.data), Stderr: string(stderr.data), StdoutTruncated: stdout.truncated, StderrTruncated: stderr.truncated}
 	if cmd.ProcessState != nil {
 		out.ExitCode = cmd.ProcessState.ExitCode()
 	}

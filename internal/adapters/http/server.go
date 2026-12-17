@@ -62,6 +62,7 @@ type Config struct {
 	MessageQueue            *app.MessageQueue
 	NativeMCP               *app.NativeMCPSettings
 	NativePermissionRules   *app.NativePermissionRules
+	Extensions              *app.Extensions
 	NativeUsage             *app.NativeUsage
 	NativeRuntimeSettings   *app.NativeRuntimeSettings
 	ProjectKnowledge        *app.ProjectKnowledge
@@ -124,6 +125,7 @@ func NewServer(cfg Config) http.Handler {
 	s.messageQueueRoutes()
 	s.nativeMCPRoutes()
 	s.nativePermissionRoutes()
+	s.agentPresetRoutes()
 	s.nativeUsageRoutes()
 	s.nativeRuntimeSettingsRoutes()
 	s.projectKnowledgeRoutes()

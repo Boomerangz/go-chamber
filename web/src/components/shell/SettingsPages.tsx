@@ -10,6 +10,7 @@ import NativeMCPSettings from './NativeMCPSettings'
 import NativePermissionSettings from './NativePermissionSettings'
 import NativeUsageSettings from './NativeUsageSettings'
 import NativeRuntimeSettings from './NativeRuntimeSettings'
+import AgentPresetsSettings from './AgentPresetsSettings'
 import RTCSettings from './RTCSettings'
 import ChatDefaultsSettings from './ChatDefaultsSettings'
 import { GoalDefaults } from '../chat/NativeGoal'
@@ -211,6 +212,10 @@ const pages = {
       <section>
         <h4 className="section-title">Native runtime</h4>
         <NativeRuntimeSettings />
+      </section>
+      <section>
+        <h4 className="section-title">Agent presets</h4>
+        <AgentPresetsSettings />
       </section>
       <section>
         <h4 className="section-title">Accounts &amp; usage</h4>

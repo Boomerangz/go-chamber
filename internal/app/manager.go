@@ -59,6 +59,8 @@ type ManagerConfig struct {
 	Titlers map[domain.AgentKind]Titler
 	// Logf optionally receives failures nobody waits on, like a name that could not be generated.
 	Logf func(format string, args ...any)
+	// Presets resolves and validates Native agent presets when configured.
+	Presets *AgentPresets
 }
 
 // ShellUnbinder forgets the sessions shells were opened for.
@@ -198,12 +200,85 @@ func randomID() string {
 
 // CreateSession registers a new detached session and persists it.
 func (m *Manager) CreateSession(ctx context.Context, agent domain.AgentKind, cwd string) (domain.SessionSnapshot, error) {
+	return m.CreateSessionWithPreset(ctx, agent, cwd, "")
+}
+
+// CreateSessionWithPreset creates a session and, for Native, attaches a
+// validated preset. An unknown preset fails before the session exists.
+func (m *Manager) CreateSessionWithPreset(ctx context.Context, agent domain.AgentKind, cwd, presetID string) (domain.SessionSnapshot, error) {
+	presetID = strings.TrimSpace(presetID)
+	if presetID != "" {
+		if agent != domain.AgentNative {
+			return domain.SessionSnapshot{}, fmt.Errorf("%w: presets apply only to Native sessions", ErrPresetUnsupported)
+		}
+		if m.cfg.Presets == nil {
+			return domain.SessionSnapshot{}, fmt.Errorf("%w: %s", ErrPresetNotFound, presetID)
+		}
+		if _, err := m.cfg.Presets.ResolveAt(ctx, cwd, presetID); err != nil {
+			return domain.SessionSnapshot{}, err
+		}
+	}
 	id := domain.SessionID(m.cfg.NewID())
 	s, err := domain.NewSession(id, agent, cwd)
 	if err != nil {
 		return domain.SessionSnapshot{}, err
 	}
+	if presetID != "" {
+		if err := s.SetPreset(presetID); err != nil {
+			return domain.SessionSnapshot{}, err
+		}
+	}
 	return m.registerSession(ctx, s)
+}
+
+// SetPreset changes a Native session's preset. The active runtime is retired
+// when idle; when a turn or background work is active, the new preset applies
+// from the next turn.
+func (m *Manager) SetPreset(ctx context.Context, id domain.SessionID, presetID string) (domain.SessionSnapshot, error) {
+	s, err := m.session(ctx, id)
+	if err != nil {
+		return domain.SessionSnapshot{}, err
+	}
+	presetID = strings.TrimSpace(presetID)
+	if s.Agent() != domain.AgentNative {
+		return domain.SessionSnapshot{}, fmt.Errorf("%w: session agent is %s", ErrPresetUnsupported, s.Agent())
+	}
+	m.mu.Lock()
+	snapshot := s.Snapshot()
+	m.mu.Unlock()
+	if presetID != "" {
+		if m.cfg.Presets == nil {
+			return domain.SessionSnapshot{}, fmt.Errorf("%w: %s", ErrPresetNotFound, presetID)
+		}
+		if _, err := m.cfg.Presets.ResolveFor(ctx, snapshot, presetID); err != nil {
+			return domain.SessionSnapshot{}, err
+		}
+	}
+	old := snapshot.Preset
+	m.mu.Lock()
+	if err = s.SetPreset(presetID); err != nil {
+		m.mu.Unlock()
+		return domain.SessionSnapshot{}, err
+	}
+	rt := m.runtimes[id]
+	var stale []*domain.Request
+	if rt != nil {
+		if s.Status() == domain.StatusRunning || s.Snapshot().BackgroundTasks > 0 {
+			m.restart[id] = true
+		} else {
+			stale = m.retire(s)
+		}
+	}
+	m.mu.Unlock()
+	m.publishStale(id, stale)
+	snap, err := m.announce(ctx, s)
+	if err != nil {
+		m.mu.Lock()
+		_ = s.SetPreset(old)
+		m.mu.Unlock()
+		return domain.SessionSnapshot{}, err
+	}
+	return snap, nil
 }
 
 func (m *Manager) registerSession(ctx context.Context, s *domain.Session) (domain.SessionSnapshot, error) {
@@ -905,7 +980,19 @@ func (m *Manager) ensureRuntimeFor(ctx context.Context, s *domain.Session, nativ
 	if fork && len(office) > 0 {
 		req.ForkOf, req.ForkOfficeAttachments = s.ForkOf(), office
 	}
+	presetID := s.Preset()
+	snapshot := s.Snapshot()
 	m.mu.Unlock()
+	if presetID != "" {
+		if m.cfg.Presets == nil {
+			return nil, fmt.Errorf("%w: %s", ErrPresetNotFound, presetID)
+		}
+		preset, err := m.cfg.Presets.ResolveFor(ctx, snapshot, presetID)
+		if err != nil {
+			return nil, err
+		}
+		req.PresetID, req.Preset = presetID, preset
+	}
 
 	if err := m.checkFolder(req.Cwd, domain.FolderGone); err != nil {
 		return nil, err
@@ -968,6 +1055,11 @@ func (m *Manager) spawnSubagent(parent *domain.Session, sp *domain.SubagentSpawn
 	child, err := domain.NewChildSession(id, parent.Agent(), parent.Cwd(), parent.ID())
 	if err != nil {
 		return
+	}
+	if parent.Agent() == domain.AgentNative {
+		if err := child.SetPreset(parent.Preset()); err != nil {
+			return
+		}
 	}
 	if err := child.SetChatWorkspace(parent.ChatWorkspace()); err != nil {
 		return

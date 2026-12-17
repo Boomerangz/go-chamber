@@ -44,6 +44,41 @@ Codex reasoning efforts берутся из каталога. При недос�
 При достижении лимита история остаётся в сессии, и работу можно продолжить
 следующим сообщением.
 
+## Agent presets, команды и hooks
+
+В **Settings → Agents & models → Agent presets** создаются личные и проектные
+композиции Native-агента: персона/инструкции, наборы инструментов и исключения,
+prompt-команды и command hooks. Встроенные preset-ы `default` (стандартное
+поведение) и `reviewer` (read-only ревьюер) доступны только для чтения. Проектные
+preset-ы требуют открытой сессии или папки проекта; standalone-чаты видят только
+личные и встроенные. Подробные контракты, формат JSON, протокол command hooks и
+порядок событий описаны в [extensions.md](extensions.md).
+
+Выбор preset-а доступен при создании Native-сессии (в том числе в worktree) и в
+**Session details** открытой сессии. Смена preset-а в Session details применяется
+со следующего хода: idle runtime пересоздаётся, активный ход не обрывается;
+изменение показывается подсказкой «next turn». Удалённый или ставший невалидным
+preset не откатывается к более мощному `default`: запуск хода возвращает понятную
+ошибку, а в Session details прежний preset помечается как unavailable — выберите
+другой. Fork и Native-субагенты наследуют preset родителя; fork в другого агента
+его сбрасывает.
+
+- Инструменты preset-а: наборы `default`, `read-only`, `coding`, `orchestration`,
+  `knowledge`, `mcp` и список исключений. Выключенный инструмент не попадает в
+  запрос модели и отклоняется при вызове; выключенная группа `mcp` не открывает
+  MCP-соединения. `update_plan` и `ask_user` следуют наборам `plan`/`interaction`.
+- Persona добавляется к системному prompt после базового текста и до workspace
+  инструкций/skills и подсказок; она не может включить выключенные инструменты или
+  обойти permission rules, read-only и approval.
+- Prompt-команды preset-а появляются в `/api/sessions/{id}/commands` и композере;
+  приоритет `/goal` и `/compact` сохраняется. `$ARGUMENTS` заменяется аргументами
+  команды, иначе они дописываются через пустую строку.
+- Hooks выполняются на событиях `turn.before/after`, `step.before/after`,
+  `tool.before/after`; before-хуки fail-closed, after-ошибки — notice. Command
+  hooks preset-а — локальные процессы по JSON stdin/stdout с timeout (1–60 с) и
+  лимитом вывода 64 KiB. Это доверенная настройка владельца: процесс может
+  выполнять произвольный код с правами пользователя go-chamber.
+
 ## Возможности
 
 - Потоковые ответы и reasoning, read/write/edit/bash, ls/find/grep.

@@ -25,6 +25,7 @@ func SessionRepoContract(t *testing.T, newRepo func(t *testing.T) app.SessionRep
 		ActiveAt:         reset.Add(-time.Hour),
 		Model:            "opus",
 		Effort:           "high",
+		Preset:           "reviewer",
 		PermissionMode:   "plan",
 		ForkOf:           "origin",
 		AutoContinue:     true,
@@ -67,6 +68,7 @@ func SessionRepoContract(t *testing.T, newRepo func(t *testing.T) app.SessionRep
 		upd.Pinned = false
 		upd.LastTurnFailed = false
 		upd.Seen = domain.Seen{Item: "i8", At: reset.Add(40 * time.Minute)}
+		upd.Preset = "custom"
 		upd.EndedAt = reset.Add(35 * time.Minute)
 		if err := r.Save(ctx, upd); err != nil {
 			t.Fatal(err)

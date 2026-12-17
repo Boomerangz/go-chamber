@@ -99,7 +99,7 @@ export interface SessionStore {
   // createSession starts a session in cwd, or in a new worktree on branch chamber/<branch>
   // (with existing, on that branch as it already is).
   // With inForm, a folder that isn't there is left to the form to say.
-  createSession: (agent: api.AgentKind, cwd: string, branch?: string, inForm?: boolean, existing?: boolean, prepare?: (created: api.Session) => void | Promise<void>) => Promise<boolean>
+  createSession: (agent: api.AgentKind, cwd: string, branch?: string, inForm?: boolean, existing?: boolean, prepare?: (created: api.Session) => void | Promise<void>, preset?: string) => Promise<boolean>
   createChat: (prepare?: (created: api.Session) => void, profile?: api.ChatDefaults) => Promise<boolean>
   checkoutPullRequest: (cwd: string, repository: api.HostedRepository, number: number, head: string, branch: string, attach: (created: api.Session) => void) => Promise<void>
   selectSession: (id: string) => Promise<void>
@@ -124,6 +124,7 @@ export interface SessionStore {
   // subagents; removeWorktree takes its worktree folder too (branch kept).
   deleteSession: (sessionId: string, opts?: api.DeleteOptions) => Promise<boolean>
   setPermissionMode: (sessionId: string, mode: string) => Promise<boolean>
+  setSessionPreset: (sessionId: string, preset: string) => Promise<boolean>
   removeWorktree: (sessionId: string, force: boolean) => Promise<void>
   respond: (sessionId: string, requestId: string, answer: api.RequestAnswerInput) => Promise<boolean>
   applyIncoming: (ev: api.SessionEvent) => void
@@ -497,11 +498,14 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     }
   },
 
-  async createSession(agent, cwd, branch, inForm, existing, prepare) {
+  async createSession(agent, cwd, branch, inForm, existing, prepare, preset) {
     try {
+      const choice = startChoice(agent)
       const created = branch
-        ? await (existing ? api.createWorktreeSession(agent, cwd, branch, startChoice(agent), true) : api.createWorktreeSession(agent, cwd, branch, startChoice(agent)))
-        : await api.createSession(agent, cwd, startChoice(agent))
+        ? await (preset
+          ? api.createWorktreeSession(agent, cwd, branch, choice, Boolean(existing), preset)
+          : existing ? api.createWorktreeSession(agent, cwd, branch, choice, true) : api.createWorktreeSession(agent, cwd, branch, choice))
+        : await (preset ? api.createSession(agent, cwd, choice, preset) : api.createSession(agent, cwd, choice))
       set({ sessions: replaceSession(get().sessions, created) })
       rememberSessionDestination(created.chatWorkspace ? 'chat' : 'project')
       // An earlier failed start is over now.
@@ -659,6 +663,18 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
       return true
     } catch (err) {
       fail("Couldn't change the permission mode", err)
+      return false
+    }
+  },
+
+  async setSessionPreset(sessionId, preset) {
+    const before = sessionRevision
+    try {
+      const updated = await api.setSessionPreset(sessionId, preset)
+      set({ sessions: applySessionMutation(get().sessions, before, updated) })
+      return true
+    } catch (err) {
+      fail("Couldn't change the agent preset", err)
       return false
     }
   },

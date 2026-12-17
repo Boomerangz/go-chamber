@@ -45,7 +45,7 @@ func (r *NativeRuntime) reviewHandoff(ctx context.Context, turn domain.TurnID) d
 			return nativeFailure(err)
 		}
 	}
-	message, usage, err := r.infer(ctx, turn, true)
+	message, usage, err := r.infer(ctx, turn, true, "")
 	r.measure(usage, len(r.cfg.Conversation.Messages))
 	result := domain.TurnResult{InputTokens: usage.Input, OutputTokens: usage.Output}
 	if usage.CostUSD != nil {

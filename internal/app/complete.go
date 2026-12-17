@@ -41,9 +41,10 @@ type FileLister interface {
 }
 
 type CompleterConfig struct {
-	Sessions SessionLookup
-	Files    FileLister
-	Commands CommandCatalog
+	Sessions   SessionLookup
+	Files      FileLister
+	Commands   CommandCatalog
+	Extensions *Extensions
 }
 
 // Completer suggests @file mentions and /commands for a session's composer.
@@ -76,9 +77,55 @@ func (c *Completer) Commands(ctx context.Context, id domain.SessionID) ([]Comman
 	}
 	cmds, err := c.cfg.Commands.Commands(ctx, s.Agent, s.Cwd)
 	if errors.Is(err, ErrCommandsUnsupported) || (err == nil && cmds == nil) {
-		return []Command{}, nil
+		cmds = []Command{}
+		err = nil
 	}
-	return cmds, err
+	if err != nil || s.Agent != domain.AgentNative || c.cfg.Extensions == nil {
+		return cmds, err
+	}
+	var extras []Command
+	if c.cfg.Extensions.Commands != nil {
+		extras = append(extras, c.cfg.Extensions.Commands.Commands()...)
+	}
+	if c.cfg.Extensions.Presets != nil && s.Preset != "" {
+		if preset, resolveErr := c.cfg.Extensions.Presets.ResolveFor(ctx, s, s.Preset); resolveErr == nil {
+			extras = append(extras, PresetCommandsMetadata(preset.Commands)...)
+		}
+	}
+	if len(extras) == 0 {
+		return cmds, nil
+	}
+	var logf func(string, ...any)
+	if c.cfg.Extensions.Presets != nil {
+		logf = c.cfg.Extensions.Presets.logf
+	}
+	return mergeCommands(cmds, extras, logf), nil
+}
+
+// mergeCommands appends extra commands, replacing same-named base commands
+// (a preset command wins over a discovered skill).
+func mergeCommands(base, extras []Command, logf func(string, ...any)) []Command {
+	extraIndex := map[string]int{}
+	ordered := make([]Command, 0, len(extras))
+	for _, cmd := range extras {
+		if index, ok := extraIndex[cmd.Name]; ok {
+			ordered[index] = cmd
+			continue
+		}
+		extraIndex[cmd.Name] = len(ordered)
+		ordered = append(ordered, cmd)
+	}
+	out := make([]Command, 0, len(base)+len(ordered))
+	for _, cmd := range base {
+		if _, replaced := extraIndex[cmd.Name]; replaced {
+			if logf != nil {
+				logf("agent commands: preset or registered command %q shadows skill %q", cmd.Name, cmd.Description)
+			}
+			continue
+		}
+		out = append(out, cmd)
+	}
+	return append(out, ordered...)
 }
 
 type fileCandidate struct {

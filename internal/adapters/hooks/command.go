@@ -1,0 +1,309 @@
+// Package hooks adapts preset command hooks (external processes with a JSON
+// stdin/stdout protocol) to the app.Hook API.
+package hooks
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/domain"
+)
+
+const (
+	DefaultTimeout = 10 * time.Second
+	MaxTimeout     = 60 * time.Second
+	MaxOutput      = 64 << 10
+)
+
+type commandRunner struct {
+	event   domain.HookEvent
+	command string
+	args    []string
+	timeout time.Duration
+}
+
+func hookName(preset domain.PresetHook) string {
+	if strings.TrimSpace(preset.Name) != "" {
+		return preset.Name
+	}
+	return fmt.Sprintf("command:%s:%s", preset.Event, filepath.Base(preset.Command))
+}
+
+func timeoutFor(seconds int) time.Duration {
+	if seconds <= 0 {
+		return DefaultTimeout
+	}
+	if time.Duration(seconds)*time.Second > MaxTimeout {
+		return MaxTimeout
+	}
+	return time.Duration(seconds) * time.Second
+}
+
+// New builds an app.Hook that runs the preset's command for its event.
+func New(preset domain.PresetHook) app.Hook {
+	runner := commandRunner{
+		event: preset.Event, command: preset.Command, args: append([]string(nil), preset.Args...),
+		timeout: timeoutFor(preset.TimeoutSeconds),
+	}
+	hook := app.Hook{Name: hookName(preset)}
+	switch preset.Event {
+	case domain.HookTurnBefore:
+		hook.TurnBefore = func(ctx context.Context, ev app.TurnBeforeEvent) (app.TurnDecision, error) {
+			payload := runner.base(ev.SessionID, ev.TurnID, 0, ev.Preset, ev.Cwd)
+			payload["text"] = ev.Text
+			response, err := runner.decide(ctx, payload)
+			if err != nil {
+				return app.TurnDecision{}, err
+			}
+			if response.Decision == "deny" {
+				return app.TurnDecision{Deny: true, Reason: response.Reason}, nil
+			}
+			return app.TurnDecision{Feedback: response.Feedback, Instructions: response.Instructions}, nil
+		}
+	case domain.HookTurnAfter:
+		hook.TurnAfter = func(ctx context.Context, ev app.TurnAfterEvent) error {
+			payload := runner.base(ev.SessionID, ev.TurnID, 0, ev.Preset, ev.Cwd)
+			payload["text"] = ev.Text
+			payload["result"] = ev.Result
+			_, _, err := runner.run(ctx, payload)
+			return err
+		}
+	case domain.HookStepBefore:
+		hook.StepBefore = func(ctx context.Context, ev app.StepBeforeEvent) (app.StepDecision, error) {
+			payload := runner.base(ev.SessionID, ev.TurnID, ev.Step, ev.Preset, ev.Cwd)
+			payload["tools"] = ev.Tools
+			payload["model"] = ev.Model
+			payload["effort"] = ev.Effort
+			response, err := runner.decide(ctx, payload)
+			if err != nil {
+				return app.StepDecision{}, err
+			}
+			if response.Decision == "deny" {
+				return app.StepDecision{Deny: true, Reason: response.Reason}, nil
+			}
+			return app.StepDecision{Instructions: response.Instructions}, nil
+		}
+	case domain.HookStepAfter:
+		hook.StepAfter = func(ctx context.Context, ev app.StepAfterEvent) error {
+			payload := runner.base(ev.SessionID, ev.TurnID, ev.Step, ev.Preset, ev.Cwd)
+			payload["text"] = ev.Text
+			payload["usage"] = ev.Usage
+			payload["toolCalls"] = ev.ToolCalls
+			payload["model"] = ev.Model
+			payload["effort"] = ev.Effort
+			_, _, err := runner.run(ctx, payload)
+			return err
+		}
+	case domain.HookToolBefore:
+		hook.ToolBefore = func(ctx context.Context, ev *app.ToolBeforeEvent) (app.ToolDecision, error) {
+			payload := runner.base(ev.SessionID, ev.TurnID, ev.Step, ev.Preset, ev.Cwd)
+			payload["tool"] = toolPayload(ev.Call)
+			response, err := runner.decide(ctx, payload)
+			if err != nil {
+				return app.ToolDecision{}, err
+			}
+			if response.Decision == "deny" {
+				return app.ToolDecision{Deny: true, Reason: response.Reason}, nil
+			}
+			if len(response.Arguments) > 0 && string(bytes.TrimSpace(response.Arguments)) != "null" {
+				if !json.Valid(response.Arguments) {
+					return app.ToolDecision{}, errors.New("hook returned invalid arguments JSON")
+				}
+				return app.ToolDecision{Arguments: append(json.RawMessage(nil), response.Arguments...)}, nil
+			}
+			return app.ToolDecision{}, nil
+		}
+	case domain.HookToolAfter:
+		hook.ToolAfter = func(ctx context.Context, ev *app.ToolAfterEvent) (app.ToolResultDecision, error) {
+			payload := runner.base(ev.SessionID, ev.TurnID, ev.Step, ev.Preset, ev.Cwd)
+			payload["tool"] = toolPayload(ev.Call)
+			payload["output"] = ev.Output
+			if ev.Error != "" {
+				payload["error"] = ev.Error
+			}
+			if ev.ExitCode != nil {
+				payload["exitCode"] = *ev.ExitCode
+			}
+			response, err := runner.decide(ctx, payload)
+			if err != nil {
+				return app.ToolResultDecision{}, err
+			}
+			decision := app.ToolResultDecision{Feedback: response.Feedback}
+			if response.Output != nil {
+				value := *response.Output
+				decision.Output = &value
+			}
+			return decision, nil
+		}
+	}
+	return hook
+}
+
+func (r commandRunner) base(session domain.SessionID, turn domain.TurnID, step int, preset domain.AgentPreset, cwd string) map[string]any {
+	return map[string]any{
+		"event":     string(r.event),
+		"sessionId": string(session),
+		"turnId":    string(turn),
+		"step":      step,
+		"preset":    string(preset.ID),
+		"cwd":       cwd,
+	}
+}
+
+func toolPayload(call domain.ModelToolCall) map[string]any {
+	arguments := any(nil)
+	if len(call.Arguments) > 0 && json.Valid(call.Arguments) {
+		arguments = json.RawMessage(append([]byte(nil), call.Arguments...))
+	} else if len(call.Arguments) > 0 {
+		arguments = string(call.Arguments)
+	}
+	return map[string]any{"id": call.ID, "name": call.Name, "arguments": arguments}
+}
+
+type hookResponse struct {
+	Decision     string          `json:"decision"`
+	Reason       string          `json:"reason"`
+	Feedback     string          `json:"feedback"`
+	Instructions string          `json:"instructions"`
+	Arguments    json.RawMessage `json:"arguments"`
+	Output       *string         `json:"output"`
+}
+
+func (r commandRunner) decide(ctx context.Context, payload map[string]any) (hookResponse, error) {
+	stdout, truncated, err := r.run(ctx, payload)
+	if err != nil {
+		return hookResponse{}, err
+	}
+	if truncated {
+		return hookResponse{}, errors.New("hook output exceeds 64 KiB")
+	}
+	trimmed := bytes.TrimSpace(stdout)
+	if len(trimmed) == 0 {
+		return hookResponse{}, nil
+	}
+	var response hookResponse
+	if err := json.Unmarshal(trimmed, &response); err != nil {
+		return hookResponse{}, fmt.Errorf("invalid hook output JSON: %w", err)
+	}
+	switch response.Decision {
+	case "", "allow", "deny":
+	default:
+		return hookResponse{}, fmt.Errorf("unknown hook decision %q", response.Decision)
+	}
+	return response, nil
+}
+
+func (r commandRunner) run(ctx context.Context, payload map[string]any) ([]byte, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, false, err
+	}
+	input, err := json.Marshal(payload)
+	if err != nil {
+		return nil, false, err
+	}
+	runCtx, cancel := context.WithTimeout(ctx, r.timeout)
+	defer cancel()
+	stdout := &limitedBuffer{limit: MaxOutput}
+	stderr := &limitedBuffer{limit: MaxOutput}
+	cmd := exec.Command(r.command, r.args...)
+	if cwd, _ := payload["cwd"].(string); cwd != "" {
+		cmd.Dir = cwd
+	}
+	cmd.Stdin = bytes.NewReader(input)
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.WaitDelay = 2 * time.Second
+	if err := cmd.Start(); err != nil {
+		return nil, false, fmt.Errorf("hook command failed to start: %w", err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	var waitErr error
+	select {
+	case waitErr = <-done:
+	case <-runCtx.Done():
+		killGroup(cmd)
+		<-done
+		if err := ctx.Err(); err != nil {
+			return nil, false, err
+		}
+		return nil, false, fmt.Errorf("hook timed out after %s", r.timeout)
+	}
+	if waitErr != nil {
+		if err := ctx.Err(); err != nil {
+			return nil, false, err
+		}
+		code := -1
+		if cmd.ProcessState != nil {
+			code = cmd.ProcessState.ExitCode()
+		}
+		detail := strings.TrimSpace(stderr.String())
+		if detail != "" {
+			return nil, false, fmt.Errorf("hook exited with code %d: %s", code, detail)
+		}
+		return nil, false, fmt.Errorf("hook exited with code %d", code)
+	}
+	return append([]byte(nil), stdout.Bytes()...), stdout.Truncated(), nil
+}
+
+func killGroup(cmd *exec.Cmd) {
+	if cmd == nil || cmd.Process == nil {
+		return
+	}
+	if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
+		_ = cmd.Process.Kill()
+	}
+}
+
+type limitedBuffer struct {
+	mu    sync.Mutex
+	buf   bytes.Buffer
+	limit int
+	cut   bool
+}
+
+func (b *limitedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	remaining := b.limit - b.buf.Len()
+	if remaining > 0 {
+		if len(p) > remaining {
+			_, _ = b.buf.Write(p[:remaining])
+			b.cut = true
+		} else {
+			_, _ = b.buf.Write(p)
+		}
+	} else if len(p) > 0 {
+		b.cut = true
+	}
+	return len(p), nil
+}
+
+func (b *limitedBuffer) Bytes() []byte {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return append([]byte(nil), b.buf.Bytes()...)
+}
+
+func (b *limitedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+func (b *limitedBuffer) Truncated() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.cut
+}

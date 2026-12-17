@@ -40,3 +40,32 @@ it('opens the created chat with the first message retained when delivery fails',
     clearDraft(chat.id)
   }
 })
+
+
+it('shows Native agent presets and sends the chosen preset when creating a session', async () => {
+  resetStore()
+  localStorage.clear()
+  const list = vi.spyOn(api, 'listAgentPresets').mockResolvedValue({
+    presets: [
+      { id: 'default', name: 'Default', agent: 'native', scope: 'builtin', builtIn: true },
+      { id: 'reviewer', name: 'Reviewer', agent: 'native', scope: 'builtin', builtIn: true },
+    ],
+  })
+  const createSession = vi.fn(async () => true)
+  const close = vi.fn()
+  useSessionStore.setState({ createSession, sessionsStatus: 'ready' })
+  try {
+    render(<NewSessionDialog initialDestination="project" onClose={close} />)
+    await userEvent.click(screen.getByRole('radio', { name: /Native/ }))
+    await userEvent.type(screen.getByLabelText('Working directory'), '/repo')
+    const select = await screen.findByRole('combobox', { name: 'Agent preset' })
+    await waitFor(() => expect(screen.getByRole('option', { name: 'Reviewer' })).toBeInTheDocument())
+    await userEvent.selectOptions(select, 'reviewer')
+    await userEvent.click(screen.getByRole('button', { name: 'New session' }))
+    await waitFor(() => expect(close).toHaveBeenCalledOnce())
+    expect(list).toHaveBeenCalledWith({ cwd: '/repo' }, expect.anything())
+    expect(createSession).toHaveBeenCalledWith('native', '/repo', undefined, true, undefined, expect.any(Function), 'reviewer')
+  } finally {
+    list.mockRestore()
+  }
+})

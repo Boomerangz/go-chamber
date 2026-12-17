@@ -299,6 +299,41 @@ http.createServer(async (req, res) => {
   else delta={content:`launched: ${JSON.parse(results[0].content).status}`}
  }
  if(typeof text==='string'&&text.startsWith('Background agent "Background child" completed'))delta={content:text.includes('native: child task')?'parent woke with the child result':'parent woke without the result'}
+ const toolNames=Array.isArray(body.tools)?body.tools.map(t=>t.function?.name).filter(Boolean):[]
+ const instructionText=msgs.filter(m=>m.role==='system'||m.role==='developer').map(m=>m.content).join('\n')
+ if(typeof text==='string' && text.startsWith('native preset expect ')) {
+  const expected=text.slice('native preset expect '.length).trim()
+  const hasBash=toolNames.includes('bash')
+  const hasWrite=toolNames.includes('write')
+  const hasRead=toolNames.includes('read')
+  const customPersona=instructionText.includes('e2e-custom-persona')
+  const reviewerPersona=instructionText.includes('You are a code reviewer')
+  const ok=expected==='custom' ? (!hasBash && !hasWrite && hasRead && customPersona && !reviewerPersona)
+   : expected==='reviewer' ? (!hasBash && !hasWrite && hasRead && reviewerPersona)
+   : expected==='default' ? (hasBash && hasWrite && hasRead && !customPersona && !reviewerPersona)
+   : false
+  delta={content: ok ? `preset ${expected} verified: ${toolNames.join(',')}`
+   : `preset ${expected} mismatch: tools=[${toolNames.join(',')}] customPersona=${customPersona} reviewerPersona=${reviewerPersona}`}
+ }
+ if(typeof text==='string' && text.startsWith('Explain this with marker ')) {
+  delta={content:`preset command expanded: ${text.slice('Explain this with marker '.length)}`}
+ }
+ if(text==='native hook deny write probe') {
+  if(!results.length) call('write',{path:'hook-write.txt',content:'x'})
+  else delta={content: results[0].content.includes('hook-denied-write') ? 'model saw hook denial' : 'missing hook denial'}
+ }
+ if(text==='native hook rewrite output probe') {
+  if(!results.length) call('read',{path:'seed.txt'})
+  else delta={content: results[0].content.includes('rewritten by hook') && results[0].content.includes('hook feedback') ? 'model saw hook rewrite' : `missing hook rewrite: ${results[0].content}`}
+ }
+ if(text==='native hook broken json probe') {
+  if(!results.length) call('bash',{command:'printf ok'})
+  else delta={content: /invalid hook output JSON|broken-json/.test(results[0].content) ? 'model saw broken hook error' : `missing broken hook error: ${results[0].content}`}
+ }
+ if(text==='native hook timeout probe') {
+  if(!results.length) call('update_plan',{plan:[{step:'Wait',status:'pending'}]})
+  else delta={content: /timed out|slow-hook/.test(results[0].content) ? 'model saw hook timeout' : `missing hook timeout: ${results[0].content}`}
+ }
  const system=msgs.filter(m=>m.role==='system'||m.role==='developer').map(m=>m.content).join('\n')
  let usage
  if(text==='native usage priced') usage={prompt_tokens:800,completion_tokens:43,cost:0.0123,prompt_tokens_details:{cached_tokens:100},completion_tokens_details:{reasoning_tokens:15}}
