@@ -15,6 +15,8 @@ var ErrNativeTurnStepLimit = fmt.Errorf("turn step limit must be an integer from
 type NativeRuntimeSettingsRepo interface {
 	LoadTurnStepLimit(context.Context) (int, error)
 	SaveTurnStepLimit(context.Context, int) error
+	LoadPersistentShell(context.Context) (bool, error)
+	SavePersistentShell(context.Context, bool) error
 }
 
 type NativeRuntimeSettings struct {
@@ -41,4 +43,12 @@ func (s *NativeRuntimeSettings) SetTurnStepLimit(ctx context.Context, limit int)
 		return ErrNativeTurnStepLimit
 	}
 	return s.repo.SaveTurnStepLimit(ctx, limit)
+}
+
+func (s *NativeRuntimeSettings) PersistentShell(ctx context.Context) (bool, error) {
+	return s.repo.LoadPersistentShell(ctx)
+}
+
+func (s *NativeRuntimeSettings) SetPersistentShell(ctx context.Context, on bool) error {
+	return s.repo.SavePersistentShell(ctx, on)
 }

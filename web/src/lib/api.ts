@@ -44,6 +44,8 @@ export interface Session {
   backgroundTasks?: number
   // goal is the objective the agent is pursuing across continuations.
   goal?: SessionGoal
+  todos?: TodoItem[]
+  jobs?: NativeJob[]
   title?: string
   interruption?: Interruption
   // autoContinue resumes a quota-interrupted turn once the limit resets.
@@ -392,6 +394,7 @@ export function saveRTCSettings(settings: RTCSettings): Promise<RTCSettings> {
 
 export interface NativeRuntimeSettings {
   turnStepLimit: number
+  persistentShell?: boolean
 }
 
 export function getNativeRuntimeSettings(signal?: AbortSignal): Promise<NativeRuntimeSettings> {
@@ -1556,6 +1559,32 @@ export function getNativeWebSettings(signal?: AbortSignal): Promise<NativeWebSet
 
 export function saveNativeWebSettings(settings: NativeWebSettings): Promise<NativeWebSettings> {
   return request<NativeWebSettings>('/api/native/web-settings', { ...json(settings), method: 'PUT' })
+}
+
+export type TodoStatus = 'pending' | 'in_progress' | 'completed'
+
+export interface TodoItem {
+  content: string
+  status: TodoStatus
+}
+
+export type JobStatus = 'running' | 'stopping' | 'completed' | 'killed' | 'failed'
+
+export interface NativeJob {
+  id: string
+  kind: string
+  label: string
+  status: JobStatus
+  detail?: string
+  exitCode?: number
+  startedAt: string
+  finishedAt?: string
+  outputBytes?: number
+  droppedBytes?: number
+}
+
+export function cancelNativeJob(sessionId: string, jobId: string): Promise<NativeJob> {
+  return request<NativeJob>(`/api/sessions/${encodeURIComponent(sessionId)}/jobs/${encodeURIComponent(jobId)}/cancel`, { method: 'POST' })
 }
 
 export interface NativeSkill {

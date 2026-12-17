@@ -261,7 +261,7 @@ func TestSnapshotRoundTrip(t *testing.T) {
 	mustNoErr(t, s.RuntimeAttached("n"))
 	snap := s.Snapshot()
 	want := SessionSnapshot{ID: "s1", Agent: AgentClaude, Cwd: "/tmp/proj", NativeID: "n", Status: StatusIdle, Title: "hello"}
-	if snap != want {
+	if !snap.Equal(want) {
 		t.Fatalf("snapshot = %+v, want %+v", snap, want)
 	}
 }

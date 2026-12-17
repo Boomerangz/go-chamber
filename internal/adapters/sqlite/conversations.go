@@ -28,6 +28,20 @@ func (r conversationRepo) LoadGoal(ctx context.Context, id string) (*domain.Goal
 	err = json.Unmarshal([]byte(body.String), &goal)
 	return &goal, err
 }
+
+func (r conversationRepo) LoadTodos(ctx context.Context, id string) ([]domain.TodoItem, error) {
+	var body sql.NullString
+	err := r.db.QueryRowContext(ctx, `SELECT json_extract(body, '$.Todos') FROM native_conversations WHERE id=?`, id).Scan(&body)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil || !body.Valid {
+		return nil, err
+	}
+	var todos []domain.TodoItem
+	err = json.Unmarshal([]byte(body.String), &todos)
+	return todos, err
+}
 func (r conversationRepo) LoadConversation(ctx context.Context, id string) (domain.Conversation, error) {
 	var body []byte
 	err := r.db.QueryRowContext(ctx, `SELECT body FROM native_conversations WHERE id=?`, id).Scan(&body)

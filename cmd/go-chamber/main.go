@@ -197,10 +197,12 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	nativeJobs := app.NewNativeJobs()
+	defer nativeJobs.CloseAll()
 	sessionFiles := fsys.SessionFiles{Root: *dataDir}
 	toolRegistry := app.NewToolRegistry()
 	if err := toolRegistry.RegisterProvider(nativetools.Provider{NewTools: func(req app.StartRequest) *nativetools.Tools {
-		return &nativetools.Tools{Cwd: req.Cwd, StandaloneChat: req.ChatWorkspace != "", ReadRoots: append(append([]string{}, skillRoots...), filepath.Join(*dataDir, "transcripts"), filepath.Join(officeDir, string(req.SessionID))), OutputDir: filepath.Join(outputsDir, string(req.SessionID))}
+		return &nativetools.Tools{Cwd: req.Cwd, StandaloneChat: req.ChatWorkspace != "", ReadRoots: append(append([]string{}, skillRoots...), filepath.Join(*dataDir, "transcripts"), filepath.Join(officeDir, string(req.SessionID))), OutputDir: filepath.Join(outputsDir, string(req.SessionID)), Jobs: nativeJobs, SessionID: req.SessionID, UsePersistentShell: nativeRuntimeSettings.PersistentShell}
 	}}); err != nil {
 		return err
 	}
@@ -233,6 +235,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	nativeFactory.PermissionRules = nativePermissionRules
 	nativeFactory.Usage = nativeUsage
 	nativeFactory.LoadTurnStepLimit = nativeRuntimeSettings.TurnStepLimit
+	nativeFactory.Jobs = nativeJobs
 	nativeFactory.ProjectKnowledge = projectKnowledge
 	nativeFactory.Accounts = &openai.NativeAccounts{Auth: nativeAuth, OpenRouter: routerCredentials, Context: ctx, OnLogin: nativeFactory.InvalidateModels}
 	defer func() { _ = nativeFactory.Close() }()
@@ -270,6 +273,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	manager := app.NewManager(app.ManagerConfig{
 		Presets:          agentPresets,
 		NativeGoals:      store.NativeGoals(),
+		NativeJobs:       nativeJobs,
 		Repo:             store.Sessions(),
 		Transcripts:      fsys.TranscriptFiles{Root: *dataDir},
 		ChatFolders:      fsys.ChatFolders{Root: filepath.Join(*dataDir, "chats")},
@@ -345,6 +349,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	scheduledTasks := app.NewScheduledTasks(store.ScheduledTasks(), launchScheduled, events, time.Now).
 		WithLoopFiles(fsys.ScheduledLoops{Home: home, Toplevel: (git.Repo{}).Toplevel}).
 		WithMessageQueue(messageQueue).WithWorktreeCleanup(worktrees)
+	nativeFactory.Schedules = scheduledTasks
 	if err := scheduledTasks.Restore(ctx); err != nil {
 		return err
 	}

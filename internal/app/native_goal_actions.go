@@ -12,6 +12,7 @@ var ErrInvalidNativeGoal = errors.New("invalid Native goal")
 
 type NativeGoalReader interface {
 	LoadGoal(context.Context, string) (*domain.Goal, error)
+	LoadTodos(context.Context, string) ([]domain.TodoItem, error)
 }
 
 type nativeGoalSender interface {
@@ -29,6 +30,13 @@ func (m *Manager) restoreNativeGoal(ctx context.Context, session *domain.Session
 	if goal != nil {
 		goal.Pause("interrupted by a restart")
 		session.SetGoal(goal)
+	}
+	todos, err := m.cfg.NativeGoals.LoadTodos(ctx, session.NativeID())
+	if err != nil {
+		return err
+	}
+	if len(todos) > 0 {
+		session.SetTodos(todos)
 	}
 	return nil
 }

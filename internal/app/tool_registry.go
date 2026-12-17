@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
@@ -16,7 +17,8 @@ import (
 // Tool is one executable model tool supplied by a ToolProvider.
 type Tool struct {
 	Spec          domain.ModelTool
-	Group         string // files | shell | plan | interaction | agents | knowledge | mcp
+	Group         string // files | shell | plan | interaction | agents | knowledge | mcp | skills | web
+	Timeout       time.Duration
 	NeedsApproval func(domain.ModelToolCall) bool
 	Execute       func(context.Context, domain.ModelToolCall) (string, error)
 	ExecuteImage  func(context.Context, domain.ModelToolCall) (string, domain.ModelImage, error)
@@ -150,8 +152,19 @@ func (p ToolPolicy) Allows(name string) bool {
 
 func PolicyForSelection(res ResolvedToolSelection) ToolPolicy {
 	return ToolPolicy{Allowed: map[string]bool{
-		"update_plan": res.Allows("plan", "update_plan"),
-		"ask_user":    res.Allows("interaction", "ask_user"),
+		"update_plan":     res.Allows("plan", "update_plan"),
+		"ask_user":        res.Allows("interaction", "ask_user"),
+		"todo_write":      res.Allows("todo", "todo_write"),
+		"get_goal":        res.Allows("goals", "get_goal"),
+		"create_goal":     res.Allows("goals", "create_goal"),
+		"update_goal":     res.Allows("goals", "update_goal"),
+		"schedule_list":   res.Allows("schedule", "schedule_list"),
+		"schedule_view":   res.Allows("schedule", "schedule_view"),
+		"schedule_create": res.Allows("schedule", "schedule_create"),
+		"schedule_edit":   res.Allows("schedule", "schedule_edit"),
+		"job_output":      res.Allows("jobs", "job_output"),
+		"job_list":        res.Allows("jobs", "job_list"),
+		"job_kill":        res.Allows("jobs", "job_kill"),
 	}}
 }
 
@@ -170,7 +183,7 @@ type ToolRegistry struct {
 
 var presetSetName = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
 
-var standardToolGroups = []string{"files", "shell", "plan", "interaction", "agents", "knowledge", "mcp", "skills", "web"}
+var standardToolGroups = []string{"files", "shell", "plan", "interaction", "agents", "knowledge", "mcp", "skills", "web", "todo", "goals", "schedule", "jobs"}
 
 var builtinToolInfos = []ToolInfo{
 	{Name: "read", Group: "files"},
@@ -193,18 +206,33 @@ var builtinToolInfos = []ToolInfo{
 	{Name: "skill", Group: "skills"},
 	{Name: "web_search", Group: "web"},
 	{Name: "web_fetch", Group: "web"},
+	{Name: "todo_write", Group: "todo"},
+	{Name: "get_goal", Group: "goals"},
+	{Name: "create_goal", Group: "goals"},
+	{Name: "update_goal", Group: "goals"},
+	{Name: "schedule_list", Group: "schedule"},
+	{Name: "schedule_view", Group: "schedule"},
+	{Name: "schedule_create", Group: "schedule"},
+	{Name: "schedule_edit", Group: "schedule"},
+	{Name: "job_output", Group: "jobs"},
+	{Name: "job_list", Group: "jobs"},
+	{Name: "job_kill", Group: "jobs"},
 }
 
 func NewToolRegistry() *ToolRegistry {
 	r := &ToolRegistry{provider: map[string]bool{}, sets: map[string]ToolSet{}}
 	for _, set := range []ToolSet{
 		{Name: "default", Description: "All standard Native tools", Groups: append([]string(nil), standardToolGroups...)},
-		{Name: "read-only", Description: "Inspect files without changing them", Groups: []string{"plan", "interaction", "knowledge"}, Tools: []string{"read", "read_image", "ls", "find", "grep", "skill", "web_search", "web_fetch"}},
-		{Name: "coding", Description: "Edit files and run shell commands", Groups: []string{"files", "shell", "plan", "interaction", "skills"}},
-		{Name: "orchestration", Description: "Delegate bounded tasks to subagents", Groups: []string{"agents"}},
+		{Name: "read-only", Description: "Inspect files without changing them", Groups: []string{"plan", "interaction", "knowledge"}, Tools: []string{"read", "read_image", "ls", "find", "grep", "skill", "web_search", "web_fetch", "todo_write", "get_goal", "schedule_list", "schedule_view", "job_list", "job_output"}},
+		{Name: "coding", Description: "Edit files and run shell commands", Groups: []string{"files", "shell", "plan", "interaction", "skills", "todo", "jobs"}},
+		{Name: "orchestration", Description: "Delegate bounded tasks to subagents", Groups: []string{"agents", "todo", "jobs"}},
 		{Name: "knowledge", Description: "Read and update project knowledge", Groups: []string{"knowledge"}},
 		{Name: "skills", Description: "Load workspace and user skill instructions", Groups: []string{"skills"}},
 		{Name: "web", Description: "Search the web and fetch public web pages", Groups: []string{"web"}},
+		{Name: "todo", Description: "Track session-level todo items", Groups: []string{"todo"}},
+		{Name: "goals", Description: "Inspect and manage the session goal", Groups: []string{"goals"}},
+		{Name: "schedule", Description: "Inspect and manage scheduled tasks", Groups: []string{"schedule"}},
+		{Name: "jobs", Description: "Inspect and control background jobs", Groups: []string{"jobs"}},
 		{Name: "mcp", Description: "Tools from configured MCP servers", Groups: []string{"mcp"}},
 	} {
 		if err := r.RegisterToolSet(set); err != nil {
@@ -447,6 +475,16 @@ func (a *aggregateTools) ExecuteImage(ctx context.Context, call domain.ModelTool
 	}
 	out, err := rt.tool.Execute(ctx, call)
 	return out, domain.ModelImage{}, err
+}
+
+func (a *aggregateTools) ToolTimeout(call domain.ModelToolCall) time.Duration {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	rt, ok := a.tools[call.Name]
+	if !ok {
+		return 0
+	}
+	return rt.tool.Timeout
 }
 
 func (a *aggregateTools) Prepare(ctx context.Context) ([]string, error) {

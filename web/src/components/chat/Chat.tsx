@@ -24,6 +24,8 @@ import { useNativeMessageQueue } from './useNativeMessageQueue'
 import NativeReviewExchange from './NativeReviewExchange'
 import NativeReviewDialog from '../changes/NativeReviewDialog'
 import { GoalDraftField, GoalStrip, GoalTarget } from './NativeGoal'
+import { NativeJobsStrip } from './NativeJobsStrip'
+import { NativeTodo } from './NativeTodo'
 import { loadDefaultGoalBudget, loadGoalDraft, parseGoalBudget, saveGoalDraft } from './goalDraft'
 import LiveStrip from './LiveStrip'
 import UnmergedNote from './UnmergedNote'
@@ -693,6 +695,12 @@ export default function Chat() {
 
   const goalStrip = !notFound && session?.agent === 'native' && session.goal && !session.parentId &&
     <GoalStrip compact={compactWorkflows} sessionId={session.id} goal={session.goal} busy={busy} archived={!!session.archivedAt || !!gone || !!folderGone} />
+  const nativeStrips = !notFound && session?.agent === 'native' && (
+    <>
+      <NativeTodo todos={session.todos} />
+      <NativeJobsStrip sessionId={session.id} jobs={session.jobs} />
+    </>
+  )
   return (
     <main className="chat panel" aria-label="Chat" ref={section}>
       <ChatHeader
@@ -710,6 +718,7 @@ export default function Chat() {
         <NativeMessageQueue compact={compactWorkflows} sessionId={session.id}
           messages={serverQueue.messages} onEdit={editQueued} focusComposer={() => input.current?.focus()} refresh={serverQueue.refresh} />
         {compactWorkflows && goalStrip}
+        {compactWorkflows && nativeStrips}
       </div>}
       <div className="sr-only chat-announce" role="status" aria-live="polite">
         <span key={announcement.n}>{announcement.text}</span>
@@ -828,6 +837,7 @@ export default function Chat() {
       {!notFound && session && folderGone && <FolderGone session={session} />}
       {!notFound && session && cliMissing && <CLIMissing cli={cliMissing} />}
       {!compactWorkflows && goalStrip}
+      {!compactWorkflows && nativeStrips}
       {goalArmed && !gone && !folderGone && !cliMissing && <GoalDraftField budget={goalDraft} onChange={changeGoalDraft} />}
       {!notFound && !gone && !folderGone && !cliMissing && (
       <form

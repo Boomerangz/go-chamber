@@ -4,18 +4,21 @@ import { describeError } from '../../stores/notices'
 
 export default function NativeRuntimeSettings() {
   const hint = useId()
-  const [saved, setSaved] = useState<number>()
+  const [saved, setSaved] = useState<{ turnStepLimit: number; persistentShell: boolean }>()
   const [draft, setDraft] = useState('')
+  const [persistentShell, setPersistentShell] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [confirmed, setConfirmed] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
-    void getNativeRuntimeSettings(controller.signal).then(({ turnStepLimit }) => {
+    void getNativeRuntimeSettings(controller.signal).then(({ turnStepLimit, persistentShell: ps }) => {
       if (controller.signal.aborted) return
-      setSaved(turnStepLimit)
+      const nextPs = Boolean(ps)
+      setSaved({ turnStepLimit, persistentShell: nextPs })
       setDraft(String(turnStepLimit))
+      setPersistentShell(nextPs)
     }, (err: unknown) => {
       if (!controller.signal.aborted) setError(describeError(err))
     })
@@ -23,16 +26,19 @@ export default function NativeRuntimeSettings() {
   }, [])
 
   const limit = Number(draft)
-  const canSave = saved !== undefined && !pending && limit !== saved && Number.isInteger(limit) && limit >= 1 && limit <= 1000
+  const changed = saved !== undefined && (limit !== saved.turnStepLimit || persistentShell !== saved.persistentShell)
+  const canSave = changed && !pending && Number.isInteger(limit) && limit >= 1 && limit <= 1000
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     if (!canSave) return
     setPending(true)
     setError('')
     try {
-      const { turnStepLimit } = await saveNativeRuntimeSettings({ turnStepLimit: limit })
-      setSaved(turnStepLimit)
+      const { turnStepLimit, persistentShell: ps } = await saveNativeRuntimeSettings({ turnStepLimit: limit, persistentShell })
+      const nextPs = Boolean(ps)
+      setSaved({ turnStepLimit, persistentShell: nextPs })
       setDraft(String(turnStepLimit))
+      setPersistentShell(nextPs)
       setConfirmed(true)
     } catch (err) {
       setError(describeError(err))
@@ -52,7 +58,16 @@ export default function NativeRuntimeSettings() {
             setConfirmed(false)
           }} />
       </label>
-      <p id={hint}>One step is a model request and its tool calls. Applies from the next Native turn, including subagents. Range: 1–1000 (default: 100).</p>
+      <label className="settings-row">
+        <span className="settings-label">Persistent bash shell</span>
+        <input type="checkbox" checked={persistentShell} disabled={saved === undefined || pending}
+          onChange={(event) => {
+            setPersistentShell(event.target.checked)
+            setError('')
+            setConfirmed(false)
+          }} />
+      </label>
+      <p id={hint}>One step is a model request and its tool calls. Applies from the next Native turn, including subagents. Range: 1–1000 (default: 100). Persistent shell keeps cwd, env, and functions across bash calls (reset on exit/timeout; read-only mode always uses one-shot sandbox).</p>
       <div className="chat-defaults-actions">
         <button type="submit" className="btn btn-xs" disabled={!canSave}>Save turn limit</button>
         {confirmed && <span role="status">Turn limit saved</span>}

@@ -266,6 +266,11 @@ func (r *NativeRuntime) absorb(turn domain.TurnID, queued []steered) {
 		}
 		if input.notice != "" {
 			r.Emit(domain.Event{Type: domain.EventItemUpdated, Item: &domain.Item{ID: domain.ItemID(rand.Text()), SessionID: r.cfg.SessionID, TurnID: turn, Kind: domain.ItemUserMessage, Status: domain.ItemCompleted, Text: input.notice}})
+		} else {
+			r.repeat.Reset()
+			if input.directHuman {
+				r.turnDirectHuman = true
+			}
 		}
 		if text != "" {
 			r.appendContextMessage(domain.ModelMessage{Role: "user", Text: text})

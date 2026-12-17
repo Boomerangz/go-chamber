@@ -16,6 +16,10 @@ func (f nativeGoalReaderFunc) LoadGoal(ctx context.Context, id string) (*domain.
 	return f(ctx, id)
 }
 
+func (f nativeGoalReaderFunc) LoadTodos(context.Context, string) ([]domain.TodoItem, error) {
+	return nil, nil
+}
+
 func TestChangeNativeGoalValidatesTheObjectiveApartFromItsLocalSnapshot(t *testing.T) {
 	ctx := t.Context()
 	manager, _, _, factory := newArchiveManager(t)

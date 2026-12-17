@@ -24,7 +24,7 @@ it('validates the limit, keeps an unsaved draft after an error, and retries', as
   await user.clear(input)
   await user.type(input, '250')
   await user.click(save)
-  expect(fetch).toHaveBeenLastCalledWith('/api/settings/native', expect.objectContaining({ method: 'PUT', body: '{"turnStepLimit":250}' }))
+  expect(fetch).toHaveBeenLastCalledWith('/api/settings/native', expect.objectContaining({ method: 'PUT', body: '{"turnStepLimit":250,"persistentShell":false}' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not save turn limit')
   expect(input).toHaveValue(250)
   await user.click(save)

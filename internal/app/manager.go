@@ -40,6 +40,7 @@ type ManagerConfig struct {
 	History EventHistory
 	// NativeGoals restores the durable goal from a Native conversation.
 	NativeGoals NativeGoalReader
+	NativeJobs  *NativeJobs
 	// IdleTimeout closes a Claude process idle this long; the session becomes
 	// detached and resumes on the next message. Zero keeps processes alive.
 	IdleTimeout time.Duration
@@ -689,6 +690,16 @@ func (m *Manager) RefreshQuota(ctx context.Context, agent domain.AgentKind) (dom
 
 // StopTask stops a background subagent task on the session's runtime;
 // ErrNoRuntime says no agent runs.
+func (m *Manager) CancelNativeJob(ctx context.Context, id domain.SessionID, jobID string) (domain.Job, error) {
+	if _, err := m.GetSession(ctx, id); err != nil {
+		return domain.Job{}, err
+	}
+	if m.cfg.NativeJobs == nil {
+		return domain.Job{}, ErrJobNotFound
+	}
+	return m.cfg.NativeJobs.Kill(id, jobID, "cancelled by user", false)
+}
+
 func (m *Manager) StopTask(ctx context.Context, id domain.SessionID, taskID string) error {
 	if _, err := m.session(ctx, id); err != nil {
 		return err
@@ -1160,6 +1171,22 @@ func (m *Manager) consume(s *domain.Session, rt AgentRuntime) {
 		}
 		if ev.Type == domain.EventGoal {
 			s.SetGoal(ev.Goal)
+			snap := s.Snapshot()
+			m.mu.Unlock()
+			m.cfg.Bus.Publish(domain.Event{SessionID: s.ID(), Type: domain.EventSessionState, Session: &snap})
+			hold.Unlock()
+			continue
+		}
+		if ev.Type == domain.EventTodo {
+			s.SetTodos(ev.Todos)
+			snap := s.Snapshot()
+			m.mu.Unlock()
+			m.cfg.Bus.Publish(domain.Event{SessionID: s.ID(), Type: domain.EventSessionState, Session: &snap})
+			hold.Unlock()
+			continue
+		}
+		if ev.Type == domain.EventJobs {
+			s.SetJobs(ev.Jobs)
 			snap := s.Snapshot()
 			m.mu.Unlock()
 			m.cfg.Bus.Publish(domain.Event{SessionID: s.ID(), Type: domain.EventSessionState, Session: &snap})

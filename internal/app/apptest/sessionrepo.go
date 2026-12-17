@@ -107,8 +107,5 @@ func SessionRepoContract(t *testing.T, newRepo func(t *testing.T) app.SessionRep
 func equal(a, b domain.SessionSnapshot) bool {
 	ai, bi := a.Interruption, b.Interruption
 	a.Interruption, b.Interruption = domain.Interruption{}, domain.Interruption{}
-	aw, bw := a.Worktree, b.Worktree
-	a.Worktree, b.Worktree = nil, nil
-	sameWorktree := (aw == nil) == (bw == nil) && (aw == nil || *aw == *bw)
-	return a == b && sameWorktree && ai.Reason == bi.Reason && ai.ResumeAfter.Equal(bi.ResumeAfter) && ai.WithRequest == bi.WithRequest && ai.Request == bi.Request
+	return a.Equal(b) && ai.Reason == bi.Reason && ai.ResumeAfter.Equal(bi.ResumeAfter) && ai.WithRequest == bi.WithRequest && ai.Request == bi.Request
 }

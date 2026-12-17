@@ -34,6 +34,10 @@ const (
 	// EventGoal reports the session's goal after it changed; no goal means
 	// it was cleared.
 	EventGoal EventType = "goal"
+	// EventTodo reports the session's todo list after it changed.
+	EventTodo EventType = "todo"
+	// EventJobs reports the session's live background jobs.
+	EventJobs EventType = "jobs"
 	// EventAutoReviewFinished reports the result of the entire automated review.
 	EventAutoReviewFinished  EventType = "review.finished"
 	EventAutoReviewStarted   EventType = "review.started"
@@ -57,6 +61,8 @@ type Event struct {
 	Title           string            `json:"title,omitempty"`
 	BackgroundCount *int              `json:"backgroundCount,omitempty"`
 	Goal            *Goal             `json:"goal,omitempty"`
+	Todos           []TodoItem        `json:"todos,omitempty"`
+	Jobs            []Job             `json:"jobs,omitempty"`
 	Review          *AutoReviewNotice `json:"review,omitempty"`
 }
 
@@ -141,6 +147,16 @@ func (e Event) Valid() error {
 	case EventAutoReviewFinished, EventAutoReviewStarted:
 		if e.Review == nil || e.Review.SourceID == "" || e.Review.Status == "" {
 			return fmt.Errorf("%w: %s without an outcome", ErrInvalidEvent, e.Type)
+		}
+	case EventTodo:
+		if err := ValidateTodos(e.Todos); err != nil {
+			return fmt.Errorf("%w: %w", ErrInvalidEvent, err)
+		}
+	case EventJobs:
+		for _, job := range e.Jobs {
+			if err := job.Valid(); err != nil {
+				return fmt.Errorf("%w: %w", ErrInvalidEvent, err)
+			}
 		}
 	case EventTurnStarted, EventTurnEnded, EventSessionRemoved, EventGoal, EventMultiRunMembership, EventMessageQueueChanged:
 	default:

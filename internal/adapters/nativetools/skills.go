@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/igorzygin/go-chamber/internal/app"
@@ -231,6 +232,7 @@ func (b skillBinding) Tools() []app.Tool {
 			Parameters:  json.RawMessage(`{"type":"object","properties":{"name":{"type":"string"}},"required":["name"],"additionalProperties":false}`),
 		},
 		Group:         "skills",
+		Timeout:       60 * time.Second,
 		NeedsApproval: func(domain.ModelToolCall) bool { return false },
 		Execute:       b.execute,
 	}}

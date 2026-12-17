@@ -126,6 +126,8 @@ type Session struct {
 	lastTurnFailed   bool
 	backgroundTasks  int
 	goal             *Goal
+	todos            []TodoItem
+	jobs             []Job
 }
 
 // SessionSnapshot is the persistable state of a Session.
@@ -174,7 +176,9 @@ type SessionSnapshot struct {
 	BackgroundTasks int `json:"backgroundTasks,omitempty"`
 	// Goal is the runtime's last report of the session goal; like
 	// BackgroundTasks it is not stored and returns when the runtime reports.
-	Goal *Goal `json:"goal,omitempty"`
+	Goal  *Goal      `json:"goal,omitempty"`
+	Todos []TodoItem `json:"todos,omitempty"`
+	Jobs  []Job      `json:"jobs,omitempty"`
 }
 
 func NewSession(id SessionID, agent AgentKind, cwd string) (*Session, error) {
@@ -454,17 +458,71 @@ func (s *Session) Snapshot() SessionSnapshot {
 		ApprovalReviewer: s.reviewer, PermissionMode: s.mode, CreatedAt: s.createdAt, ActiveAt: s.activeAt,
 		Model: s.model, Effort: s.effort, Preset: string(s.preset), Worktree: s.Worktree(), ArchivedAt: s.archivedAt,
 		Seen: s.seen, EndedAt: s.endedAt, LastTurnFailed: s.lastTurnFailed, BackgroundTasks: s.backgroundTasks, Goal: s.goal,
+		Todos: append([]TodoItem(nil), s.todos...),
+		Jobs:  cloneJobs(s.jobs),
 	}
 }
 
-// Equal compares snapshots by value, the worktree's and goal's included.
+// Equal compares snapshots by value, the worktree's, goal's, todos' and jobs' included.
 func (s SessionSnapshot) Equal(o SessionSnapshot) bool {
-	if !equalRef(s.Worktree, o.Worktree) || !equalRef(s.Goal, o.Goal) {
+	if !equalRef(s.Worktree, o.Worktree) || !equalRef(s.Goal, o.Goal) || !todosEqual(s.Todos, o.Todos) || !jobsEqual(s.Jobs, o.Jobs) {
 		return false
 	}
-	s.Worktree, o.Worktree = nil, nil
-	s.Goal, o.Goal = nil, nil
-	return s == o
+	return s.Pinned == o.Pinned && s.PinRevision == o.PinRevision && s.ID == o.ID && s.Agent == o.Agent &&
+		s.Cwd == o.Cwd && s.NativeID == o.NativeID && s.ParentID == o.ParentID && s.ForkOf == o.ForkOf &&
+		s.ChatWorkspace == o.ChatWorkspace && s.Status == o.Status && s.Title == o.Title &&
+		s.Interruption == o.Interruption && s.AutoContinue == o.AutoContinue &&
+		s.ApprovalReviewer == o.ApprovalReviewer && s.PermissionMode == o.PermissionMode &&
+		s.CreatedAt.Equal(o.CreatedAt) && s.ActiveAt.Equal(o.ActiveAt) &&
+		s.Model == o.Model && s.Effort == o.Effort && s.Preset == o.Preset &&
+		s.ArchivedAt.Equal(o.ArchivedAt) && s.Seen == o.Seen && s.EndedAt.Equal(o.EndedAt) &&
+		s.LastTurnFailed == o.LastTurnFailed && s.BackgroundTasks == o.BackgroundTasks
+}
+
+func todosEqual(a, b []TodoItem) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func jobsEqual(a, b []Job) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if !equalRef(a[i].ExitCode, b[i].ExitCode) {
+			return false
+		}
+		ca, cb := a[i], b[i]
+		ca.ExitCode, cb.ExitCode = nil, nil
+		if ca.ID != cb.ID || ca.Kind != cb.Kind || ca.Label != cb.Label || ca.Status != cb.Status ||
+			ca.Detail != cb.Detail || !ca.StartedAt.Equal(cb.StartedAt) || !ca.FinishedAt.Equal(cb.FinishedAt) ||
+			ca.OutputBytes != cb.OutputBytes || ca.DroppedBytes != cb.DroppedBytes {
+			return false
+		}
+	}
+	return true
+}
+
+func cloneJobs(jobs []Job) []Job {
+	if len(jobs) == 0 {
+		return nil
+	}
+	out := make([]Job, len(jobs))
+	for i, j := range jobs {
+		out[i] = j
+		if j.ExitCode != nil {
+			code := *j.ExitCode
+			out[i].ExitCode = &code
+		}
+	}
+	return out
 }
 
 // equalRef compares what two pointers point at; nil only equals nil.
@@ -483,6 +541,20 @@ func (s *Session) SetGoal(goal *Goal) {
 
 // SetBackgroundTasks records the runtime's live background task count.
 func (s *Session) SetBackgroundTasks(n int) { s.backgroundTasks = n }
+
+// SetTodos records the runtime's live todo list.
+func (s *Session) SetTodos(todos []TodoItem) {
+	if len(todos) == 0 {
+		s.todos = nil
+		return
+	}
+	s.todos = append([]TodoItem(nil), todos...)
+}
+
+// SetJobs records the runtime's live background jobs.
+func (s *Session) SetJobs(jobs []Job) {
+	s.jobs = cloneJobs(jobs)
+}
 
 // Model returns the chosen model and reasoning effort.
 func (s *Session) Model() (model, effort string) { return s.model, s.effort }

@@ -130,6 +130,7 @@ func NewServer(cfg Config) http.Handler {
 	s.agentPresetRoutes()
 	s.nativeSkillRoutes()
 	s.nativeWebSettingsRoutes()
+	s.nativeJobRoutes()
 	s.nativeUsageRoutes()
 	s.nativeRuntimeSettingsRoutes()
 	s.projectKnowledgeRoutes()

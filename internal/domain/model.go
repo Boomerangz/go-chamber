@@ -94,6 +94,7 @@ type Conversation struct {
 	LastError      string
 	Usage          NativeAccounting `json:"Usage,omitzero"`
 	Goal           *Goal            `json:"Goal,omitempty"`
+	Todos          []TodoItem       `json:"Todos,omitempty"`
 	// Title and Background describe a child: a background child reports its
 	// result to the parent, which is not waiting for it.
 	Title      string `json:"Title,omitempty"`

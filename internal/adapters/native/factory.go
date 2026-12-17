@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/igorzygin/go-chamber/internal/app"
 	"github.com/igorzygin/go-chamber/internal/domain"
@@ -39,6 +40,8 @@ type Factory struct {
 	Usage                     *app.NativeUsage
 	ProjectKnowledge          *app.ProjectKnowledge
 	LoadTurnStepLimit         func(context.Context) (int, error)
+	Schedules                 app.NativeScheduleService
+	Jobs                      *app.NativeJobs
 	// GoalAuditor is the provider:model that audits goal progress; empty
 	// means each session's own model.
 	GoalAuditor string
@@ -132,6 +135,7 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 			conversation.PendingPrompt = ""
 			conversation.Busy = false
 			conversation.Goal = nil
+			conversation.Todos = nil
 			conversation.Usage = domain.NativeAccounting{}
 		}
 	}
@@ -261,6 +265,9 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 		if profile.ToolPolicy.Allows("update_plan") {
 			hints = append(hints, "Use update_plan when a plan would help.")
 		}
+		if profile.ToolPolicy.Allows("todo_write") {
+			hints = append(hints, "Use todo_write to track multi-step session tasks across turns.")
+		}
 		if profile.Selection.Allows("agents", "spawn_agent") {
 			hints = append(hints, "Delegate with spawn_agent only when a task is independent and bounded, and never have two agents, yourself included, change the same files at once.")
 		}
@@ -361,11 +368,14 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 	if f.OfficeDir != "" {
 		officeDir = filepath.Join(f.OfficeDir, string(req.SessionID))
 	}
-	runtime := app.NewNativeRuntime(app.NativeRuntimeConfig{OnTurnEnd: onTurnEnd, GoalAuditor: f.GoalAuditor, SessionID: req.SessionID, Conversation: conversation, Model: f.ModelClient(), Tools: finalTools, PrepareTools: prepareTools, ReadOnlyShell: readOnlyShell, Repo: f.Repo, Instructions: instructions, Cwd: req.Cwd, Hooks: profile.Hooks, ToolPolicy: profile.ToolPolicy, Commands: profile.Commands, Preset: profile.Preset, ContextWindow: window, LoadTurnStepLimit: f.LoadTurnStepLimit, LoadImages: f.LoadImages, LoadWorkspaceFile: loadWorkspaceFile, LoadProjectPins: loadProjectPins, OfficeDir: officeDir, PermissionMode: conversation.PermissionMode, PermissionRule: checkPermission, OnInterrupt: func() { f.interruptChildren(id) }, StopTask: func(ctx context.Context, child string) error {
+	runtime := app.NewNativeRuntime(app.NativeRuntimeConfig{OnTurnEnd: onTurnEnd, GoalAuditor: f.GoalAuditor, SessionID: req.SessionID, Conversation: conversation, Model: f.ModelClient(), Tools: finalTools, PrepareTools: prepareTools, ReadOnlyShell: readOnlyShell, Repo: f.Repo, Instructions: instructions, Cwd: req.Cwd, ChatWorkspace: req.ChatWorkspace, Schedules: f.Schedules, Jobs: f.Jobs, Hooks: profile.Hooks, ToolPolicy: profile.ToolPolicy, Commands: profile.Commands, Preset: profile.Preset, ContextWindow: window, LoadTurnStepLimit: f.LoadTurnStepLimit, LoadImages: f.LoadImages, LoadWorkspaceFile: loadWorkspaceFile, LoadProjectPins: loadProjectPins, OfficeDir: officeDir, PermissionMode: conversation.PermissionMode, PermissionRule: checkPermission, OnInterrupt: func() { f.interruptChildren(id) }, StopTask: func(ctx context.Context, child string) error {
 		args, _ := json.Marshal(map[string]string{"id": child})
 		_, err := finalTools.Execute(ctx, domain.ModelToolCall{Name: "stop_agent", Arguments: args})
 		return err
 	}, OnClose: func() {
+		if f.Jobs != nil {
+			f.Jobs.CloseOwner(req.SessionID)
+		}
 		f.mu.Lock()
 		delete(f.runtimes, id)
 		f.mu.Unlock()
@@ -375,11 +385,25 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 	}})
 	f.runtimes[id] = runtime
 	runtimeRef = runtime
+	if f.Jobs != nil && req.SessionID != "" {
+		f.Jobs.RegisterOwner(req.SessionID, app.JobsOwnerHooks{
+			Publish: func(jobs []domain.Job) {
+				runtime.Emit(domain.Event{Type: domain.EventJobs, Jobs: jobs})
+			},
+			TrackBackground: runtime.TrackBackgroundTask,
+			Deliver: func(text, notice string, done func()) {
+				go f.deliverJobNotice(runtime, text, notice, done)
+			},
+		})
+	}
 	if legacyWrapped != nil {
 		legacyWrapped.emit = runtime.Emit
 	}
 	if conversation.Goal != nil {
 		runtime.ReportGoal()
+	}
+	if len(conversation.Todos) > 0 {
+		runtime.ReportTodos()
 	}
 	if req.Passive && pending != "" {
 		turn := domain.TurnID(rand.Text())
@@ -417,6 +441,40 @@ func (f *Factory) runtimeProfile(ctx context.Context, req app.StartRequest) (app
 		tools, hooks, commands = ext.Tools, ext.Hooks, ext.Commands
 	}
 	return app.BuildRuntimeProfile(req.Preset, tools, hooks, commands, nil)
+}
+
+func (f *Factory) deliverJobNotice(runtime *app.NativeRuntime, text, notice string, done func()) {
+	defer func() {
+		if done != nil {
+			done()
+		}
+	}()
+	if runtime == nil {
+		return
+	}
+	ctx := context.Background()
+	for range 40 {
+		f.mu.Lock()
+		closed := f.closed
+		f.mu.Unlock()
+		if closed {
+			return
+		}
+		if runtime.SteerWithNotice(ctx, text, notice) == nil {
+			return
+		}
+		turn := domain.TurnID(rand.Text())
+		err := runtime.SendBackgroundResult(ctx, turn, text, done)
+		if err == nil {
+			done = nil
+			runtime.Emit(domain.Event{Type: domain.EventItemUpdated, Item: &domain.Item{ID: domain.ItemID(rand.Text()), SessionID: runtime.SessionID(), TurnID: turn, Kind: domain.ItemUserMessage, Status: domain.ItemCompleted, Text: notice}})
+			return
+		}
+		if !errors.Is(err, domain.ErrSessionBusy) {
+			return
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
 }
 
 func (f *Factory) Close() error {

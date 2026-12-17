@@ -235,6 +235,66 @@ http.createServer(async (req, res) => {
    delta = {content: `skill result: ${results[0].content}`}
   }
  }
+ if(text==='native todo probe') {
+  if(!results.length) {
+   call('todo_write', {todos:[{content:'Inspect repo',status:'completed'},{content:'Build feature',status:'in_progress'}]})
+  } else {
+   delta = {content: `todo result: ${results[0].content}`}
+  }
+ }
+ if(text==='native todo clear probe') {
+  if(!results.length) {
+   call('todo_write', {todos:[]})
+  } else {
+   delta = {content: `todo cleared: ${results[0].content}`}
+  }
+ }
+ if(text==='native goal tools probe') {
+  if(!results.length) {
+   call('create_goal', {objective:'Finish PLAN3 e2e',tokenBudget:5000})
+  } else {
+   delta = {content: `goal tool result: ${results[0].content}`}
+  }
+ }
+ if(text==='native schedule tools probe') {
+  if(!results.length) {
+   call('schedule_create', {name:'E2E schedule',prompt:'ping',schedule:{kind:'daily',times:['09:00'],timezone:'UTC'}})
+  } else if(results.length===1) {
+   call('schedule_list', {})
+  } else {
+   delta = {content: `schedule result: ${results[1].content}`}
+  }
+ }
+ if(text==='native bg job probe') {
+  if(!results.length) {
+   call('bash', {command:'echo job-hello && sleep 0.1 && echo job-done',background:true})
+  } else if(results.length===1) {
+   const parsed = JSON.parse(results[0].content.split('\n')[0])
+   call('job_output', {id:parsed.id,wait:true,timeout_ms:5000})
+  } else {
+   delta = {content: `job output result: ${results[1].content}`}
+  }
+ }
+ if(text==='native persistent shell step 1') {
+  if(!results.length) {
+   call('bash', {command:'export E2E_PS_VAR=persisted_42'})
+  } else {
+   delta = {content: 'ps step 1 done'}
+  }
+ }
+ if(text==='native persistent shell step 2') {
+  if(!results.length) {
+   call('bash', {command:'echo "ps=$E2E_PS_VAR"'})
+  } else {
+   delta = {content: `ps step 2: ${results[0].content.trim()}`}
+  }
+ }
+ if(text==='native repeat reminder probe') {
+  call('ls', {path:'.'})
+ }
+ if(typeof text==='string' && text.includes('<system-reminder>') && text.includes('repeating the exact same tool call')) {
+  delta = {content: 'repeat reminder received'}
+ }
  if(typeof text==='string' && text.startsWith('native lookup mcp ')) {
   const tool = text.slice('native lookup mcp '.length)
   if(!results.length) call(tool,{})

@@ -28,3 +28,22 @@ func (r nativeRuntimeSettingsRepo) SaveTurnStepLimit(ctx context.Context, limit 
 		ON CONFLICT(singleton) DO UPDATE SET turn_step_limit=excluded.turn_step_limit`, limit)
 	return err
 }
+
+func (r nativeRuntimeSettingsRepo) LoadPersistentShell(ctx context.Context) (bool, error) {
+	var on int
+	err := r.read.QueryRowContext(ctx, `SELECT persistent_shell FROM native_runtime_settings WHERE singleton=1`).Scan(&on)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return on != 0, err
+}
+
+func (r nativeRuntimeSettingsRepo) SavePersistentShell(ctx context.Context, on bool) error {
+	val := 0
+	if on {
+		val = 1
+	}
+	_, err := r.db.ExecContext(ctx, `INSERT INTO native_runtime_settings (singleton, turn_step_limit, persistent_shell) VALUES (1, 100, ?)
+		ON CONFLICT(singleton) DO UPDATE SET persistent_shell=excluded.persistent_shell`, val)
+	return err
+}

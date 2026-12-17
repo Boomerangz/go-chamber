@@ -13,11 +13,13 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unicode/utf8"
 
 	"github.com/igorzygin/go-chamber/internal/adapters/office"
+	"github.com/igorzygin/go-chamber/internal/app"
 	"github.com/igorzygin/go-chamber/internal/domain"
 	"golang.org/x/sys/unix"
 )
@@ -30,8 +32,13 @@ type Tools struct {
 	StandaloneChat bool
 	// OutputDir keeps the full output of long shell commands; read can open
 	// it, write cannot.
-	OutputDir        string
-	DisableReadImage bool
+	OutputDir          string
+	DisableReadImage   bool
+	Jobs               app.NativeJobStarter
+	SessionID          domain.SessionID
+	UsePersistentShell func(context.Context) (bool, error)
+	shellMu            sync.Mutex
+	persistent         *persistentShell
 }
 
 func (t *Tools) Definitions() []domain.ModelTool {
@@ -40,7 +47,7 @@ func (t *Tools) Definitions() []domain.ModelTool {
 		{Name: "write", Description: "Create or replace a file inside the workspace.", Parameters: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"}},"required":["path","content"],"additionalProperties":false}`)},
 		{Name: "edit", Description: "Replace exactly one occurrence of old_text with new_text. Ambiguous matches are rejected.", Parameters: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"old_text":{"type":"string"},"new_text":{"type":"string"}},"required":["path","old_text","new_text"],"additionalProperties":false}`)},
 		{Name: "apply_patch", Description: "Apply a multi-file or multi-hunk text patch (*** Begin Patch ... *** End Patch). Validates all hunks before writing.", Parameters: json.RawMessage(`{"type":"object","properties":{"input":{"type":"string"},"dry_run":{"type":"boolean"}},"required":["input"],"additionalProperties":false}`)},
-		{Name: "bash", Description: "Run a shell command in the workspace. In read-only mode, commands require a read-only sandbox. Long output keeps its start and end; the note in the middle says where the full output is saved. Timeout defaults to 120 seconds.", Parameters: json.RawMessage(`{"type":"object","properties":{"command":{"type":"string"},"timeout":{"type":"integer","minimum":1,"maximum":600}},"required":["command"],"additionalProperties":false}`)},
+		{Name: "bash", Description: "Run a shell command in the workspace. In read-only mode, commands require a read-only sandbox. Long output keeps its start and end; the note in the middle says where the full output is saved. Timeout defaults to 120 seconds (600 for background:true).", Parameters: json.RawMessage(`{"type":"object","properties":{"command":{"type":"string"},"timeout":{"type":"integer","minimum":1,"maximum":600},"background":{"type":"boolean"}},"required":["command"],"additionalProperties":false}`)},
 	}
 	if !t.DisableReadImage {
 		tools = append(tools, domain.ModelTool{Name: "read_image", Description: "Read a PNG, JPEG, GIF, or WebP image file from the workspace or session read roots so you can inspect it visually.", Parameters: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"}},"required":["path"],"additionalProperties":false}`)})
@@ -270,15 +277,127 @@ func (t *Tools) ExecuteReadOnlyShell(ctx context.Context, call domain.ModelToolC
 
 func (t *Tools) executeShell(ctx context.Context, call domain.ModelToolCall, readOnly bool) (string, error) {
 	var args struct {
-		Command string `json:"command"`
-		Timeout int    `json:"timeout"`
+		Command    string `json:"command"`
+		Timeout    int    `json:"timeout"`
+		Background bool   `json:"background"`
 	}
 	decoder := json.NewDecoder(strings.NewReader(string(call.Arguments)))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&args); err != nil {
 		return "", fmt.Errorf("invalid tool arguments: %w", err)
 	}
-	return t.shell(ctx, args.Command, args.Timeout, readOnly)
+	if args.Background {
+		if readOnly {
+			return "", errors.New("background bash is not supported in read-only mode")
+		}
+		return t.startBackgroundShell(ctx, args.Command, args.Timeout)
+	}
+	if readOnly {
+		_ = t.Close()
+		return t.shell(ctx, args.Command, args.Timeout, true)
+	}
+	if t.UsePersistentShell != nil {
+		use, err := t.UsePersistentShell(ctx)
+		if err != nil {
+			return "", err
+		}
+		if use {
+			return t.runPersistentShell(ctx, args.Command, args.Timeout)
+		}
+		_ = t.Close()
+	}
+	return t.shell(ctx, args.Command, args.Timeout, false)
+}
+
+type jobSinkWriter struct {
+	sink *app.JobSink
+	out  *shellOutput
+}
+
+func (w *jobSinkWriter) Write(p []byte) (int, error) {
+	if w.out != nil {
+		_, _ = w.out.Write(p)
+	}
+	w.sink.Append(string(p))
+	return len(p), nil
+}
+
+func (t *Tools) startBackgroundShell(ctx context.Context, command string, seconds int) (string, error) {
+	if command == "" {
+		return "", errors.New("command required")
+	}
+	if t.Jobs == nil {
+		return "", errors.New("background jobs are unavailable")
+	}
+	if seconds == 0 {
+		seconds = 600
+	}
+	if seconds < 1 || seconds > 600 {
+		return "", errors.New("timeout must be between 1 and 600 seconds")
+	}
+	label := strings.TrimSpace(command)
+	if len(label) > 80 {
+		cut := 80
+		for cut > 0 && !utf8.RuneStart(label[cut]) {
+			cut--
+		}
+		label = label[:cut] + "…"
+	}
+	job, err := t.Jobs.StartJob(ctx, app.JobSpec{
+		Owner: t.SessionID,
+		Kind:  "bash",
+		Label: label,
+		Run: func(jobCtx context.Context, sink *app.JobSink) app.JobOutcome {
+			runCtx, cancel := context.WithTimeout(jobCtx, time.Duration(seconds)*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(runCtx, "/bin/bash", "-c", command)
+			cmd.Dir = t.Cwd
+			if t.StandaloneChat {
+				if cwd, err := filepath.EvalSymlinks(t.Cwd); err == nil {
+					cmd.Env = append(cmd.Environ(), "GIT_CEILING_DIRECTORIES="+filepath.Dir(cwd))
+				}
+			}
+			cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+			cmd.Cancel = func() error {
+				err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+				if errors.Is(err, syscall.ESRCH) {
+					return os.ErrProcessDone
+				}
+				return err
+			}
+			cmd.WaitDelay = time.Second
+			out := shellOutput{dir: t.OutputDir}
+			w := &jobSinkWriter{sink: sink, out: &out}
+			cmd.Stdout = w
+			cmd.Stderr = w
+			runErr := cmd.Run()
+			_ = out.text()
+			if out.path != "" {
+				sink.SetOutputPath(out.path)
+			}
+			if jobCtx.Err() != nil {
+				return app.JobOutcome{Status: domain.JobKilled, Detail: "cancelled"}
+			}
+			if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
+				return app.JobOutcome{Status: domain.JobFailed, Detail: fmt.Sprintf("timeout after %ds", seconds)}
+			}
+			var exitErr interface{ ExitCode() int }
+			if errors.As(runErr, &exitErr) {
+				code := exitErr.ExitCode()
+				return app.JobOutcome{Status: domain.JobFailed, Detail: fmt.Sprintf("exit status %d", code), ExitCode: &code}
+			}
+			if runErr != nil {
+				return app.JobOutcome{Status: domain.JobFailed, Detail: runErr.Error()}
+			}
+			code := 0
+			return app.JobOutcome{Status: domain.JobCompleted, ExitCode: &code}
+		},
+	})
+	if err != nil {
+		return "", err
+	}
+	payload, _ := json.Marshal(map[string]string{"id": job.ID, "status": string(job.Status)})
+	return string(payload) + "\nYou will be notified when it finishes; use job_output/job_kill.", nil
 }
 
 func (t *Tools) shell(ctx context.Context, command string, seconds int, readOnly bool) (string, error) {

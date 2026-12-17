@@ -3,6 +3,7 @@ package nativetools
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/igorzygin/go-chamber/internal/app"
 )
@@ -28,5 +29,36 @@ func (p Provider) Build(_ context.Context, build app.ToolBuild) (app.ToolBinding
 		return nil, errors.New("workspace tools provider returned no tools")
 	}
 	tools.DisableReadImage = !build.ModelSupportsImages
-	return app.LegacyBinding(tools, toolGroups, nil), nil
+	if tools.SessionID == "" {
+		tools.SessionID = build.Request.SessionID
+	}
+	return workspaceBinding{inner: app.LegacyBinding(tools, toolGroups, nil)}, nil
+}
+
+type workspaceBinding struct {
+	inner app.ToolBinding
+}
+
+func (b workspaceBinding) Tools() []app.Tool {
+	tools := b.inner.Tools()
+	for i := range tools {
+		if tools[i].Spec.Name != "bash" {
+			tools[i].Timeout = 60 * time.Second
+		}
+	}
+	return tools
+}
+
+func (b workspaceBinding) Close() error {
+	if closer, ok := b.inner.(interface{ Close() error }); ok {
+		return closer.Close()
+	}
+	return nil
+}
+
+func (b workspaceBinding) ReadOnlyShell() app.NativeReadOnlyShell {
+	if shell, ok := b.inner.(interface{ ReadOnlyShell() app.NativeReadOnlyShell }); ok {
+		return shell.ReadOnlyShell()
+	}
+	return nil
 }

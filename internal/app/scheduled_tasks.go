@@ -85,6 +85,7 @@ type ScheduledTasks struct {
 	queue     *MessageQueue
 	cleanup   ScheduledWorktreeCleanupDriver
 	cleanupMu sync.Mutex
+	opMu      sync.Mutex
 }
 
 func (s *ScheduledTasks) WithMessageQueue(queue *MessageQueue) *ScheduledTasks {
@@ -129,7 +130,17 @@ func (s *ScheduledTasks) List(ctx context.Context) ([]ScheduledTask, error) {
 	return visibleScheduledTasks(tasks), err
 }
 
+func (s *ScheduledTasks) Get(ctx context.Context, id string) (ScheduledTask, error) {
+	return s.repo.GetScheduledTask(ctx, id)
+}
+
 func (s *ScheduledTasks) Save(ctx context.Context, id string, input ScheduledTaskInput) (ScheduledTask, error) {
+	return s.SaveExpected(ctx, id, nil, input)
+}
+
+func (s *ScheduledTasks) SaveExpected(ctx context.Context, id string, expectedRevision *int64, input ScheduledTaskInput) (ScheduledTask, error) {
+	s.opMu.Lock()
+	defer s.opMu.Unlock()
 	input.Name, input.Prompt = strings.TrimSpace(input.Name), strings.TrimSpace(input.Prompt)
 	input.Cwd = strings.TrimSpace(input.Cwd)
 	input.BaseBranch = strings.TrimSpace(input.BaseBranch)
@@ -181,6 +192,9 @@ func (s *ScheduledTasks) Save(ctx context.Context, id string, input ScheduledTas
 		}
 		if previous.Loop != nil {
 			return ScheduledTask{}, errLoopSource
+		}
+		if expectedRevision != nil && previous.Revision != *expectedRevision {
+			return ScheduledTask{}, ErrScheduledTaskChanged
 		}
 		task.Revision = previous.Revision
 	}
@@ -259,12 +273,21 @@ func (in ScheduledTaskInput) validate() error {
 }
 
 func (s *ScheduledTasks) Delete(ctx context.Context, id string) error {
+	return s.DeleteExpected(ctx, id, nil)
+}
+
+func (s *ScheduledTasks) DeleteExpected(ctx context.Context, id string, expectedRevision *int64) error {
+	s.opMu.Lock()
+	defer s.opMu.Unlock()
 	task, err := s.repo.GetScheduledTask(ctx, id)
 	if err != nil {
 		return err
 	}
 	if task.Loop != nil {
 		return errLoopSource
+	}
+	if expectedRevision != nil && task.Revision != *expectedRevision {
+		return ErrScheduledTaskChanged
 	}
 	if err := s.repo.DeleteScheduledTask(ctx, id); err != nil {
 		return err

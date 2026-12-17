@@ -90,7 +90,7 @@ func (s *compactionScript) Stream(_ context.Context, req domain.ModelRequest, _ 
 	s.steps++
 	if s.steps <= s.reads {
 		id := fmt.Sprint(s.steps)
-		return domain.ModelResult{Message: domain.ModelMessage{Text: strings.Repeat("y", s.say), ToolCalls: []domain.ModelToolCall{{ID: id, Name: "write", Arguments: []byte(`{}`)}}}}, nil
+		return domain.ModelResult{Message: domain.ModelMessage{Text: strings.Repeat("y", s.say), ToolCalls: []domain.ModelToolCall{{ID: id, Name: "write", Arguments: fmt.Appendf(nil, `{"step":%d}`, s.steps)}}}}, nil
 	}
 	return domain.ModelResult{Message: domain.ModelMessage{Text: "done"}}, nil
 }

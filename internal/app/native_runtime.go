@@ -33,6 +33,22 @@ type NativeImageExecutor interface {
 	ExecuteImage(ctx context.Context, call domain.ModelToolCall) (string, domain.ModelImage, error)
 }
 
+// NativeToolTimeouts is an optional capability for NativeTools that declare
+// cooperative per-tool timeouts.
+type NativeToolTimeouts interface {
+	ToolTimeout(domain.ModelToolCall) time.Duration
+}
+
+var errToolTimeout = errors.New("tool call timed out")
+
+type nativeToolTimeoutError struct {
+	after time.Duration
+}
+
+func (e nativeToolTimeoutError) Error() string {
+	return fmt.Sprintf("tool call timed out after %dms", e.after.Milliseconds())
+}
+
 const (
 	maxTurnToolImages     = 4
 	maxTurnToolImageBytes = 20 << 20
@@ -50,6 +66,9 @@ type NativeRuntimeConfig struct {
 	Repo              ConversationRepo
 	Instructions      string
 	Cwd               string
+	ChatWorkspace     domain.SessionID
+	Schedules         NativeScheduleService
+	Jobs              *NativeJobs
 	Hooks             *HookRunner
 	ToolPolicy        ToolPolicy
 	Commands          *CommandRegistry
@@ -87,8 +106,12 @@ type NativeRuntime struct {
 	closed            bool
 	turnCancel        context.CancelFunc
 	steering          []steered
+	steerNotify       chan struct{}
 	answers           map[domain.RequestID]chan RequestAnswer
 	grants            map[nativeGrant]bool
+	repeat            repeatGuard
+	turnDirectHuman   bool
+	goalMutated       bool
 	projectReferences string // Built once on the turn goroutine, never stored in history.
 	// measured is what the provider counted for the request over the first
 	// measuredAt messages; compactRetryAt holds off another automatic
@@ -116,7 +139,7 @@ func NewNativeRuntime(cfg NativeRuntimeConfig) *NativeRuntime {
 			}
 		}
 	}
-	return &NativeRuntime{cfg: cfg, events: make(chan domain.Event, 128), ctx: ctx, cancel: cancel, answers: map[domain.RequestID]chan RequestAnswer{}, grants: map[nativeGrant]bool{}}
+	return &NativeRuntime{cfg: cfg, events: make(chan domain.Event, 128), ctx: ctx, cancel: cancel, steerNotify: make(chan struct{}, 1), answers: map[domain.RequestID]chan RequestAnswer{}, grants: map[nativeGrant]bool{}}
 }
 func (r *NativeRuntime) Running() bool               { r.mu.Lock(); defer r.mu.Unlock(); return r.running }
 func (r *NativeRuntime) SessionID() domain.SessionID { return r.cfg.SessionID }
@@ -191,7 +214,7 @@ func (r *NativeRuntime) SendGoal(ctx context.Context, turn domain.TurnID, comman
 // SendBackgroundResult keeps the child counted until the new parent turn is
 // visible on the same event stream.
 func (r *NativeRuntime) SendBackgroundResult(ctx context.Context, turn domain.TurnID, text string, delivered func()) error {
-	return r.send(ctx, turn, text, nil, nativeTurnOptions{onStart: delivered})
+	return r.send(ctx, turn, text, nil, nativeTurnOptions{onStart: delivered, backgroundNotice: true})
 }
 
 func (r *NativeRuntime) TrackBackgroundTask() func() {
@@ -212,8 +235,10 @@ type nativeTurnOptions struct {
 	goal           *GoalCommand
 	goalContext    string
 	reviewResult   chan<- domain.TurnResult
-	autoReview     bool
-	reviewReadOnly bool
+	autoReview       bool
+	reviewReadOnly   bool
+	backgroundNotice bool
+	directHuman      bool
 }
 
 func (r *NativeRuntime) send(ctx context.Context, turn domain.TurnID, text string, images []domain.ModelImage, options nativeTurnOptions) error {
@@ -232,6 +257,7 @@ func (r *NativeRuntime) send(ctx context.Context, turn domain.TurnID, text strin
 	}
 	r.running = true
 	r.acceptingSteer = options.reviewResult == nil
+	options.directHuman = OriginOf(ctx) == "" && !options.autoReview && options.reviewResult == nil && !options.backgroundNotice
 	turnCtx, cancel := context.WithCancel(r.ctx)
 	if model, ok := ctx.Value(nativeTurnModelKey{}).(nativeTurnModel); ok && model.session == r.cfg.SessionID {
 		turnCtx = context.WithValue(turnCtx, nativeTurnModelKey{}, model)
@@ -271,7 +297,10 @@ func (r *NativeRuntime) send(ctx context.Context, turn domain.TurnID, text strin
 
 // steered is input queued for the running turn. Notice, when set, is what
 // the transcript shows for input the user did not type.
-type steered struct{ text, notice string }
+type steered struct {
+	text, notice string
+	directHuman  bool
+}
 
 func (r *NativeRuntime) Steer(ctx context.Context, text string) error {
 	return r.SteerWithNotice(ctx, r.messageWithAttachments(ctx, text, nil), "")
@@ -288,7 +317,13 @@ func (r *NativeRuntime) SteerWithNotice(ctx context.Context, text, notice string
 	if !r.running || !r.acceptingSteer {
 		return errors.New("native turn is not running")
 	}
-	r.steering = append(r.steering, steered{text, notice})
+	r.steering = append(r.steering, steered{text: text, notice: notice, directHuman: notice == "" && OriginOf(ctx) == ""})
+	if r.steerNotify != nil {
+		select {
+		case r.steerNotify <- struct{}{}:
+		default:
+		}
+	}
 	return nil
 }
 func (r *NativeRuntime) Interrupt(context.Context) error {
@@ -424,6 +459,11 @@ func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text st
 	}()
 	settled := (goalCommand && goalPrompt == "") || command.handled
 	pursued := false
+	r.turnDirectHuman = options.directHuman
+	r.goalMutated = false
+	if options.onStart == nil && !options.autoReview && options.reviewResult == nil {
+		r.repeat.Reset()
+	}
 	var turnInstructions string
 	defer func() {
 		r.finishSteering(turn)
@@ -447,9 +487,9 @@ func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text st
 		if ctx.Err() != nil {
 			result.Stopped = true
 		}
-		if goalCommand || pursued {
+		if goalCommand || pursued || r.goalMutated {
 			result.Goal = &domain.GoalTurnResult{}
-			if goal := r.cfg.Conversation.Goal; pursued && goal != nil {
+			if goal := r.cfg.Conversation.Goal; (pursued || r.goalMutated) && goal != nil {
 				result.Goal = &domain.GoalTurnResult{Status: goal.Status, Objective: goal.Objective, Note: goal.Note}
 			}
 		}
@@ -580,6 +620,13 @@ func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text st
 			}
 			stepInstructions = decision.Instructions
 		}
+		if rem := r.todoReminder(); rem != "" {
+			r.notice(turn, rem)
+			r.appendContextMessage(domain.ModelMessage{Role: "user", Text: rem})
+			if err := r.persist(); err != nil {
+				return nativeFailure(err)
+			}
+		}
 		message, usage, err := r.infer(ctx, turn, false, joinText(turnInstructions, stepInstructions))
 		budgetReached := pursuing && r.stopAtGoalBudget(turn, goal)
 		r.measure(usage, len(r.cfg.Conversation.Messages))
@@ -645,11 +692,15 @@ func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text st
 		r.reportContext(ctx)
 		var batchImages []domain.ModelImage
 		var batchImagePaths []string
+		var repeatReminder string
 		for i, call := range message.ToolCalls {
 			if err = ctx.Err(); err != nil {
 				return nativeFailure(err)
 			}
 			output, img, toolErr := r.executeTurnToolStep(ctx, turn, step, call, options)
+			if rem := r.repeat.Observe(call, toolErr); rem != "" {
+				repeatReminder = rem
+			}
 			if toolErr == nil && img.URL != "" {
 				imgBytes := len(img.URL) * 3 / 4
 				switch {
@@ -682,6 +733,13 @@ func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text st
 				Text:   "Image from read_image: " + strings.Join(batchImagePaths, ", "),
 				Images: batchImages,
 			})
+			if err = r.persist(); err != nil {
+				return nativeFailure(err)
+			}
+		}
+		if repeatReminder != "" {
+			r.notice(turn, repeatReminder)
+			r.appendContextMessage(domain.ModelMessage{Role: "user", Text: repeatReminder})
 			if err = r.persist(); err != nil {
 				return nativeFailure(err)
 			}
@@ -926,12 +984,52 @@ func (r *NativeRuntime) executeToolWithImage(ctx context.Context, turn domain.Tu
 		return "", domain.ModelImage{}, err
 	}
 	needsApproval := r.cfg.Tools.NeedsApproval(call)
+	switch call.Name {
+	case todoTool.Name, getGoalTool.Name, scheduleListTool.Name, scheduleViewTool.Name,
+		jobOutputTool.Name, jobListTool.Name, jobKillTool.Name:
+		needsApproval = false
+	case createGoalTool.Name, updateGoalTool.Name, scheduleCreateTool.Name, scheduleEditTool.Name:
+		needsApproval = true
+	}
 	execute := func(ctx context.Context, c domain.ModelToolCall) (string, domain.ModelImage, error) {
-		if imgExec, ok := r.cfg.Tools.(NativeImageExecutor); ok && c.Name == "read_image" {
-			return imgExec.ExecuteImage(ctx, c)
+		execCtx := ctx
+		var cancel context.CancelFunc
+		var timeout time.Duration
+		switch c.Name {
+		case todoTool.Name, getGoalTool.Name, createGoalTool.Name, updateGoalTool.Name,
+			scheduleListTool.Name, scheduleViewTool.Name, scheduleCreateTool.Name, scheduleEditTool.Name,
+			jobListTool.Name, jobKillTool.Name:
+			timeout = 30 * time.Second
+		default:
+			if tp, ok := r.cfg.Tools.(NativeToolTimeouts); ok {
+				timeout = tp.ToolTimeout(c)
+			}
 		}
-		out, execErr := r.cfg.Tools.Execute(ctx, c)
-		return out, domain.ModelImage{}, execErr
+		if timeout > 0 {
+			execCtx, cancel = context.WithTimeoutCause(ctx, timeout, errToolTimeout)
+			defer cancel()
+		}
+		var out string
+		var img domain.ModelImage
+		var execErr error
+		switch {
+		case c.Name == todoTool.Name:
+			out, execErr = r.updateTodos(execCtx, c)
+		case c.Name == getGoalTool.Name || c.Name == createGoalTool.Name || c.Name == updateGoalTool.Name:
+			out, execErr = r.executeGoalTool(execCtx, c)
+		case c.Name == scheduleListTool.Name || c.Name == scheduleViewTool.Name || c.Name == scheduleCreateTool.Name || c.Name == scheduleEditTool.Name:
+			out, execErr = r.executeScheduleTool(execCtx, c)
+		case c.Name == jobOutputTool.Name || c.Name == jobListTool.Name || c.Name == jobKillTool.Name:
+			out, execErr = r.executeJobTool(execCtx, c)
+		case func() bool { _, ok := r.cfg.Tools.(NativeImageExecutor); return ok && c.Name == "read_image" }():
+			out, img, execErr = r.cfg.Tools.(NativeImageExecutor).ExecuteImage(execCtx, c)
+		default:
+			out, execErr = r.cfg.Tools.Execute(execCtx, c)
+		}
+		if timeout > 0 && errors.Is(context.Cause(execCtx), errToolTimeout) && ctx.Err() == nil {
+			return out, domain.ModelImage{}, nativeToolTimeoutError{after: timeout}
+		}
+		return out, img, execErr
 	}
 	if reviewReadOnly || r.cfg.PermissionMode == "read-only" {
 		switch {
@@ -1039,6 +1137,45 @@ func (r *NativeRuntime) definitions() []domain.ModelTool {
 	}
 	if r.cfg.ToolPolicy.Allows("ask_user") {
 		tools = append(tools, askUserTool)
+	}
+	if r.cfg.ToolPolicy.Allows(todoTool.Name) {
+		tools = append(tools, todoTool)
+	}
+	if r.isRootAgent() {
+		if r.cfg.ToolPolicy.Allows(getGoalTool.Name) {
+			tools = append(tools, getGoalTool)
+		}
+		if r.cfg.ToolPolicy.Allows(createGoalTool.Name) {
+			tools = append(tools, createGoalTool)
+		}
+		if r.cfg.ToolPolicy.Allows(updateGoalTool.Name) {
+			tools = append(tools, updateGoalTool)
+		}
+		if r.cfg.Schedules != nil {
+			if r.cfg.ToolPolicy.Allows(scheduleListTool.Name) {
+				tools = append(tools, scheduleListTool)
+			}
+			if r.cfg.ToolPolicy.Allows(scheduleViewTool.Name) {
+				tools = append(tools, scheduleViewTool)
+			}
+			if r.cfg.ToolPolicy.Allows(scheduleCreateTool.Name) {
+				tools = append(tools, scheduleCreateTool)
+			}
+			if r.cfg.ToolPolicy.Allows(scheduleEditTool.Name) {
+				tools = append(tools, scheduleEditTool)
+			}
+		}
+	}
+	if r.cfg.Jobs != nil {
+		if r.cfg.ToolPolicy.Allows(jobOutputTool.Name) {
+			tools = append(tools, jobOutputTool)
+		}
+		if r.cfg.ToolPolicy.Allows(jobListTool.Name) {
+			tools = append(tools, jobListTool)
+		}
+		if r.cfg.ToolPolicy.Allows(jobKillTool.Name) {
+			tools = append(tools, jobKillTool)
+		}
 	}
 	return tools
 }
