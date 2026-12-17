@@ -101,6 +101,7 @@ export type ItemKind =
   | 'error'
   | 'hook'
   | 'decision'
+  | 'context'
 
 export type ItemStatus = 'pending' | 'streaming' | 'completed' | 'failed' | 'stopped'
 
@@ -125,7 +126,8 @@ export interface Item {
   // images are the ids of pictures attached to a user message.
   images?: string[]
   // origin is set when a message or decision did not come from the owner.
-  origin?: 'mcp' | 'auto-review' | 'scheduled'
+  origin?: 'mcp' | 'auto-review' | 'scheduled' | 'session-message'
+  senderId?: string
 }
 
 export interface Delta {
@@ -933,10 +935,42 @@ export interface SearchHit {
   // snippet wraps matches in [[ and ]].
   snippet: string
   matches: number
+  kind?: ItemKind
+  seq?: number
 }
 
 export function searchMessages(query: string): Promise<SearchHit[]> {
   return request<SearchHit[]>(`/api/search?${new URLSearchParams({ q: query })}`)
+}
+
+export interface SessionCandidate {
+  id: string
+  title: string
+  cwd: string
+  agent: AgentKind
+  activeAt: string
+  sameWorkspace: boolean
+  mention: string
+}
+
+export function completeSessions(id: string, query: string): Promise<SessionCandidate[]> {
+  return request<SessionCandidate[]>(`/api/sessions/${encodeURIComponent(id)}/complete/sessions?${new URLSearchParams({ q: query })}`)
+}
+
+export function exportSessionURL(id: string, format: 'zip' | 'md', subagents = true): string {
+  const qs = new URLSearchParams({ format })
+  if (format === 'zip') {
+    qs.set('subagents', subagents ? '1' : '0')
+  }
+  return `/api/sessions/${encodeURIComponent(id)}/export?${qs}`
+}
+
+export async function exportSessionMarkdown(id: string): Promise<string> {
+  const res = await fetch(exportSessionURL(id, 'md'), { credentials: 'same-origin' })
+  if (!res.ok) {
+    throw new Error(`Export failed (${res.status})`)
+  }
+  return res.text()
 }
 
 export interface ModelInfo {

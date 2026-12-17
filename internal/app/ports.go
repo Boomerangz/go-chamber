@@ -227,8 +227,10 @@ type SearchHit struct {
 	SessionID domain.SessionID `json:"sessionId"`
 	ItemID    domain.ItemID    `json:"itemId"`
 	// Snippet is the matching text with matches wrapped in [[ and ]].
-	Snippet string `json:"snippet"`
-	Matches int    `json:"matches"`
+	Snippet string          `json:"snippet"`
+	Matches int             `json:"matches"`
+	Kind    domain.ItemKind `json:"kind,omitempty"`
+	Seq     domain.Seq      `json:"seq,omitempty"`
 }
 
 // MessageSearch finds sessions by the text of their messages.

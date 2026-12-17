@@ -37,6 +37,8 @@ const (
 	// ItemDecision records how the user resolved an agent request; Name is
 	// the request title and Text the deny reason or the chosen answers.
 	ItemDecision ItemKind = "decision"
+	// ItemContext records metadata about injected cross-session context.
+	ItemContext ItemKind = "context"
 )
 
 // Decision is how the user resolved an agent request.
@@ -80,7 +82,7 @@ func (o HookOutcome) Valid() bool { return o == HookSuccess || o == HookBlocked 
 func (k ItemKind) Valid() bool {
 	switch k {
 	case ItemUserMessage, ItemAssistantMessage, ItemReasoning, ItemToolCall,
-		ItemCommand, ItemFileChange, ItemSubagent, ItemPlan, ItemError, ItemHook, ItemDecision:
+		ItemCommand, ItemFileChange, ItemSubagent, ItemPlan, ItemError, ItemHook, ItemDecision, ItemContext:
 		return true
 	}
 	return false
@@ -139,6 +141,8 @@ type Item struct {
 	// Origin is set when a user message or decision came from somewhere
 	// other than the owner's own page.
 	Origin Origin `json:"origin,omitempty"`
+	// SenderID identifies the sending session when Origin == OriginSession.
+	SenderID SessionID `json:"senderId,omitempty"`
 }
 
 // Origin names who wrote a message on the owner's behalf.
@@ -151,6 +155,9 @@ const OriginMCP Origin = "mcp"
 const OriginAutoReview Origin = "auto-review"
 
 const OriginScheduled Origin = "scheduled"
+
+// OriginSession identifies a message sent from another go-chamber session.
+const OriginSession Origin = "session-message"
 
 // LeftByTurn returns, stopped and sorted by id, the open items a turn left
 // unfinished when it ended; work that outlives the turn keeps running.

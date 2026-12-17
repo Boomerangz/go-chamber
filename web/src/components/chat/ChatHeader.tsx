@@ -12,7 +12,7 @@ import PresetSelect from '../models/PresetSelect'
 import EditableTitle from '../title/EditableTitle'
 import PathText from '../ui/PathText'
 import { icon } from '../icon'
-import type { AgentKind, ApprovalReviewer, Session, Worktree } from '../../lib/api'
+import { exportSessionMarkdown, exportSessionURL, type AgentKind, type ApprovalReviewer, type Session, type Worktree } from '../../lib/api'
 import { statusWord, type ShownStatus } from '../../lib/status'
 import { isDangerousMode } from '../../lib/models'
 import { sessionTitle } from '../../lib/sessions'
@@ -279,6 +279,21 @@ export default function ChatHeader({ session, status, unsettled, loading, notFou
                 {forking ? 'Forking…' : 'Fork'}
               </button>
             )}
+            <button
+              type="button"
+              className="btn btn-ghost chat-fork"
+              onClick={() => {
+                void exportSessionMarkdown(session.id)
+                  .then((md) => navigator.clipboard.writeText(md))
+                  .then(() => notify({ kind: 'info', text: 'Copied session Markdown to clipboard' }))
+                  .catch((err: unknown) => notify({ kind: 'error', text: err instanceof Error ? err.message : 'Export failed' }))
+              }}
+            >
+              Copy as Markdown
+            </button>
+            <a href={exportSessionURL(session.id, 'zip')} download className="btn btn-ghost chat-fork">
+              Download ZIP
+            </a>
             {phone && !session.chatWorkspace && <button type="button" className="btn btn-ghost session-changes" onClick={() => {
               if (nativeSheet) document.getElementById(toolsId)?.hidePopover()
               else setOpen(false)

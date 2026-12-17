@@ -182,7 +182,7 @@ func (m *Manager) forkBootstrapFailed(fork *domain.Session, prompt string, cause
 		}
 	}
 	if !recorded {
-		_ = m.recordUserItem(fork, domain.ItemID(m.cfg.NewID()), domain.TurnID(m.cfg.NewID()), "", prompt)
+		_ = m.recordUserItem(fork, domain.ItemID(m.cfg.NewID()), domain.TurnID(m.cfg.NewID()), "", "", prompt)
 	}
 	m.mu.Lock()
 	fork.NoteTurnEnd(m.cfg.Now(), nil)

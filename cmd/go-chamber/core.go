@@ -53,6 +53,10 @@ type core struct {
 	Extensions            *app.Extensions
 	Runtimes              *router.Router
 	Manager               *app.Manager
+	SessionExport         *app.SessionExport
+	SessionSearch         app.SessionSearch
+	SessionRefs           *app.SessionReferences
+	SessionMessages       *app.SessionMessages
 	Worktrees             *app.Worktrees
 	Terminals             *app.Terminals
 }
@@ -278,6 +282,16 @@ func buildCore(ctx context.Context, opts runtimeOptions, terminals *app.Terminal
 	nativeFactory.StartChild = func(ctx context.Context, parent domain.SessionID, req app.NativeChildRequest) (domain.SessionSnapshot, error) {
 		return manager.StartNativeChild(ctx, parent, req, worktrees)
 	}
+	sessionSearch := store.SessionSearch()
+	sessionRefs := app.NewSessionReferences(store.Sessions(), store.LogPages(), events)
+	manager.WithSessionReferences(sessionRefs)
+	sessionExport := app.NewSessionExport(store.Sessions(), store.LogPages(), events, sessionFiles, time.Now)
+	sessionMessages := app.NewSessionMessages(manager, nil, time.Now)
+	nativeFactory.SessionSearch = sessionSearch
+	nativeFactory.SessionReader = store.Sessions()
+	nativeFactory.SessionPages = store.LogPages()
+	nativeFactory.SessionLastSeq = events
+	nativeFactory.SessionMessages = sessionMessages
 
 	c := &core{
 		Version:               version,
@@ -303,6 +317,10 @@ func buildCore(ctx context.Context, opts runtimeOptions, terminals *app.Terminal
 		Extensions:            extensions,
 		Runtimes:              runtimes,
 		Manager:               manager,
+		SessionExport:         sessionExport,
+		SessionSearch:         sessionSearch,
+		SessionRefs:           sessionRefs,
+		SessionMessages:       sessionMessages,
 		Worktrees:             worktrees,
 		Terminals:             terminals,
 	}

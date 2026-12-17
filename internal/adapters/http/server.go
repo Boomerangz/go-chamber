@@ -43,7 +43,12 @@ type Config struct {
 	// Folders lists server directories for the folder picker when non-nil.
 	Folders Folders
 	// Search finds sessions by message text when non-nil.
-	Search MessageSearch
+	Search        MessageSearch
+	SessionSearch app.SessionSearch
+	// Export exports sessions as ZIP or Markdown when non-nil.
+	Export *app.SessionExport
+	// References resolves and lists session reference candidates when non-nil.
+	References *app.SessionReferences
 	// Complete suggests files and commands for the composer when non-nil.
 	Complete Completer
 	// ImagesDir stores images attached to messages when non-empty.
@@ -145,7 +150,10 @@ func NewServer(cfg Config) http.Handler {
 	s.pinRoutes()
 	s.seenRoutes()
 	s.archiveRoutes()
+	s.mux.HandleFunc("GET /api/sessions/{id}/search", s.searchSession)
 	s.fileRoutes()
+	s.exportRoutes()
+	s.referenceRoutes()
 	s.officeRoutes()
 	if cfg.MCP != nil {
 		s.mux.Handle("/api/mcp", cfg.MCP)

@@ -605,6 +605,9 @@ function MessageHits(props: {
                 </span>
                 <span className="session-meta">
                   <span title={session.cwd}>{session.cwd.split('/').filter(Boolean).pop()}</span>
+                  {hit.kind && hit.kind !== 'user_message' && hit.kind !== 'assistant_message' && (
+                    <span className="search-kind-badge">· {hit.kind.replace('_', ' ')}</span>
+                  )}
                   {hit.matches > 1 && <span>· {hit.matches} messages</span>}
                 </span>
               </span>

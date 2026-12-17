@@ -109,6 +109,7 @@ func serve(ctx context.Context, args []string, out io.Writer) error {
 		AllowAutoReviewer: *mcpAutoReview,
 		Events:            c.Events,
 		AllowApprovals:    *mcpApprovals,
+		Search:            c.SessionSearch,
 	})
 	mcp.Watch(ctx)
 	auth := oauth.New(oauth.Config{Tokens: c.Store.OAuthTokens(), Base: *publicURL})
@@ -181,6 +182,9 @@ func serve(ctx context.Context, args []string, out io.Writer) error {
 			Terminals:               terminals,
 			Folders:                 app.NewFolders(app.FoldersConfig{Reader: fsys.Reader{}, Home: c.Home}),
 			Search:                  c.EventLog,
+			SessionSearch:           c.SessionSearch,
+			Export:                  c.SessionExport,
+			References:              c.SessionRefs,
 			ImagesDir:               filepath.Join(c.DataDir, "images"),
 			OfficeDir:               c.OfficeDir,
 			ReadWorkspaceAttachment: fsys.ReadWorkspaceFile,

@@ -133,6 +133,7 @@ var ErrManagerClosed = errors.New("server is shutting down")
 type Manager struct {
 	chatMu sync.Mutex // Serializes chat folder ownership changes.
 	cfg    ManagerConfig
+	refs   *SessionReferences
 
 	mu sync.Mutex
 	// saveMu orders session saves (see save); it is never taken under mu.
@@ -469,8 +470,61 @@ type inputOptions struct {
 	messageID  domain.ItemID
 }
 
+// WithSessionReferences enables resolving @[Title](chamber-session:...) mentions.
+func (m *Manager) WithSessionReferences(r *SessionReferences) *Manager {
+	m.refs = r
+	return m
+}
+
+func (m *Manager) IsAutoReviewed(id domain.SessionID) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.reviewOwners[id] != ""
+}
+
+func (m *Manager) resolveOutbound(ctx context.Context, id domain.SessionID, text string) (string, SessionReferenceContext, error) {
+	cleaned, refs, err := domain.ParseSessionMentions(text)
+	if err != nil {
+		return "", SessionReferenceContext{}, err
+	}
+	if len(refs) == 0 || m.refs == nil {
+		return text, SessionReferenceContext{}, nil
+	}
+	refCtx, err := m.refs.Resolve(ctx, id, refs)
+	if err != nil {
+		return "", SessionReferenceContext{}, err
+	}
+	if refCtx.PromptBlock == "" {
+		return cleaned, refCtx, nil
+	}
+	return cleaned + "\n\n" + refCtx.PromptBlock, refCtx, nil
+}
+
+func (m *Manager) recordContextItem(s *domain.Session, turn domain.TurnID, refCtx SessionReferenceContext) {
+	if len(refCtx.Sources) == 0 {
+		return
+	}
+	item, err := domain.NewItem(domain.ItemID(m.cfg.NewID()), s.ID(), turn, "", domain.ItemContext)
+	if err != nil {
+		return
+	}
+	raw, err := json.Marshal(refCtx.Sources)
+	if err != nil {
+		return
+	}
+	item.Input = raw
+	if err := item.SetStatus(domain.ItemCompleted); err != nil {
+		return
+	}
+	m.cfg.Bus.Publish(domain.Event{SessionID: s.ID(), Type: domain.EventItemUpdated, Item: item})
+}
+
 func (m *Manager) sendInput(ctx context.Context, id domain.SessionID, text string, images []Image, options inputOptions) error {
 	s, err := m.session(ctx, id)
+	if err != nil {
+		return err
+	}
+	outbound, refCtx, err := m.resolveOutbound(ctx, id, text)
 	if err != nil {
 		return err
 	}
@@ -557,9 +611,10 @@ func (m *Manager) sendInput(ctx context.Context, id domain.SessionID, text strin
 	}()
 	m.cfg.Bus.Publish(domain.Event{SessionID: id, Type: domain.EventTurnStarted, Session: &snap})
 	if recordsMessage {
-		if sendErr = m.recordUserItem(s, message, turn, OriginOf(ctx), text, images...); sendErr != nil {
+		if sendErr = m.recordUserItem(s, message, turn, OriginOf(ctx), SenderOf(ctx), text, images...); sendErr != nil {
 			return sendErr
 		}
+		m.recordContextItem(s, turn, refCtx)
 		if options.onRecorded != nil {
 			options.onRecorded()
 		}
@@ -567,7 +622,7 @@ func (m *Manager) sendInput(ctx context.Context, id domain.SessionID, text strin
 	if _, sendErr = m.save(ctx, s); sendErr != nil {
 		return sendErr
 	}
-	send := func() error { return rt.Send(ctx, turn, text) }
+	send := func() error { return rt.Send(ctx, turn, outbound) }
 	switch {
 	case options.autoReview != "":
 		send = func() error {
@@ -599,7 +654,7 @@ func (m *Manager) sendInput(ctx context.Context, id domain.SessionID, text strin
 			if !ok {
 				return ErrImagesUnsupported
 			}
-			return sender.SendImages(ctx, turn, text, images)
+			return sender.SendImages(ctx, turn, outbound, images)
 		}
 	}
 	if sendErr = send(); sendErr != nil {
@@ -609,13 +664,14 @@ func (m *Manager) sendInput(ctx context.Context, id domain.SessionID, text strin
 	return nil
 }
 
-func (m *Manager) recordUserItem(s *domain.Session, id domain.ItemID, turn domain.TurnID, origin domain.Origin, text string, images ...Image) error {
+func (m *Manager) recordUserItem(s *domain.Session, id domain.ItemID, turn domain.TurnID, origin domain.Origin, sender domain.SessionID, text string, images ...Image) error {
 	item, err := domain.NewItem(id, s.ID(), turn, "", domain.ItemUserMessage)
 	if err != nil {
 		return err
 	}
 	item.Text = text
 	item.Origin = origin
+	item.SenderID = sender
 	for _, img := range images {
 		item.Images = append(item.Images, img.ID)
 	}
@@ -643,8 +699,12 @@ func (m *Manager) Steer(ctx context.Context, id domain.SessionID, text string) e
 	if rt == nil || !running {
 		return m.SendMessage(ctx, id, text)
 	}
+	outbound, refCtx, err := m.resolveOutbound(ctx, id, text)
+	if err != nil {
+		return err
+	}
 	// Recorded once the agent took it: input it never got is not said.
-	if err := rt.Steer(ctx, text); err != nil {
+	if err := rt.Steer(ctx, outbound); err != nil {
 		// The turn ended before its end reached us: once it has, the
 		// input goes out as the next message.
 		if errors.Is(err, ErrNoActiveTurn) && m.awaitTurnEnd(ctx, s) {
@@ -653,9 +713,10 @@ func (m *Manager) Steer(ctx context.Context, id domain.SessionID, text string) e
 		return err
 	}
 	message := domain.ItemID(m.cfg.NewID())
-	if err := m.recordUserItem(s, message, "", OriginOf(ctx), text); err != nil {
+	if err := m.recordUserItem(s, message, "", OriginOf(ctx), SenderOf(ctx), text); err != nil {
 		return err
 	}
+	m.recordContextItem(s, "", refCtx)
 	if OriginOf(ctx) != "" {
 		return nil
 	}

@@ -9,11 +9,25 @@ import { officeFileURLs } from '../../lib/inline-office-files'
 import { LoadingLine } from '../ui/Loading'
 import PathText from '../ui/PathText'
 import { fetchFile, fileKind, fileLine, filePath, fileUrl, langOf, PREVIEW_LIMIT, SessionFiles, type FetchedFile } from '../../lib/files'
+import { decodeSessionRefURI } from '../../lib/session-refs'
 import { useLayoutStore } from '../../stores/layout'
+import { useSessionStore } from '../../stores/session'
 import Markdown from './Markdown'
 
 export function MdLink({ href, children }: { href?: string; children?: ReactNode }) {
   const sessionId = useContext(SessionFiles)
+  const targetSession = href ? decodeSessionRefURI(href) : null
+  if (targetSession) {
+    return (
+      <button
+        type="button"
+        className="file-link session-ref-chip"
+        onClick={() => void useSessionStore.getState().selectSession(targetSession)}
+      >
+        {children}
+      </button>
+    )
+  }
   const path = filePath(href)
   const [open, setOpen] = useState(false)
   if (!sessionId || !path) {

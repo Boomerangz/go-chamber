@@ -20,3 +20,16 @@ func OriginOf(ctx context.Context) domain.Origin {
 	o, _ := ctx.Value(originKey{}).(domain.Origin)
 	return o
 }
+
+type senderKey struct{}
+
+// WithSender attaches the sending session ID for cross-session messages.
+func WithSender(ctx context.Context, id domain.SessionID) context.Context {
+	return context.WithValue(ctx, senderKey{}, id)
+}
+
+// SenderOf returns the sending session ID attached by WithSender, if any.
+func SenderOf(ctx context.Context) domain.SessionID {
+	id, _ := ctx.Value(senderKey{}).(domain.SessionID)
+	return id
+}

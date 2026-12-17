@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
 import type { EditorView } from 'prosemirror-view'
-import type { AgentKind } from '../../lib/api'
+import { completeSessions, type AgentKind } from '../../lib/api'
 import { applyCompletion, completeFiles, filterCommands, findToken, listCommands, type Token } from '../../lib/complete'
 import { failedTo } from '../../lib/failed'
 import { fileKind } from '../../lib/files'
@@ -149,9 +149,19 @@ export default function ComposerInput({ sessionId, agent, value, onChange, onSub
     let cancelled = false
     const load = (): Promise<Option[]> =>
       kind === 'file'
-        ? completeFiles(sessionId, query ?? '').then((files) =>
-            files.map((f) => ({ key: f.path, label: f.path, insert: '@' + f.path, dir: !!f.dir })),
-          )
+        ? Promise.all([
+            completeFiles(sessionId, query ?? ''),
+            completeSessions(sessionId, query ?? '').catch(() => []),
+          ]).then(([files, sessions]) => [
+            ...files.map((f) => ({ key: f.path, label: f.path, insert: '@' + f.path, dir: !!f.dir })),
+            ...sessions.map((s) => ({
+              key: 'session:' + s.id,
+              label: '@' + s.title,
+              detail: s.cwd,
+              insert: s.mention,
+              dir: false,
+            })),
+          ])
         : listCommands(sessionId).then((cmds) =>
             filterCommands(cmds, query ?? '').map((c) => ({
               key: c.name,

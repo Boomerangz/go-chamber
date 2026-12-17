@@ -47,6 +47,8 @@ type Config struct {
 	Sessions Sessions
 	// Worktrees enables sessions in new worktrees and diffs when non-nil.
 	Worktrees Worktrees
+	// Search enables search_sessions and search_session tools when non-nil.
+	Search app.SessionSearch
 	// Commands is exposed only when AllowCommands is true. It executes on the server host.
 	Commands      app.CommandRunner
 	AllowCommands bool
@@ -82,7 +84,7 @@ const instructions = `Drive go-chamber agent sessions (Claude, Codex, OpenCode).
 Loop: start_session or list_sessions -> send_message -> wait with the since_seq it returned.
 While wait says "running", call wait again with the seq it returned.
 On "needs_answer", call answer_request, then wait again.
-read_session and get_diff show what the session did.`
+read_session, get_diff, search_sessions, and search_session inspect what sessions did.`
 
 func New(cfg Config) *Server {
 	if cfg.MaxWait == 0 {
@@ -105,6 +107,9 @@ func New(cfg Config) *Server {
 		UnsubscribeHandler: func(context.Context, *sdk.UnsubscribeRequest) error { return nil },
 	})
 	s.tools()
+	if s.cfg.Search != nil {
+		s.searchTools()
+	}
 	s.resources()
 	return s
 }

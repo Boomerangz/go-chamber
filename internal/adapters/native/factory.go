@@ -47,7 +47,12 @@ type Factory struct {
 	GoalAuditor string
 	// Extensions optionally supplies the tool registry, hooks, commands and
 	// presets; nil keeps the legacy Tools callback path.
-	Extensions *app.Extensions
+	Extensions      *app.Extensions
+	SessionSearch   app.SessionSearch
+	SessionReader   app.SessionSnapshotReader
+	SessionPages    app.SessionLogPageReader
+	SessionLastSeq  app.SessionLastSeqReader
+	SessionMessages *app.SessionMessages
 	mu         sync.Mutex
 	caches     map[string]*app.ModelCache
 	runtimes   map[string]*app.NativeRuntime
@@ -334,6 +339,17 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 				return nil, err
 			}
 			return f.ProjectKnowledge.Pins(ctx, scope, req.SessionID)
+		}
+	}
+	if f.SessionSearch != nil || (f.SessionPages != nil && f.SessionLastSeq != nil) || f.SessionMessages != nil {
+		finalTools = &sessionTools{
+			base:     finalTools,
+			session:  req.SessionID,
+			search:   f.SessionSearch,
+			sessions: f.SessionReader,
+			pages:    f.SessionPages,
+			lastSeq:  f.SessionLastSeq,
+			messages: f.SessionMessages,
 		}
 	}
 	pending := conversation.PendingPrompt

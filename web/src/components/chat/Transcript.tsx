@@ -185,6 +185,8 @@ function ItemView({ node, onStopTask, onRetry, onEdit, onHandoff, onSaveNote }: 
       return <HookView item={item} />
     case 'decision':
       return <DecisionView item={item} />
+    case 'context':
+      return <ContextView item={item} />
     case 'subagent':
       return <SubagentView node={node} onStopTask={onStopTask} />
     default: {
@@ -474,10 +476,58 @@ function DecisionView({ item }: { item: Item }) {
   )
 }
 
+function ContextView({ item }: { item: Item }) {
+  const sources = Array.isArray(item.input)
+    ? (item.input as Array<{ sessionId?: string; label?: string; capturedThroughSeq?: number; truncated?: boolean }>)
+    : []
+  if (sources.length === 0) return null
+  return (
+    <details className="item-context">
+      <summary>
+        Context from {sources.length} {sources.length === 1 ? 'session' : 'sessions'}
+      </summary>
+      <ul className="item-context-list">
+        {sources.map((src, i) => (
+          <li key={src.sessionId ?? i}>
+            {src.sessionId ? (
+              <button
+                type="button"
+                className="file-link session-ref-chip"
+                onClick={() => void useSessionStore.getState().selectSession(src.sessionId!)}
+              >
+                {src.label || src.sessionId}
+              </button>
+            ) : (
+              <span>{src.label || 'Unknown session'}</span>
+            )}
+            {src.truncated ? ' (truncated)' : ''}
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}
+
 // OriginTag marks what another agent wrote or decided in the owner's place.
 function OriginTag({ item }: { item: Item }) {
   if (item.origin === 'mcp') return <span className="origin-tag">via MCP</span>
   if (item.origin === 'scheduled') return <span className="origin-tag">Scheduled</span>
+  if (item.origin === 'session-message') {
+    return (
+      <span className="origin-tag">
+        from session{' '}
+        {item.senderId && (
+          <button
+            type="button"
+            className="file-link session-ref-chip"
+            onClick={() => void useSessionStore.getState().selectSession(item.senderId!)}
+          >
+            @{item.senderId}
+          </button>
+        )}
+      </span>
+    )
+  }
   return item.origin === 'auto-review' ? <span className="origin-tag">Auto-review</span> : null
 }
 

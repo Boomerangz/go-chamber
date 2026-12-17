@@ -14,7 +14,10 @@ import { pathBreaks } from '../../lib/path'
 import './Markdown.css'
 
 const urlTransform: UrlTransform = (url, key, node) => {
-  if (key === 'href' && node.tagName === 'a' && url.startsWith('file://') && filePath(url) !== null) return url
+  if (key === 'href' && node.tagName === 'a') {
+    if (url.startsWith('file://') && filePath(url) !== null) return url
+    if (url.startsWith('chamber-session:')) return url
+  }
   return defaultUrlTransform(url)
 }
 
