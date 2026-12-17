@@ -8,7 +8,7 @@ import { downloadText } from '../../lib/download'
 import { officeFileURLs } from '../../lib/inline-office-files'
 import { LoadingLine } from '../ui/Loading'
 import PathText from '../ui/PathText'
-import { fetchFile, fileKind, fileLine, filePath, fileUrl, langOf, PREVIEW_LIMIT, SessionFiles, type FetchedFile } from '../../lib/files'
+import { fetchFile, fileKind, fileLine, filePath, fileUrl, langOf, PREVIEW_LIMIT, previewUrl, SessionFiles, type FetchedFile } from '../../lib/files'
 import { decodeSessionRefURI } from '../../lib/session-refs'
 import { useLayoutStore } from '../../stores/layout'
 import { useSessionStore } from '../../stores/session'
@@ -144,9 +144,10 @@ export function FileViewer({
   }, [opener, restoreFocus])
   useBackStep(onClose)
   useEffect(() => {
-    if (kind === 'image' || snapshot !== undefined) return
+    if (kind === 'image' || kind === 'html' || kind === 'pdf' || snapshot !== undefined) return
     let live = true
-    const loading = previewURL ? fetchFile(sessionId, path, previewURL) : fetchFile(sessionId, path)
+    const url = kind === 'office' && !previewURL ? previewUrl(sessionId, path, true) : previewURL
+    const loading = url ? fetchFile(sessionId, path, url) : fetchFile(sessionId, path)
     loading.then(
       (l) => live && setLoaded(l),
       (err: unknown) => live && setLoaded({ error: err instanceof Error ? err.message : "Couldn't load the file" }),
@@ -198,6 +199,10 @@ export function FileViewer({
       <div className="file-viewer-body">
         {kind === 'image' ? (
           <ImageView src={uploaded ?? fileUrl(sessionId, path)} alt={label} />
+        ) : kind === 'html' ? (
+          <iframe className="file-viewer-frame" title={label} sandbox="" src={previewUrl(sessionId, path)} style={{ width: '100%', height: '70vh', border: 0 }} />
+        ) : kind === 'pdf' ? (
+          <iframe className="file-viewer-frame" title={label} loading="lazy" src={previewUrl(sessionId, path)} style={{ width: '100%', height: '70vh', border: 0 }} />
         ) : !loaded ? (
           <LoadingLine>loading file…</LoadingLine>
         ) : 'error' in loaded ? (

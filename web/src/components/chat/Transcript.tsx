@@ -1,6 +1,9 @@
 import { Fragment, memo, useId, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { motion } from 'motion/react'
-import { ArrowUpRight, MoreHorizontal, FilePen, ListTree, Terminal, Webhook, Workflow, Wrench } from 'lucide-react'
+import { ArrowUpRight, MoreHorizontal, FilePen, ListTree, Terminal, ThumbsDown, ThumbsUp, Webhook, Workflow, Wrench } from 'lucide-react'
+import FeedbackDialog from '../feedback/FeedbackDialog'
+import { useFeedbackStore } from '../../stores/feedback'
+import { notify } from '../../stores/notices'
 import { icon } from '../icon'
 import Markdown from '../markdown/Markdown'
 import CopyButton from '../markdown/CopyButton'
@@ -387,14 +390,67 @@ function AssistantMessage({ item, onHandoff, onSaveNote }: { item: Item; onHando
   const streaming = live(item)
   const text = item.text ?? ''
   const [actions, tap] = useTapActions()
+  const [fbDialog, setFbDialog] = useState<'up' | 'down' | null>(null)
+  const feedback = useFeedbackStore((s) => s.bySession[item.sessionId]?.messages[item.id])
+  const removeMessageFeedback = useFeedbackStore((s) => s.removeMessage)
   const actionsId = useId()
   const trigger = useRef<HTMLButtonElement>(null)
   const popover = useRef<HTMLDivElement>(null)
   const available = !item.parentItemId && (onHandoff || onSaveNote)
+  const canRate = !streaming && item.status === 'completed' && !item.parentItemId && !!text.trim()
   return (
     <div className={`item assistant${available ? ' has-reply-actions' : ''}${streaming ? ' streaming' : ''}${actions ? ' actions-shown' : ''}`} onClick={tap}>
       <Markdown text={text} />
       {!streaming && text.trim() && <CopyButton text={text} label="Copy reply" iconOnly className="msg-copy" />}
+      {canRate && (
+        <span className="msg-feedback" style={{ display: 'inline-flex', gap: '2px', marginLeft: '4px' }}>
+          <button
+            type="button"
+            className="btn btn-ghost btn-icon"
+            aria-label="Like answer"
+            aria-pressed={feedback?.rating === 'up'}
+            title={feedback?.rating === 'up' && feedback.note ? feedback.note : 'Like answer'}
+            onClick={() => {
+              if (feedback?.rating === 'up') {
+                void removeMessageFeedback(item.sessionId, item.id).catch((err: unknown) =>
+                  notify({ kind: 'error', text: err instanceof Error ? err.message : 'Failed to remove feedback' }),
+                )
+              } else {
+                setFbDialog('up')
+              }
+            }}
+          >
+            <ThumbsUp {...icon(14)} />
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-icon"
+            aria-label="Dislike answer"
+            aria-pressed={feedback?.rating === 'down'}
+            title={feedback?.rating === 'down' && feedback.note ? feedback.note : 'Dislike answer'}
+            onClick={() => {
+              if (feedback?.rating === 'down') {
+                void removeMessageFeedback(item.sessionId, item.id).catch((err: unknown) =>
+                  notify({ kind: 'error', text: err instanceof Error ? err.message : 'Failed to remove feedback' }),
+                )
+              } else {
+                setFbDialog('down')
+              }
+            }}
+          >
+            <ThumbsDown {...icon(14)} />
+          </button>
+        </span>
+      )}
+      {fbDialog && (
+        <FeedbackDialog
+          sessionId={item.sessionId}
+          itemId={item.id}
+          initialRating={fbDialog}
+          initialNote={feedback?.note ?? ''}
+          onClose={() => setFbDialog(null)}
+        />
+      )}
       {available && item.status === 'completed' && text.trim() && <>
         <button ref={trigger} type="button" className="btn btn-ghost btn-icon reply-more" popoverTarget={actionsId}
           aria-label="Reply actions" title="Reply actions"><MoreHorizontal {...icon(16)} /></button>

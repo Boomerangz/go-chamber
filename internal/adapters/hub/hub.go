@@ -79,6 +79,9 @@ func (h *Hub) fail(err error) {
 func (h *Hub) Publish(ev domain.Event) domain.Event {
 	// The publisher may keep mutating its item; stored and sent copies must not change.
 	ev = domain.DetachItems([]domain.Event{ev})[0]
+	if ev.At.IsZero() {
+		ev.At = time.Now().UTC()
+	}
 	if ev.Request != nil {
 		req := *ev.Request
 		ev.Request = &req

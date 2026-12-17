@@ -7,7 +7,7 @@ import { useSessionStore } from './session'
 export type Mode = 'agents' | 'terminal' | 'diagnostics' | 'server'
 
 // Dock is the side panel next to the chat; null when collapsed to its rail.
-export type Dock = 'terminal' | 'changes' | 'context' | null
+export type Dock = 'terminal' | 'changes' | 'context' | 'files' | 'trajectory' | null
 export type DockTab = Exclude<Dock, null>
 
 // Widths the owner can drag a dock and the sidebar to, in pixels.
@@ -51,7 +51,7 @@ interface LayoutStore extends Layout {
 }
 
 const KEY = 'gc.layout'
-const tabs: DockTab[] = ['terminal', 'changes', 'context']
+const tabs: DockTab[] = ['terminal', 'changes', 'context', 'files', 'trajectory']
 
 function validDock(tab: unknown): tab is DockTab {
   return tabs.some((known) => known === tab)

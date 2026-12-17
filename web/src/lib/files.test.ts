@@ -82,13 +82,15 @@ describe('files', () => {
     expect(fileKind('notes.txt')).toBe('text')
     expect(fileKind('main.go')).toBe('text')
     expect(fileKind('icon.svg')).toBe('download')
-    expect(fileKind('report.pdf')).toBe('download')
+    expect(fileKind('report.pdf')).toBe('pdf')
+    expect(fileKind('index.html')).toBe('html')
+    expect(fileKind('deck.pptx')).toBe('office')
     expect(fileKind('dist/app.tar.gz')).toBe('download')
     expect(fileKind('docs/intro.mdx')).toBe('markdown')
   })
 
   it('previews config files and web sources instead of downloading them', () => {
-    for (const path of ['Makefile', 'src/Dockerfile', '.gitignore', '.env.example', 'page.html', 'a.scss', 'App.vue', 'schema.graphql', 'tsconfig.jsonc', 'LICENSE', 'go.sum']) {
+    for (const path of ['Makefile', 'src/Dockerfile', '.gitignore', '.env.example', 'a.scss', 'App.vue', 'schema.graphql', 'tsconfig.jsonc', 'LICENSE', 'go.sum']) {
       expect(fileKind(path), path).toBe('text')
     }
   })

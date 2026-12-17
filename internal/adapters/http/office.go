@@ -22,6 +22,7 @@ func (s *server) officeRoutes() {
 	s.mux.HandleFunc("POST /api/sessions/{id}/office", s.attachOffice)
 	s.mux.HandleFunc("GET /api/sessions/{id}/office/{document}", s.downloadOffice)
 	s.mux.HandleFunc("GET /api/sessions/{id}/office/{document}/text", s.previewOffice)
+	s.mux.HandleFunc("GET /api/sessions/{id}/office/{document}/pdf", s.previewOfficePDF)
 }
 
 func (s *server) attachOffice(w http.ResponseWriter, r *http.Request) {
@@ -140,4 +141,29 @@ func (s *server) previewOffice(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	_, _ = io.WriteString(w, text)
+}
+
+func (s *server) previewOfficePDF(w http.ResponseWriter, r *http.Request) {
+	if s.cfg.Office == nil || !s.cfg.Office.Available() {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{
+			"code":  "office_unavailable",
+			"error": "LibreOffice preview engine is unavailable",
+		})
+		return
+	}
+	data, ok := s.readOffice(w, r)
+	if !ok {
+		return
+	}
+	ext := filepath.Ext(r.PathValue("document"))
+	pdfBytes, err := s.cfg.Office.PDF(r.Context(), sessionID(r), data, ext)
+	if err != nil {
+		s.failOffice(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", "inline")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(pdfBytes)
 }

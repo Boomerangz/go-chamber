@@ -1805,3 +1805,130 @@ export function importHistory(agent: AgentKind, nativeId: string): Promise<Sessi
 export function setPinned(id: string, pinned: boolean): Promise<Session> {
   return request<Session>(`/api/sessions/${encodeURIComponent(id)}/pin`, json({ pinned }))
 }
+
+export interface WorkspaceEntry {
+  name: string
+  path: string
+  kind: 'dir' | 'file' | 'other'
+  size?: number
+  modifiedAt?: string
+  preview?: 'markdown' | 'code' | 'image' | 'pdf' | 'html' | 'office' | 'binary'
+}
+
+export interface WorkspaceList {
+  path: string
+  entries: WorkspaceEntry[]
+  truncated: boolean
+}
+
+export function listWorkspaceFiles(id: string, path = '', hidden = false): Promise<WorkspaceList> {
+  const qs = new URLSearchParams()
+  if (path) qs.set('path', path)
+  if (hidden) qs.set('hidden', '1')
+  const suffix = qs.toString()
+  return request<WorkspaceList>(`/api/sessions/${encodeURIComponent(id)}/files${suffix ? '?' + suffix : ''}`)
+}
+
+export interface TrajectoryUsage {
+  inputTokens?: number
+  outputTokens?: number
+  totalTokens?: number
+  costUsd?: number
+  source?: string
+  reported: boolean
+}
+
+export interface TrajectoryRecord {
+  id: string
+  kind: string
+  name?: string
+  status?: string
+  parentId?: string
+  agentId?: string
+  startedAt?: string
+  endedAt?: string
+  durationMs?: number
+  ttftMs?: number
+  waitedMs?: number
+  input?: string
+  inputTruncated?: boolean
+  output?: string
+  outputTruncated?: boolean
+  outputBytes?: number
+  exitCode?: number
+  path?: string
+  diff?: string
+  diffTruncated?: boolean
+}
+
+export interface TrajectoryTurn {
+  key: string
+  number: number
+  startedAt?: string
+  endedAt?: string
+  durationMs?: number
+  status: string
+  result?: { isError?: boolean; stopped?: boolean; error?: string; interruptionReason?: string }
+  usage: TrajectoryUsage
+  records: TrajectoryRecord[]
+  truncated?: boolean
+}
+
+export interface TrajectoryPage {
+  turns: TrajectoryTurn[]
+  before: number
+  hasMore: boolean
+  lastSeq: number
+}
+
+export function getTrajectory(id: string, before?: number, limit = 5): Promise<TrajectoryPage> {
+  const qs = new URLSearchParams({ limit: String(limit) })
+  if (before && before > 0) qs.set('before', String(before))
+  return request<TrajectoryPage>(`/api/sessions/${encodeURIComponent(id)}/trajectory?${qs}`)
+}
+
+export type FeedbackRating = '' | 'up' | 'down'
+
+export interface FeedbackEntry {
+  target: 'message' | 'session'
+  itemId?: string
+  rating?: FeedbackRating
+  note?: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface FeedbackBundle {
+  messages: FeedbackEntry[]
+  session?: FeedbackEntry
+}
+
+export function getFeedback(id: string): Promise<FeedbackBundle> {
+  return request<FeedbackBundle>(`/api/sessions/${encodeURIComponent(id)}/feedback`)
+}
+
+export function putMessageFeedback(id: string, itemId: string, rating: 'up' | 'down', note = ''): Promise<FeedbackEntry> {
+  return request<FeedbackEntry>(`/api/sessions/${encodeURIComponent(id)}/feedback/messages/${encodeURIComponent(itemId)}`, {
+    method: 'PUT',
+    body: JSON.stringify({ rating, note }),
+  })
+}
+
+export function deleteMessageFeedback(id: string, itemId: string): Promise<void> {
+  return request<void>(`/api/sessions/${encodeURIComponent(id)}/feedback/messages/${encodeURIComponent(itemId)}`, {
+    method: 'DELETE',
+  })
+}
+
+export function putSessionFeedback(id: string, rating: FeedbackRating, note = ''): Promise<FeedbackEntry> {
+  return request<FeedbackEntry>(`/api/sessions/${encodeURIComponent(id)}/feedback`, {
+    method: 'PUT',
+    body: JSON.stringify({ rating, note }),
+  })
+}
+
+export function deleteSessionFeedback(id: string): Promise<void> {
+  return request<void>(`/api/sessions/${encodeURIComponent(id)}/feedback`, {
+    method: 'DELETE',
+  })
+}

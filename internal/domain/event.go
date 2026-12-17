@@ -3,6 +3,7 @@ package domain
 import (
 	"fmt"
 	"strings"
+	"time"
 )
 
 // Seq is a monotonic per-session event sequence number used for replay.
@@ -50,6 +51,7 @@ type Event struct {
 	Seq             Seq               `json:"seq"`
 	SessionID       SessionID         `json:"sessionId"`
 	Type            EventType         `json:"type"`
+	At              time.Time         `json:"at,omitzero"`
 	Session         *SessionSnapshot  `json:"session,omitempty"`
 	Item            *Item             `json:"item,omitempty"`
 	Delta           *Delta            `json:"delta,omitempty"`

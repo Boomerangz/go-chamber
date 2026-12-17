@@ -1209,3 +1209,11 @@ provider:model` задаёт отдельную (обычно более деш�
 `active`, но ходов не начинает, поэтому остановка хода явно ставит её на паузу.
 Лимита продолжений и аудита у Codex нет; бюджет нельзя снять, только увеличить.
 Эфемерные треды целей не поддерживают.
+
+
+## Documents, Trajectory & Feedback
+
+- **Workspace Browser & Safe Previews**: `GET /api/sessions/{id}/files` and `GET /api/sessions/{id}/preview` serve one-level workspace listings, sandboxed HTML (`sandbox=""`), inline PDF, and Office PDF previews via `os.OpenRoot`.
+- **Optional LibreOffice (`soffice`)**: When `GO_CHAMBER_SOFFICE` or `soffice`/`libreoffice` on `PATH` is available, `go-chamber` renders Office documents to PDF (cached in `data/office-cache/<session>/`) and exposes `document_convert` and `document_recalculate` to Native sessions (writing artifacts to `data/outputs/<session>/documents/`). When unavailable, OOXML/ODF files fall back to extracted text (`?as=text`).
+- **Trajectory Inspector**: `GET /api/sessions/{id}/trajectory` paginates turn-by-turn execution records, timings (`Event.At`), and reported usage.
+- **Feedback**: `GET/PUT/DELETE /api/sessions/{id}/feedback` stores message and session ratings/notes in SQLite (`feedback` table), isolated from model context and included in session exports.

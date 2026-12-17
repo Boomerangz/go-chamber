@@ -1,10 +1,12 @@
 import { restoreDialogFocus } from '../../lib/dialogFocus'
 import { useCapabilities } from '../../lib/clis'
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Copy, MoreHorizontal, ShieldOff, X } from 'lucide-react'
 import AgentAvatar from '../AgentAvatar'
 import ForkDialog from './ForkDialog'
 import NativeDelegateDialog from './NativeDelegateDialog'
+import FeedbackDialog from '../feedback/FeedbackDialog'
+import { useFeedbackStore } from '../../stores/feedback'
 import { ContextGauge } from './NativeContext'
 import ModelPicker from '../models/ModelPicker'
 import PermissionModeSelect from '../models/PermissionModeSelect'
@@ -163,10 +165,18 @@ export default function ChatHeader({ session, status, unsettled, loading, notFou
   const nativeSheet = phone && session?.agent === 'native'
   const toolsId = useId()
   const [forkOpen, setForkOpen] = useState(false)
+  const [feedbackOpen, setFeedbackOpen] = useState(false)
   const [delegating, setDelegating] = useState<string | null>(null)
+  const sessionFeedback = useFeedbackStore((s) => (session ? s.bySession[session.id]?.session : undefined))
+  useEffect(() => {
+    if (session?.id) {
+      void useFeedbackStore.getState().load(session.id)
+    }
+  }, [session?.id])
   const dialogOpener = useRef<HTMLButtonElement>(null)
   const closeSessionDialog = () => {
     setForkOpen(false)
+    setFeedbackOpen(false)
     setDelegating(null)
     restoreDialogFocus(dialogOpener.current)
   }
@@ -294,6 +304,31 @@ export default function ChatHeader({ session, status, unsettled, loading, notFou
             <a href={exportSessionURL(session.id, 'zip')} download className="btn btn-ghost chat-fork">
               Download ZIP
             </a>
+            <button
+              type="button"
+              className="btn btn-ghost chat-fork"
+              aria-haspopup="dialog"
+              onClick={(event) => {
+                dialogOpener.current = event.currentTarget
+                setFeedbackOpen(true)
+              }}
+            >
+              {sessionFeedback ? 'Feedback (saved)' : 'Feedback…'}
+            </button>
+            {phone && (
+              <>
+                <button type="button" className="btn btn-ghost session-changes" onClick={() => {
+                  if (nativeSheet) document.getElementById(toolsId)?.hidePopover()
+                  else setOpen(false)
+                  useSessionStore.getState().setPane('files')
+                }}>Files</button>
+                <button type="button" className="btn btn-ghost session-changes" onClick={() => {
+                  if (nativeSheet) document.getElementById(toolsId)?.hidePopover()
+                  else setOpen(false)
+                  useSessionStore.getState().setPane('trajectory')
+                }}>Trajectory</button>
+              </>
+            )}
             {phone && !session.chatWorkspace && <button type="button" className="btn btn-ghost session-changes" onClick={() => {
               if (nativeSheet) document.getElementById(toolsId)?.hidePopover()
               else setOpen(false)
@@ -303,6 +338,14 @@ export default function ChatHeader({ session, status, unsettled, loading, notFou
         )}
       </div>
       {session && forkOpen && <ForkDialog key={session.id} session={session} onFork={onFork} onClose={closeSessionDialog} />}
+      {session && feedbackOpen && (
+        <FeedbackDialog
+          sessionId={session.id}
+          initialRating={sessionFeedback?.rating ?? ''}
+          initialNote={sessionFeedback?.note ?? ''}
+          onClose={closeSessionDialog}
+        />
+      )}
       {session && delegating === session.id && <NativeDelegateDialog session={session} onClose={closeSessionDialog} />}
     </header>
   )

@@ -32,6 +32,7 @@ type SessionLogHeader struct {
 	ExportedAt time.Time              `json:"exportedAt"`
 	EventCount int                    `json:"eventCount"`
 	Session    domain.SessionSnapshot `json:"session"`
+	Feedback   []domain.FeedbackEntry `json:"feedback,omitempty"`
 }
 
 type SessionLog struct {
@@ -40,7 +41,7 @@ type SessionLog struct {
 }
 
 // EncodeSessionLog writes a canonical v1 JSONL session log to w.
-func EncodeSessionLog(w io.Writer, snap domain.SessionSnapshot, events []domain.Event, exportedAt time.Time) error {
+func EncodeSessionLog(w io.Writer, snap domain.SessionSnapshot, events []domain.Event, exportedAt time.Time, feedback ...domain.FeedbackEntry) error {
 	hdr := SessionLogHeader{
 		Type:       "session",
 		Format:     SessionLogFormat,
@@ -48,6 +49,7 @@ func EncodeSessionLog(w io.Writer, snap domain.SessionSnapshot, events []domain.
 		ExportedAt: exportedAt.UTC(),
 		EventCount: len(events),
 		Session:    snap,
+		Feedback:   feedback,
 	}
 	if err := writeJSONLine(w, hdr); err != nil {
 		return err

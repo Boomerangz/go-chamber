@@ -6,6 +6,8 @@ import { refreshRTCEnabled, setRTCEnabled } from './lib/transport'
 import { useCLIs } from './lib/clis'
 import DiffPanel from './components/changes/DiffPanel'
 import { ContextPanel } from './components/chat/NativeContext'
+import FilesPanel from './components/files/FilesPanel'
+import TrajectoryPanel from './components/trajectory/TrajectoryPanel'
 import Chat from './components/chat/Chat'
 import EmptyChat from './components/chat/EmptyChat'
 import RequestTray from './components/requests/RequestTray'
@@ -173,6 +175,10 @@ export default function App() {
                     <DiffPanel key={activeId} sessionId={activeId} />
                   ) : dock === 'context' ? (
                     <ContextPanel />
+                  ) : dock === 'files' && activeId ? (
+                    <FilesPanel key={activeId} sessionId={activeId} cwd={useSessionStore.getState().sessions.find((s) => s.id === activeId)?.cwd ?? ''} />
+                  ) : dock === 'trajectory' && activeId ? (
+                    <TrajectoryPanel key={activeId} sessionId={activeId} sessionStatus={useSessionStore.getState().sessions.find((s) => s.id === activeId)?.status} />
                   ) : (
                     <Suspense fallback={<LoadingLine>loading terminals…</LoadingLine>}><TerminalPanel sessionId={activeId} /></Suspense>
                   )}
@@ -182,6 +188,8 @@ export default function App() {
             <div className="requests-pane">{pane === 'requests' && <RequestTray />}</div>
             <div className="changes-pane">{pane === 'changes' && <DiffPanel key={activeId} sessionId={activeId} />}</div>
             <div className="context-pane">{pane === 'context' && <ContextPanel mobile />}</div>
+            <div className="files-pane">{pane === 'files' && activeId && <FilesPanel key={activeId} sessionId={activeId} cwd={useSessionStore.getState().sessions.find((s) => s.id === activeId)?.cwd ?? ''} />}</div>
+            <div className="trajectory-pane">{pane === 'trajectory' && activeId && <TrajectoryPanel key={activeId} sessionId={activeId} sessionStatus={useSessionStore.getState().sessions.find((s) => s.id === activeId)?.status} />}</div>
           </div>
       )}
       <Notices />

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNow } from '../../lib/now'
 import type { Health } from '../../lib/api'
 import { useRequestsFailure, useWaitingCount } from '../../lib/waiting'
-import { ChevronsRight, Ellipsis, LogOut, FileDiff, Gauge, Inbox, List, MessageSquareText, SquareTerminal, X } from 'lucide-react'
+import { Activity, ChevronsRight, Ellipsis, FolderTree, LogOut, FileDiff, Gauge, Inbox, List, MessageSquareText, SquareTerminal, X } from 'lucide-react'
 import { icon } from '../icon'
 import { radioKey } from '../../lib/radio'
 import { canOverlayChat, CROWDED, DOCK_MAX, DOCK_MIN, SIDEBAR_MAX, SIDEBAR_MIN, hasNativeSession, hasProjectSession, useLayoutStore, visibleDock, type Dock, type DockTab, type Mode } from '../../stores/layout'
@@ -128,6 +128,8 @@ export function DockRail({ overlay = false }: { overlay?: boolean }) {
     { id: 'terminal' as const, label: hasSession ? 'Session terminal' : 'Terminal', icon: <SquareTerminal {...icon(16)} />, count: running, key: 't', off: '' },
     ...(!hasSession || hasProject ? [{ id: 'changes' as const, label: 'Changes', icon: <FileDiff {...icon(16)} />, count: 0, key: 'd', off: hasProject ? '' : 'Open a session to see its changes' }] : []),
     ...(hasNative ? [{ id: 'context' as const, label: 'Context', icon: <Gauge {...icon(16)} />, count: 0, key: '', off: '' }] : []),
+    ...(hasSession ? [{ id: 'files' as const, label: 'Files', icon: <FolderTree {...icon(16)} />, count: 0, key: '', off: '' }] : []),
+    ...(hasSession ? [{ id: 'trajectory' as const, label: 'Trajectory', icon: <Activity {...icon(16)} />, count: 0, key: '', off: '' }] : []),
   ]
   const ids = [...tabs.filter((t) => !t.off).map((t) => t.id as string), ...(dock && !focus ? ['collapse'] : [])]
   const stop = current !== null && ids.includes(current) ? current : (ids[0] ?? null)
@@ -383,7 +385,7 @@ export function PaneBar() {
         return (
           <button
             key={p.id}
-            aria-pressed={mode === 'agents' && (pane === p.id || (p.id === 'chat' && (pane === 'changes' || pane === 'context')))}
+            aria-pressed={mode === 'agents' && (pane === p.id || (p.id === 'chat' && (pane === 'changes' || pane === 'context' || pane === 'files' || pane === 'trajectory')))}
             aria-label={failed ? `${p.label}: couldn't load` : undefined}
             title={failed ? `Couldn't load requests: ${failure}` : undefined}
             onClick={() => {

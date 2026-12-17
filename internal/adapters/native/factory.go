@@ -53,6 +53,7 @@ type Factory struct {
 	SessionPages    app.SessionLogPageReader
 	SessionLastSeq  app.SessionLastSeqReader
 	SessionMessages *app.SessionMessages
+	OfficeDocuments *app.OfficeDocuments
 	mu         sync.Mutex
 	caches     map[string]*app.ModelCache
 	runtimes   map[string]*app.NativeRuntime
@@ -350,6 +351,18 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 			pages:    f.SessionPages,
 			lastSeq:  f.SessionLastSeq,
 			messages: f.SessionMessages,
+		}
+	}
+	if f.OfficeDocuments != nil && f.OfficeDocuments.Available() {
+		roots := []string{req.Cwd}
+		if f.OfficeDir != "" {
+			roots = append(roots, filepath.Join(f.OfficeDir, string(req.SessionID)))
+		}
+		finalTools = &officeTools{
+			base:    finalTools,
+			session: req.SessionID,
+			roots:   roots,
+			office:  f.OfficeDocuments,
 		}
 	}
 	pending := conversation.PendingPrompt

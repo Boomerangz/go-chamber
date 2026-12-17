@@ -53,6 +53,8 @@ func (s *Store) LogPages() app.SessionLogPageReader { return eventLog{db: s.db, 
 
 func (s *Store) SessionSearch() app.SessionSearch { return eventLog{db: s.db, read: s.read} }
 
+func (s *Store) TrajectoryReader() app.TrajectoryReader { return eventLog{db: s.db, read: s.read} }
+
 func (s *Store) HandoffSources() app.HandoffSourceReader { return eventLog{db: s.db, read: s.read} }
 
 func (l eventLog) HandoffItem(ctx context.Context, session domain.SessionID, id domain.ItemID) (*domain.Item, error) {
@@ -221,6 +223,56 @@ func (l eventLog) ReadEvents(ctx context.Context, session domain.SessionID, afte
 		limit = 500
 	}
 	return l.query(ctx, `SELECT body FROM events WHERE session_id = ? AND seq > ? ORDER BY seq LIMIT ?`, session, after, limit)
+}
+
+func (l eventLog) ReadEventsBefore(ctx context.Context, session domain.SessionID, before domain.Seq, limit int) ([]domain.Event, error) {
+	if limit <= 0 {
+		limit = 4000
+	}
+	var events []domain.Event
+	var err error
+	if before > 0 {
+		events, err = l.query(ctx, `SELECT body FROM events WHERE session_id = ? AND seq < ? ORDER BY seq DESC LIMIT ?`, session, before, limit)
+	} else {
+		events, err = l.query(ctx, `SELECT body FROM events WHERE session_id = ? ORDER BY seq DESC LIMIT ?`, session, limit)
+	}
+	if err != nil {
+		return nil, err
+	}
+	for i, j := 0, len(events)-1; i < j; i, j = i+1, j-1 {
+		events[i], events[j] = events[j], events[i]
+	}
+	return events, nil
+}
+
+func (l eventLog) TurnStartSeqs(ctx context.Context, session domain.SessionID, before domain.Seq, limit int) ([]domain.Seq, error) {
+	if limit <= 0 {
+		limit = 10
+	}
+	var rows *sql.Rows
+	var err error
+	if before > 0 {
+		rows, err = l.reader().QueryContext(ctx,
+			`SELECT seq FROM events INDEXED BY events_state WHERE session_id = ? AND type = 'turn.started' AND seq < ? ORDER BY seq DESC LIMIT ?`,
+			session, before, limit)
+	} else {
+		rows, err = l.reader().QueryContext(ctx,
+			`SELECT seq FROM events INDEXED BY events_state WHERE session_id = ? AND type = 'turn.started' ORDER BY seq DESC LIMIT ?`,
+			session, limit)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var seqs []domain.Seq
+	for rows.Next() {
+		var s int64
+		if err := rows.Scan(&s); err != nil {
+			return nil, err
+		}
+		seqs = append(seqs, domain.Seq(s))
+	}
+	return seqs, rows.Err()
 }
 
 // Requests reads through the partial request index, so restoring a session

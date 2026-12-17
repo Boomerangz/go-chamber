@@ -49,6 +49,14 @@ type Config struct {
 	Export *app.SessionExport
 	// References resolves and lists session reference candidates when non-nil.
 	References *app.SessionReferences
+	// Workspace browses and previews workspace files when non-nil.
+	Workspace *app.WorkspaceBrowser
+	// Office renders/converts Office documents when non-nil.
+	Office *app.OfficeDocuments
+	// Trajectory serves turn-by-turn execution logs when non-nil.
+	Trajectory *app.Trajectory
+	// Feedback stores owner ratings and notes when non-nil.
+	Feedback *app.Feedback
 	// Complete suggests files and commands for the composer when non-nil.
 	Complete Completer
 	// ImagesDir stores images attached to messages when non-empty.
@@ -152,6 +160,9 @@ func NewServer(cfg Config) http.Handler {
 	s.archiveRoutes()
 	s.mux.HandleFunc("GET /api/sessions/{id}/search", s.searchSession)
 	s.fileRoutes()
+	s.workspaceRoutes()
+	s.trajectoryRoutes()
+	s.feedbackRoutes()
 	s.exportRoutes()
 	s.referenceRoutes()
 	s.officeRoutes()

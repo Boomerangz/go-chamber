@@ -42,7 +42,13 @@ type SessionExport struct {
 	pages    SessionLogPageReader
 	lastSeq  SessionLastSeqReader
 	files    SessionAttachmentReader
+	feedback FeedbackRepo
 	now      func() time.Time
+}
+
+func (e *SessionExport) WithFeedback(repo FeedbackRepo) *SessionExport {
+	e.feedback = repo
+	return e
 }
 
 func NewSessionExport(
@@ -80,7 +86,11 @@ func (e *SessionExport) ExportMarkdown(ctx context.Context, id domain.SessionID,
 	if err != nil {
 		return err
 	}
-	_, err = io.WriteString(w, SessionMarkdown(snap, events))
+	var fb []domain.FeedbackEntry
+	if e.feedback != nil {
+		fb, _ = e.feedback.List(ctx, id)
+	}
+	_, err = io.WriteString(w, SessionMarkdown(snap, events, fb...))
 	return err
 }
 
@@ -123,14 +133,18 @@ func (e *SessionExport) ExportZIP(ctx context.Context, id domain.SessionID, incl
 			return err
 		}
 
+		var fb []domain.FeedbackEntry
+		if e.feedback != nil {
+			fb, _ = e.feedback.List(ctx, snap.ID)
+		}
 		if err := writeZIPEntry(zw, prefix+"session.jsonl", now, func(ew io.Writer) error {
-			return EncodeSessionLog(ew, snap, events, now)
+			return EncodeSessionLog(ew, snap, events, now, fb...)
 		}); err != nil {
 			_ = zw.Close()
 			return err
 		}
 		if err := writeZIPEntry(zw, prefix+"transcript.md", now, func(ew io.Writer) error {
-			_, werr := io.WriteString(ew, SessionMarkdown(snap, events))
+			_, werr := io.WriteString(ew, SessionMarkdown(snap, events, fb...))
 			return werr
 		}); err != nil {
 			_ = zw.Close()
@@ -291,7 +305,7 @@ func sanitizeZIPSegment(s string) string {
 }
 
 // SessionMarkdown renders a portable, human-readable Markdown transcript.
-func SessionMarkdown(snap domain.SessionSnapshot, events []domain.Event) string {
+func SessionMarkdown(snap domain.SessionSnapshot, events []domain.Event, feedback ...domain.FeedbackEntry) string {
 	var b strings.Builder
 	title := strings.TrimSpace(snap.Title)
 	if title == "" {
@@ -378,6 +392,26 @@ func SessionMarkdown(snap domain.SessionSnapshot, events []domain.Event) string 
 				b.WriteString("</details>\n\n")
 			}
 		}
+	}
+
+	if len(feedback) > 0 {
+		b.WriteString("## Feedback\n\n")
+		for _, f := range feedback {
+			target := string(f.Target)
+			if f.ItemID != "" {
+				target += " `" + string(f.ItemID) + "`"
+			}
+			rating := string(f.Rating)
+			if rating == "" {
+				rating = "note"
+			}
+			fmt.Fprintf(&b, "- **%s** (%s)", target, rating)
+			if f.Note != "" {
+				fmt.Fprintf(&b, ": %s", f.Note)
+			}
+			b.WriteString("\n")
+		}
+		b.WriteString("\n")
 	}
 
 	out := strings.TrimRight(b.String(), "\n")

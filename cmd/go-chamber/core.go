@@ -21,6 +21,7 @@ import (
 	"github.com/igorzygin/go-chamber/internal/adapters/native"
 	"github.com/igorzygin/go-chamber/internal/adapters/nativetools"
 	"github.com/igorzygin/go-chamber/internal/adapters/nettools"
+	"github.com/igorzygin/go-chamber/internal/adapters/office"
 	"github.com/igorzygin/go-chamber/internal/adapters/openai"
 	"github.com/igorzygin/go-chamber/internal/adapters/opencode"
 	"github.com/igorzygin/go-chamber/internal/adapters/router"
@@ -57,6 +58,10 @@ type core struct {
 	SessionSearch         app.SessionSearch
 	SessionRefs           *app.SessionReferences
 	SessionMessages       *app.SessionMessages
+	Workspace             *app.WorkspaceBrowser
+	OfficeDocs            *app.OfficeDocuments
+	Trajectory            *app.Trajectory
+	Feedback              *app.Feedback
 	Worktrees             *app.Worktrees
 	Terminals             *app.Terminals
 }
@@ -285,13 +290,19 @@ func buildCore(ctx context.Context, opts runtimeOptions, terminals *app.Terminal
 	sessionSearch := store.SessionSearch()
 	sessionRefs := app.NewSessionReferences(store.Sessions(), store.LogPages(), events)
 	manager.WithSessionReferences(sessionRefs)
-	sessionExport := app.NewSessionExport(store.Sessions(), store.LogPages(), events, sessionFiles, time.Now)
+	sessionExport := app.NewSessionExport(store.Sessions(), store.LogPages(), events, sessionFiles, time.Now).
+		WithFeedback(store.Feedback())
 	sessionMessages := app.NewSessionMessages(manager, nil, time.Now)
 	nativeFactory.SessionSearch = sessionSearch
 	nativeFactory.SessionReader = store.Sessions()
 	nativeFactory.SessionPages = store.LogPages()
 	nativeFactory.SessionLastSeq = events
 	nativeFactory.SessionMessages = sessionMessages
+	workspaceBrowser := app.NewWorkspaceBrowser(store.Sessions(), fsys.WorkspaceBrowserFS{})
+	officeDocs := app.NewOfficeDocuments(office.NewSofficeEngine(""), fsys.OfficeStore{DataDir: dataDir})
+	nativeFactory.OfficeDocuments = officeDocs
+	trajectory := app.NewTrajectory(store.Sessions(), store.TrajectoryReader(), events)
+	feedback := app.NewFeedback(store.Sessions(), store.Feedback(), store, time.Now)
 
 	c := &core{
 		Version:               version,
@@ -321,6 +332,10 @@ func buildCore(ctx context.Context, opts runtimeOptions, terminals *app.Terminal
 		SessionSearch:         sessionSearch,
 		SessionRefs:           sessionRefs,
 		SessionMessages:       sessionMessages,
+		Workspace:             workspaceBrowser,
+		OfficeDocs:            officeDocs,
+		Trajectory:            trajectory,
+		Feedback:              feedback,
 		Worktrees:             worktrees,
 		Terminals:             terminals,
 	}

@@ -5,7 +5,7 @@ import { requestRaw } from './api'
 // [app.go:42](src/app.go#L42) open through the server, which only serves
 // files inside the session folder.
 
-export type FileKind = 'image' | 'markdown' | 'text' | 'download'
+export type FileKind = 'image' | 'markdown' | 'text' | 'pdf' | 'html' | 'office' | 'download'
 
 // filePath returns the file a link points at, or null for web links.
 export function filePath(href: string | undefined): string | null {
@@ -67,12 +67,23 @@ const envFile = (name: string) => name === '.env' || name.startsWith('.env.')
 
 // fileKind picks how the viewer shows a file. Anything not known to be
 // binary is previewed as text; the viewer still checks the content.
+const officeExts = new Set(['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'odp'])
+
 export function fileKind(path: string): FileKind {
   const ext = extOf(path)
   if (images.has(ext)) return 'image'
   if (markdown.has(ext)) return 'markdown'
+  if (ext === 'pdf') return 'pdf'
+  if (ext === 'html' || ext === 'htm') return 'html'
+  if (officeExts.has(ext)) return 'office'
   if (binary.has(ext)) return 'download'
   return 'text'
+}
+
+export function previewUrl(sessionId: string, path: string, asText = false): string {
+  const q = new URLSearchParams({ path })
+  if (asText) q.set('as', 'text')
+  return `/api/sessions/${encodeURIComponent(sessionId)}/preview?${q}`
 }
 
 export function langOf(path: string): string | undefined {
