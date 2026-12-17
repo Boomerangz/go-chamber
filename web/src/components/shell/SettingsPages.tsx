@@ -10,6 +10,7 @@ import NativeMCPSettings from './NativeMCPSettings'
 import NativePermissionSettings from './NativePermissionSettings'
 import NativeUsageSettings from './NativeUsageSettings'
 import NativeRuntimeSettings from './NativeRuntimeSettings'
+import NativeModelSettings from './NativeModelSettings'
 import NativeSkillsSettings from './NativeSkillsSettings'
 import NativeWebSettings from './NativeWebSettings'
 import AgentPresetsSettings from './AgentPresetsSettings'
@@ -214,6 +215,7 @@ const pages = {
       <section>
         <h4 className="section-title">Native runtime</h4>
         <NativeRuntimeSettings />
+        <NativeModelSettings />
       </section>
       <section>
         <h4 className="section-title">Agent presets</h4>

@@ -1,0 +1,8 @@
+CREATE TABLE native_model_profiles (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  model TEXT NOT NULL,
+  effort TEXT NOT NULL DEFAULT '',
+  step_limit INTEGER NOT NULL DEFAULT 0 CHECK (step_limit BETWEEN 0 AND 1000),
+  preferred INTEGER NOT NULL DEFAULT 0
+) WITHOUT ROWID;

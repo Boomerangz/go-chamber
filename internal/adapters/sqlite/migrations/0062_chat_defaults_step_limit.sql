@@ -1,0 +1,1 @@
+ALTER TABLE chat_defaults ADD COLUMN step_limit INTEGER NOT NULL DEFAULT 0 CHECK (step_limit BETWEEN 0 AND 1000);

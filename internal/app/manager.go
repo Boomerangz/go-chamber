@@ -131,9 +131,10 @@ var ErrManagerClosed = errors.New("server is shutting down")
 // of sessions, lazily attaches agent runtimes and turns runtime events into
 // the normalized, sequenced event log.
 type Manager struct {
-	chatMu sync.Mutex // Serializes chat folder ownership changes.
-	cfg    ManagerConfig
-	refs   *SessionReferences
+	chatMu        sync.Mutex // Serializes chat folder ownership changes.
+	cfg           ManagerConfig
+	refs          *SessionReferences
+	modelSettings *NativeModelSettings
 
 	mu sync.Mutex
 	// saveMu orders session saves (see save); it is never taken under mu.
@@ -200,6 +201,12 @@ func randomID() string {
 	return hex.EncodeToString(b)
 }
 
+// WithNativeModelSettings attaches the Native model profile/defaults resolver.
+func (m *Manager) WithNativeModelSettings(s *NativeModelSettings) *Manager {
+	m.modelSettings = s
+	return m
+}
+
 // CreateSession registers a new detached session and persists it.
 func (m *Manager) CreateSession(ctx context.Context, agent domain.AgentKind, cwd string) (domain.SessionSnapshot, error) {
 	return m.CreateSessionWithPreset(ctx, agent, cwd, "")
@@ -228,6 +235,16 @@ func (m *Manager) CreateSessionWithPreset(ctx context.Context, agent domain.Agen
 	if presetID != "" {
 		if err := s.SetPreset(presetID); err != nil {
 			return domain.SessionSnapshot{}, err
+		}
+	}
+	if agent == domain.AgentNative && m.modelSettings != nil {
+		if resolved, rerr := m.modelSettings.ResolveForNewSession(ctx, cwd, false, ResolvedNativeChoice{}, ""); rerr == nil {
+			if resolved.Model != "" {
+				_ = s.SetModel(resolved.Model, resolved.Effort)
+			}
+			if resolved.StepLimit > 0 {
+				_ = s.SetStepLimit(resolved.StepLimit)
+			}
 		}
 	}
 	return m.registerSession(ctx, s)
@@ -816,6 +833,31 @@ func (m *Manager) SetApprovalReviewer(ctx context.Context, id domain.SessionID, 
 // SetModel chooses the session's model and reasoning effort. A runtime that
 // can switch does so at once; otherwise the agent is restarted (resuming
 // the conversation) now if idle, or before the next turn.
+func (m *Manager) SetStepLimit(ctx context.Context, id domain.SessionID, stepLimit int) (domain.SessionSnapshot, error) {
+	if err := domain.ValidateStepLimit(stepLimit); err != nil {
+		return domain.SessionSnapshot{}, err
+	}
+	s, err := m.session(ctx, id)
+	if err != nil {
+		return domain.SessionSnapshot{}, err
+	}
+	m.mu.Lock()
+	if err := s.SetStepLimit(stepLimit); err != nil {
+		m.mu.Unlock()
+		return domain.SessionSnapshot{}, err
+	}
+	if m.runtimes[id] != nil {
+		m.restart[id] = true
+	}
+	m.mu.Unlock()
+	snap, err := m.save(ctx, s)
+	if err != nil {
+		return domain.SessionSnapshot{}, err
+	}
+	m.cfg.Bus.Publish(domain.Event{SessionID: id, Type: domain.EventSessionState, Session: &snap})
+	return snap, nil
+}
+
 func (m *Manager) SetModel(ctx context.Context, id domain.SessionID, model, effort string) (domain.SessionSnapshot, error) {
 	s, err := m.session(ctx, id)
 	if err != nil {
@@ -1037,6 +1079,7 @@ func (m *Manager) ensureRuntimeFor(ctx context.Context, s *domain.Session, nativ
 		SessionID:     s.ID(),
 		Agent:         s.Agent(),
 		Cwd:           s.Cwd(),
+		StepLimit:     s.Snapshot().StepLimit,
 		ChatWorkspace: s.ChatWorkspace(),
 		NativeID:      nativeID,
 		Fork:          fork,

@@ -397,6 +397,7 @@ export function saveRTCSettings(settings: RTCSettings): Promise<RTCSettings> {
 export interface NativeRuntimeSettings {
   turnStepLimit: number
   persistentShell?: boolean
+  retryMaxAttempts?: number
 }
 
 export function getNativeRuntimeSettings(signal?: AbortSignal): Promise<NativeRuntimeSettings> {
@@ -1929,6 +1930,102 @@ export function putSessionFeedback(id: string, rating: FeedbackRating, note = ''
 
 export function deleteSessionFeedback(id: string): Promise<void> {
   return request<void>(`/api/sessions/${encodeURIComponent(id)}/feedback`, {
+    method: 'DELETE',
+  })
+}
+
+export interface NativeModelProfile {
+  id: string
+  name: string
+  model: string
+  effort?: string
+  stepLimit?: number
+  preferred?: boolean
+}
+
+export interface NativeModelDefault {
+  project?: string
+  model?: string
+  effort?: string
+  stepLimit?: number
+}
+
+export interface NativeModelSettingsPayload {
+  profiles: NativeModelProfile[]
+  personal: NativeModelDefault
+  project?: NativeModelDefault
+  projectRoot?: string
+}
+
+export function getNativeModelSettings(sessionId?: string, signal?: AbortSignal): Promise<NativeModelSettingsPayload> {
+  const qs = sessionId ? `?${new URLSearchParams({ session: sessionId })}` : ''
+  return request<NativeModelSettingsPayload>(`/api/settings/native/models${qs}`, { signal })
+}
+
+export function saveNativeModelProfile(profile: NativeModelProfile): Promise<NativeModelProfile> {
+  return request<NativeModelProfile>(`/api/settings/native/profiles/${encodeURIComponent(profile.id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(profile),
+  })
+}
+
+export function deleteNativeModelProfile(id: string): Promise<void> {
+  return request<void>(`/api/settings/native/profiles/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+export function saveNativeModelDefault(scope: 'personal' | 'project', def: NativeModelDefault, sessionId?: string): Promise<NativeModelDefault> {
+  const qs = sessionId ? `?${new URLSearchParams({ session: sessionId })}` : ''
+  return request<NativeModelDefault>(`/api/settings/native/defaults/${scope}${qs}`, {
+    method: 'PUT',
+    body: JSON.stringify(def),
+  })
+}
+
+export function applyNativeSessionProfile(sessionId: string, body: { profileId?: string; model?: string; effort?: string }): Promise<Session> {
+  return request<Session>(`/api/sessions/${encodeURIComponent(sessionId)}/profile`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export interface NativeCredentialState {
+  openrouter: {
+    configured: boolean
+    source: 'managed' | 'file' | 'env' | 'none'
+    managed: boolean
+    canImport: boolean
+  }
+  codex: {
+    configured: boolean
+    source: 'managed' | 'none'
+  }
+}
+
+export function getNativeCredentials(signal?: AbortSignal): Promise<NativeCredentialState> {
+  return request<NativeCredentialState>('/api/settings/native/credentials', { signal })
+}
+
+export function saveOpenRouterCredential(key: string): Promise<NativeCredentialState> {
+  return request<NativeCredentialState>('/api/settings/native/credentials/openrouter', {
+    method: 'PUT',
+    body: JSON.stringify({ key }),
+  })
+}
+
+export function clearOpenRouterCredential(): Promise<NativeCredentialState> {
+  return request<NativeCredentialState>('/api/settings/native/credentials/openrouter', {
+    method: 'DELETE',
+  })
+}
+
+export function importOpenRouterCredential(): Promise<NativeCredentialState> {
+  return request<NativeCredentialState>('/api/settings/native/credentials/openrouter/import', {
+    method: 'POST',
+  })
+}
+
+export function disconnectCodexCredential(): Promise<NativeCredentialState> {
+  return request<NativeCredentialState>('/api/settings/native/credentials/codex', {
     method: 'DELETE',
   })
 }

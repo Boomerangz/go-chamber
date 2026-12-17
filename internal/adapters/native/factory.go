@@ -201,6 +201,9 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 		}
 	}
 	conversation.Model = selected
+	if req.StepLimit > 0 {
+		conversation.StepLimit = req.StepLimit
+	}
 	if !req.Passive {
 		conversation.PermissionMode = req.PermissionMode
 	}

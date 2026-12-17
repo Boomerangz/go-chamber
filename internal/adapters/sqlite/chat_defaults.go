@@ -14,7 +14,7 @@ func (s *Store) ChatDefaults() app.ChatDefaultsRepo { return chatDefaultsRepo{s.
 
 func (r chatDefaultsRepo) LoadChatDefaults(ctx context.Context) (app.ChatDefaults, error) {
 	var defaults app.ChatDefaults
-	err := r.db.QueryRowContext(ctx, `SELECT agent, model, effort FROM chat_defaults WHERE singleton=1`).Scan(&defaults.Agent, &defaults.Model, &defaults.Effort)
+	err := r.db.QueryRowContext(ctx, `SELECT agent, model, effort, step_limit FROM chat_defaults WHERE singleton=1`).Scan(&defaults.Agent, &defaults.Model, &defaults.Effort, &defaults.StepLimit)
 	if errors.Is(err, sql.ErrNoRows) {
 		return defaults, nil
 	}
@@ -22,7 +22,7 @@ func (r chatDefaultsRepo) LoadChatDefaults(ctx context.Context) (app.ChatDefault
 }
 
 func (r chatDefaultsRepo) SaveChatDefaults(ctx context.Context, defaults app.ChatDefaults) error {
-	_, err := r.db.ExecContext(ctx, `INSERT INTO chat_defaults (singleton, agent, model, effort) VALUES (1, ?, ?, ?)
-		ON CONFLICT(singleton) DO UPDATE SET agent=excluded.agent, model=excluded.model, effort=excluded.effort`, defaults.Agent, defaults.Model, defaults.Effort)
+	_, err := r.db.ExecContext(ctx, `INSERT INTO chat_defaults (singleton, agent, model, effort, step_limit) VALUES (1, ?, ?, ?, ?)
+		ON CONFLICT(singleton) DO UPDATE SET agent=excluded.agent, model=excluded.model, effort=excluded.effort, step_limit=excluded.step_limit`, defaults.Agent, defaults.Model, defaults.Effort, defaults.StepLimit)
 	return err
 }

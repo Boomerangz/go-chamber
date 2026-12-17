@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/igorzygin/go-chamber/internal/app"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -29,7 +30,7 @@ func (c *Client) requestBody(in domain.ModelRequest, source string) (map[string]
 	for _, m := range in.Messages {
 		if len(m.Replay.Data) > 0 && string(m.Replay.Data) != "null" {
 			if m.Role != "assistant" || m.Replay.Source != source || m.Replay.Format != format {
-				return nil, errors.New("model replay belongs to a different endpoint, model or account")
+				return nil, app.ErrModelReplayStale
 			}
 			var replay []json.RawMessage
 			if json.Unmarshal(m.Replay.Data, &replay) != nil || len(replay) == 0 {

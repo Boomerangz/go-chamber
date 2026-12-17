@@ -48,6 +48,8 @@ type core struct {
 	NativeMCP             *app.NativeMCPSettings
 	NativePermissionRules *app.NativePermissionRules
 	NativeRuntimeSettings *app.NativeRuntimeSettings
+	NativeModelSettings   *app.NativeModelSettings
+	NativeCredentials     *app.NativeCredentials
 	NativeWebSettings     *app.NativeWebSettings
 	NativeUsage           *app.NativeUsage
 	ProjectKnowledge      *app.ProjectKnowledge
@@ -111,21 +113,34 @@ func buildCore(ctx context.Context, opts runtimeOptions, terminals *app.Terminal
 		authPath = filepath.Join(dataDir, "native", "codex.json")
 	}
 	nativeAuth := &openai.CodexAuth{Path: authPath}
+	nativeRuntimeSettings := app.NewNativeRuntimeSettings(store.NativeRuntimeSettings())
+	maxAttemptsFn := func(ctx context.Context) int {
+		n, err := nativeRuntimeSettings.RetryMaxAttempts(ctx)
+		if err != nil || n < 1 {
+			return 3
+		}
+		return n
+	}
 	nativeCodex := &openai.Client{
 		Wire: openai.Codex, BaseURL: opts.NativeCodexURL, Credentials: nativeAuth,
 		CodexCLIVersion:     codexFactory.ClientVersion,
 		CodexReleaseVersion: (&codex.PublishedVersion{}).Version,
+		MaxAttempts:         maxAttemptsFn,
 	}
-	var routerCredentials openai.CredentialSource
-	if opts.NativeRouterKey != "" {
-		routerCredentials = openai.KeyFile{Path: opts.NativeRouterKey}
-	} else if key := os.Getenv("OPENROUTER_API_KEY"); key != "" {
-		routerCredentials = openai.StaticCredentials{Token: key}
+	routerCredentials := &openai.OpenRouterKeyStore{
+		ManagedPath: filepath.Join(dataDir, "native", "openrouter.key"),
+		Legacy:      openai.KeyFile{Path: opts.NativeRouterKey},
+		EnvKey:      os.Getenv("OPENROUTER_API_KEY"),
 	}
-	providers := map[string]native.Provider{"codex": {Client: nativeCodex, Catalog: nativeCodex}}
-	if routerCredentials != nil {
-		client := &openai.Client{Wire: openai.OpenRouter, BaseURL: opts.NativeRouterURL, Credentials: routerCredentials}
-		providers["openrouter"] = native.Provider{Client: client, Catalog: client}
+	openRouterClient := &openai.Client{
+		Wire:        openai.OpenRouter,
+		BaseURL:     opts.NativeRouterURL,
+		Credentials: routerCredentials,
+		MaxAttempts: maxAttemptsFn,
+	}
+	providers := map[string]native.Provider{
+		"codex":      {Client: nativeCodex, Catalog: nativeCodex},
+		"openrouter": {Client: openRouterClient, Catalog: openRouterClient},
 	}
 	var mcpServers []mcpclient.Config
 	if opts.NativeMCP != "" {
@@ -149,7 +164,6 @@ func buildCore(ctx context.Context, opts runtimeOptions, terminals *app.Terminal
 	nativeMCPSettings := app.NewNativeMCPSettings(store.NativeMCP(), store.Sessions(), git.Repo{}.ProjectRoot, mcpServers)
 	nativePermissionRules := app.NewNativePermissionRules(store.NativePermissionRules(), store.Sessions(), git.Repo{}.ProjectRoot, filepath.EvalSymlinks).
 		WithProjectFile(fsys.ReadNativePermissionFile, git.Repo{}.Toplevel)
-	nativeRuntimeSettings := app.NewNativeRuntimeSettings(store.NativeRuntimeSettings())
 	nativeWebSettings := app.NewNativeWebSettings(store.NativeWebSettings())
 	nativeUsage := app.NewNativeUsage(store.NativeUsage(), time.Now, func(err error) {
 		_, _ = fmt.Fprintln(errOut, "native usage:", err)
@@ -237,7 +251,14 @@ func buildCore(ctx context.Context, opts runtimeOptions, terminals *app.Terminal
 	nativeFactory.LoadTurnStepLimit = nativeRuntimeSettings.TurnStepLimit
 	nativeFactory.Jobs = nativeJobs
 	nativeFactory.ProjectKnowledge = projectKnowledge
-	nativeFactory.Accounts = &openai.NativeAccounts{Auth: nativeAuth, OpenRouter: routerCredentials, Context: ctx, OnLogin: nativeFactory.InvalidateModels}
+	accounts := &openai.NativeAccounts{Auth: nativeAuth, OpenRouter: routerCredentials, Context: ctx, OnLogin: nativeFactory.InvalidateModels}
+	nativeFactory.Accounts = accounts
+	nativeModelSettings := app.NewNativeModelSettings(store.NativeModelSettings(), nativeFactory, func(ctx context.Context, dir string) string {
+		p, _ := (git.Repo{}).ProjectRoot(ctx, dir)
+		return p
+	})
+	nativeCredentials := app.NewNativeCredentials(routerCredentials, nativeAuth, nativeFactory.InvalidateModels).
+		WithOnCodexLogout(accounts.CancelLogin)
 
 	runtimes := &router.Router{
 		Native:   nativeFactory,
@@ -290,6 +311,7 @@ func buildCore(ctx context.Context, opts runtimeOptions, terminals *app.Terminal
 	sessionSearch := store.SessionSearch()
 	sessionRefs := app.NewSessionReferences(store.Sessions(), store.LogPages(), events)
 	manager.WithSessionReferences(sessionRefs)
+	manager.WithNativeModelSettings(nativeModelSettings)
 	sessionExport := app.NewSessionExport(store.Sessions(), store.LogPages(), events, sessionFiles, time.Now).
 		WithFeedback(store.Feedback())
 	sessionMessages := app.NewSessionMessages(manager, nil, time.Now)
@@ -322,6 +344,8 @@ func buildCore(ctx context.Context, opts runtimeOptions, terminals *app.Terminal
 		NativeMCP:             nativeMCPSettings,
 		NativePermissionRules: nativePermissionRules,
 		NativeRuntimeSettings: nativeRuntimeSettings,
+		NativeModelSettings:   nativeModelSettings,
+		NativeCredentials:     nativeCredentials,
 		NativeWebSettings:     nativeWebSettings,
 		NativeUsage:           nativeUsage,
 		ProjectKnowledge:      projectKnowledge,

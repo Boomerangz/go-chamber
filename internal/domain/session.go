@@ -117,6 +117,7 @@ type Session struct {
 	activeAt      time.Time
 	model         string
 	effort        string
+	stepLimit     int
 	worktree      *Worktree
 	// removingWorktree holds off turns while the worktree folder goes.
 	removingWorktree bool
@@ -158,6 +159,8 @@ type SessionSnapshot struct {
 	// Model and Effort are empty when the agent's configuration decides.
 	Model  string `json:"model,omitempty"`
 	Effort string `json:"effort,omitempty"`
+	// StepLimit overrides the global Native turn step limit when > 0.
+	StepLimit int `json:"stepLimit,omitempty"`
 	// Preset is the Native agent preset chosen for this session.
 	Preset string `json:"preset,omitempty"`
 	// Worktree is set when go-chamber created the session folder as a git worktree.
@@ -228,7 +231,7 @@ func NewForkSession(id SessionID, parent *Session, target ...AgentKind) (*Sessio
 	s.chatWorkspace = parent.chatWorkspace
 	s.title = strings.TrimSpace(parent.title + " (fork)")
 	if agent == parent.agent {
-		s.model, s.effort, s.reviewer, s.mode = parent.model, parent.effort, parent.reviewer, parent.mode
+		s.model, s.effort, s.stepLimit, s.reviewer, s.mode = parent.model, parent.effort, parent.stepLimit, parent.reviewer, parent.mode
 		if agent == AgentNative {
 			s.preset = parent.preset
 		}
@@ -257,7 +260,7 @@ func RestoreSession(snap SessionSnapshot) (*Session, error) {
 		nativeID: snap.NativeID, parentID: snap.ParentID, forkOf: snap.ForkOf, status: StatusDetached,
 		chatWorkspace: snap.ChatWorkspace,
 		reviewer:      snap.ApprovalReviewer, mode: snap.PermissionMode, preset: PresetID(snap.Preset), createdAt: snap.CreatedAt, activeAt: snap.ActiveAt,
-		model: snap.Model, effort: snap.Effort, archivedAt: snap.ArchivedAt,
+		model: snap.Model, effort: snap.Effort, stepLimit: snap.StepLimit, archivedAt: snap.ArchivedAt,
 		seen: snap.Seen, endedAt: snap.EndedAt, lastTurnFailed: snap.LastTurnFailed, pinned: snap.Pinned, pinRevision: snap.PinRevision,
 	}
 	if snap.Worktree != nil {
@@ -456,7 +459,7 @@ func (s *Session) Snapshot() SessionSnapshot {
 		ChatWorkspace: s.chatWorkspace,
 		Status:        s.status, Title: s.title, Interruption: s.interruption, AutoContinue: s.autoContinue,
 		ApprovalReviewer: s.reviewer, PermissionMode: s.mode, CreatedAt: s.createdAt, ActiveAt: s.activeAt,
-		Model: s.model, Effort: s.effort, Preset: string(s.preset), Worktree: s.Worktree(), ArchivedAt: s.archivedAt,
+		Model: s.model, Effort: s.effort, StepLimit: s.stepLimit, Preset: string(s.preset), Worktree: s.Worktree(), ArchivedAt: s.archivedAt,
 		Seen: s.seen, EndedAt: s.endedAt, LastTurnFailed: s.lastTurnFailed, BackgroundTasks: s.backgroundTasks, Goal: s.goal,
 		Todos: append([]TodoItem(nil), s.todos...),
 		Jobs:  cloneJobs(s.jobs),
@@ -567,6 +570,21 @@ func (s *Session) SetModel(model, effort string) error {
 		return err
 	}
 	s.model, s.effort = model, effort
+	return nil
+}
+
+func ValidateStepLimit(limit int) error {
+	if limit < 0 || limit > 1000 {
+		return fmt.Errorf("%w: step limit must be 0 or 1..1000", ErrInvalidModel)
+	}
+	return nil
+}
+
+func (s *Session) SetStepLimit(limit int) error {
+	if err := ValidateStepLimit(limit); err != nil {
+		return err
+	}
+	s.stepLimit = limit
 	return nil
 }
 

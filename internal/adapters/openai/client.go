@@ -8,9 +8,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
+	"strconv"
 	"strings"
+	"sync/atomic"
+	"time"
 
 	"github.com/igorzygin/go-chamber/internal/app"
 	"github.com/igorzygin/go-chamber/internal/domain"
@@ -49,6 +54,9 @@ type Client struct {
 	Wire                Wire
 	Credentials         CredentialSource
 	HTTP                *http.Client
+	MaxAttempts         func(context.Context) int
+	Sleep               func(context.Context, time.Duration) error
+	Now                 func() time.Time
 }
 
 var _ app.ModelClient = (*Client)(nil)
@@ -104,47 +112,157 @@ func (c *Client) stream(ctx context.Context, in domain.ModelRequest, emit func(d
 	if err != nil {
 		return zero, errors.New("invalid model request")
 	}
-	r, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(encoded))
-	if err != nil {
-		return zero, errors.New("invalid model endpoint")
-	}
-	r.Header.Set("Content-Type", "application/json")
-	r.Header.Set("Accept", "text/event-stream")
-	if auth.Token != "" {
-		r.Header.Set("Authorization", "Bearer "+auth.Token)
-	}
-	if c.Wire == Codex {
-		r.Header.Set("ChatGPT-Account-ID", auth.AccountID)
-		r.Header.Set("OpenAI-Beta", "responses=experimental")
-		r.Header.Set("originator", "go-chamber")
-	}
 	client := http.Client{}
 	if c.HTTP != nil {
 		client = *c.HTTP
 	}
 	// Neither OAuth nor inference credentials follow redirects to another endpoint.
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	resp, err := client.Do(r)
-	if err != nil {
-		if ctx.Err() != nil {
-			return zero, ctx.Err()
+
+	maxAttempts := 3
+	if c.MaxAttempts != nil {
+		maxAttempts = min(5, max(1, c.MaxAttempts(ctx)))
+	}
+	sleepFn := c.Sleep
+	if sleepFn == nil {
+		sleepFn = waitContext
+	}
+	nowFn := c.Now
+	if nowFn == nil {
+		nowFn = time.Now
+	}
+
+	const (
+		retryBaseDelay  = 500 * time.Millisecond
+		retryMaxDelay   = 8 * time.Second
+		retryMaxTotal   = 30 * time.Second
+	)
+	var totalSlept time.Duration
+
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		var wrote atomic.Bool
+		trace := &httptrace.ClientTrace{
+			WroteRequest: func(httptrace.WroteRequestInfo) { wrote.Store(true) },
 		}
-		return zero, errors.New("model request transport failed")
+		reqCtx := httptrace.WithClientTrace(ctx, trace)
+		r, rerr := http.NewRequestWithContext(reqCtx, http.MethodPost, endpoint, bytes.NewReader(encoded))
+		if rerr != nil {
+			return zero, errors.New("invalid model endpoint")
+		}
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Accept", "text/event-stream")
+		if auth.Token != "" {
+			r.Header.Set("Authorization", "Bearer "+auth.Token)
+		}
+		if c.Wire == Codex {
+			r.Header.Set("ChatGPT-Account-ID", auth.AccountID)
+			r.Header.Set("OpenAI-Beta", "responses=experimental")
+			r.Header.Set("originator", "go-chamber")
+		}
+
+		resp, derr := client.Do(r)
+		if derr != nil {
+			if ctx.Err() != nil {
+				return zero, ctx.Err()
+			}
+			if !wrote.Load() && attempt < maxAttempts {
+				delay := equalJitterDelay(retryBaseDelay, retryMaxDelay, attempt)
+				if totalSlept+delay <= retryMaxTotal {
+					if serr := sleepFn(ctx, delay); serr != nil {
+						return zero, ctx.Err()
+					}
+					totalSlept += delay
+					continue
+				}
+			}
+			return zero, errors.New("model request transport failed")
+		}
+
+		if resp.StatusCode != http.StatusOK {
+			retryAfterHeader := resp.Header.Get("Retry-After")
+			status := resp.StatusCode
+			_ = resp.Body.Close()
+			httpErr := &HTTPError{Status: status}
+			if isRetryableStatus(status) && attempt < maxAttempts {
+				delay, overCap := retryDelay(status, retryAfterHeader, nowFn(), retryBaseDelay, retryMaxDelay, retryMaxTotal, attempt)
+				if overCap || totalSlept+delay > retryMaxTotal {
+					return zero, httpErr
+				}
+				if delay > 0 {
+					if serr := sleepFn(ctx, delay); serr != nil {
+						return zero, ctx.Err()
+					}
+					totalSlept += delay
+				}
+				continue
+			}
+			return zero, httpErr
+		}
+
+		contentType := resp.Header.Get("Content-Type")
+		if !strings.HasPrefix(contentType, "text/event-stream") && (c.Wire != Codex || contentType != "") {
+			_ = resp.Body.Close()
+			return zero, errors.New("model endpoint did not return SSE")
+		}
+		if emit == nil {
+			emit = func(domain.ModelDelta) error { return nil }
+		}
+		var res domain.ModelResult
+		var serr error
+		if c.chat() {
+			res, serr = readChat(ctx, resp.Body, source, emit)
+		} else {
+			res, serr = readResponses(ctx, resp.Body, source, c.Wire == Codex, emit)
+		}
+		_ = resp.Body.Close()
+		return res, serr
 	}
-	defer resp.Body.Close() //nolint:errcheck // Read-only response body.
-	if resp.StatusCode != http.StatusOK {
-		return zero, &HTTPError{Status: resp.StatusCode}
+	return zero, errors.New("model request failed")
+}
+
+func isRetryableStatus(status int) bool {
+	switch status {
+	case 408, 429, 500, 502, 503, 504, 529:
+		return true
+	default:
+		return false
 	}
-	if contentType := resp.Header.Get("Content-Type"); !strings.HasPrefix(contentType, "text/event-stream") && (c.Wire != Codex || contentType != "") {
-		return zero, errors.New("model endpoint did not return SSE")
+}
+
+func equalJitterDelay(base, maxDelay time.Duration, attempt int) time.Duration {
+	d := base << (attempt - 1)
+	if d > maxDelay || d <= 0 {
+		d = maxDelay
 	}
-	if emit == nil {
-		emit = func(domain.ModelDelta) error { return nil }
+	half := d / 2
+	if half <= 0 {
+		return d
 	}
-	if c.chat() {
-		return readChat(ctx, resp.Body, source, emit)
+	return half + time.Duration(rand.Int64N(int64(half)+1))
+}
+
+func retryDelay(status int, retryAfter string, now time.Time, base, maxDelay, maxTotal time.Duration, attempt int) (time.Duration, bool) {
+	if (status == 429 || status == 503) && strings.TrimSpace(retryAfter) != "" {
+		raw := strings.TrimSpace(retryAfter)
+		if secs, err := strconv.Atoi(raw); err == nil && secs >= 0 {
+			d := time.Duration(secs) * time.Second
+			if d > maxTotal {
+				return 0, true
+			}
+			return d, false
+		}
+		if t, err := http.ParseTime(raw); err == nil {
+			d := t.Sub(now)
+			if d < 0 {
+				d = 0
+			}
+			if d > maxTotal {
+				return 0, true
+			}
+			return d, false
+		}
 	}
-	return readResponses(ctx, resp.Body, source, c.Wire == Codex, emit)
+	return equalJitterDelay(base, maxDelay, attempt), false
 }
 
 func (c *Client) endpoint() (string, error) {

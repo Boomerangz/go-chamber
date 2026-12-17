@@ -122,6 +122,8 @@ type StartRequest struct {
 	Model string
 	// Effort overrides the agent's reasoning effort when non-empty.
 	Effort string
+	// StepLimit overrides the global Native turn step limit when > 0.
+	StepLimit int
 	// PermissionMode selects the agent's approval behaviour when non-empty.
 	PermissionMode string
 	// Passive attaches to an already-running agent thread (a subagent spawned
@@ -241,6 +243,9 @@ type MessageSearch interface {
 // ErrRestartRequired is returned by a ModelSetter that can only apply the
 // choice to a new agent process.
 var ErrRestartRequired = errors.New("model change needs an agent restart")
+
+// ErrModelReplayStale indicates cached provider replay belongs to a different credential/model.
+var ErrModelReplayStale = errors.New("model replay belongs to a different endpoint, model or account")
 
 // ModelSetter is implemented by runtimes that can switch the model (and
 // reasoning effort) of a live conversation.

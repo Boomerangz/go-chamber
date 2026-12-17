@@ -545,7 +545,9 @@ func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text st
 		return domain.TurnResult{Text: reply}
 	}
 	stepLimit := nativeDefaultTurnStepLimit
-	if r.cfg.LoadTurnStepLimit != nil {
+	if r.cfg.Conversation.StepLimit > 0 {
+		stepLimit = r.cfg.Conversation.StepLimit
+	} else if r.cfg.LoadTurnStepLimit != nil {
 		limit, err := r.cfg.LoadTurnStepLimit(ctx)
 		if err != nil {
 			return nativeFailure(fmt.Errorf("load native turn step limit: %w", err))

@@ -8,8 +8,9 @@ import (
 )
 
 type nativeRuntimeSettingsBody struct {
-	TurnStepLimit   int   `json:"turnStepLimit"`
-	PersistentShell *bool `json:"persistentShell,omitempty"`
+	TurnStepLimit    int   `json:"turnStepLimit"`
+	PersistentShell  *bool `json:"persistentShell,omitempty"`
+	RetryMaxAttempts *int  `json:"retryMaxAttempts,omitempty"`
 }
 
 func (s *server) nativeRuntimeSettingsRoutes() {
@@ -30,7 +31,12 @@ func (s *server) getNativeRuntimeSettings(w http.ResponseWriter, r *http.Request
 		s.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, nativeRuntimeSettingsBody{TurnStepLimit: limit, PersistentShell: &ps})
+	retry, err := s.cfg.NativeRuntimeSettings.RetryMaxAttempts(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, nativeRuntimeSettingsBody{TurnStepLimit: limit, PersistentShell: &ps, RetryMaxAttempts: &retry})
 }
 
 func (s *server) setNativeRuntimeSettings(w http.ResponseWriter, r *http.Request) {
@@ -48,12 +54,23 @@ func (s *server) setNativeRuntimeSettings(w http.ResponseWriter, r *http.Request
 			s.fail(w, err)
 			return
 		}
-	} else if body.PersistentShell == nil {
+	} else if body.PersistentShell == nil && body.RetryMaxAttempts == nil {
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: app.ErrNativeTurnStepLimit.Error()})
 		return
 	}
 	if body.PersistentShell != nil {
 		if err := s.cfg.NativeRuntimeSettings.SetPersistentShell(r.Context(), *body.PersistentShell); err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
+	if body.RetryMaxAttempts != nil {
+		err := s.cfg.NativeRuntimeSettings.SetRetryMaxAttempts(r.Context(), *body.RetryMaxAttempts)
+		if errors.Is(err, app.ErrNativeRetryMaxAttempts) {
+			writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
+			return
+		}
+		if err != nil {
 			s.fail(w, err)
 			return
 		}

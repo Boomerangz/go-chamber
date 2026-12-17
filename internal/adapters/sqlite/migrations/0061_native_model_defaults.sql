@@ -1,0 +1,6 @@
+CREATE TABLE native_model_defaults (
+  project TEXT PRIMARY KEY,
+  model TEXT NOT NULL DEFAULT '',
+  effort TEXT NOT NULL DEFAULT '',
+  step_limit INTEGER NOT NULL DEFAULT 0 CHECK (step_limit BETWEEN 0 AND 1000)
+) WITHOUT ROWID;

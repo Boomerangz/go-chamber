@@ -8,9 +8,10 @@ import (
 )
 
 type ChatDefaults struct {
-	Agent  domain.AgentKind `json:"agent"`
-	Model  string           `json:"model"`
-	Effort string           `json:"effort"`
+	Agent     domain.AgentKind `json:"agent"`
+	Model     string           `json:"model"`
+	Effort    string           `json:"effort"`
+	StepLimit int              `json:"stepLimit,omitempty"`
 }
 
 type ChatDefaultsRepo interface {
@@ -43,6 +44,9 @@ func (m *Manager) SetChatDefaults(ctx context.Context, defaults ChatDefaults) (C
 	}
 	if defaults.Model == "" && defaults.Effort != "" {
 		return ChatDefaults{}, fmt.Errorf("%w: select a model before choosing its reasoning effort", domain.ErrInvalidModel)
+	}
+	if err := domain.ValidateStepLimit(defaults.StepLimit); err != nil {
+		return ChatDefaults{}, err
 	}
 	if err := domain.ValidateModelChoice(defaults.Agent, defaults.Model, defaults.Effort); err != nil {
 		return ChatDefaults{}, err

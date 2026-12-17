@@ -180,6 +180,33 @@ func (a *CodexAuth) Credential(ctx context.Context) (StaticCredentials, error) {
 	return result, err
 }
 
+func (a *CodexAuth) Status(ctx context.Context) (bool, string) {
+	if a == nil || a.Path == "" {
+		return false, "none"
+	}
+	raw, err := os.ReadFile(a.Path)
+	if err != nil {
+		return false, "none"
+	}
+	var saved codexCredential
+	if json.Unmarshal(raw, &saved) != nil || saved.Access == "" || saved.AccountID == "" {
+		return false, "none"
+	}
+	return true, "managed"
+}
+
+func (a *CodexAuth) Logout(ctx context.Context) error {
+	if a == nil || a.Path == "" {
+		return nil
+	}
+	return a.locked(ctx, func() error {
+		if err := os.Remove(a.Path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return errors.New("cannot remove native Codex credentials")
+		}
+		return nil
+	})
+}
+
 func (a *CodexAuth) exchange(ctx context.Context, form url.Values) (codexCredential, error) {
 	var zero codexCredential
 	form.Set("client_id", codexClientID)

@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
@@ -144,18 +145,30 @@ func TestStreamCancellationAndConsumerFailure(t *testing.T) {
 }
 
 func TestNoAutomaticRetriesAndNoErrorBodySecrets(t *testing.T) {
-	for _, status := range []int{401, 429, 503} {
-		t.Run(fmt.Sprint(status), func(t *testing.T) {
+	for _, tc := range []struct {
+		status    int
+		wantCalls int
+	}{
+		{401, 1},
+		{429, 3},
+		{503, 3},
+	} {
+		t.Run(fmt.Sprint(tc.status), func(t *testing.T) {
 			calls := 0
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				calls++
-				w.WriteHeader(status)
+				w.WriteHeader(tc.status)
 				_, _ = fmt.Fprint(w, "secret-token")
 			}))
 			defer srv.Close()
-			_, err := (&Client{BaseURL: srv.URL, Wire: Responses}).Stream(context.Background(), domain.ModelRequest{Model: "test"}, nil)
-			if err == nil || calls != 1 || strings.Contains(err.Error(), "secret-token") {
-				t.Fatalf("calls=%d err=%v", calls, err)
+			c := &Client{
+				BaseURL: srv.URL,
+				Wire:    Responses,
+				Sleep:   func(context.Context, time.Duration) error { return nil },
+			}
+			_, err := c.Stream(context.Background(), domain.ModelRequest{Model: "test"}, nil)
+			if err == nil || calls != tc.wantCalls || strings.Contains(err.Error(), "secret-token") {
+				t.Fatalf("calls=%d want=%d err=%v", calls, tc.wantCalls, err)
 			}
 		})
 	}

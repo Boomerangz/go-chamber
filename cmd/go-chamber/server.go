@@ -204,6 +204,8 @@ func serve(ctx context.Context, args []string, out io.Writer) error {
 			Extensions:            c.Extensions,
 			NativeUsage:           c.NativeUsage,
 			NativeRuntimeSettings: c.NativeRuntimeSettings,
+			NativeModelSettings:   c.NativeModelSettings,
+			NativeCredentials:     c.NativeCredentials,
 			NativeWebSettings:     c.NativeWebSettings,
 			NativeSkills: httpapi.SkillCatalogFunc(func(_ context.Context, cwd string) ([]app.Skill, error) {
 				return nativetools.DiscoverSkills(cwd, c.SkillRoots)

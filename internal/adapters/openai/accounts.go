@@ -43,6 +43,15 @@ func (a *NativeAccounts) Account(ctx context.Context, agent domain.AgentKind) (a
 	info.Providers = append(info.Providers, "codex")
 	return info, nil
 }
+func (a *NativeAccounts) CancelLogin() {
+	a.mu.Lock()
+	if a.cancel != nil {
+		a.cancel()
+		a.cancel = nil
+	}
+	a.mu.Unlock()
+}
+
 func (a *NativeAccounts) StartLogin(ctx context.Context, agent domain.AgentKind) (app.LoginChallenge, error) {
 	if agent != domain.AgentNative || a.Auth == nil {
 		return app.LoginChallenge{}, app.ErrAccountsUnsupported

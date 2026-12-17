@@ -183,6 +183,15 @@ func (r *NativeRuntime) stopAtGoalBudget(turn domain.TurnID, goal *domain.Goal) 
 func (r *NativeRuntime) stream(ctx context.Context, request domain.ModelRequest, emit func(domain.ModelDelta) error) (domain.ModelResult, error) {
 	request.Messages = r.messagesForModel(request.Messages, request.Model)
 	result, err := r.cfg.Model.Stream(ctx, request, emit)
+	if errors.Is(err, ErrModelReplayStale) {
+		for i := range r.cfg.Conversation.Messages {
+			r.cfg.Conversation.Messages[i].Replay = domain.ModelReplay{}
+		}
+		for i := range request.Messages {
+			request.Messages[i].Replay = domain.ModelReplay{}
+		}
+		result, err = r.cfg.Model.Stream(ctx, request, emit)
+	}
 	if len(result.Message.Replay.Data) > 0 {
 		result.Message.Replay.Model = request.Model
 	}

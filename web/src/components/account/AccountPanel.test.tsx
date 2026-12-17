@@ -8,7 +8,14 @@ import { resetStore, useSessionStore } from '../../stores/session'
 import { resetCLIs, useCLIs } from '../../lib/clis'
 import { useAccountChecks } from './checks'
 
-vi.mock('../../lib/api', () => ({ getAccount: vi.fn(), startLogin: vi.fn() }))
+vi.mock('../../lib/api', () => ({
+  getAccount: vi.fn(),
+  startLogin: vi.fn(),
+  getNativeCredentials: vi.fn().mockResolvedValue({
+    openrouter: { configured: false, source: 'none', managed: false, canImport: false },
+    codex: { configured: false, source: 'none' },
+  }),
+}))
 
 afterEach(() => {
   cleanup()

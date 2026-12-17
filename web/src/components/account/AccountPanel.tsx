@@ -1,6 +1,18 @@
 import { Check, Copy } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getAccount, startLogin, type AccountInfo, type AgentKind, type LoginChallenge } from '../../lib/api'
+import {
+  clearOpenRouterCredential,
+  disconnectCodexCredential,
+  getAccount,
+  getNativeCredentials,
+  importOpenRouterCredential,
+  saveOpenRouterCredential,
+  startLogin,
+  type AccountInfo,
+  type AgentKind,
+  type LoginChallenge,
+  type NativeCredentialState,
+} from '../../lib/api'
 import { useCLIs } from '../../lib/clis'
 import { usePending } from '../../lib/pending'
 import { failedTo } from '../../lib/failed'
@@ -275,6 +287,109 @@ export default function AccountPanel({ agent, quietFailure = false }: { agent: A
           {error}
         </span>
       )}
+      {agent === 'native' && <NativeCredentialsControl onUpdated={() => void getAccount(agent).then(setAccount).catch(() => {})} />}
+    </div>
+  )
+}
+
+function NativeCredentialsControl({ onUpdated }: { onUpdated: () => void }) {
+  const [state, setState] = useState<NativeCredentialState | null>(null)
+  const [keyInput, setKeyInput] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void Promise.resolve(getNativeCredentials(controller.signal)).then(
+      (st) => st && !controller.signal.aborted && setState(st),
+      () => {},
+    )
+    return () => controller.abort()
+  }, [])
+
+  if (!state) return null
+
+  const run = async (fn: () => Promise<NativeCredentialState>, clearKey = false) => {
+    setBusy(true)
+    setMsg('')
+    try {
+      const next = await fn()
+      setState(next)
+      if (clearKey) setKeyInput('')
+      onUpdated()
+    } catch (err) {
+      setMsg(describeError(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px solid var(--rule)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+        <span>OpenRouter API key: <strong>{state.openrouter.source}</strong></span>
+        {state.openrouter.canImport && (
+          <button type="button" className="btn btn-ghost btn-xs" disabled={busy} onClick={() => void run(() => importOpenRouterCredential())}>
+            Import to go-chamber storage
+          </button>
+        )}
+        {state.openrouter.managed && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-xs"
+            disabled={busy}
+            onClick={() => {
+              if (!window.confirm('Clear the managed OpenRouter API key?')) return
+              void run(() => clearOpenRouterCredential())
+            }}
+          >
+            Clear managed key
+          </button>
+        )}
+      </div>
+      {!state.openrouter.managed && state.openrouter.configured && (
+        <span style={{ fontSize: '12px', color: 'var(--ink-3)' }}>
+          Using legacy {state.openrouter.source} key. Remove the external env/file to disable OpenRouter completely.
+        </span>
+      )}
+      <form
+        style={{ display: 'flex', gap: '6px', alignItems: 'center' }}
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!keyInput.trim()) return
+          void run(() => saveOpenRouterCredential(keyInput), true)
+        }}
+      >
+        <input
+          type="password"
+          className="field field-sm"
+          autoComplete="new-password"
+          spellCheck={false}
+          placeholder="sk-or-..."
+          value={keyInput}
+          disabled={busy}
+          onChange={(e) => setKeyInput(e.target.value)}
+        />
+        <button type="submit" className="btn btn-xs" disabled={busy || !keyInput.trim()}>
+          {state.openrouter.managed ? 'Replace' : 'Save'}
+        </button>
+      </form>
+      {state.codex.configured && (
+        <div>
+          <button
+            type="button"
+            className="btn btn-ghost btn-xs"
+            disabled={busy}
+            onClick={() => {
+              if (!window.confirm('Disconnect the Codex subscription from Native?')) return
+              void run(() => disconnectCodexCredential())
+            }}
+          >
+            Disconnect Codex subscription
+          </button>
+        </div>
+      )}
+      {msg && <span className="error" role="alert">{msg}</span>}
     </div>
   )
 }

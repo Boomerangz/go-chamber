@@ -78,6 +78,8 @@ type Config struct {
 	Extensions              *app.Extensions
 	NativeUsage             *app.NativeUsage
 	NativeRuntimeSettings   *app.NativeRuntimeSettings
+	NativeModelSettings     *app.NativeModelSettings
+	NativeCredentials       *app.NativeCredentials
 	NativeWebSettings       *app.NativeWebSettings
 	NativeSkills            app.SkillCatalog
 	ProjectKnowledge        *app.ProjectKnowledge
@@ -148,6 +150,8 @@ func NewServer(cfg Config) http.Handler {
 	s.nativeJobRoutes()
 	s.nativeUsageRoutes()
 	s.nativeRuntimeSettingsRoutes()
+	s.nativeModelSettingsRoutes()
+	s.nativeCredentialsRoutes()
 	s.projectKnowledgeRoutes()
 	s.multiRunRoutes()
 	s.nativeHandoffRoutes()

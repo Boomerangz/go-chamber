@@ -6,17 +6,24 @@ import (
 )
 
 const (
-	nativeDefaultTurnStepLimit = 100
-	nativeMaxTurnStepLimit     = 1000
+	nativeDefaultTurnStepLimit    = 100
+	nativeMaxTurnStepLimit        = 1000
+	nativeDefaultRetryMaxAttempts = 3
+	nativeMaxRetryMaxAttempts     = 5
 )
 
-var ErrNativeTurnStepLimit = fmt.Errorf("turn step limit must be an integer from 1 to %d", nativeMaxTurnStepLimit)
+var (
+	ErrNativeTurnStepLimit    = fmt.Errorf("turn step limit must be an integer from 1 to %d", nativeMaxTurnStepLimit)
+	ErrNativeRetryMaxAttempts = fmt.Errorf("retry max attempts must be an integer from 1 to %d", nativeMaxRetryMaxAttempts)
+)
 
 type NativeRuntimeSettingsRepo interface {
 	LoadTurnStepLimit(context.Context) (int, error)
 	SaveTurnStepLimit(context.Context, int) error
 	LoadPersistentShell(context.Context) (bool, error)
 	SavePersistentShell(context.Context, bool) error
+	LoadRetryMaxAttempts(context.Context) (int, error)
+	SaveRetryMaxAttempts(context.Context, int) error
 }
 
 type NativeRuntimeSettings struct {
@@ -51,4 +58,22 @@ func (s *NativeRuntimeSettings) PersistentShell(ctx context.Context) (bool, erro
 
 func (s *NativeRuntimeSettings) SetPersistentShell(ctx context.Context, on bool) error {
 	return s.repo.SavePersistentShell(ctx, on)
+}
+
+func (s *NativeRuntimeSettings) RetryMaxAttempts(ctx context.Context) (int, error) {
+	n, err := s.repo.LoadRetryMaxAttempts(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if n == 0 {
+		n = nativeDefaultRetryMaxAttempts
+	}
+	return n, nil
+}
+
+func (s *NativeRuntimeSettings) SetRetryMaxAttempts(ctx context.Context, n int) error {
+	if n < 1 || n > nativeMaxRetryMaxAttempts {
+		return ErrNativeRetryMaxAttempts
+	}
+	return s.repo.SaveRetryMaxAttempts(ctx, n)
 }
