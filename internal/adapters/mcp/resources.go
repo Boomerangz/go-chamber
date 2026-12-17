@@ -56,7 +56,7 @@ func (s *Server) readTranscript(ctx context.Context, req *sdk.ReadResourceReques
 	if _, err := s.cfg.Sessions.GetSession(ctx, id); err != nil {
 		return nil, sdk.ResourceNotFoundError(uri)
 	}
-	return textResource(uri, "text/plain", fold(s.cfg.Events.History(id, 0)).render(resourceLimit)), nil
+	return textResource(uri, "text/plain", domain.Fold(s.cfg.Events.History(id, 0)).Render(resourceLimit)), nil
 }
 
 func (s *Server) readDiff(ctx context.Context, req *sdk.ReadResourceRequest) (*sdk.ReadResourceResult, error) {

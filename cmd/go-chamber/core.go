@@ -1,0 +1,342 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/igorzygin/go-chamber/internal/adapters/claude"
+	"github.com/igorzygin/go-chamber/internal/adapters/codex"
+	"github.com/igorzygin/go-chamber/internal/adapters/fsys"
+	"github.com/igorzygin/go-chamber/internal/adapters/git"
+	"github.com/igorzygin/go-chamber/internal/adapters/hooks"
+	httpapi "github.com/igorzygin/go-chamber/internal/adapters/http"
+	"github.com/igorzygin/go-chamber/internal/adapters/hub"
+	"github.com/igorzygin/go-chamber/internal/adapters/mcpclient"
+	"github.com/igorzygin/go-chamber/internal/adapters/native"
+	"github.com/igorzygin/go-chamber/internal/adapters/nativetools"
+	"github.com/igorzygin/go-chamber/internal/adapters/nettools"
+	"github.com/igorzygin/go-chamber/internal/adapters/openai"
+	"github.com/igorzygin/go-chamber/internal/adapters/opencode"
+	"github.com/igorzygin/go-chamber/internal/adapters/router"
+	"github.com/igorzygin/go-chamber/internal/adapters/sqlite"
+	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/domain"
+)
+
+type core struct {
+	Version               string
+	Home                  string
+	DataDir               string
+	OfficeDir             string
+	SkillRoots            []string
+	SessionFiles          fsys.SessionFiles
+	Lock                  io.Closer
+	Store                 *sqlite.Store
+	EventLog              httpapi.MessageSearch
+	Events                *hub.Hub
+	CodexFactory          *codex.Factory
+	OpenCodeFactory       *opencode.Factory
+	NativeFactory         *native.Factory
+	NativeJobs            *app.NativeJobs
+	NativeMCP             *app.NativeMCPSettings
+	NativePermissionRules *app.NativePermissionRules
+	NativeRuntimeSettings *app.NativeRuntimeSettings
+	NativeWebSettings     *app.NativeWebSettings
+	NativeUsage           *app.NativeUsage
+	ProjectKnowledge      *app.ProjectKnowledge
+	Extensions            *app.Extensions
+	Runtimes              *router.Router
+	Manager               *app.Manager
+	Worktrees             *app.Worktrees
+	Terminals             *app.Terminals
+}
+
+func buildCore(ctx context.Context, opts runtimeOptions, terminals *app.Terminals, errOut io.Writer) (*core, error) {
+	if errOut == nil {
+		errOut = os.Stderr
+	}
+	version, err := executableVersion()
+	if err != nil {
+		return nil, fmt.Errorf("identify build: %w", err)
+	}
+	dataDir, err := filepath.Abs(opts.DataDir)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		return nil, err
+	}
+	lock, err := lockDataDir(dataDir)
+	if err != nil {
+		return nil, err
+	}
+	cleanup := func(c *core) {
+		if c != nil {
+			_ = c.Close()
+		} else {
+			_ = lock.Close()
+		}
+	}
+
+	store, err := sqlite.Open(filepath.Join(dataDir, "go-chamber.db"))
+	if err != nil {
+		cleanup(nil)
+		return nil, err
+	}
+	home, _ := os.UserHomeDir()
+	eventLog := store.Events()
+	events := hub.NewLogged(eventLog, func(err error) {
+		_, _ = fmt.Fprintln(errOut, "event log:", err)
+	})
+	codexFactory := &codex.Factory{}
+	openCodeFactory := &opencode.Factory{}
+
+	authPath := opts.NativeAuthPath
+	if authPath == "" {
+		authPath = filepath.Join(dataDir, "native", "codex.json")
+	}
+	nativeAuth := &openai.CodexAuth{Path: authPath}
+	nativeCodex := &openai.Client{
+		Wire: openai.Codex, BaseURL: opts.NativeCodexURL, Credentials: nativeAuth,
+		CodexCLIVersion:     codexFactory.ClientVersion,
+		CodexReleaseVersion: (&codex.PublishedVersion{}).Version,
+	}
+	var routerCredentials openai.CredentialSource
+	if opts.NativeRouterKey != "" {
+		routerCredentials = openai.KeyFile{Path: opts.NativeRouterKey}
+	} else if key := os.Getenv("OPENROUTER_API_KEY"); key != "" {
+		routerCredentials = openai.StaticCredentials{Token: key}
+	}
+	providers := map[string]native.Provider{"codex": {Client: nativeCodex, Catalog: nativeCodex}}
+	if routerCredentials != nil {
+		client := &openai.Client{Wire: openai.OpenRouter, BaseURL: opts.NativeRouterURL, Credentials: routerCredentials}
+		providers["openrouter"] = native.Provider{Client: client, Catalog: client}
+	}
+	var mcpServers []mcpclient.Config
+	if opts.NativeMCP != "" {
+		file, err := os.Open(opts.NativeMCP)
+		if err != nil {
+			_ = store.Close()
+			_ = lock.Close()
+			return nil, err
+		}
+		decoder := json.NewDecoder(io.LimitReader(file, 1<<20))
+		decoder.DisallowUnknownFields()
+		err = decoder.Decode(&mcpServers)
+		_ = file.Close()
+		if err != nil {
+			_ = store.Close()
+			_ = lock.Close()
+			return nil, errors.New("invalid native MCP configuration")
+		}
+	}
+
+	nativeMCPSettings := app.NewNativeMCPSettings(store.NativeMCP(), store.Sessions(), git.Repo{}.ProjectRoot, mcpServers)
+	nativePermissionRules := app.NewNativePermissionRules(store.NativePermissionRules(), store.Sessions(), git.Repo{}.ProjectRoot, filepath.EvalSymlinks).
+		WithProjectFile(fsys.ReadNativePermissionFile, git.Repo{}.Toplevel)
+	nativeRuntimeSettings := app.NewNativeRuntimeSettings(store.NativeRuntimeSettings())
+	nativeWebSettings := app.NewNativeWebSettings(store.NativeWebSettings())
+	nativeUsage := app.NewNativeUsage(store.NativeUsage(), time.Now, func(err error) {
+		_, _ = fmt.Fprintln(errOut, "native usage:", err)
+	})
+	projectKnowledge := app.NewProjectKnowledge(store.ProjectKnowledge(), git.Repo{}.ProjectRoot, fsys.Reader{}, time.Now).
+		WithSessions(store.Sessions()).WithMessageSources(store.HandoffSources())
+	skillRoots := []string{filepath.Join(home, ".agents", "skills"), filepath.Join(home, ".claude", "skills"), filepath.Join(home, ".codex", "skills")}
+	officeDir, err := filepath.Abs(filepath.Join(dataDir, "office"))
+	if err != nil {
+		_ = store.Close()
+		_ = lock.Close()
+		return nil, err
+	}
+	outputsDir, err := filepath.Abs(filepath.Join(dataDir, "outputs"))
+	if err != nil {
+		_ = store.Close()
+		_ = lock.Close()
+		return nil, err
+	}
+	nativeJobs := app.NewNativeJobs()
+	sessionFiles := fsys.SessionFiles{Root: dataDir}
+	toolRegistry := app.NewToolRegistry()
+	if err := toolRegistry.RegisterProvider(nativetools.Provider{NewTools: func(req app.StartRequest) *nativetools.Tools {
+		return &nativetools.Tools{
+			Cwd:                req.Cwd,
+			StandaloneChat:     req.ChatWorkspace != "",
+			ReadRoots:          append(append([]string{}, skillRoots...), filepath.Join(dataDir, "transcripts"), filepath.Join(officeDir, string(req.SessionID))),
+			OutputDir:          filepath.Join(outputsDir, string(req.SessionID)),
+			Jobs:               nativeJobs,
+			SessionID:          req.SessionID,
+			UsePersistentShell: nativeRuntimeSettings.PersistentShell,
+		}
+	}}); err != nil {
+		_ = store.Close()
+		_ = lock.Close()
+		return nil, err
+	}
+	if err := toolRegistry.RegisterProvider(mcpclient.Provider{Load: func(ctx context.Context, req app.StartRequest) ([]mcpclient.Config, error) {
+		return nativeMCPSettings.Effective(ctx, req.SessionID)
+	}}); err != nil {
+		_ = store.Close()
+		_ = lock.Close()
+		return nil, err
+	}
+	if err := toolRegistry.RegisterProvider(nativetools.SkillsProvider{ExtraRoots: skillRoots}); err != nil {
+		_ = store.Close()
+		_ = lock.Close()
+		return nil, err
+	}
+	if err := toolRegistry.RegisterProvider(nettools.Provider{Load: nativeWebSettings.Get, Version: version}); err != nil {
+		_ = store.Close()
+		_ = lock.Close()
+		return nil, err
+	}
+	nativeFactory := &native.Factory{
+		ReadOnlyShellEnabled:      opts.NativeReadOnlyShell,
+		GoalAuditor:               opts.NativeGoalAuditor,
+		LoadImages:                native.LoadImages(filepath.Join(dataDir, "images")),
+		LoadWorkspaceFile:         fsys.ReadWorkspaceText,
+		OfficeDir:                 officeDir,
+		CopyForkOfficeAttachments: sessionFiles.CopyAvailableOfficeAttachments,
+		Repo:                      store.Conversations(),
+		Providers:                 providers,
+		SkillCommands:             func(cwd string) ([]app.Command, error) { return nativetools.SkillCommands(cwd, skillRoots) },
+		Instructions:              func(cwd string) (string, error) { return nativetools.InstructionsWithSkills(cwd, skillRoots) },
+	}
+	if err := nativeFactory.RegisterProviders(toolRegistry); err != nil {
+		_ = store.Close()
+		_ = lock.Close()
+		return nil, err
+	}
+	commandRegistry := app.NewCommandRegistry()
+	hookRunner := app.NewHookRunner()
+	agentPresets := app.NewAgentPresets(store.AgentPresets(), store.Sessions(), git.Repo{}.ProjectRoot, toolRegistry).
+		WithPathResolver(filepath.EvalSymlinks).
+		WithCommands(commandRegistry).WithHooks(hookRunner).WithHookFactory(hooks.New).
+		WithLogger(func(format string, args ...any) { _, _ = fmt.Fprintf(errOut, format+"\n", args...) })
+	extensions := &app.Extensions{Tools: toolRegistry, Hooks: hookRunner, Commands: commandRegistry, Presets: agentPresets}
+	nativeFactory.Extensions = extensions
+	nativeFactory.ChatInstructions = func(cwd string) (string, error) {
+		return nativetools.ChatInstructionsWithSkills(cwd, skillRoots)
+	}
+	nativeFactory.PermissionRules = nativePermissionRules
+	nativeFactory.Usage = nativeUsage
+	nativeFactory.LoadTurnStepLimit = nativeRuntimeSettings.TurnStepLimit
+	nativeFactory.Jobs = nativeJobs
+	nativeFactory.ProjectKnowledge = projectKnowledge
+	nativeFactory.Accounts = &openai.NativeAccounts{Auth: nativeAuth, OpenRouter: routerCredentials, Context: ctx, OnLogin: nativeFactory.InvalidateModels}
+
+	runtimes := &router.Router{
+		Native:   nativeFactory,
+		Codex:    codexFactory,
+		Accounts: codexFactory,
+		Quotas:   codexFactory,
+	}
+	if !opts.NoClaude {
+		runtimes.Claude = &claude.Factory{}
+	}
+	if !opts.NoOpenCode {
+		runtimes.OpenCode = openCodeFactory
+	}
+
+	titler := &claude.Titler{}
+	manager := app.NewManager(app.ManagerConfig{
+		Presets:          agentPresets,
+		NativeGoals:      store.NativeGoals(),
+		NativeJobs:       nativeJobs,
+		Repo:             store.Sessions(),
+		Transcripts:      fsys.TranscriptFiles{Root: dataDir},
+		ChatFolders:      fsys.ChatFolders{Root: filepath.Join(dataDir, "chats")},
+		ChatDefaults:     store.ChatDefaults(),
+		Runtimes:         runtimes,
+		Accounts:         runtimes,
+		Quotas:           store.Quotas(),
+		QuotaProvider:    runtimes,
+		Bus:              events,
+		History:          events,
+		Models:           runtimes,
+		IdleTimeout:      opts.IdleTimeout,
+		CodexIdleTimeout: opts.CodexIdleTimeout,
+		Logf:             func(format string, args ...any) { _, _ = fmt.Fprintf(errOut, format+"\n", args...) },
+		Titlers:          map[domain.AgentKind]app.Titler{domain.AgentClaude: titler, domain.AgentCodex: titler},
+		Eraser:           app.Erasers{sessionFiles, store},
+		Folders:          fsys.Reader{},
+		CLIs:             fsys.PathCLIs{},
+		Terminals:        terminals,
+	})
+	worktrees := app.NewWorktrees(app.WorktreesConfig{
+		Sessions:  manager,
+		Git:       git.Repo{},
+		Root:      filepath.Join(dataDir, "worktrees"),
+		Folders:   fsys.Reader{},
+		Terminals: terminals,
+	})
+	nativeFactory.StartChild = func(ctx context.Context, parent domain.SessionID, req app.NativeChildRequest) (domain.SessionSnapshot, error) {
+		return manager.StartNativeChild(ctx, parent, req, worktrees)
+	}
+
+	c := &core{
+		Version:               version,
+		Home:                  home,
+		DataDir:               dataDir,
+		OfficeDir:             officeDir,
+		SkillRoots:            skillRoots,
+		SessionFiles:          sessionFiles,
+		Lock:                  lock,
+		Store:                 store,
+		EventLog:              eventLog,
+		Events:                events,
+		CodexFactory:          codexFactory,
+		OpenCodeFactory:       openCodeFactory,
+		NativeFactory:         nativeFactory,
+		NativeJobs:            nativeJobs,
+		NativeMCP:             nativeMCPSettings,
+		NativePermissionRules: nativePermissionRules,
+		NativeRuntimeSettings: nativeRuntimeSettings,
+		NativeWebSettings:     nativeWebSettings,
+		NativeUsage:           nativeUsage,
+		ProjectKnowledge:      projectKnowledge,
+		Extensions:            extensions,
+		Runtimes:              runtimes,
+		Manager:               manager,
+		Worktrees:             worktrees,
+		Terminals:             terminals,
+	}
+	if _, err := manager.Restore(ctx); err != nil {
+		cleanup(c)
+		return nil, err
+	}
+	return c, nil
+}
+
+func (c *core) Close() error {
+	if c == nil {
+		return nil
+	}
+	if c.NativeJobs != nil {
+		c.NativeJobs.CloseAll()
+	}
+	if c.Manager != nil {
+		c.Manager.Close()
+	}
+	if c.Terminals != nil {
+		c.Terminals.CloseAll()
+	}
+	if c.NativeFactory != nil {
+		_ = c.NativeFactory.Close()
+	}
+	if c.OpenCodeFactory != nil {
+		_ = c.OpenCodeFactory.Close()
+	}
+	if c.Store != nil {
+		c.Store.Close()
+	}
+	if c.Lock != nil {
+		_ = c.Lock.Close()
+	}
+	return nil
+}

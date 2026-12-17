@@ -81,6 +81,8 @@ type Config struct {
 	Presence PresenceTracker
 	// MCP serves the MCP endpoint at /api/mcp when non-nil.
 	MCP http.Handler
+	// RPC serves the stateless JSON-RPC 2.0 SDK endpoint at POST /api/rpc when non-nil.
+	RPC http.Handler
 	// OAuth lets clients that only speak OAuth reach MCP when non-nil.
 	OAuth OAuth
 	// RequestLog receives a line per MCP and OAuth request when non-nil.
@@ -147,6 +149,9 @@ func NewServer(cfg Config) http.Handler {
 	s.officeRoutes()
 	if cfg.MCP != nil {
 		s.mux.Handle("/api/mcp", cfg.MCP)
+	}
+	if cfg.RPC != nil {
+		s.mux.Handle("POST /api/rpc", cfg.RPC)
 	}
 	if cfg.OAuth != nil {
 		s.mux.Handle("/.well-known/", cfg.OAuth)
