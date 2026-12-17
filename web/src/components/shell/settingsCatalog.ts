@@ -43,6 +43,8 @@ export const settingsPages = {
   integrations: { title: 'Integrations & permissions', description: 'MCP servers and Native access rules', scope: 'This server · Personal or active project', icon: Plug, items: items(
     ['mcp', 'MCP servers', 'tools integrations model context protocol'],
     ['permissions', 'Native permission rules', 'security tool access approval allow deny'],
+    ['web', 'Native web access', 'web search fetch provider credentials'],
+    ['skills', 'Native skills', 'skill catalog SKILL.md'],
   ) },
 }
 

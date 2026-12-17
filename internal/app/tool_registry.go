@@ -19,6 +19,7 @@ type Tool struct {
 	Group         string // files | shell | plan | interaction | agents | knowledge | mcp
 	NeedsApproval func(domain.ModelToolCall) bool
 	Execute       func(context.Context, domain.ModelToolCall) (string, error)
+	ExecuteImage  func(context.Context, domain.ModelToolCall) (string, domain.ModelImage, error)
 }
 
 // ToolSet is a named selection of tool groups and individual tool names.
@@ -49,10 +50,11 @@ type ToolSetCatalog struct {
 
 // ToolBuild carries the per-runtime input providers assemble tools from.
 type ToolBuild struct {
-	Request      StartRequest
-	Conversation ConversationMeta
-	Preset       domain.AgentPreset
-	Emit         func(domain.Event)
+	Request             StartRequest
+	Conversation        ConversationMeta
+	Preset              domain.AgentPreset
+	Emit                func(domain.Event)
+	ModelSupportsImages bool
 	// Selected is filled by the registry before providers are built so a
 	// provider can skip opening costly connections (a disabled MCP group).
 	Selected ResolvedToolSelection
@@ -168,12 +170,14 @@ type ToolRegistry struct {
 
 var presetSetName = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
 
-var standardToolGroups = []string{"files", "shell", "plan", "interaction", "agents", "knowledge", "mcp"}
+var standardToolGroups = []string{"files", "shell", "plan", "interaction", "agents", "knowledge", "mcp", "skills", "web"}
 
 var builtinToolInfos = []ToolInfo{
 	{Name: "read", Group: "files"},
+	{Name: "read_image", Group: "files"},
 	{Name: "write", Group: "files"},
 	{Name: "edit", Group: "files"},
+	{Name: "apply_patch", Group: "files"},
 	{Name: "ls", Group: "files"},
 	{Name: "find", Group: "files"},
 	{Name: "grep", Group: "files"},
@@ -186,16 +190,21 @@ var builtinToolInfos = []ToolInfo{
 	{Name: "send_agent", Group: "agents"},
 	{Name: "stop_agent", Group: "agents"},
 	{Name: "project_knowledge", Group: "knowledge"},
+	{Name: "skill", Group: "skills"},
+	{Name: "web_search", Group: "web"},
+	{Name: "web_fetch", Group: "web"},
 }
 
 func NewToolRegistry() *ToolRegistry {
 	r := &ToolRegistry{provider: map[string]bool{}, sets: map[string]ToolSet{}}
 	for _, set := range []ToolSet{
 		{Name: "default", Description: "All standard Native tools", Groups: append([]string(nil), standardToolGroups...)},
-		{Name: "read-only", Description: "Inspect files without changing them", Groups: []string{"plan", "interaction", "knowledge"}, Tools: []string{"read", "ls", "find", "grep"}},
-		{Name: "coding", Description: "Edit files and run shell commands", Groups: []string{"files", "shell", "plan", "interaction"}},
+		{Name: "read-only", Description: "Inspect files without changing them", Groups: []string{"plan", "interaction", "knowledge"}, Tools: []string{"read", "read_image", "ls", "find", "grep", "skill", "web_search", "web_fetch"}},
+		{Name: "coding", Description: "Edit files and run shell commands", Groups: []string{"files", "shell", "plan", "interaction", "skills"}},
 		{Name: "orchestration", Description: "Delegate bounded tasks to subagents", Groups: []string{"agents"}},
 		{Name: "knowledge", Description: "Read and update project knowledge", Groups: []string{"knowledge"}},
+		{Name: "skills", Description: "Load workspace and user skill instructions", Groups: []string{"skills"}},
+		{Name: "web", Description: "Search the web and fetch public web pages", Groups: []string{"web"}},
 		{Name: "mcp", Description: "Tools from configured MCP servers", Groups: []string{"mcp"}},
 	} {
 		if err := r.RegisterToolSet(set); err != nil {
@@ -423,6 +432,23 @@ func (a *aggregateTools) Execute(ctx context.Context, call domain.ModelToolCall)
 	return rt.tool.Execute(ctx, call)
 }
 
+func (a *aggregateTools) ExecuteImage(ctx context.Context, call domain.ModelToolCall) (string, domain.ModelImage, error) {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	rt, ok := a.tools[call.Name]
+	if !ok {
+		return "", domain.ModelImage{}, fmt.Errorf("unknown tool %q", call.Name)
+	}
+	if rt.tool.ExecuteImage != nil {
+		return rt.tool.ExecuteImage(ctx, call)
+	}
+	if rt.tool.Execute == nil {
+		return "", domain.ModelImage{}, fmt.Errorf("tool %q cannot execute", call.Name)
+	}
+	out, err := rt.tool.Execute(ctx, call)
+	return out, domain.ModelImage{}, err
+}
+
 func (a *aggregateTools) Prepare(ctx context.Context) ([]string, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -524,17 +550,23 @@ func (b *legacyBinding) Tools() []Tool {
 	if b == nil || b.base == nil {
 		return nil
 	}
+	imgExec, hasImg := b.base.(NativeImageExecutor)
 	defs := b.base.Definitions()
 	out := make([]Tool, 0, len(defs))
 	for _, spec := range defs {
 		if len(b.names) != 0 && !b.names[spec.Name] {
 			continue
 		}
+		var execImage func(context.Context, domain.ModelToolCall) (string, domain.ModelImage, error)
+		if hasImg {
+			execImage = imgExec.ExecuteImage
+		}
 		out = append(out, Tool{
 			Spec:          spec,
 			Group:         b.groups[spec.Name],
 			NeedsApproval: b.base.NeedsApproval,
 			Execute:       b.base.Execute,
+			ExecuteImage:  execImage,
 		})
 	}
 	return out

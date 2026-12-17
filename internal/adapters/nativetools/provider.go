@@ -8,7 +8,7 @@ import (
 )
 
 var toolGroups = map[string]string{
-	"read": "files", "write": "files", "edit": "files", "ls": "files", "find": "files", "grep": "files",
+	"read": "files", "read_image": "files", "write": "files", "edit": "files", "apply_patch": "files", "ls": "files", "find": "files", "grep": "files",
 	"bash": "shell",
 }
 
@@ -27,5 +27,6 @@ func (p Provider) Build(_ context.Context, build app.ToolBuild) (app.ToolBinding
 	if tools == nil {
 		return nil, errors.New("workspace tools provider returned no tools")
 	}
+	tools.DisableReadImage = !build.ModelSupportsImages
 	return app.LegacyBinding(tools, toolGroups, nil), nil
 }

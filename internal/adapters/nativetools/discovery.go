@@ -171,12 +171,12 @@ func workspaceInstructions(cwd string, ancestors, extraRoots []string) (string, 
 			_, _ = fmt.Fprintf(&out, "Instructions from %s:\n%s\n", path, raw)
 		}
 	}
-	out.WriteString("Before editing a subdirectory, inspect and follow its more specific AGENTS.md, AGENTS.local.md and agents.local.md files. Skills are instructions to load with read when relevant:\n")
+	out.WriteString("Before editing a subdirectory, inspect and follow its more specific AGENTS.md, AGENTS.local.md and agents.local.md files. Skills are instructions to load with the skill tool (or read) when relevant:\n")
 	skills, err := discoverSkills(cwd, extraRoots)
 	if err != nil {
 		return "", err
 	}
-	out.WriteString("When the user invokes a listed /skill command, read that skill's SKILL.md and follow it, using the rest of the user's message as its task.\n")
+	out.WriteString("When the user invokes a listed /skill command, load that skill with the skill tool (or read its SKILL.md) and follow it, using the rest of the user's message as its task.\n")
 	for _, skill := range skills {
 		_, _ = fmt.Fprintf(&out, "- /%s: %s (instructions: %s)\n", skill.Name, skill.Description, skill.path)
 	}
@@ -203,33 +203,16 @@ type discoveredSkill struct {
 }
 
 func discoverSkills(cwd string, extraRoots []string) ([]discoveredSkill, error) {
-	roots := append([]string{filepath.Join(cwd, ".agents/skills"), filepath.Join(cwd, ".claude/skills"), filepath.Join(cwd, ".codex/skills")}, extraRoots...)
-	seen := map[string]bool{"compact": true, "goal": true, "handoff-review": true}
-	var skills []discoveredSkill
-	for _, dir := range roots {
-		paths, err := filepath.Glob(filepath.Join(dir, "*", "SKILL.md"))
-		if err != nil {
-			return nil, err
-		}
-		for _, path := range paths {
-			name := filepath.Base(filepath.Dir(path))
-			if seen[name] {
-				continue
-			}
-			raw, err := os.ReadFile(path)
-			if err != nil {
-				continue // A broken skill must not hide the others.
-			}
-			description := ""
-			for _, line := range strings.Split(string(raw), "\n") {
-				if value, ok := strings.CutPrefix(line, "description:"); ok {
-					description = strings.Trim(strings.TrimSpace(value), "\"'")
-					break
-				}
-			}
-			seen[name] = true
-			skills = append(skills, discoveredSkill{Command: app.Command{Name: name, Description: description, Insert: "/" + name}, path: path})
-		}
+	items, err := DiscoverSkills(cwd, extraRoots)
+	if err != nil {
+		return nil, err
+	}
+	skills := make([]discoveredSkill, 0, len(items))
+	for _, s := range items {
+		skills = append(skills, discoveredSkill{
+			Command: app.Command{Name: s.Name, Description: s.Description, Insert: "/" + s.Name},
+			path:    s.Path,
+		})
 	}
 	return skills, nil
 }

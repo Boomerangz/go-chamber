@@ -207,6 +207,34 @@ http.createServer(async (req, res) => {
   const names = body.tools?.map(t => t.function?.name).filter(name => name?.startsWith('mcp_')) ?? []
   delta = {content: `${text}: ${names.join(', ') || 'none'}`}
  }
+ if(text==='native tools inventory') {
+  const names = (body.tools?.map(t => t.function?.name) ?? []).filter(Boolean)
+  delta = {content: `tools: ${names.join(', ')}`}
+ }
+ if(typeof text==='string' && text.startsWith('native apply_patch ')) {
+  const file = text.slice('native apply_patch '.length).trim()
+  if(!results.length) {
+   call('apply_patch', {input: `*** Begin Patch\n*** Update File: ${file}\n@@\n-before\n+after\n*** End Patch`})
+  } else {
+   delta = {content: `apply_patch result: ${results[0].content}`}
+  }
+ }
+ if(typeof text==='string' && text.startsWith('native read_image ')) {
+  const file = text.slice('native read_image '.length).trim()
+  call('read_image', {path: file})
+ }
+ if(Array.isArray(text) && text.some(p => p.type === 'text' && typeof p.text === 'string' && p.text.startsWith('Image from read_image:'))) {
+  const sawImage = text.some(p => p.type === 'image_url' && typeof p.image_url?.url === 'string' && p.image_url.url.startsWith('data:image/png;base64,'))
+  delta = {content: `read_image saw=${sawImage} tool=${results.map(r => r.content).join(' ')}`}
+ }
+ if(typeof text==='string' && text.startsWith('native skill ')) {
+  const name = text.slice('native skill '.length).trim()
+  if(!results.length) {
+   call('skill', {name})
+  } else {
+   delta = {content: `skill result: ${results[0].content}`}
+  }
+ }
  if(typeof text==='string' && text.startsWith('native lookup mcp ')) {
   const tool = text.slice('native lookup mcp '.length)
   if(!results.length) call(tool,{})

@@ -30,7 +30,8 @@ type Tools struct {
 	StandaloneChat bool
 	// OutputDir keeps the full output of long shell commands; read can open
 	// it, write cannot.
-	OutputDir string
+	OutputDir        string
+	DisableReadImage bool
 }
 
 func (t *Tools) Definitions() []domain.ModelTool {
@@ -38,7 +39,11 @@ func (t *Tools) Definitions() []domain.ModelTool {
 		{Name: "read", Description: "Read a UTF-8 file or extract text from an Office document in the workspace or attached to this session. Follow the continuation offsets to read more.", Parameters: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"offset":{"type":"integer","minimum":1,"description":"First line to read, starting at 1."},"byte_offset":{"type":"integer","minimum":1,"description":"First byte within that line, starting at 1. Use the value from the continuation hint for long lines."},"limit":{"type":"integer","minimum":1}},"required":["path"],"additionalProperties":false}`)},
 		{Name: "write", Description: "Create or replace a file inside the workspace.", Parameters: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"}},"required":["path","content"],"additionalProperties":false}`)},
 		{Name: "edit", Description: "Replace exactly one occurrence of old_text with new_text. Ambiguous matches are rejected.", Parameters: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"old_text":{"type":"string"},"new_text":{"type":"string"}},"required":["path","old_text","new_text"],"additionalProperties":false}`)},
+		{Name: "apply_patch", Description: "Apply a multi-file or multi-hunk text patch (*** Begin Patch ... *** End Patch). Validates all hunks before writing.", Parameters: json.RawMessage(`{"type":"object","properties":{"input":{"type":"string"},"dry_run":{"type":"boolean"}},"required":["input"],"additionalProperties":false}`)},
 		{Name: "bash", Description: "Run a shell command in the workspace. In read-only mode, commands require a read-only sandbox. Long output keeps its start and end; the note in the middle says where the full output is saved. Timeout defaults to 120 seconds.", Parameters: json.RawMessage(`{"type":"object","properties":{"command":{"type":"string"},"timeout":{"type":"integer","minimum":1,"maximum":600}},"required":["command"],"additionalProperties":false}`)},
+	}
+	if !t.DisableReadImage {
+		tools = append(tools, domain.ModelTool{Name: "read_image", Description: "Read a PNG, JPEG, GIF, or WebP image file from the workspace or session read roots so you can inspect it visually.", Parameters: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"}},"required":["path"],"additionalProperties":false}`)})
 	}
 	for _, tool := range discoveryDefinitions() {
 		tools = append(tools, domain.ModelTool{Name: tool.Name, Description: tool.Description, Parameters: tool.Parameters})
@@ -46,7 +51,7 @@ func (t *Tools) Definitions() []domain.ModelTool {
 	return tools
 }
 func (t *Tools) NeedsApproval(call domain.ModelToolCall) bool {
-	return call.Name != "read" && call.Name != "ls" && call.Name != "find" && call.Name != "grep"
+	return call.Name != "read" && call.Name != "read_image" && call.Name != "ls" && call.Name != "find" && call.Name != "grep"
 }
 func (t *Tools) Execute(ctx context.Context, call domain.ModelToolCall) (string, error) {
 	if err := ctx.Err(); err != nil {
@@ -57,6 +62,13 @@ func (t *Tools) Execute(ctx context.Context, call domain.ModelToolCall) (string,
 	}
 	if call.Name == "bash" {
 		return t.executeShell(ctx, call, false)
+	}
+	if call.Name == "apply_patch" {
+		return t.executeApplyPatch(ctx, call)
+	}
+	if call.Name == "read_image" {
+		text, _, err := t.ExecuteImage(ctx, call)
+		return text, err
 	}
 	var args struct {
 		Path       string  `json:"path"`

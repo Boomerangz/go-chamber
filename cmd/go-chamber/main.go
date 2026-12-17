@@ -34,6 +34,7 @@ import (
 	"github.com/igorzygin/go-chamber/internal/adapters/mcpclient"
 	"github.com/igorzygin/go-chamber/internal/adapters/native"
 	"github.com/igorzygin/go-chamber/internal/adapters/nativetools"
+	"github.com/igorzygin/go-chamber/internal/adapters/nettools"
 	"github.com/igorzygin/go-chamber/internal/adapters/oauth"
 	"github.com/igorzygin/go-chamber/internal/adapters/openai"
 	"github.com/igorzygin/go-chamber/internal/adapters/opencode"
@@ -186,7 +187,8 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	})
 	projectKnowledge := app.NewProjectKnowledge(store.ProjectKnowledge(), git.Repo{}.ProjectRoot, fsys.Reader{}, time.Now).
 		WithSessions(store.Sessions()).WithMessageSources(store.HandoffSources())
-	skillRoots := []string{filepath.Join(home, ".agents", "skills"), filepath.Join(home, ".codex", "skills"), filepath.Join(home, ".claude", "skills")}
+	skillRoots := []string{filepath.Join(home, ".agents", "skills"), filepath.Join(home, ".claude", "skills"), filepath.Join(home, ".codex", "skills")}
+	nativeWebSettings := app.NewNativeWebSettings(store.NativeWebSettings())
 	officeDir, err := filepath.Abs(filepath.Join(*dataDir, "office"))
 	if err != nil {
 		return err
@@ -205,6 +207,12 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	if err := toolRegistry.RegisterProvider(mcpclient.Provider{Load: func(ctx context.Context, req app.StartRequest) ([]mcpclient.Config, error) {
 		return nativeMCPSettings.Effective(ctx, req.SessionID)
 	}}); err != nil {
+		return err
+	}
+	if err := toolRegistry.RegisterProvider(nativetools.SkillsProvider{ExtraRoots: skillRoots}); err != nil {
+		return err
+	}
+	if err := toolRegistry.RegisterProvider(nettools.Provider{Load: nativeWebSettings.Get, Version: version}); err != nil {
 		return err
 	}
 	nativeFactory := &native.Factory{ReadOnlyShellEnabled: *nativeReadOnlyShell, GoalAuditor: *nativeGoalAuditor, LoadImages: native.LoadImages(filepath.Join(*dataDir, "images")), LoadWorkspaceFile: fsys.ReadWorkspaceText, OfficeDir: officeDir, CopyForkOfficeAttachments: sessionFiles.CopyAvailableOfficeAttachments, Repo: store.Conversations(), Providers: providers, SkillCommands: func(cwd string) ([]app.Command, error) { return nativetools.SkillCommands(cwd, skillRoots) }, Instructions: func(cwd string) (string, error) { return nativetools.InstructionsWithSkills(cwd, skillRoots) }}
@@ -400,6 +408,10 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 			Extensions:            extensions,
 			NativeUsage:           nativeUsage,
 			NativeRuntimeSettings: nativeRuntimeSettings,
+			NativeWebSettings:     nativeWebSettings,
+			NativeSkills: httpapi.SkillCatalogFunc(func(_ context.Context, cwd string) ([]app.Skill, error) {
+				return nativetools.DiscoverSkills(cwd, skillRoots)
+			}),
 			ProjectKnowledge:      projectKnowledge,
 			ProjectKnowledgeRuns:  app.NewProjectKnowledgeRuns(projectKnowledge, manager, worktrees, messageQueue),
 			MultiRuns: app.NewMultiRuns(ctx, store.MultiRuns(), manager, worktrees, git.Repo{}, events, fsys.SessionFiles{Root: *dataDir}).

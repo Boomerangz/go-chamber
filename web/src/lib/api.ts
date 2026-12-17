@@ -1539,6 +1539,44 @@ export function removeNativePermissionRule(session: string | null, rule: NativeP
   return request(nativePermissionsPath(session, rule), { method: 'DELETE' })
 }
 
+export interface NativeWebSettings {
+  enabled: boolean
+  fetchEnabled: boolean
+  provider: 'brave' | 'tavily' | 'searxng'
+  endpoint?: string
+  credentialEnv?: string
+  timeoutSeconds: number
+  fetchTimeoutSeconds: number
+  maxResults: number
+}
+
+export function getNativeWebSettings(signal?: AbortSignal): Promise<NativeWebSettings> {
+  return request<NativeWebSettings>('/api/native/web-settings', { signal })
+}
+
+export function saveNativeWebSettings(settings: NativeWebSettings): Promise<NativeWebSettings> {
+  return request<NativeWebSettings>('/api/native/web-settings', { ...json(settings), method: 'PUT' })
+}
+
+export interface NativeSkill {
+  name: string
+  description?: string
+  path: string
+  dir: string
+  scope: 'project' | 'user'
+  source: 'agents' | 'claude' | 'codex'
+  bodySize: number
+}
+
+export interface NativeSkillList {
+  project: string
+  skills: NativeSkill[]
+}
+
+export function listNativeSkills(location?: PresetLocation, signal?: AbortSignal): Promise<NativeSkillList> {
+  return request<NativeSkillList>(`/api/native/skills${presetQuery(location)}`, { signal })
+}
+
 function nativePermissionProjectFilePath(session: string | null) {
   return `/api/native/permissions/project-file${permissionSessionQuery(session)}`
 }

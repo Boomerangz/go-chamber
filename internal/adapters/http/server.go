@@ -65,6 +65,8 @@ type Config struct {
 	Extensions              *app.Extensions
 	NativeUsage             *app.NativeUsage
 	NativeRuntimeSettings   *app.NativeRuntimeSettings
+	NativeWebSettings       *app.NativeWebSettings
+	NativeSkills            app.SkillCatalog
 	ProjectKnowledge        *app.ProjectKnowledge
 	ProjectKnowledgeRuns    *app.ProjectKnowledgeRuns
 	MultiRuns               *app.MultiRuns
@@ -126,6 +128,8 @@ func NewServer(cfg Config) http.Handler {
 	s.nativeMCPRoutes()
 	s.nativePermissionRoutes()
 	s.agentPresetRoutes()
+	s.nativeSkillRoutes()
+	s.nativeWebSettingsRoutes()
 	s.nativeUsageRoutes()
 	s.nativeRuntimeSettingsRoutes()
 	s.projectKnowledgeRoutes()

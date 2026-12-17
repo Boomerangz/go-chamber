@@ -177,6 +177,7 @@ func (s *NativePermissionRules) resources(cwd, anchor string, call domain.ModelT
 		Path    string `json:"path"`
 		Command string `json:"command"`
 		Pattern string `json:"pattern"`
+		Input   string `json:"input"`
 	}
 	if json.Unmarshal(call.Arguments, &args) != nil {
 		return []string{string(call.Arguments)}
@@ -186,31 +187,57 @@ func (s *NativePermissionRules) resources(cwd, anchor string, call domain.ModelT
 		return []string{args.Command}
 	case "find", "grep":
 		return []string{args.Pattern}
-	case "read", "write", "edit", "ls":
-		value := filepath.Clean(args.Path)
-		path := value
-		if !filepath.IsAbs(path) {
-			path = filepath.Join(cwd, path)
-		}
-		canonical := s.canonicalPath(path)
-		resources := []string{filepath.ToSlash(path), filepath.ToSlash(canonical)}
-		if cwd == anchor {
-			resources = append(resources, filepath.ToSlash(value))
-		}
-		if relative, err := filepath.Rel(anchor, path); err == nil && filepath.IsLocal(relative) {
-			resources = append(resources, filepath.ToSlash(relative))
-		}
-		if relative, err := filepath.Rel(s.canonicalPath(anchor), canonical); err == nil && filepath.IsLocal(relative) {
-			resources = append(resources, filepath.ToSlash(relative))
-		}
-		slices.Sort(resources)
-		return slices.Compact(resources)
+	case "apply_patch":
+		return s.patchResources(cwd, anchor, args.Input)
+	case "read", "write", "edit", "ls", "read_image":
+		return s.pathResources(cwd, anchor, args.Path)
 	default:
 		if grant, valid := permissionGrant(call); valid {
 			return []string{grant.args}
 		}
 		return []string{string(call.Arguments)}
 	}
+}
+
+func (s *NativePermissionRules) pathResources(cwd, anchor, rawPath string) []string {
+	value := filepath.Clean(rawPath)
+	path := value
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(cwd, path)
+	}
+	canonical := s.canonicalPath(path)
+	resources := []string{filepath.ToSlash(path), filepath.ToSlash(canonical)}
+	if cwd == anchor {
+		resources = append(resources, filepath.ToSlash(value))
+	}
+	if relative, err := filepath.Rel(anchor, path); err == nil && filepath.IsLocal(relative) {
+		resources = append(resources, filepath.ToSlash(relative))
+	}
+	if relative, err := filepath.Rel(s.canonicalPath(anchor), canonical); err == nil && filepath.IsLocal(relative) {
+		resources = append(resources, filepath.ToSlash(relative))
+	}
+	slices.Sort(resources)
+	return slices.Compact(resources)
+}
+
+func (s *NativePermissionRules) patchResources(cwd, anchor, input string) []string {
+	var out []string
+	for line := range strings.SplitSeq(input, "\n") {
+		line = strings.TrimSuffix(line, "\r")
+		for _, prefix := range []string{"*** Add File: ", "*** Update File: ", "*** Move to: ", "*** Delete File: "} {
+			if rest, ok := strings.CutPrefix(line, prefix); ok {
+				p := strings.TrimSpace(rest)
+				if p != "" {
+					out = append(out, s.pathResources(cwd, anchor, p)...)
+				}
+			}
+		}
+	}
+	if len(out) == 0 {
+		return []string{input}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 func (s *NativePermissionRules) canonicalPath(path string) string {

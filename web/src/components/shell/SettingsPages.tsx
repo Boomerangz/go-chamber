@@ -10,6 +10,8 @@ import NativeMCPSettings from './NativeMCPSettings'
 import NativePermissionSettings from './NativePermissionSettings'
 import NativeUsageSettings from './NativeUsageSettings'
 import NativeRuntimeSettings from './NativeRuntimeSettings'
+import NativeSkillsSettings from './NativeSkillsSettings'
+import NativeWebSettings from './NativeWebSettings'
 import AgentPresetsSettings from './AgentPresetsSettings'
 import RTCSettings from './RTCSettings'
 import ChatDefaultsSettings from './ChatDefaultsSettings'
@@ -241,7 +243,7 @@ const pages = {
     return <><GoalDefaults /><WalkthroughDefaults /></>
   },
   integrations: function Integrations() {
-    return <><NativeMCPSettings /><NativePermissionSettings /></>
+    return <><NativeMCPSettings /><NativePermissionSettings /><NativeWebSettings /><NativeSkillsSettings /></>
   },
 } satisfies Record<SettingsPageId, ComponentType<PageActions>>
 

@@ -152,7 +152,7 @@ func TestAdvertisedToolsHaveValidSchemasAndPermissionPolicy(t *testing.T) {
 		if err := json.Unmarshal(def.Parameters, &schema); err != nil || schema["type"] != "object" {
 			t.Fatalf("%s: %v", def.Name, err)
 		}
-		readOnly := def.Name == "read" || def.Name == "ls" || def.Name == "find" || def.Name == "grep"
+		readOnly := def.Name == "read" || def.Name == "read_image" || def.Name == "ls" || def.Name == "find" || def.Name == "grep"
 		if tools.NeedsApproval(domain.ModelToolCall{Name: def.Name}) == readOnly {
 			t.Fatalf("wrong permission for %s", def.Name)
 		}

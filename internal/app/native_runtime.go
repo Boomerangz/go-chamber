@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -25,6 +26,17 @@ type NativeTools interface {
 	NeedsApproval(domain.ModelToolCall) bool
 	Execute(context.Context, domain.ModelToolCall) (string, error)
 }
+
+// NativeImageExecutor is an optional capability for NativeTools that can
+// return an attached image alongside a tool's text output (read_image).
+type NativeImageExecutor interface {
+	ExecuteImage(ctx context.Context, call domain.ModelToolCall) (string, domain.ModelImage, error)
+}
+
+const (
+	maxTurnToolImages     = 4
+	maxTurnToolImageBytes = 20 << 20
+)
 
 type NativeReadOnlyShell func(context.Context, domain.ModelToolCall) (string, error)
 
@@ -517,6 +529,8 @@ func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text st
 			r.notice(turn, "MCP: "+err.Error())
 		}
 	}
+	turnImages := 0
+	turnImageBytes := 0
 	for step := 0; step < stepLimit; step++ {
 		if err := ctx.Err(); err != nil {
 			return nativeFailure(err)
@@ -629,11 +643,27 @@ func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text st
 			return result
 		}
 		r.reportContext(ctx)
+		var batchImages []domain.ModelImage
+		var batchImagePaths []string
 		for i, call := range message.ToolCalls {
 			if err = ctx.Err(); err != nil {
 				return nativeFailure(err)
 			}
-			output, toolErr := r.executeTurnToolStep(ctx, turn, step, call, options)
+			output, img, toolErr := r.executeTurnToolStep(ctx, turn, step, call, options)
+			if toolErr == nil && img.URL != "" {
+				imgBytes := len(img.URL) * 3 / 4
+				switch {
+				case turnImages >= maxTurnToolImages:
+					toolErr = errors.New("too many images in one turn")
+				case turnImageBytes+imgBytes > maxTurnToolImageBytes:
+					toolErr = errors.New("turn image size limit exceeded")
+				default:
+					turnImages++
+					turnImageBytes += imgBytes
+					batchImages = append(batchImages, img)
+					batchImagePaths = append(batchImagePaths, imageLabelForCall(call))
+				}
+			}
 			if toolErr != nil {
 				failure := "Tool error: " + toolErr.Error()
 				if output != "" {
@@ -646,16 +676,37 @@ func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text st
 				return nativeFailure(err)
 			}
 		}
+		if len(batchImages) > 0 {
+			r.appendContextMessage(domain.ModelMessage{
+				Role:   "user",
+				Text:   "Image from read_image: " + strings.Join(batchImagePaths, ", "),
+				Images: batchImages,
+			})
+			if err = r.persist(); err != nil {
+				return nativeFailure(err)
+			}
+		}
 	}
 	return nativeFailure(fmt.Errorf("native turn reached the %d-step limit; send a message to continue", stepLimit))
 }
 
 func (r *NativeRuntime) executeTurnTool(ctx context.Context, turn domain.TurnID, call domain.ModelToolCall, options nativeTurnOptions) (string, error) {
-	return r.executeTool(ctx, turn, 0, call, options.reviewReadOnly, options.autoReview)
+	output, _, err := r.executeToolWithImage(ctx, turn, 0, call, options.reviewReadOnly, options.autoReview)
+	return output, err
 }
 
-func (r *NativeRuntime) executeTurnToolStep(ctx context.Context, turn domain.TurnID, step int, call domain.ModelToolCall, options nativeTurnOptions) (string, error) {
-	return r.executeTool(ctx, turn, step, call, options.reviewReadOnly, options.autoReview)
+func (r *NativeRuntime) executeTurnToolStep(ctx context.Context, turn domain.TurnID, step int, call domain.ModelToolCall, options nativeTurnOptions) (string, domain.ModelImage, error) {
+	return r.executeToolWithImage(ctx, turn, step, call, options.reviewReadOnly, options.autoReview)
+}
+
+func imageLabelForCall(call domain.ModelToolCall) string {
+	var args struct {
+		Path string `json:"path"`
+	}
+	if json.Unmarshal(call.Arguments, &args) == nil && args.Path != "" {
+		return args.Path
+	}
+	return call.Name
 }
 func nativeFailure(err error) domain.TurnResult {
 	return domain.TurnResult{IsError: true, Error: err.Error()}
@@ -772,7 +823,12 @@ func (r *NativeRuntime) applyToolAfter(ctx context.Context, turn domain.TurnID, 
 	return output, toolErr
 }
 
-func (r *NativeRuntime) executeTool(ctx context.Context, turn domain.TurnID, step int, call domain.ModelToolCall, reviewReadOnly, autoReview bool) (output string, err error) {
+func (r *NativeRuntime) executeTool(ctx context.Context, turn domain.TurnID, step int, call domain.ModelToolCall, reviewReadOnly, autoReview bool) (string, error) {
+	output, _, err := r.executeToolWithImage(ctx, turn, step, call, reviewReadOnly, autoReview)
+	return output, err
+}
+
+func (r *NativeRuntime) executeToolWithImage(ctx context.Context, turn domain.TurnID, step int, call domain.ModelToolCall, reviewReadOnly, autoReview bool) (output string, image domain.ModelImage, err error) {
 	known := false
 	for _, tool := range r.definitions() {
 		if tool.Name == call.Name {
@@ -817,7 +873,7 @@ func (r *NativeRuntime) executeTool(ctx context.Context, turn domain.TurnID, ste
 		toolErr := fmt.Errorf("unknown tool %q", call.Name)
 		item := emitItem(call)
 		finishItem(item, "", toolErr)
-		return "", toolErr
+		return "", domain.ModelImage{}, toolErr
 	}
 	if r.cfg.Hooks != nil {
 		ev := &ToolBeforeEvent{
@@ -837,23 +893,24 @@ func (r *NativeRuntime) executeTool(ctx context.Context, turn domain.TurnID, ste
 			toolErr := fmt.Errorf("tool call %s denied: %s", call.Name, reason)
 			item := emitItem(call)
 			finishItem(item, "", toolErr)
-			return "", toolErr
+			return "", domain.ModelImage{}, toolErr
 		}
 	}
 	if autoReview {
 		switch call.Name {
 		case "spawn_agent", "wait_agent", "send_agent", "stop_agent":
-			return "", errors.New("complete the auto-review turn in the current session")
+			return "", domain.ModelImage{}, errors.New("complete the auto-review turn in the current session")
 		}
 		if reviewReadOnly && call.Name != "bash" {
 			if call.Name == planTool.Name || call.Name == "ask_user" || r.cfg.Tools.NeedsApproval(call) {
-				return "", errors.New("tool blocked in read-only review")
+				return "", domain.ModelImage{}, errors.New("tool blocked in read-only review")
 			}
 		}
 	}
 	if call.Name == planTool.Name {
 		output, err = r.updatePlan(turn, call)
-		return r.applyToolAfter(ctx, turn, step, call, output, err)
+		output, err = r.applyToolAfter(ctx, turn, step, call, output, err)
+		return output, domain.ModelImage{}, err
 	}
 	item := emitItem(call)
 	defer func() {
@@ -861,51 +918,63 @@ func (r *NativeRuntime) executeTool(ctx context.Context, turn domain.TurnID, ste
 	}()
 	if call.Name == "ask_user" {
 		output, err = r.question(ctx, turn, item.ID, call)
-		return r.applyToolAfter(ctx, turn, step, call, output, err)
+		output, err = r.applyToolAfter(ctx, turn, step, call, output, err)
+		return output, domain.ModelImage{}, err
 	}
 	effect, err := r.checkPermissionRule(ctx, call)
 	if err != nil {
-		return "", err
+		return "", domain.ModelImage{}, err
 	}
 	needsApproval := r.cfg.Tools.NeedsApproval(call)
-	execute := r.cfg.Tools.Execute
+	execute := func(ctx context.Context, c domain.ModelToolCall) (string, domain.ModelImage, error) {
+		if imgExec, ok := r.cfg.Tools.(NativeImageExecutor); ok && c.Name == "read_image" {
+			return imgExec.ExecuteImage(ctx, c)
+		}
+		out, execErr := r.cfg.Tools.Execute(ctx, c)
+		return out, domain.ModelImage{}, execErr
+	}
 	if reviewReadOnly || r.cfg.PermissionMode == "read-only" {
 		switch {
 		case call.Name == "bash" && r.cfg.ReadOnlyShell != nil:
-			execute = r.cfg.ReadOnlyShell
+			execute = func(ctx context.Context, c domain.ModelToolCall) (string, domain.ModelImage, error) {
+				out, execErr := r.cfg.ReadOnlyShell(ctx, c)
+				return out, domain.ModelImage{}, execErr
+			}
 			needsApproval = false
 		case (call.Name == "bash" || needsApproval) && reviewReadOnly:
 			err = errors.New("tool blocked in read-only review")
-			return "", err
+			return "", domain.ModelImage{}, err
 		case call.Name == "bash" || needsApproval:
 			err = errors.New("tool blocked in read-only mode")
-			return "", err
+			return "", domain.ModelImage{}, err
 		}
 	}
 	if (needsApproval && effect != domain.NativePermissionAllow || effect == domain.NativePermissionAsk) && r.cfg.PermissionMode != "full-access" {
 		grant, valid := permissionGrant(call)
 		if valid && r.grants[grant] {
-			output, err = execute(ctx, call)
-			return r.applyToolAfter(ctx, turn, step, call, output, err)
+			output, image, err = execute(ctx, call)
+			output, err = r.applyToolAfter(ctx, turn, step, call, output, err)
+			return output, image, err
 		}
 		answer, askErr := r.ask(ctx, turn, item.ID, call)
 		if askErr != nil {
 			err = askErr
-			return "", err
+			return "", domain.ModelImage{}, err
 		}
 		if !answer.Allow {
 			err = fmt.Errorf("permission denied: %s", answer.Message)
-			return "", err
+			return "", domain.ModelImage{}, err
 		}
 		if _, err := r.checkPermissionRule(ctx, call); err != nil {
-			return "", err
+			return "", domain.ModelImage{}, err
 		}
 		if answer.AllowForSession && valid {
 			r.grants[grant] = true
 		}
 	}
-	output, err = execute(ctx, call)
-	return r.applyToolAfter(ctx, turn, step, call, output, err)
+	output, image, err = execute(ctx, call)
+	output, err = r.applyToolAfter(ctx, turn, step, call, output, err)
+	return output, image, err
 }
 
 func (r *NativeRuntime) checkPermissionRule(ctx context.Context, call domain.ModelToolCall) (domain.NativePermissionEffect, error) {

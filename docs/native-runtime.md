@@ -81,7 +81,11 @@ preset не откатывается к более мощному `default`: з�
 
 ## Возможности
 
-- Потоковые ответы и reasoning, read/write/edit/bash, ls/find/grep.
+- Потоковые ответы и reasoning, read/write/edit/apply_patch/bash, ls/find/grep, read_image, skill, web_search/web_fetch.
+  - `apply_patch` принимает мультифайловые и многоблочные текстовые патчи (`*** Begin Patch ... *** End Patch`, операции Add/Update/Move/Delete, `dry_run`), валидирует все хунки до записи на диск (лимит входа 512 KiB, до 50 файлов, до 4 MiB на файл) и требует обычного approval.
+  - `read_image` читает PNG/JPEG/GIF/WebP (до 10 MiB по сигнатуре байтов) из рабочей папки или read roots, скрывается если модель не поддерживает image input, и передаёт изображение в следующем запросе (до 4 изображений и 20 MiB за ход).
+  - `skill` загружает `SKILL.md` по имени из каталога skills (YAML frontmatter, приоритет: project `agents > claude > codex`, затем user; лимит 128 KiB). Read-only каталог доступен в **Settings → Integrations & permissions → Native skills** (`GET /api/native/skills`).
+  - `web_search` (Brave, Tavily, SearXNG; credential читается из env в момент вызова) и `web_fetch` (отдельный флаг, SSRF-защита в `DialContext`, HTML→текст, лимит 2 MiB ответа и 64 KiB вывода) по умолчанию выключены и настраиваются в **Settings → Integrations & permissions → Native web access** (`/api/native/web-settings`). Контент помечается как untrusted data.
   Длинный вывод `bash` (больше 32 KB) приходит модели как начало и конец по 16 KB
   с пометкой о пропущенной середине. Полный вывод, до 4 MiB, сохраняется в
   `outputs/<session>` каталога данных; путь стоит в пометке, `read` открывает его,

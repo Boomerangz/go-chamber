@@ -27,6 +27,9 @@ import {
   errorMessage,
   createWorktreeSession,
   requestRaw,
+  getNativeWebSettings,
+  saveNativeWebSettings,
+  listNativeSkills,
   TIMEOUT_MS,
   getUnmerged,
   markSeen,
@@ -488,5 +491,27 @@ describe('agent preset API', () => {
     expect(JSON.parse(String(fn.mock.calls[0]![1]?.body))).toEqual({ agent: 'native', cwd: '/repo', model: 'm', effort: 'high', preset: 'reviewer' })
     await createWorktreeSession('native', '/repo', 'b', undefined, false, 'reviewer')
     expect(JSON.parse(String(fn.mock.calls[1]![1]?.body))).toEqual({ agent: 'native', cwd: '/repo', branch: 'b', preset: 'reviewer' })
+  })
+})
+
+describe('native web settings and skills API', () => {
+  it('reads and saves web settings and lists skills', async () => {
+    const getFn = stubFetch(async () => json({ enabled: false, fetchEnabled: false, provider: 'brave', timeoutSeconds: 15, fetchTimeoutSeconds: 20, maxResults: 5 }))
+    const got = await getNativeWebSettings()
+    expect(getFn.mock.calls[0]![0]).toBe('/api/native/web-settings')
+    expect(got.provider).toBe('brave')
+
+    const putFn = stubFetch(async () => json({ enabled: true, fetchEnabled: true, provider: 'searxng', endpoint: 'http://localhost:8080', timeoutSeconds: 15, fetchTimeoutSeconds: 20, maxResults: 5 }))
+    await saveNativeWebSettings({ enabled: true, fetchEnabled: true, provider: 'searxng', endpoint: 'http://localhost:8080', timeoutSeconds: 15, fetchTimeoutSeconds: 20, maxResults: 5 })
+    expect(putFn.mock.calls[0]![0]).toBe('/api/native/web-settings')
+    expect(putFn.mock.calls[0]![1]).toMatchObject({ method: 'PUT' })
+
+    const skillsFn = stubFetch(async () => json({ project: '/repo', skills: [] }))
+    await listNativeSkills({ session: 's1' })
+    await listNativeSkills({ cwd: '/repo' })
+    expect(skillsFn.mock.calls.map(([url]) => url)).toEqual([
+      '/api/native/skills?session=s1',
+      '/api/native/skills?cwd=%2Frepo',
+    ])
   })
 })
