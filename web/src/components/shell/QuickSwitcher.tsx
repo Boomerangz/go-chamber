@@ -1,6 +1,6 @@
 import { useCLIs } from '../../lib/clis'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { Plus, SquareTerminal } from 'lucide-react'
+import { Plus, Search, SquareTerminal } from 'lucide-react'
 import { icon } from '../icon'
 import { useNow } from '../../lib/now'
 import { relativeTime, startFolder } from '../../lib/sessions'
@@ -72,31 +72,34 @@ export default function QuickSwitcher({ onClose }: { onClose: () => void }) {
       onCancel={onClose}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
-      <input
-        className="field switcher-input"
-        autoFocus
-        role="combobox"
-        aria-expanded="true"
-        aria-controls="switcher-list"
-        aria-activedescendant={entries[current] ? `switch-${entries[current]!.kind}-${entries[current]!.id}` : undefined}
-        aria-label="Go to"
-        placeholder="Go to a session or terminal…"
-        value={query}
-        onChange={(e) => {
-          setQuery(e.target.value)
-          setAt(0)
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-            e.preventDefault()
-            const step = e.key === 'ArrowDown' ? 1 : -1
-            setAt((i) => (entries.length ? (Math.max(0, i) + step + entries.length) % entries.length : 0))
-          } else if (e.key === 'Enter' && entries[current]) {
-            e.preventDefault()
-            open(entries[current]!)
-          }
-        }}
-      />
+      <div className="switcher-head">
+        <Search {...icon(16)} className="icon switcher-icon" />
+        <input
+          className="switcher-input"
+          autoFocus
+          role="combobox"
+          aria-expanded="true"
+          aria-controls="switcher-list"
+          aria-activedescendant={entries[current] ? `switch-${entries[current]!.kind}-${entries[current]!.id}` : undefined}
+          aria-label="Go to"
+          placeholder="Go to a session or terminal…"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setAt(0)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              e.preventDefault()
+              const step = e.key === 'ArrowDown' ? 1 : -1
+              setAt((i) => (entries.length ? (Math.max(0, i) + step + entries.length) % entries.length : 0))
+            } else if (e.key === 'Enter' && entries[current]) {
+              e.preventDefault()
+              open(entries[current]!)
+            }
+          }}
+        />
+      </div>
       <ul ref={list} id="switcher-list" className="switcher-list" role="listbox" aria-label="Sessions and terminals">
         {entries.map((entry, i) => (
           <Fragment key={`${entry.kind}-${entry.id}`}>

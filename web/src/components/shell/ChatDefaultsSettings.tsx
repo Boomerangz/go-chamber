@@ -103,8 +103,8 @@ export default function ChatDefaultsSettings() {
       {modelsStatus === 'loading' && <p>Loading models…</p>}
       {modelsError && <p>{modelsError} <button type="button" className="btn btn-xs" onClick={() => void loadModels(draft.agent, undefined, true)}>Retry models</button></p>}
       <div className="chat-defaults-actions">
-        <button type="submit" className="btn btn-xs" disabled={!dirty || pending}>Save chat defaults</button>
-        {notice && <span role="status">{notice}</span>}
+        <button type="submit" className={dirty ? 'btn btn-xs btn-primary' : 'btn btn-xs'} disabled={!dirty || pending}>Save chat defaults</button>
+        {notice && <span role="status" className="settings-saved">{notice}</span>}
       </div>
     </form> : !error && <p>Loading chat defaults…</p>}
     {error && <p role="alert">{error}{!draft && <> <button type="button" className="btn btn-xs" onClick={() => { setError(''); setReload(reload + 1) }}>Retry</button></>}</p>}

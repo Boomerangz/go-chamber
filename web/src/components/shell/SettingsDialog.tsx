@@ -18,6 +18,7 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const pane = useRef<HTMLDivElement>(null)
   const settingsNav = useRef<HTMLElement>(null)
+  const searchInput = useRef<HTMLInputElement>(null)
   const narrow = useMedia(NARROW)
   const [destination, setDestination] = useState<Destination | null>(null)
   const [visited, setVisited] = useState<SettingsPageId[]>(['appearance'])
@@ -75,24 +76,32 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
             const first = results[0]
             if (first) open({ page: first.page, setting: first.id })
           }}>
-            <Search {...icon(16)} />
-            <input type="search" aria-label="Search settings" placeholder="Search settings" className="field"
-              value={query} onChange={(event) => setQuery(event.target.value)} />
+            <div className="settings-search-box">
+              <Search {...icon(14)} className="icon" />
+              <input ref={searchInput} type="search" aria-label="Search settings" placeholder="Search settings…"
+                value={query} onChange={(event) => setQuery(event.target.value)} />
+              {query && (
+                <button type="button" className="settings-search-clear" aria-label="Clear search" title="Clear search"
+                  onClick={() => { setQuery(''); searchInput.current?.focus() }}>
+                  <X {...icon(13)} />
+                </button>
+              )}
+            </div>
           </form>
           {searching ? <div className="settings-results" role="region" aria-label="Search results">
             {results.length === 0 ? <p role="status">No settings found.</p> : results.map((result) => <button
-              type="button" className="settings-nav-item" key={result.id} aria-label={result.label}
+              type="button" className="settings-nav-item settings-result-item" key={result.id} aria-label={result.label}
               onClick={() => open({ page: result.page, setting: result.id })}>
-              <span>{result.label}<small>{settingsPages[result.page].title}</small></span>
-              <ChevronRight {...icon(14)} />
+              <span className="settings-result-label">{result.label}</span>
+              <span className="settings-result-cat">{settingsPages[result.page].title}</span>
             </button>)}
           </div> : <nav ref={settingsNav} className="settings-nav" aria-label="Settings sections">
             {pageIds.map((id) => {
               const { title, description, icon: Icon } = settingsPages[id]
               return <button type="button" className="settings-nav-item" key={id} aria-label={title}
                 data-page={id} aria-current={id === page ? 'page' : undefined} onClick={() => open({ page: id })}>
-                <Icon {...icon(17)} />
-                <span>{title}<small>{description}</small></span>
+                <Icon {...icon(16)} />
+                <span>{title}<small className="settings-nav-desc">{description}</small></span>
                 <ChevronRight {...icon(14)} className="settings-chevron" />
               </button>
             })}
@@ -101,8 +110,11 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
         <div className="settings-body" ref={pane} hidden={page === null}>
           {visited.map((id) => <div key={id} className="settings-page" hidden={id !== page}>
             <header className="settings-page-head">
-              <h3 tabIndex={-1}>{settingsPages[id].title}</h3>
-              <p>{settingsPages[id].scope}</p>
+              <div className="settings-page-title-row">
+                <h3 tabIndex={-1}>{settingsPages[id].title}</h3>
+                <span className="settings-scope">{settingsPages[id].scope}</span>
+              </div>
+              <p>{settingsPages[id].description}</p>
             </header>
             <SettingsPage page={id} onAccounts={openAccounts} />
           </div>)}

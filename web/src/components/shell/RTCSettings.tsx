@@ -65,7 +65,7 @@ export default function RTCSettings() {
     <p className="settings-detail">This server · When disabled, terminals use WebSocket.</p>
     <form className="chat-defaults-form rtc-settings-form" onSubmit={(event) => void submit(event)}>
       <label className="settings-check">
-        <input type="checkbox" checked={draft.enabled} disabled={!loaded || pending}
+        <input type="checkbox" className="settings-switch" checked={draft.enabled} disabled={!loaded || pending}
           onChange={(event) => change({ enabled: event.target.checked })} />
         Enable WebRTC for terminals
       </label>
@@ -83,8 +83,8 @@ export default function RTCSettings() {
       </label>
       <p className="settings-detail">Leave empty to use OS routing. ICE server and interface changes apply to new connections.</p>
       <div className="chat-defaults-actions">
-        <button type="submit" className="btn btn-xs" disabled={!loaded || pending}>Save WebRTC settings</button>
-        {saved && <span role="status">WebRTC settings saved</span>}
+        <button type="submit" className="btn btn-xs btn-primary" disabled={!loaded || pending}>Save WebRTC settings</button>
+        {saved && <span role="status" className="settings-saved">WebRTC settings saved</span>}
       </div>
       {error && <p role="alert">{error}</p>}
     </form>

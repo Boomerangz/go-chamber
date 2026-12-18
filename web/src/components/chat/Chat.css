@@ -246,11 +246,12 @@
   .session-menu-wrap .chat-more[aria-expanded='true'] { color: var(--ink); background: var(--paper-2); }
   .session-menu-pop {
     position: absolute; right: 0; top: calc(100% + 6px); z-index: 30;
-    min-width: 210px; padding: 5px;
+    min-width: 214px; padding: 5px;
     display: flex; flex-direction: column; gap: 1px;
-    border: 1px solid var(--rule-strong); border-radius: calc(var(--r) + 2px);
+    border: 1px solid var(--rule-strong); border-radius: var(--r-pop);
     background: var(--paper);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.10), 0 1px 3px rgba(0, 0, 0, 0.06);
+    box-shadow: var(--shadow-pop);
+    animation: pop-in 110ms var(--ease-out);
   }
   .session-menu-pop[hidden] { display: none; }
   .session-menu-pop .btn,
@@ -272,10 +273,11 @@
 
 .fork-dialog {
   width: min(380px, calc(100vw - 28px)); padding: 20px;
-  border: 1px solid var(--ink); border-radius: var(--r);
+  border: 1px solid var(--rule-strong); border-radius: var(--r-modal);
   background: var(--paper); color: var(--ink);
+  box-shadow: var(--shadow-modal);
 }
-.fork-dialog::backdrop { background: color-mix(in srgb, var(--paper) 55%, transparent); }
+.fork-dialog::backdrop { background: var(--scrim); backdrop-filter: blur(3px); }
 .fork-dialog > form { display: grid; gap: 14px; }
 .native-delegate .field { display: block; width: 100%; }
 .native-delegate p { overflow-wrap: anywhere; }
@@ -298,7 +300,8 @@
     position: fixed; inset: calc(46px + env(safe-area-inset-top)) 8px auto auto; margin: 0;
     display: grid; gap: 10px; padding: 12px; width: min(360px, calc(100vw - 16px));
     max-height: calc(100dvh - 108px); overflow: auto;
-    border: 1px solid var(--rule-strong); border-radius: var(--r); background: var(--paper); color: var(--ink);
+    border: 1px solid var(--rule-strong); border-radius: var(--r-pop); background: var(--paper); color: var(--ink);
+    box-shadow: var(--shadow-pop);
   }
   .native-details-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .native-details-status { display: flex; gap: 8px; flex-wrap: wrap; color: var(--ink-2); font-size: var(--t-meta); }

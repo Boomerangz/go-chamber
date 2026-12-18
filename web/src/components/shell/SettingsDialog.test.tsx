@@ -172,6 +172,9 @@ it('finds a setting by words in any order, focuses it on Enter and marks its cat
   expect(screen.getByRole('button', { name: 'Terminal & keyboard' })).toHaveAttribute('aria-current', 'page')
   await userEvent.type(search, 'something unrelated')
   expect(screen.getByText('No settings found.')).toBeVisible()
+  await userEvent.click(screen.getByRole('button', { name: 'Clear search' }))
+  expect(search).toHaveValue('')
+  expect(screen.getByRole('navigation', { name: 'Settings sections' })).toBeVisible()
 })
 
 it('saves the terminal font size in the existing store, rejects invalid values and resets it', async () => {

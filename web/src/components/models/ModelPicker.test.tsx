@@ -229,3 +229,20 @@ it('labels a stale native catalog while keeping model choices available',async()
  expect(await screen.findByText(/last available model list/)).toBeInTheDocument()
  expect(screen.getByRole('radio',{name:/Old model/})).toBeInTheDocument()
 })
+
+it('pins effort outside the scrollable model list, strips duplicate provider prefixes, and shows an empty search state', async () => {
+  vi.mocked(api.listModels).mockResolvedValue([
+    { id: 'codex:gpt-6.3', name: 'GPT-6.3', provider: 'codex', description: 'Most capable', efforts: ['low', 'high'], default: true },
+  ])
+  render(<ModelPicker session={session({ agent: 'native', model: 'codex:gpt-6.3', effort: 'high' })} />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Model: GPT-6.3 · high' }))
+  const dialog = screen.getByRole('dialog', { name: 'Choose model' })
+  const options = dialog.querySelector('.model-options')!
+  const footer = dialog.querySelector('.model-footer')!
+  expect(footer).not.toBeNull()
+  expect(options.contains(footer)).toBe(false)
+  expect(footer.contains(screen.getByRole('radiogroup', { name: 'Effort' }))).toBe(true)
+  expect(screen.getByText('gpt-6.3 · Most capable')).toBeInTheDocument()
+  await userEvent.type(screen.getByRole('searchbox', { name: 'Search models' }), 'zzzz-missing')
+  expect(screen.getByText('No matching models')).toBeInTheDocument()
+})

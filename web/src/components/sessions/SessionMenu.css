@@ -16,11 +16,13 @@
   .session-menu-trigger { opacity: 1; background: transparent; }
 }
 
-/* the sheet: flat paper with an ink rule, like the other popovers */
+/* the sheet: elevated paper popover matching the other menus */
 .session-menu {
-  position: fixed; z-index: 30; min-width: 168px; max-width: min(300px, calc(100vw - 28px));
-  display: grid; padding: 4px;
-  border: 1px solid var(--ink); border-radius: var(--r); background: var(--paper);
+  position: fixed; z-index: 30; min-width: 176px; max-width: min(300px, calc(100vw - 28px));
+  display: grid; gap: 1px; padding: 5px;
+  border: 1px solid var(--rule-strong); border-radius: var(--r-pop); background: var(--paper);
+  box-shadow: var(--shadow-pop);
+  animation: pop-in 110ms var(--ease-out);
 }
 .session-menu [role='menuitem'] {
   /* a hint wraps under its item rather than out of the sheet */

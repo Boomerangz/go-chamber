@@ -5,15 +5,17 @@
 .mode-select { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 /* switching to a mode that never asks is confirmed in place */
 .mode-confirm { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: var(--t-meta); color: var(--ink-2); }
-/* on a wide screen it opens under the select, over the transcript, so the
-   header doesn't grow a row and push everything down; flat, ruled, no shadow */
+/* on a wide screen it opens as a compact warning popover clear of the bar */
 @media (min-width: 721px) {
   .mode-select { position: relative; }
   .mode-confirm {
-    position: absolute; top: calc(100% + 6px); right: 0; z-index: 5;
-    width: max-content; max-width: 360px; padding: 8px 10px;
-    border: 1px solid var(--ink); border-radius: var(--r); background: var(--paper);
+    position: absolute; top: calc(100% + 6px); right: 0; z-index: 25;
+    width: max-content; max-width: 340px; padding: 10px 12px; gap: 8px;
+    border: 1px solid color-mix(in srgb, var(--req-mark) 50%, var(--rule-strong));
+    border-radius: var(--r-pop); background: var(--paper);
+    box-shadow: var(--shadow-pop);
+    animation: pop-in 110ms var(--ease-out);
   }
-  .mode-confirm > span { flex-basis: 100%; }
+  .mode-confirm > span { flex-basis: 100%; color: var(--ink); line-height: 1.4; }
   .mode-confirm .btn { margin-top: 2px; }
 }

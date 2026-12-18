@@ -70,11 +70,11 @@
 .composer-controls .model-menu {
   top: auto; bottom: calc(100% + 8px); left: 0; right: auto;
   transform-origin: bottom left;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.10), 0 1px 3px rgba(0, 0, 0, 0.06);
+  box-shadow: var(--shadow-pop);
 }
 .composer-controls .mode-confirm {
   top: auto; bottom: calc(100% + 8px); left: 0; right: auto;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.10), 0 1px 3px rgba(0, 0, 0, 0.06);
+  box-shadow: var(--shadow-pop);
 }
 .composer-controls .btn-icon { width: 26px; height: 26px; }
 @container composer (max-width: 520px) {
@@ -95,12 +95,14 @@
 }
 .completions {
   position: absolute; left: -12px; right: -6px; bottom: calc(100% + 12px); z-index: 20;
-  max-height: min(320px, 45vh); overflow-y: auto; margin: 0; padding: 4px 0; list-style: none;
-  border: 1px solid var(--ink); border-radius: var(--r); background: var(--paper);
+  max-height: min(320px, 45vh); overflow-y: auto; margin: 0; padding: 5px; list-style: none;
+  border: 1px solid var(--rule-strong); border-radius: var(--r-pop); background: var(--paper);
+  box-shadow: var(--shadow-pop);
+  animation: pop-in 110ms var(--ease-out);
 }
 /* "searching…" / "no matches": a quiet line where the list would be */
 .completions-note {
-  padding: 6px 12px; font-family: var(--font-ui); font-size: var(--t-meta); color: var(--ink-3);
+  padding: 6px 10px; font-family: var(--font-ui); font-size: var(--t-meta); color: var(--ink-3);
 }
 /* the last suggestions while the next lookup runs: kept, dimmed */
 .completions.stale li { opacity: 0.55; }
@@ -113,9 +115,12 @@
 }
 @media (hover: hover) { .composer.dragging:hover { border-style: dashed; border-color: var(--act); box-shadow: none; } }
 .completions li {
-  display: flex; align-items: baseline; gap: 10px; min-height: 30px; padding: 5px 12px;
+  display: flex; align-items: baseline; gap: 10px; min-height: 30px; padding: 6px 10px;
+  border-radius: var(--r);
   cursor: pointer; font-family: var(--font-ui); font-size: var(--t-small);
+  transition: background var(--dur-fast);
 }
+@media (hover: hover) { .completions li:hover:not(.active) { background: var(--paper-2); } }
 .completions li.active { background: var(--act-wash); color: var(--act); }
 .completion-label { white-space: nowrap; }
 .completion-detail {

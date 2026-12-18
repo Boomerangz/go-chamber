@@ -91,4 +91,9 @@ test('names the default model once', async ({ page }) => {
   for (const radio of await menu.getByRole('radiogroup', { name: 'Effort' }).getByRole('radio').all()) {
     expect(await radio.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   }
+  // Effort stays pinned inside the popover footer even when the model list scrolls.
+  const menuBox = await menu.boundingBox()
+  const effortBox = await menu.getByRole('radiogroup', { name: 'Effort' }).boundingBox()
+  expect(menuBox && effortBox).toBeTruthy()
+  expect(effortBox!.y + effortBox!.height).toBeLessThanOrEqual(menuBox!.y + menuBox!.height + 1)
 })

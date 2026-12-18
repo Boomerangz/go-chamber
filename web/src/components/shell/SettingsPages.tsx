@@ -30,10 +30,13 @@ const sizes: [TextSize, string][] = [['small', 'Small'], ['default', 'Default'],
 // hooks: the ones that stopped the agent or failed, every run, or none but failures
 const hookChoices: [Hooks, string][] = [['some', 'Blocked or failed'], ['all', 'All'], ['off', 'Failures only']]
 
-function Choice<T extends string>(props: { id: string; label: string; options: [T, string][]; value: T; onChange: (v: T) => void }) {
+function Choice<T extends string>(props: { id: string; label: string; detail?: string; options: [T, string][]; value: T; onChange: (v: T) => void }) {
   return (
     <div className="settings-row" data-setting={props.id}>
-      <span className="settings-label">{props.label}</span>
+      <div className="settings-row-copy">
+        <span className="settings-label">{props.label}</span>
+        {props.detail && <p className="settings-detail">{props.detail}</p>}
+      </div>
       <div className="segmented" role="radiogroup" aria-label={props.label} onKeyDown={radioKey}>
         {props.options.map(([v, word]) => (
           <button key={v} type="button" role="radio" aria-checked={props.value === v} tabIndex={props.value === v ? 0 : -1} onClick={() => props.onChange(v)}>
@@ -41,6 +44,27 @@ function Choice<T extends string>(props: { id: string; label: string; options: [
           </button>
         ))}
       </div>
+    </div>
+  )
+}
+
+function ToggleRow(props: { id: string; label: string; detail?: string; checked: boolean; onChange: (v: boolean) => void }) {
+  const inputId = useId()
+  const hintId = `${inputId}-hint`
+  return (
+    <div className="settings-row settings-toggle-row" data-setting={props.id}>
+      <div className="settings-row-copy">
+        <label className="settings-label" htmlFor={inputId}>{props.label}</label>
+        {props.detail && <p className="settings-detail" id={hintId}>{props.detail}</p>}
+      </div>
+      <input
+        id={inputId}
+        type="checkbox"
+        className="settings-switch"
+        checked={props.checked}
+        aria-describedby={props.detail ? hintId : undefined}
+        onChange={(event) => props.onChange(event.target.checked)}
+      />
     </div>
   )
 }
@@ -186,24 +210,18 @@ function Appearance() {
   return <>
     <section>
       <h4 className="section-title">Theme</h4>
-      <Choice id="theme" label="Color mode" options={modes} value={theme} onChange={setTheme} />
-      <div className="settings-row settings-row-top" data-setting="color-scheme">
+      <Choice id="theme" label="Color mode" detail="Follows your OS or stays pinned to Light or Dark." options={modes} value={theme} onChange={setTheme} />
+      <div className="settings-stack" data-setting="color-scheme">
         <span className="settings-label">Color scheme</span>
         <Schemes />
       </div>
-      <Choice id="agent-icons" label="Agent icons" options={[['mono', 'Monochrome'], ['color', 'Color']]} value={agentIcons} onChange={setAgentIcons} />
+      <Choice id="agent-icons" label="Agent icons" detail="Subtle monochrome or brand-colored marks." options={[['mono', 'Monochrome'], ['color', 'Color']]} value={agentIcons} onChange={setAgentIcons} />
     </section>
     <section>
       <h4 className="section-title">Reading</h4>
-      <Choice id="text-size" label="Text size" options={sizes} value={text} onChange={setText} />
-      <label className="settings-check" data-setting="wide-transcript">
-        <input type="checkbox" checked={wide} onChange={(event) => setWide(event.target.checked)} />
-        Wide transcript
-      </label>
-      <label className="settings-check" data-setting="font-smoothing">
-        <input type="checkbox" checked={smoothing} onChange={(event) => setSmoothing(event.target.checked)} />
-        System font smoothing
-      </label>
+      <Choice id="text-size" label="Text size" detail="Transcript prose scale." options={sizes} value={text} onChange={setText} />
+      <ToggleRow id="wide-transcript" label="Wide transcript" detail="Expand the reading column to fit wide tables and logs." checked={wide} onChange={setWide} />
+      <ToggleRow id="font-smoothing" label="System font smoothing" detail="Turn off for thinner grayscale antialiasing." checked={smoothing} onChange={setSmoothing} />
     </section>
   </>
 }
@@ -214,7 +232,7 @@ function Chat() {
   return <>
     <section>
       <h4 className="section-title">Transcript</h4>
-      <Choice id="hooks" label="Hooks" options={hookChoices} value={hooks} onChange={setHooks} />
+      <Choice id="hooks" label="Hooks" detail="Choose which lifecycle hook runs appear inline." options={hookChoices} value={hooks} onChange={setHooks} />
     </section>
     <OfficeDefaults />
   </>
@@ -230,19 +248,19 @@ function TerminalAndKeyboard() {
       <h4 className="section-title">Terminal</h4>
       <TerminalFont />
       <TerminalFontSize />
-      <label className="settings-check" data-setting="terminal-smoothing">
-        <input type="checkbox" checked={smoothing} onChange={(event) => setSmoothing(event.target.checked)} />
-        System font smoothing in the terminal
-      </label>
+      <ToggleRow id="terminal-smoothing" label="System font smoothing in the terminal" detail="Separate from the page text setting." checked={smoothing} onChange={setSmoothing} />
     </section>
     <RTCSettings />
     <section>
       <h4 className="section-title">Keyboard</h4>
-      <label className="settings-check" data-setting="single-key-shortcuts">
-        <input type="checkbox" checked={keys} onChange={(event) => setKeys(event.target.checked)} />
-        Single-key shortcuts
-      </label>
-      <div><button type="button" className="btn" data-setting="keyboard-shortcuts" onClick={openShortcuts}>Show keyboard shortcuts</button></div>
+      <ToggleRow id="single-key-shortcuts" label="Single-key shortcuts" detail="Use plain letter hotkeys outside text fields." checked={keys} onChange={setKeys} />
+      <div className="settings-row">
+        <div className="settings-row-copy">
+          <span className="settings-label">Shortcut reference</span>
+          <p className="settings-detail">Browse navigation, chat, and terminal keybindings.</p>
+        </div>
+        <div><button type="button" className="btn btn-xs" data-setting="keyboard-shortcuts" onClick={openShortcuts}>Show keyboard shortcuts</button></div>
+      </div>
     </section>
   </>
 }

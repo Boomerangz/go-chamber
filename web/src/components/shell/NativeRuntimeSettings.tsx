@@ -80,19 +80,19 @@ export default function NativeRuntimeSettings() {
             setConfirmed(false)
           }} />
       </label>
-      <label className="settings-row">
+      <label className="settings-row settings-toggle-row">
         <span className="settings-label">Persistent bash shell</span>
-        <input type="checkbox" checked={persistentShell} disabled={saved === undefined || pending}
+        <input type="checkbox" className="settings-switch" checked={persistentShell} disabled={saved === undefined || pending}
           onChange={(event) => {
             setPersistentShell(event.target.checked)
             setError('')
             setConfirmed(false)
           }} />
       </label>
-      <p id={hint}>One step is a model request and its tool calls. Applies from the next Native turn, including subagents. Range: 1–1000 (default: 100). Persistent shell keeps cwd, env, and functions across bash calls (reset on exit/timeout; read-only mode always uses one-shot sandbox).</p>
+      <p id={hint} className="settings-detail">One step is a model request and its tool calls. Applies from the next Native turn, including subagents. Range: 1–1000 (default: 100). Persistent shell keeps cwd, env, and functions across bash calls (reset on exit/timeout; read-only mode always uses one-shot sandbox).</p>
       <div className="chat-defaults-actions">
-        <button type="submit" className="btn btn-xs" disabled={!canSave}>Save turn limit</button>
-        {confirmed && <span role="status">Turn limit saved</span>}
+        <button type="submit" className={canSave ? 'btn btn-xs btn-primary' : 'btn btn-xs'} disabled={!canSave}>Save turn limit</button>
+        {confirmed && <span role="status" className="settings-saved">Turn limit saved</span>}
       </div>
       {error && <p role="alert">{error}</p>}
     </form>
