@@ -12,6 +12,7 @@ import { useSessionStore } from '../../stores/session'
 export default function OverviewToggle(props: { pressed: boolean; onClick: () => void }) {
   const waiting = useWaitingCount()
   const text = useSessionStore((s) => fleetText(fleet(s.sessions, s.pendingRequests, waiting)))
+  const hasRunning = useSessionStore((s) => fleet(s.sessions, s.pendingRequests, waiting).running > 0)
   const id = useId()
   return (
     <button
@@ -25,7 +26,7 @@ export default function OverviewToggle(props: { pressed: boolean; onClick: () =>
       <Activity {...icon(16)} className="icon bar-icon" />
       <span className="overview-label">Overview</span>
       {text && (
-        <span className="fleet" id={id} aria-hidden="true">
+        <span className="fleet" id={id} aria-hidden="true" data-running={hasRunning || undefined}>
           {text}
         </span>
       )}

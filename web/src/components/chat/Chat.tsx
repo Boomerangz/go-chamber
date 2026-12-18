@@ -695,7 +695,7 @@ export default function Chat() {
     <button type="button" className="btn btn-danger stop" aria-busy={stopping}
       title={`Stop (Esc, ${mod}.)`} onClick={() => stopRef.current()}>
       <span className="btn-label">{stopping ? 'Stopping…' : 'Stop'}</span>
-      <Square {...icon(16)} className="btn-glyph" />
+      <Square {...icon(12)} fill="currentColor" className="btn-glyph" />
     </button>
   )
 
@@ -734,7 +734,6 @@ export default function Chat() {
         <span key={announcement.n}>{announcement.text}</span>
       </div>
       {/* Focusable: a keyboard answer leaves focus here, where arrows scroll. */}
-      <div className="scroll-wrap">
       <div className="scroll" ref={scrollRef} tabIndex={-1}>
         {!notFound && <TurnOutline entries={outline} scrollRef={scrollRef} reduced={reduced} />}
         {!notFound && history === 'ready' && olderBefore !== null && (
@@ -834,8 +833,6 @@ export default function Chat() {
           </div>
         )}
       </div>
-      <div className="scroll-fade" aria-hidden="true" />
-      </div>
       {status === 'interrupted' && session && !gone && !folderGone && (
         <InterruptedBanner
           session={session}
@@ -853,6 +850,7 @@ export default function Chat() {
       {!compactWorkflows && nativeStrips}
       {goalArmed && !gone && !folderGone && !cliMissing && <GoalDraftField budget={goalDraft} onChange={changeGoalDraft} />}
       {composerShown && (
+      <div className="composer-slot">
       <form
         className={['composer', attachments.dragging && 'dragging', (multiline || showReferences) && 'multiline'].filter(Boolean).join(' ')}
         data-busy={busy || undefined}
@@ -934,6 +932,7 @@ export default function Chat() {
           </div>
         </div>
       </form>
+      </div>
       )}
       {previewed && <dialog className="settings git-draft-preview" aria-label="Git reference"
         ref={(node) => { if (node && !node.open) node.showModal() }}

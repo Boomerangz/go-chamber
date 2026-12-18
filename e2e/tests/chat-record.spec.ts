@@ -65,15 +65,16 @@ test('transcript, working tail, request card and composer share one column', asy
   await expect(page.locator('.request.permission')).toBeVisible()
   const left = async (selector: string) => (await page.locator(selector).first().boundingBox())!.x
   const text = await left('.items > .row')
-  // The column with its turn margin: the composer and the request slot.
-  const column = await left('.composer')
+  // The outer column with its turn margin: items, composer slot and request slot.
+  const column = await left('.composer-slot')
   expect(Math.abs((await left('.items')) - column)).toBeLessThan(1)
   // The card springs in from the margin; measure it once it has settled.
   await expect.poll(async () => Math.abs((await left('.request-slot')) - column)).toBeLessThan(1)
-  // The words start at the same edge: transcript, tail (mono) and card.
+  // The content aligns on one vertical axis: transcript, tail (mono), card and composer.
   const tail = await page.locator('.working-tail').evaluate((el) => el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft))
   expect(Math.abs(tail - text)).toBeLessThan(1)
   expect(Math.abs((await left('.request')) - text)).toBeLessThan(1)
+  expect(Math.abs((await left('.composer')) - text)).toBeLessThan(1)
 
   // A request handed the focus (the one above it answered) rings the card,
   // not the slot with the turn-number margin to its left.

@@ -249,6 +249,23 @@ export function relativeTime(iso: string | undefined, now: Date = new Date()): s
   return date.toLocaleDateString(undefined, sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
+// compactRelativeTime drops "ago" ("now", "22m", "3h", "3d") so narrow sidebar
+// rows keep more room for session titles.
+export function compactRelativeTime(iso: string | undefined, now: Date = new Date()): string {
+  const t = stamp(iso)
+  if (!t) return ''
+  const mins = Math.floor((now.getTime() - t) / 60_000)
+  if (mins < 1) return 'now'
+  if (mins < 60) return `${mins}m`
+  const hours = Math.floor(mins / 60)
+  if (hours < 24) return `${hours}h`
+  const days = Math.floor(hours / 24)
+  if (days < 7) return `${days}d`
+  const date = new Date(t)
+  const sameYear = date.getFullYear() === now.getFullYear()
+  return date.toLocaleDateString(undefined, sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' })
+}
+
 // matchesQuery is the client-side part of session search: title, folder
 // and agent. Content search happens on the server.
 export function matchesQuery(session: Session, query: string): boolean {

@@ -7,12 +7,12 @@ import type { AgentKind, SearchHit, Session } from '../../lib/api'
 import {
   archivedSessions,
   CHATS_GROUP,
+  compactRelativeTime,
   containsSession,
   goneFolders,
   groupSessions,
   matchesQuery,
   matchingTree,
-  relativeTime,
   sessionTitle,
   snippetParts,
   visibleInGroup,
@@ -468,7 +468,7 @@ function MultiRunRow({ node, run, activeId, pendingBySession, place, now }: RowP
             {waiting > 0 && <span className="badge" title="Requests waiting for you">{waiting}</span>}
             {unseen > 0 && <span className="session-unseen" title="Changed since you last opened it">new</span>}
             <span className="session-branch">{count}</span>
-            <span className="session-time">{relativeTime(node.session.activeAt ?? node.session.createdAt, new Date(now))}</span>
+            <span className="session-time">{compactRelativeTime(node.session.activeAt ?? node.session.createdAt, new Date(now))}</span>
           </span>
         </span>
       </button>
@@ -554,7 +554,7 @@ function SessionRow(props: RowProps & { node: SessionNode; depth: number }) {
               role="img" aria-label={`Goal ${s.goal.status === 'budgetLimited' ? 'budget reached' : s.goal.status}`}>
               <Target {...icon(13)} />
             </span>}
-            <span className="session-time">{relativeTime(s.activeAt ?? s.createdAt, new Date(props.now))}</span>
+            <span className="session-time">{compactRelativeTime(s.activeAt ?? s.createdAt, new Date(props.now))}</span>
           </span>
         </span>
       </button>

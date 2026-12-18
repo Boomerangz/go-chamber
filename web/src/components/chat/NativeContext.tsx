@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { Gauge, X } from 'lucide-react'
 import type { NativeContext } from '../../lib/api'
+import { compactCount } from '../../lib/format'
 import { useLayoutStore } from '../../stores/layout'
 import { useSessionStore } from '../../stores/session'
 import { icon } from '../icon'
@@ -59,6 +60,7 @@ export function ContextPanel({ mobile = false, onClose }: { mobile?: boolean; on
     else useLayoutStore.getState().toggleDock('context')
     requestAnimationFrame(() => document.querySelector<HTMLElement>('.native-context-gauge')?.focus())
   }
+  const modelId = context?.model || session?.model || 'Default model'
   return <section className="native-context-panel panel" aria-label="Context details">
     <header className="native-context-head">
       <h2>Context</h2>
@@ -67,59 +69,73 @@ export function ContextPanel({ mobile = false, onClose }: { mobile?: boolean; on
       </button>
     </header>
     <div className="native-context-body">
-      <dl>
-        <div><dt>Model</dt><dd>{context?.model || session?.model || 'Default model'}</dd></div>
-        {session?.createdAt && <div><dt>Started</dt><dd><time dateTime={session.createdAt}>{new Date(session.createdAt).toLocaleString()}</time></dd></div>}
-      </dl>
+      {context ? <ContextMetrics context={context} /> : <p className="native-context-empty">Context measurements appear after the next Native turn.</p>}
+      <section className="native-context-card" aria-label="Session info">
+        <dl>
+          <div>
+            <dt>Model</dt>
+            <dd className="native-context-mono" title={modelId}>{modelId}</dd>
+          </div>
+          {session?.createdAt && <div><dt>Started</dt><dd><time dateTime={session.createdAt}>{new Date(session.createdAt).toLocaleString()}</time></dd></div>}
+        </dl>
+      </section>
       {session?.agent === 'native' && <GitContextSources key={session.id} sessionId={session.id} />}
-      {context ? <ContextMetrics context={context} /> : <p>Context measurements appear after the next Native turn.</p>}
     </div>
   </section>
 }
 
 function ContextMetrics({ context }: { context: NativeContext }) {
   const { accounting, used, window } = context
+  const pct = window > 0 ? Math.round((used * 100) / window) : 0
+  const lvl = level(used, window)
   const pieces = [
-    ['User messages', context.user],
-    ['Agent messages', context.assistant],
-    ['Tool output', context.tools],
-    ['Prompt, tools and other context', context.other],
+    ['User', 'User messages', context.user],
+    ['Agent', 'Agent messages', context.assistant],
+    ['Tools', 'Tool output', context.tools],
+    ['Prompt', 'Prompt, tools and other context', context.other],
   ] as const
   const cost = accounting.costReports
     ? `$${accounting.costUsd.toFixed(4)}${accounting.costReports < accounting.requests ? ' reported' : ''}`
     : 'Unavailable'
   return <>
-    <section aria-label="Context window">
-      <h3>Context window</h3>
-      <p>About <strong>{count(used)}</strong> of {count(window)} tokens{context.estimatedWindow && ' (estimated limit)'}</p>
-      <meter aria-label="Estimated context used" min={0} max={window} value={Math.min(used, window)}
-        data-level={level(used, window)} />
+    <section className="native-context-card native-context-hero" aria-label="Context window">
+      <div className="native-context-hero-top">
+        <h3>Context window</h3>
+        <span className="native-context-msgs">{count(context.messages)} msgs</span>
+      </div>
+      <div className="native-context-hero-stat">
+        <strong className="native-context-pct" data-level={lvl}>{pct}%</strong>
+        <span className="native-context-of" title={`About ${count(used)} of ${count(window)} tokens`}>
+          {compactCount(used)} / {compactCount(window)}{context.estimatedWindow && ' est.'}
+        </span>
+      </div>
+      <meter aria-label="Estimated context used" min={0} max={window} value={Math.min(used, window)} data-level={lvl} />
       {used > 0 && <div className="native-context-split" aria-hidden="true">
-        {pieces.map(([label, value]) => <span key={label} style={{ flexGrow: value }} />)}
+        {pieces.map(([, full, value]) => <span key={full} style={{ flexGrow: value }} />)}
       </div>}
-      <dl>
-        {pieces.map(([label, value], index) => <div className="native-context-part" key={label}>
-          <dt data-part={index}>{label}</dt><dd>{count(value)}</dd>
+      <dl className="native-context-legend">
+        {pieces.map(([short, full, value], index) => <div className="native-context-part" key={full} title={`${full}: ${count(value)} tokens`}>
+          <dt data-part={index}>{short}</dt>
+          <dd>{compactCount(value)}</dd>
         </div>)}
-        <div><dt>Messages in context</dt><dd>{count(context.messages)}</dd></div>
       </dl>
     </section>
-    <section aria-label="Last model reply">
+    <section className="native-context-card" aria-label="Last model reply">
       <h3>Last model reply</h3>
       <dl>
         <div><dt>Input tokens</dt><dd>{count(accounting.last.input)}</dd></div>
-        <div><dt>Cached input tokens</dt><dd>{count(accounting.last.cachedInput)}</dd></div>
+        <div><dt>Cached input</dt><dd>{count(accounting.last.cachedInput)}</dd></div>
         <div><dt>Output tokens</dt><dd>{count(accounting.last.output)}</dd></div>
-        <div><dt>Reasoning tokens</dt><dd>{count(accounting.last.reasoning)}</dd></div>
+        <div><dt>Reasoning</dt><dd>{count(accounting.last.reasoning)}</dd></div>
       </dl>
     </section>
-    <section aria-label="Recorded session usage">
+    <section className="native-context-card" aria-label="Recorded session usage">
       <h3>Recorded session usage</h3>
       <dl>
         <div><dt>Model requests</dt><dd>{count(accounting.requests)}</dd></div>
-        <div><dt>Recorded context messages</dt><dd>{count(accounting.messages)}</dd></div>
-        <div><dt>Total input tokens</dt><dd>{count(accounting.inputTokens)}</dd></div>
-        <div><dt>Total output tokens</dt><dd>{count(accounting.outputTokens)}</dd></div>
+        <div><dt>Context messages</dt><dd>{count(accounting.messages)}</dd></div>
+        <div><dt>Total input</dt><dd>{count(accounting.inputTokens)}</dd></div>
+        <div><dt>Total output</dt><dd>{count(accounting.outputTokens)}</dd></div>
         <div><dt>Cost</dt><dd>{cost}</dd></div>
       </dl>
     </section>

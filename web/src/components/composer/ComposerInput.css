@@ -1,7 +1,13 @@
+.composer-slot {
+  position: relative;
+  flex: none;
+  width: calc(100% - 2 * var(--gutter)); max-width: var(--column);
+  margin: 4px auto 14px; padding-left: var(--turn-gutter);
+}
 .composer {
   --composer-line: 26px;
   display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px;
-  width: calc(100% - 2 * var(--gutter)); max-width: var(--column); margin: 4px auto 14px;
+  width: 100%; margin: 0;
   padding: 8px 8px 6px 14px;
   border: 1px solid var(--rule-strong); border-radius: 13px; background: var(--paper);
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
@@ -130,7 +136,20 @@
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
 .composer-bar .btn .btn-glyph { display: block; }
-.composer-actions .btn:has(.btn-glyph) { width: 30px; height: 30px; padding: 0; display: inline-grid; place-items: center; }
+.composer-actions .btn:has(.btn-glyph) { width: 30px; height: 30px; padding: 0; display: inline-grid; place-items: center; border-radius: 8px; }
+.composer-actions .btn-danger.stop {
+  background: var(--bad-wash);
+  border-color: color-mix(in srgb, var(--bad) 45%, transparent);
+}
+@media (hover: hover) {
+  .composer-actions .btn-danger.stop:hover:where(:not(:disabled)) { border-color: var(--bad); background: var(--bad-wash); }
+}
+.composer-actions .btn-primary:where(:not(:disabled)) {
+  border-color: var(--ink); background: var(--ink); color: var(--paper);
+}
+@media (hover: hover) {
+  .composer-actions .btn-primary:hover:where(:not(:disabled)) { border-color: var(--ink-2); background: var(--ink-2); }
+}
 .composer-controls .btn:has(.btn-glyph) { width: 26px; height: 26px; padding: 0; display: inline-grid; place-items: center; }
 @media (pointer: coarse) {
   .composer-actions .btn:has(.btn-glyph), .composer-controls .btn:has(.btn-glyph) { width: 36px; height: 36px; }
@@ -138,8 +157,9 @@
 
 /* A phone keeps a one-line draft and its send control on one row. */
 @media (max-width: 720px) {
+  .composer-slot { margin: 6px auto 10px; padding-left: 0; }
   .composer {
-    --composer-line: 44px; margin-top: 6px; margin-bottom: 6px; padding: 0 0 0 12px;
+    --composer-line: 44px; margin: 0; padding: 0 0 0 12px;
     border-color: var(--rule); background: var(--paper-2); box-shadow: none;
   }
   .composer:not(.multiline) { flex-wrap: nowrap; gap: 6px; }

@@ -255,11 +255,11 @@ describe('session rows', () => {
     vi.setSystemTime(new Date('2026-10-06T12:00:00Z'))
     useSessionStore.setState({ sessions: [{ ...session('s1', 'One'), activeAt: '2026-10-06T11:58:00Z' }] })
     render(<SessionList onCreateIn={() => {}} />)
-    expect(screen.getByText('2m ago')).toBeInTheDocument()
+    expect(screen.getByText('2m')).toBeInTheDocument()
     await act(async () => {
       await vi.advanceTimersByTimeAsync(60_000)
     })
-    expect(screen.getByText('3m ago')).toBeInTheDocument()
+    expect(screen.getByText('3m')).toBeInTheDocument()
   })
 })
 

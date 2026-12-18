@@ -10,8 +10,13 @@ export function effortsFor(models: ModelInfo[], modelId: string): string[] {
   return all
 }
 
+function dedupeProvider(name: string): string {
+  return name.replace(/^([^:]+):\s+(?=\1\b)/i, '')
+}
+
 export function modelLabel(models: ModelInfo[], session: Pick<Session, 'model' | 'effort'>): string {
-  const name = session.model ? models.find((m) => m.id === session.model)?.name ?? session.model : 'Default model'
+  const raw = session.model ? models.find((m) => m.id === session.model)?.name ?? session.model : 'Default model'
+  const name = dedupeProvider(raw)
   return session.effort ? `${name} · ${session.effort}` : name
 }
 

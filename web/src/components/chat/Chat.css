@@ -1,9 +1,4 @@
 .chat { display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; }
-.scroll-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.scroll-fade {
-  position: absolute; left: 0; right: 0; bottom: 0; height: 28px; pointer-events: none; z-index: 2;
-  background: linear-gradient(to bottom, transparent, var(--paper));
-}
 .chat-header {
   display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap;
   padding: 10px var(--gutter); border-bottom: 1px solid var(--rule);
@@ -72,12 +67,12 @@
 .chat-hint-where { min-width: 0; overflow-wrap: anywhere; }
 
 /* transcript loading / failed: in the text column */
-.chat-loading { max-width: var(--column); margin: 0 auto; padding-left: 56px; }
+.chat-loading { width: 100%; max-width: var(--column); margin: 0 auto; padding-left: var(--turn-gutter); }
 
 /* the running turn's tail: a solid breathing mark and the turn's clock */
 .working-tail {
   display: flex; align-items: center; gap: 8px;
-  max-width: var(--column); margin: 14px auto 0; padding-left: 56px;
+  width: 100%; max-width: var(--column); margin: 14px auto 0; padding-left: var(--turn-gutter);
   font-family: var(--font-ui); font-size: var(--t-meta); color: var(--ink-2); font-variant-numeric: tabular-nums;
 }
 .working-tail::before {
@@ -90,13 +85,16 @@
 .working-tail.waiting { color: var(--ink-2); }
 .working-tail.waiting::before { border-color: currentColor; background: currentColor; animation: none; }
 
-/* "latest ↓ N": rides the bottom edge of the transcript while scrolled up */
+/* "latest ↓ N": rides the bottom edge of the scroll viewport while scrolled up */
 .jump-latest {
-  position: sticky; bottom: 0; height: 0; display: flex; justify-content: center; overflow: visible;
+  position: sticky; bottom: 0; margin-top: auto; height: 0;
+  width: 100%; max-width: var(--column); margin-inline: auto; padding-left: var(--turn-gutter);
+  display: flex; justify-content: center; overflow: visible; z-index: 3;
 }
 .jump-latest .btn {
-  transform: translateY(calc(-100% - 8px));
+  transform: translateY(calc(-100% - 14px));
   border-color: var(--rule-strong); background: var(--paper); color: var(--ink);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
 }
 @media (hover: hover) { .jump-latest .btn:hover { border-color: var(--ink); } }
 
@@ -149,18 +147,20 @@
 .live-strip {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
   width: calc(100% - 2 * var(--gutter)); max-width: var(--column); margin: 10px auto 0;
+  padding-left: var(--turn-gutter);
   font-family: var(--font-mono); font-size: var(--t-meta); color: var(--ink-2);
 }
 .live-strip .btn { margin-left: auto; }
 /* the words wrap beside their mark in a narrow pane (the requests tray),
    rather than leaving the mark alone on its line */
 .live-strip > span:not(.busy-mark) { flex: 1 1 14ch; min-width: 0; }
-.request-tray .live-strip, .live-strip:has(+ .tray-empty) { width: auto; margin: 10px 14px; }
+.request-tray .live-strip, .live-strip:has(+ .tray-empty) { width: auto; margin: 10px 14px; padding-left: 0; }
 /* a fork's left-behind branch: one quiet line above the composer, the merge
    command cut before the words are */
 .unmerged-note {
   display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap;
   width: calc(100% - 2 * var(--gutter)); max-width: var(--column); margin: 10px auto 0;
+  padding-left: var(--turn-gutter);
   font-family: var(--font-ui); font-size: var(--t-meta); color: var(--ink-2);
 }
 .unmerged-what { min-width: 0; overflow-wrap: anywhere; }

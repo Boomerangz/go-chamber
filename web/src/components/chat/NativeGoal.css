@@ -1,7 +1,8 @@
 .goal-strip {
   display: flex; align-items: flex-start; gap: 8px;
-  margin-inline: auto; padding: 8px var(--gutter); width: min(100%, var(--column));
-  border-top: 1px solid var(--rule); color: var(--ink-2); font-size: var(--t-meta);
+  width: calc(100% - 2 * var(--gutter)); max-width: var(--column);
+  margin: 0 auto 4px; padding: 6px 0 6px var(--turn-gutter);
+  color: var(--ink-2); font-size: var(--t-meta);
 }
 :is(.goal-strip, .session-goal)[data-goal='active'], .goal-target[aria-pressed='true'] { --goal-mark: var(--act); }
 :is(.goal-strip, .session-goal)[data-goal='complete'] { --goal-mark: var(--native-context-room); }

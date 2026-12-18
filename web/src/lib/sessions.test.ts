@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Session } from './api'
-import { archivedSessions, matchingTree, recentProjects, folderNames, groupSessions, matchesQuery, relativeTime, sessionTitle, snippetParts, visibleInGroup } from './sessions'
+import { archivedSessions, compactRelativeTime, matchingTree, recentProjects, folderNames, groupSessions, matchesQuery, relativeTime, sessionTitle, snippetParts, visibleInGroup } from './sessions'
 
 const now = new Date('2026-09-25T12:00:00Z')
 const s = (id: string, cwd: string, activeAt: string, over: Partial<Session> = {}): Session => ({
@@ -157,6 +157,15 @@ describe('relativeTime', () => {
     expect(relativeTime('2026-06-01T12:00:00Z', now)).toMatch(/Jun/)
     expect(relativeTime(undefined, now)).toBe('')
     expect(relativeTime('0001-01-01T00:00:00Z', now)).toBe('')
+  })
+
+  it('formats compact ages without "ago" for narrow sidebar rows', () => {
+    expect(compactRelativeTime('2026-09-25T11:59:40Z', now)).toBe('now')
+    expect(compactRelativeTime('2026-09-25T11:15:00Z', now)).toBe('45m')
+    expect(compactRelativeTime('2026-09-25T09:00:00Z', now)).toBe('3h')
+    expect(compactRelativeTime('2026-09-22T12:00:00Z', now)).toBe('3d')
+    expect(compactRelativeTime('2026-06-01T12:00:00Z', now)).toMatch(/Jun/)
+    expect(compactRelativeTime(undefined, now)).toBe('')
   })
 })
 

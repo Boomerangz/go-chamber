@@ -39,6 +39,8 @@ describe('effortsFor and modelLabel', () => {
     expect(modelLabel(catalog, {})).toBe('Default model')
     expect(modelLabel(catalog, { model: 'big', effort: 'high' })).toBe('Big · high')
     expect(modelLabel(catalog, { model: 'gone' })).toBe('gone')
+    expect(modelLabel([{ id: 'ds', name: 'DeepSeek: DeepSeek V4.1 Flash' }], { model: 'ds' })).toBe('DeepSeek V4.1 Flash')
+    expect(modelLabel([{ id: 'z', name: 'Z.ai: GLM 5.4' }], { model: 'z', effort: 'high' })).toBe('Z.ai: GLM 5.4 · high')
   })
 })
 
