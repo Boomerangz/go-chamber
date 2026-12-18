@@ -105,35 +105,36 @@ export default function TrajectoryPanel({ sessionId, sessionStatus }: Props) {
             </button>
           </div>
         )}
+        {loading && turns.length === 0 && !error && <div style={{ color: 'var(--ink-3)' }}>Loading trajectory…</div>}
         {!loading && turns.length === 0 && !error && <div style={{ color: 'var(--ink-3)' }}>No activity yet</div>}
         {turns.map((turn, idx) => (
-          <div key={turn.key} style={{ borderBottom: '1px solid var(--rule)', paddingBottom: '8px', marginBottom: '8px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 500 }}>
-              <span>
+          <div key={turn.key} style={{ borderBottom: '1px solid var(--rule)', paddingBottom: '8px', marginBottom: '8px', minWidth: 0 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', fontWeight: 500, minWidth: 0 }}>
+              <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                 Turn {idx + 1} · {turn.status}
               </span>
-              <span style={{ color: 'var(--ink-3)', fontVariantNumeric: 'tabular-nums' }}>
+              <span style={{ color: 'var(--ink-3)', fontVariantNumeric: 'tabular-nums', flex: 'none' }}>
                 {turn.durationMs != null ? `${turn.durationMs} ms` : '—'}
                 {turn.usage.reported && turn.usage.totalTokens ? ` · ${turn.usage.totalTokens} tok` : ''}
               </span>
             </div>
             {turn.records.map((rec) => (
-              <details key={rec.id} style={{ marginTop: '4px', paddingLeft: '8px' }}>
-                <summary style={{ cursor: 'pointer', display: 'flex', justifyContent: 'space-between' }}>
-                  <span>
+              <details key={rec.id} style={{ marginTop: '4px', paddingLeft: '8px', minWidth: 0 }}>
+                <summary style={{ cursor: 'pointer', display: 'flex', justifyContent: 'space-between', gap: '8px', minWidth: 0 }}>
+                  <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                     <span className="mono">{rec.name || rec.kind}</span>
                     {rec.path && <span className="mono"> {rec.path}</span>}
                     {rec.exitCode != null && <span> [exit {rec.exitCode}]</span>}
                   </span>
-                  <span style={{ color: 'var(--ink-3)', fontVariantNumeric: 'tabular-nums' }}>
+                  <span style={{ color: 'var(--ink-3)', fontVariantNumeric: 'tabular-nums', flex: 'none' }}>
                     {rec.durationMs != null ? `${rec.durationMs} ms` : rec.waitedMs != null ? `${rec.waitedMs} ms wait` : '—'}
                   </span>
                 </summary>
-                <div style={{ padding: '6px', background: 'var(--paper-2)', marginTop: '4px', fontSize: '12px' }}>
+                <div style={{ padding: '6px', background: 'var(--paper-2)', marginTop: '4px', fontSize: '12px', minWidth: 0, overflow: 'hidden' }}>
                   {rec.ttftMs != null && <div>TTFT: {rec.ttftMs} ms</div>}
-                  {rec.input && <pre className="mono" style={{ maxHeight: '160px', overflow: 'auto' }}>{rec.input}</pre>}
-                  {rec.output && <pre className="mono" style={{ maxHeight: '200px', overflow: 'auto' }}>{rec.output}</pre>}
-                  {rec.diff && <pre className="mono" style={{ maxHeight: '200px', overflow: 'auto' }}>{rec.diff}</pre>}
+                  {rec.input && <pre className="mono" style={{ maxHeight: '160px', overflow: 'auto', margin: '4px 0 0', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{rec.input}</pre>}
+                  {rec.output && <pre className="mono" style={{ maxHeight: '200px', overflow: 'auto', margin: '4px 0 0', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{rec.output}</pre>}
+                  {rec.diff && <pre className="mono" style={{ maxHeight: '200px', overflow: 'auto', margin: '4px 0 0', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{rec.diff}</pre>}
                 </div>
               </details>
             ))}

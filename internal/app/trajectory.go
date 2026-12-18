@@ -147,8 +147,11 @@ func (t *Trajectory) Get(ctx context.Context, sessionID domain.SessionID, before
 			if len(page) == 0 {
 				break
 			}
+			prevAfter := after
+			reachedBefore := false
 			for _, ev := range page {
 				if before > 0 && ev.Seq >= before {
+					reachedBefore = true
 					break
 				}
 				appendEvent(ev)
@@ -157,7 +160,7 @@ func (t *Trajectory) Get(ctx context.Context, sessionID domain.SessionID, before
 					break
 				}
 			}
-			if len(events) >= maxTrajectoryEvents || (before > 0 && after >= before-1) || after >= last {
+			if reachedBefore || after == prevAfter || len(events) >= maxTrajectoryEvents || (before > 0 && after >= before-1) || after >= last {
 				break
 			}
 		}

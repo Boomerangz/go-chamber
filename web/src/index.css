@@ -399,6 +399,7 @@ button.health { border: 0; background: none; padding: 0; }
   position: relative; display: grid; min-height: 0; min-width: 0;
   /* a part too wide for its column is cut, never scrolls the page sideways */
   overflow-x: clip;
+  grid-template-rows: minmax(0, 1fr);
   grid-template-columns: var(--sb) minmax(0, 1fr) var(--rail-track);
 }
 /* --dock is each dock's default width; --dock-w a dragged one */

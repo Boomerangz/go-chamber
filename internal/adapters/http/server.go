@@ -407,8 +407,12 @@ func spaHandler(static fs.FS) http.Handler {
 				http.NotFound(w, r)
 				return
 			}
+			w.Header().Set("Cache-Control", "no-cache")
 			http.ServeFileFS(w, r, static, "index.html")
 			return
+		}
+		if name == "index.html" {
+			w.Header().Set("Cache-Control", "no-cache")
 		}
 		files.ServeHTTP(w, r)
 	})

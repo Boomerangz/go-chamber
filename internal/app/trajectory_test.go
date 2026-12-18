@@ -146,3 +146,29 @@ func TestTrajectoryCoalescesDeltasAndPreservesUsageContext(t *testing.T) {
 		t.Fatalf("expected TTFT from first delta (10ms), got %+v", page.Turns[0].Records[0].TTFTMs)
 	}
 }
+
+func TestTrajectoryBeforeWithSeqGapTerminates(t *testing.T) {
+	t0 := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	repo := &fakeTrajectoryRepo{
+		fakeExportRepos: fakeExportRepos{
+			sessions: map[domain.SessionID]domain.SessionSnapshot{"s1": {ID: "s1", Agent: domain.AgentNative}},
+			events: map[domain.SessionID][]domain.Event{
+				"s1": {
+					{Seq: 1, SessionID: "s1", Type: domain.EventTurnStarted, At: t0},
+					{Seq: 2, SessionID: "s1", Type: domain.EventTurnEnded, At: t0.Add(time.Second)},
+					// Seq 3..4 missing (gap before seq 5)
+					{Seq: 5, SessionID: "s1", Type: domain.EventTurnStarted, At: t0.Add(2 * time.Second)},
+					{Seq: 6, SessionID: "s1", Type: domain.EventTurnEnded, At: t0.Add(3 * time.Second)},
+				},
+			},
+		},
+	}
+	traj := NewTrajectory(repo, repo, repo)
+	page, err := traj.Get(context.Background(), "s1", 5, 5)
+	if err != nil {
+		t.Fatalf("Get with gap: %v", err)
+	}
+	if len(page.Turns) != 1 || page.HasMore {
+		t.Fatalf("unexpected page: %+v", page)
+	}
+}
