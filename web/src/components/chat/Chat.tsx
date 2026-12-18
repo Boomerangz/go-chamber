@@ -815,6 +815,7 @@ export default function Chat() {
             streaming={wording}
             action={action}
             live={!dropped}
+            reduced={reduced}
           />
         )}
         <AnimatePresence initial={false}>
@@ -987,7 +988,7 @@ function HintWhere({ session }: { session: Session | undefined }) {
 // long the turn has taken, or that it waits for the owner. While text streams
 // the words speak for themselves and only the clock stays. Without the live
 // socket the page can't know the turn still runs, so the clock stops.
-function WorkingTail({ since, waiting, streaming, action, live }: { since: number | null; waiting: boolean; streaming: boolean; action?: string; live: boolean }) {
+function WorkingTail({ since, waiting, streaming, action, live, reduced }: { since: number | null; waiting: boolean; streaming: boolean; action?: string; live: boolean; reduced: boolean }) {
   const [mounted] = useState(() => Date.now())
   const now = useNow(live && !waiting ? 1000 : null)
   const start = since ?? mounted
@@ -997,9 +998,20 @@ function WorkingTail({ since, waiting, streaming, action, live }: { since: numbe
   const text = waiting ? 'waiting for you' : !live ? 'working · paused' : streaming ? clock : action ? `working · ${action} · ${clock}` : `working · ${clock}`
   const cls = ['working-tail', waiting && 'waiting', !live && !waiting && 'stale', streaming && !waiting && live && 'streaming']
   return (
-    <div className={cls.filter(Boolean).join(' ')} aria-hidden="true">
-      {text}
-    </div>
+    <motion.div
+      className={cls.filter(Boolean).join(' ')}
+      aria-hidden="true"
+      initial={reduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: reduced ? 0.12 : 0.22, ease: [0.16, 1, 0.3, 1] }}
+    >
+      <span className="working-pulse" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </span>
+      <span className="working-text">{text}</span>
+    </motion.div>
   )
 }
 

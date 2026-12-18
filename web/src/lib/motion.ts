@@ -43,3 +43,24 @@ export function enter(reduced: boolean, from: Origin = 'below'): Enter {
 export function settle(reduced: boolean) {
   return reduced ? { duration: 0 } : SPRING
 }
+
+// rowReveal smoothly opens space for a new transcript item arriving at the
+// bottom of a live session, avoiding the jerky snap of an instant height jump.
+export function rowReveal(reduced: boolean) {
+  if (reduced) {
+    return {
+      initial: { opacity: 0 },
+      animate: { opacity: 1 },
+      transition: { duration: DURATION.fast, ease: 'linear' as const },
+    }
+  }
+  return {
+    initial: { opacity: 0, y: 8, height: 0 },
+    animate: { opacity: 1, y: 0, height: 'auto' as const },
+    transition: {
+      height: { duration: 0.26, ease: EASE_OUT },
+      opacity: { duration: 0.22, ease: EASE_OUT },
+      y: { duration: 0.26, ease: EASE_OUT },
+    },
+  }
+}

@@ -1,4 +1,4 @@
-import { Fragment, memo, useId, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, memo, useEffect, useId, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { motion } from 'motion/react'
 import { ArrowUpRight, MoreHorizontal, FilePen, ListTree, Terminal, ThumbsDown, ThumbsUp, Webhook, Workflow, Wrench } from 'lucide-react'
 import FeedbackDialog from '../feedback/FeedbackDialog'
@@ -24,7 +24,7 @@ import { splitGitReferences } from '../../lib/git-references'
 import { inlineAttachmentNames, inlineImageSpans } from '../../lib/inline-attachments'
 import { inlineTextFileSpans, previewInlineTextFile } from '../../lib/inline-text-files'
 import { inlineOfficeFileSpans } from '../../lib/inline-office-files'
-import { enter } from '../../lib/motion'
+import { rowReveal } from '../../lib/motion'
 import { relativePath } from '../../lib/path'
 import { usePending } from '../../lib/pending'
 import { toolInput, toolLabel, toolPath, toolSummary } from '../../lib/toolSummary'
@@ -56,12 +56,66 @@ export interface RowProps {
   result?: TurnResult
 }
 
+// LiveGrow smoothly interpolates the height of an item while it is actively
+// streaming or pending so new lines glide open instead of snapping in steps.
+// Once settled, inline height and clipping are cleared so hover controls and
+// focus rings never clip and completed rows pay zero observer cost.
+function LiveGrow({ active, reduced, children }: { active: boolean; reduced: boolean; children: ReactNode }) {
+  const outerRef = useRef<HTMLDivElement>(null)
+  const innerRef = useRef<HTMLDivElement>(null)
+  const lock = active && !reduced
+
+  useEffect(() => {
+    const outer = outerRef.current
+    const inner = innerRef.current
+    if (!outer || !inner) return
+    if (!lock) {
+      if (!outer.style.height) {
+        outer.classList.remove('is-live')
+        return
+      }
+      const finalHeight = inner.offsetHeight
+      if (finalHeight > 0) outer.style.height = `${finalHeight}px`
+      const timer = setTimeout(() => {
+        outer.style.height = ''
+        outer.classList.remove('is-live')
+      }, 210)
+      return () => clearTimeout(timer)
+    }
+    const sync = () => {
+      const h = inner.offsetHeight
+      if (h > 0) outer.style.height = `${h}px`
+    }
+    outer.classList.add('is-live')
+    sync()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(sync)
+    ro.observe(inner)
+    return () => ro.disconnect()
+  }, [lock])
+
+  return (
+    <div ref={outerRef} className="live-grow">
+      <div ref={innerRef} className="live-grow-inner">
+        {children}
+      </div>
+    </div>
+  )
+}
+
 // Row skips rendering unless its items changed: typing in the composer or
 // streaming into the last item must not re-render a long transcript. The list
 // has no AnimatePresence: its per-render key diffing is quadratic and its
 // fresh context re-rendered every memoized row.
 export const Row = memo(function Row({ node, turn, unseen, reduced, animateIn, onStopTask, onRetry, onEdit, result, onAskAnother, onHandoff, onSaveNote }: RowProps) {
-  const motionProps = enter(reduced)
+  const reveal = rowReveal(reduced)
+  const [entering, setEntering] = useState(() => animateIn && !reduced)
+  const isLive = !node.group && live(node.item)
+  const body = node.group ? (
+    <GroupView nodes={node.group} onStopTask={onStopTask} />
+  ) : (
+    <ItemView node={node} onStopTask={onStopTask} onRetry={onRetry} onEdit={onEdit} onHandoff={onHandoff} onSaveNote={onSaveNote} />
+  )
   return (
     <Fragment>
       {unseen && (
@@ -69,24 +123,29 @@ export const Row = memo(function Row({ node, turn, unseen, reduced, animateIn, o
           new since you left
         </li>
       )}
-      <motion.li
+      <li
         className={`row row-${node.group ? 'tool_group' : node.item.kind}`}
         data-row={node.item.id}
-        initial={animateIn ? motionProps.initial : false}
-        animate={motionProps.animate}
-        transition={motionProps.transition}
       >
         {turn !== undefined && (
           <span className="turn-no" aria-label={`Turn ${turn}`}>
             {turn}.
           </span>
         )}
-        {node.group ? (
-          <GroupView nodes={node.group} onStopTask={onStopTask} />
-        ) : (
-          <ItemView node={node} onStopTask={onStopTask} onRetry={onRetry} onEdit={onEdit} onHandoff={onHandoff} onSaveNote={onSaveNote} />
-        )}
-      </motion.li>
+        <motion.div
+          className={entering ? 'row-reveal is-entering' : 'row-reveal'}
+          initial={animateIn ? reveal.initial : false}
+          animate={reveal.animate}
+          transition={reveal.transition}
+          onAnimationComplete={() => {
+            if (entering) setEntering(false)
+          }}
+        >
+          <LiveGrow active={isLive && !entering} reduced={reduced}>
+            {body}
+          </LiveGrow>
+        </motion.div>
+      </li>
       {result && <TurnFoot result={result} />}
       {onAskAnother && result?.text?.trim() && !result.isError && !result.stopped && !result.interruptionReason &&
         <li className="turn-foot"><button type="button" className="btn btn-xs" onClick={onAskAnother}>Ask another model</button></li>}

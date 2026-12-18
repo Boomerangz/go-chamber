@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DURATION, EASE_OUT, SPRING, enter, settle } from './motion'
+import { DURATION, EASE_OUT, SPRING, enter, rowReveal, settle } from './motion'
 
 describe('enter', () => {
   it('settles an item a couple of pixels into place', () => {
@@ -34,6 +34,20 @@ describe('settle', () => {
 
   it('snaps layout changes under reduced motion', () => {
     expect(settle(true)).toEqual({ duration: 0 })
+  })
+})
+
+describe('rowReveal', () => {
+  it('smoothly expands height and settles upward for new transcript rows', () => {
+    const r = rowReveal(false)
+    expect(r.initial).toEqual({ opacity: 0, y: 8, height: 0 })
+    expect(r.animate).toEqual({ opacity: 1, y: 0, height: 'auto' })
+  })
+
+  it('drops height and vertical travel under reduced motion', () => {
+    const r = rowReveal(true)
+    expect(r.initial).toEqual({ opacity: 0 })
+    expect(r.animate).toEqual({ opacity: 1 })
   })
 })
 

@@ -324,6 +324,7 @@ describe('working tail', () => {
     vi.useFakeTimers()
     setup({ chat: running([item('u1', 'user_message')]) })
     expect(screen.getByText('working · 0:00')).toBeInTheDocument()
+    expect(document.querySelectorAll('.working-tail .working-pulse i')).toHaveLength(3)
     act(() => vi.advanceTimersByTime(42_000))
     expect(screen.getByText('working · 0:42')).toBeInTheDocument()
   })

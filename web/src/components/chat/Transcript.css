@@ -54,6 +54,27 @@
   .item-output.headed > summary:hover code { text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 4px; }
 }
 
+/* smooth row entrance and live height interpolation */
+.row-reveal { flex: 1; min-width: 0; width: 100%; }
+.row-reveal.is-entering { overflow: hidden; will-change: height, opacity, transform; }
+.live-grow { min-width: 0; width: 100%; }
+.live-grow.is-live {
+  overflow: hidden;
+  transition: height 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: height;
+}
+.live-grow-inner { min-width: 0; width: 100%; }
+
+@keyframes stream-block-in {
+  from { opacity: 0; transform: translateY(4px); }
+}
+@keyframes fold-open {
+  from { opacity: 0; transform: translateY(-4px); }
+}
+.item.assistant.streaming .md > * {
+  animation: stream-block-in 200ms var(--ease-out) both;
+}
+
 /* folded output: label, then its last line while closed */
 .item-output { grid-column: 1 / -1; margin-top: 4px; }
 .item-output > summary { cursor: pointer; color: var(--ink-3); font-family: var(--font-ui); font-size: var(--t-meta); user-select: none; }
@@ -61,8 +82,12 @@
 .item-output[open] > summary { margin-bottom: 4px; }
 .item-output > summary { display: flex; align-items: baseline; gap: 10px; min-width: 0; list-style: none; }
 .item-output > summary::-webkit-details-marker { display: none; }
-.item-output > summary::before { content: '▸'; flex: none; width: 1ch; color: var(--ink-3); }
-.item-output[open] > summary::before { content: '▾'; }
+.item-output > summary::before {
+  content: '▸'; flex: none; width: 1ch; color: var(--ink-3);
+  display: inline-block; transition: transform 160ms var(--ease-out);
+}
+.item-output[open] > summary::before { transform: rotate(90deg); }
+.item-output[open] > .item-output-body { animation: fold-open 180ms var(--ease-out); }
 .item-output-label { flex: none; }
 .item-output-preview {
   flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -110,10 +135,17 @@
   font-family: var(--font-ui); font-size: var(--t-meta); color: var(--ink-3);
 }
 .item.reasoning summary::-webkit-details-marker { display: none; }
-.item.reasoning summary::before { content: '▸'; width: 1ch; color: var(--ink-3); }
-.item.reasoning[open] summary::before { content: '▾'; }
+.item.reasoning summary::before {
+  content: '▸'; width: 1ch; color: var(--ink-3);
+  display: inline-block; transition: transform 160ms var(--ease-out);
+}
+.item.reasoning[open] summary::before { transform: rotate(90deg); }
 .item.reasoning pre { background: transparent; border-left-style: dashed; color: var(--ink-3); font-family: var(--font-ui); font-size: var(--t-small); }
-.item.reasoning .md { margin-top: 6px; padding-left: 12px; border-left: 1px dashed var(--rule-strong); color: var(--ink-3); font-size: var(--t-small); }
+.item.reasoning .md {
+  margin-top: 6px; padding-left: 12px; border-left: 1px dashed var(--rule-strong);
+  color: var(--ink-3); font-size: var(--t-small);
+  animation: fold-open 180ms var(--ease-out);
+}
 .item.reasoning summary { display: flex; max-width: 100%; min-width: 0; }
 .item.reasoning summary::before { flex: none; }
 .reasoning-label { flex: none; }
@@ -130,13 +162,17 @@
   font-family: var(--font-ui); font-size: var(--t-meta); color: var(--ink-2);
 }
 .item.tool-group > summary::-webkit-details-marker { display: none; }
-.item.tool-group > summary::before { content: '▸'; flex: none; width: 1ch; color: var(--ink-3); }
-.item.tool-group[open] > summary::before { content: '▾'; }
+.item.tool-group > summary::before {
+  content: '▸'; flex: none; width: 1ch; color: var(--ink-3);
+  display: inline-block; transition: transform 160ms var(--ease-out);
+}
+.item.tool-group[open] > summary::before { transform: rotate(90deg); }
 @media (hover: hover) { .item.tool-group > summary:hover { color: var(--ink); } }
 .tool-group-label { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tool-group-items {
   list-style: none; margin: 8px 0 0 6px; padding: 0 0 0 14px; border-left: 1px solid var(--rule);
   display: flex; flex-direction: column; gap: 10px;
+  animation: fold-open 180ms var(--ease-out);
 }
 
 /* a finished subagent's steps, folded the same way as output */
@@ -153,6 +189,7 @@
 .turn-foot {
   margin-top: -8px; font-family: var(--font-ui); font-size: var(--t-label); color: var(--ink-3);
   font-variant-numeric: tabular-nums;
+  animation: stream-block-in 220ms var(--ease-out);
 }
 /* a turn the owner stopped: the keyword of TURN FAILED, in ink */
 .turn-foot .stop-kw { color: var(--ink); }
@@ -188,13 +225,13 @@
   .item.actions-shown .msg-actions { display: flex; }
 }
 
-/* a streaming answer ends in a breathing ink block; reduced motion holds it still */
+/* a streaming answer ends in a sleek breathing accent caret; reduced motion holds it still */
 .item.assistant.streaming .md > :last-child:not(ul, ol, pre, table, blockquote, div, hr)::after,
 .item.assistant.streaming .md > :is(ul, ol):last-child > li:last-child::after,
 .item.assistant.streaming .md:empty::after {
-  content: ''; display: inline-block; width: 0.5em; height: 1em; margin-left: 2px;
-  vertical-align: -0.15em; background: var(--ink);
-  animation: mark-breathe 1.2s ease-in-out infinite;
+  content: ''; display: inline-block; width: 3px; height: 1.05em; margin-left: 3px; border-radius: 2px;
+  vertical-align: -0.18em; background: var(--act);
+  animation: mark-breathe 1.1s ease-in-out infinite;
 }
 
 /* copy a whole answer: an icon in the turn margin, shown on hover or focus */
