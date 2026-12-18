@@ -65,9 +65,9 @@ func (t *taskTools) Definitions() []domain.ModelTool {
 	}
 	return append(tools,
 		domain.ModelTool{Name: "list_agents", Description: "List subagents in your own subtree with their handles, session IDs, depth, agent kind, and status.", Parameters: json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`)},
-		domain.ModelTool{Name: "wait_agent", Description: "Wait up to 30 seconds for a background child agent; completed results remain available. You are notified when a background child finishes, so do not poll with it.", Parameters: json.RawMessage(`{"type":"object","properties":{"id":{"type":"string"}},"required":["id"],"additionalProperties":false}`)},
-		domain.ModelTool{Name: "stop_agent", Description: "Interrupt your child agent and its descendants.", Parameters: json.RawMessage(`{"type":"object","properties":{"id":{"type":"string"}},"required":["id"],"additionalProperties":false}`)},
-		domain.ModelTool{Name: "send_agent", Description: "Send guidance to your child agent; starts a new turn if idle.", Parameters: json.RawMessage(`{"type":"object","properties":{"id":{"type":"string"},"message":{"type":"string"}},"required":["id","message"],"additionalProperties":false}`)})
+		domain.ModelTool{Name: "wait_agent", Description: "Wait up to 30 seconds for a background child agent; completed results remain available. You are notified when a background child finishes, so do not poll with it.", Parameters: json.RawMessage(`{"type":"object","properties":{"id":{"type":"string","description":"Subagent name/ID returned by spawn_agent or list_agents."}},"required":["id"],"additionalProperties":false}`)},
+		domain.ModelTool{Name: "stop_agent", Description: "Interrupt your child agent and its descendants.", Parameters: json.RawMessage(`{"type":"object","properties":{"id":{"type":"string","description":"Subagent name/ID returned by spawn_agent or list_agents."}},"required":["id"],"additionalProperties":false}`)},
+		domain.ModelTool{Name: "send_agent", Description: "Send guidance to your child agent; starts a new turn if idle.", Parameters: json.RawMessage(`{"type":"object","properties":{"id":{"type":"string","description":"Subagent name/ID returned by spawn_agent or list_agents."},"message":{"type":"string"}},"required":["id","message"],"additionalProperties":false}`)})
 }
 
 func (t *taskTools) NeedsApproval(call domain.ModelToolCall) bool {
@@ -139,9 +139,23 @@ func (t *taskTools) Execute(ctx context.Context, call domain.ModelToolCall) (str
 	if json.Unmarshal(call.Arguments, &input) != nil {
 		return "", errors.New("invalid agent arguments")
 	}
-	child, err := t.factory.Repo.LoadConversation(ctx, input.ID)
+	id := strings.TrimSpace(input.ID)
+	child, err := t.factory.Repo.LoadConversation(ctx, id)
+	if errors.Is(err, nativecore.ErrConversationNotFound) {
+		if lower := strings.ToLower(id); lower != id && domain.IsWordSubagentName(lower) {
+			if c2, err2 := t.factory.Repo.LoadConversation(ctx, lower); err2 == nil {
+				child, err, id = c2, nil, lower
+			}
+		}
+	}
 	if errors.Is(err, nativecore.ErrConversationNotFound) && t.factory.ChildAgents != nil && t.session != "" {
-		return t.executeExternal(ctx, call.Name, domain.SessionID(input.ID), input.Message)
+		out, extErr := t.executeExternal(ctx, call.Name, domain.SessionID(id), input.Message)
+		if errors.Is(extErr, app.ErrSessionNotFound) {
+			if lower := strings.ToLower(id); lower != id && domain.IsWordSubagentName(lower) {
+				return t.executeExternal(ctx, call.Name, domain.SessionID(lower), input.Message)
+			}
+		}
+		return out, extErr
 	}
 	if err != nil {
 		return "", err
@@ -150,7 +164,7 @@ func (t *taskTools) Execute(ctx context.Context, call domain.ModelToolCall) (str
 		return "", errors.New("agent is not your child")
 	}
 	t.factory.mu.Lock()
-	runtime := t.factory.runtimes[input.ID]
+	runtime := t.factory.runtimes[id]
 	t.factory.mu.Unlock()
 	switch call.Name {
 	case "stop_agent":
@@ -169,7 +183,7 @@ func (t *taskTools) Execute(ctx context.Context, call domain.ModelToolCall) (str
 		runtime.Emit(domain.Event{Type: domain.EventItemUpdated, Item: &domain.Item{ID: domain.ItemID(rand.Text()), SessionID: runtime.SessionID(), TurnID: turn, Kind: domain.ItemUserMessage, Status: domain.ItemCompleted, Text: input.Message}})
 		return "Child started", runtime.Send(ctx, turn, input.Message)
 	case "wait_agent":
-		return t.wait(ctx, taskResult{ID: input.ID, Agent: domain.AgentNative}, 30*time.Second)
+		return t.wait(ctx, taskResult{ID: id, Agent: domain.AgentNative}, 30*time.Second)
 	}
 	return "", errors.New("unknown agent operation")
 }
@@ -449,8 +463,9 @@ func (t *taskTools) spawn(ctx context.Context, input spawnInput) (taskResult, er
 	if input.Worktree && startChild == nil {
 		return taskResult{}, errors.New("native worktrees are unavailable")
 	}
-	child := domain.Conversation{ID: rand.Text(), Parent: t.parent.ID, Depth: t.parent.Depth + 1, Model: model, Effort: effort, PermissionMode: mode, PendingPrompt: input.Task, Busy: true, Title: input.Title, Background: input.Background}
-	if err := f.reserveChild(ctx, child); err != nil {
+	child := domain.Conversation{Parent: t.parent.ID, Depth: t.parent.Depth + 1, Model: model, Effort: effort, PermissionMode: mode, PendingPrompt: input.Task, Busy: true, Title: input.Title, Background: input.Background}
+	child, err = f.reserveChild(ctx, child)
+	if err != nil {
 		return taskResult{}, err
 	}
 	result := taskResult{ID: child.ID, Agent: domain.AgentNative}
@@ -626,28 +641,52 @@ func (f *Factory) watcherContext() (context.Context, context.CancelFunc) {
 	return context.WithCancel(f.closeCtx)
 }
 
-func (f *Factory) reserveChild(ctx context.Context, child domain.Conversation) error {
+func (f *Factory) reserveChild(ctx context.Context, child domain.Conversation) (domain.Conversation, error) {
 	f.taskMu.Lock()
 	defer f.taskMu.Unlock()
 	rootConv, err := f.rootConvIDLocked(ctx, child.Parent)
 	if err != nil {
-		return err
+		return domain.Conversation{}, err
 	}
 	active, err := f.activeInTreeLocked(ctx, rootConv)
 	if err != nil {
-		return err
+		return domain.Conversation{}, err
 	}
 	if active >= domain.NativeSubagentMaxActive {
-		return fmt.Errorf("%w: four native child agents are already active; wait for one", nativecore.ErrSubagentSlotBusy)
+		return domain.Conversation{}, fmt.Errorf("%w: four native child agents are already active; wait for one", nativecore.ErrSubagentSlotBusy)
+	}
+	if child.ID == "" {
+		child.ID = app.NewSubagentName(func(candidate string) bool {
+			if _, ok := f.tasks[candidate]; ok {
+				return true
+			}
+			f.mu.Lock()
+			attached := f.runtimes[candidate] != nil
+			f.mu.Unlock()
+			if attached {
+				return true
+			}
+			if f.Repo != nil {
+				if _, loadErr := f.Repo.LoadConversation(ctx, candidate); loadErr == nil {
+					return true
+				}
+			}
+			if f.SessionReader != nil {
+				if _, getErr := f.SessionReader.Get(ctx, domain.SessionID(candidate)); getErr == nil {
+					return true
+				}
+			}
+			return false
+		})
 	}
 	if err := f.Repo.SaveConversation(ctx, child); err != nil {
-		return err
+		return domain.Conversation{}, err
 	}
 	if f.tasks == nil {
 		f.tasks = map[string]string{}
 	}
 	f.tasks[child.ID] = child.Parent
-	return nil
+	return child, nil
 }
 
 func (t *taskTools) checkChildModel(ctx context.Context, id string) error {

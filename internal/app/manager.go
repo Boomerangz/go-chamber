@@ -167,7 +167,8 @@ type Manager struct {
 	answering map[domain.SessionID]*sync.Mutex
 	// deleted marks sessions being (or already) deleted, so a late caller
 	// does not load the record back before it is erased.
-	deleted map[domain.SessionID]bool
+	deleted     map[domain.SessionID]bool
+	reservedIDs map[domain.SessionID]bool
 	// turnResults stores the most recent completed turn outcome per session for
 	// race-free ChildAgents.Wait; turnWaiters holds channels waiting on the turn.
 	turnResults map[domain.SessionID]domain.TurnResult
@@ -197,6 +198,7 @@ func NewManager(cfg ManagerConfig) *Manager {
 		titleSeed:    map[domain.SessionID]string{},
 		answering:    map[domain.SessionID]*sync.Mutex{},
 		deleted:      map[domain.SessionID]bool{},
+		reservedIDs:  map[domain.SessionID]bool{},
 	}
 }
 
@@ -1229,7 +1231,9 @@ func (m *Manager) spawnSubagent(parent *domain.Session, sp *domain.SubagentSpawn
 	if !live || m.reattachSubagent(parent, sp.ThreadID) {
 		return
 	}
-	id := domain.SessionID(m.cfg.NewID())
+	ctx := context.Background()
+	id, releaseID := m.reserveChildSessionID(ctx, sp.ThreadID)
+	defer releaseID()
 	child, err := domain.NewChildSession(id, parent.Agent(), parent.Cwd(), parent.ID())
 	if err != nil {
 		return
@@ -1245,7 +1249,6 @@ func (m *Manager) spawnSubagent(parent *domain.Session, sp *domain.SubagentSpawn
 	if sp.Title != "" {
 		child.Rename(sp.Title)
 	}
-	ctx := context.Background()
 	if err := m.cfg.Repo.Save(ctx, child.Snapshot()); err != nil {
 		return
 	}

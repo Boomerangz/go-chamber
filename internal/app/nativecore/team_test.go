@@ -254,3 +254,32 @@ func TestTeamBoardsConcurrentClaimRace(t *testing.T) {
 		t.Fatalf("expected 1 winner and 1 stale, got errs=%v", errs)
 	}
 }
+
+func TestTeamBoardsWordSubagentOwnerCaseInsensitive(t *testing.T) {
+	ctx := context.Background()
+	sessions := fakeTeamSessions{
+		"root":         {ID: "root", Agent: domain.AgentNative, Cwd: "/w"},
+		"amber-falcon": {ID: "amber-falcon", Agent: domain.AgentNative, Cwd: "/w", ParentID: "root"},
+	}
+	boards := NewTeamBoards(newMemTeamRepo(), sessions, nil, nil)
+	if _, err := boards.Create(ctx, "root", TeamCreateInput{Subject: "Audit"}); err != nil {
+		t.Fatal(err)
+	}
+	owner := "Amber-Falcon"
+	assigned, err := boards.Update(ctx, "root", TeamUpdateInput{
+		ID:               "task-1",
+		ExpectedRevision: 1,
+		Action:           "assign",
+		Owner:            &owner,
+	})
+	if err != nil {
+		t.Fatalf("assign case-folded word name failed: %v", err)
+	}
+	if assigned.OwnerID != "amber-falcon" || assigned.OwnerName != "amber-falcon" {
+		t.Fatalf("assigned owner = (%q, %q), want (amber-falcon, amber-falcon)", assigned.OwnerID, assigned.OwnerName)
+	}
+	filtered, err := boards.List(ctx, "root", TeamListFilter{Owner: "AMBER-FALCON"})
+	if err != nil || len(filtered) != 1 || filtered[0].ID != "task-1" {
+		t.Fatalf("list by case-folded owner = %+v, err=%v", filtered, err)
+	}
+}

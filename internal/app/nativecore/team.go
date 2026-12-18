@@ -195,14 +195,19 @@ func (b *TeamBoards) List(ctx context.Context, caller domain.SessionID, filter T
 		return nil, err
 	}
 	var ownerID domain.SessionID
-	switch filter.Owner {
+	var ownerLower domain.SessionID
+	ownerFilter := strings.TrimSpace(filter.Owner)
+	switch ownerFilter {
 	case "":
 	case "me":
 		ownerID = member.ID
 	case "lead":
 		ownerID = root.ID
 	default:
-		ownerID = domain.SessionID(filter.Owner)
+		ownerID = domain.SessionID(ownerFilter)
+		if lower := strings.ToLower(ownerFilter); lower != ownerFilter && domain.IsWordSubagentName(lower) {
+			ownerLower = domain.SessionID(lower)
+		}
 	}
 	all, err := b.repo.Board(ctx, root.ID)
 	if err != nil {
@@ -219,7 +224,7 @@ func (b *TeamBoards) List(ctx context.Context, caller domain.SessionID, filter T
 		if filter.Unowned && v.OwnerID != "" {
 			continue
 		}
-		if ownerID != "" && v.OwnerID != ownerID {
+		if ownerID != "" && v.OwnerID != ownerID && (ownerLower == "" || v.OwnerID != ownerLower) {
 			continue
 		}
 		out = append(out, v)
@@ -335,6 +340,11 @@ func (b *TeamBoards) Update(ctx context.Context, caller domain.SessionID, input 
 				targetID = domain.SessionID(ownerVal)
 			}
 			targetRoot, targetSnap, targetErr := b.resolveMember(ctx, targetID)
+			if errors.Is(targetErr, app.ErrSessionNotFound) {
+				if lower := strings.ToLower(ownerVal); lower != ownerVal && domain.IsWordSubagentName(lower) {
+					targetRoot, targetSnap, targetErr = b.resolveMember(ctx, domain.SessionID(lower))
+				}
+			}
 			if targetErr != nil || targetRoot.ID != root.ID {
 				return domain.TeamTaskView{}, fmt.Errorf("%w: assignee must be an active Native member of this tree", ErrTeamInvalid)
 			}

@@ -189,6 +189,9 @@ func (m *Manager) StartNativeChild(ctx context.Context, parentID domain.SessionI
 		}
 	}
 
+	id, releaseID := m.reserveChildSessionID(ctx, req.ThreadID)
+	defer releaseID()
+
 	var wt *domain.Worktree
 	if req.Worktree {
 		if parentSnap.ChatWorkspace != "" {
@@ -202,7 +205,7 @@ func (m *Manager) StartNativeChild(ctx context.Context, parentID domain.SessionI
 		}
 		branchSuffix := req.ThreadID
 		if branchSuffix == "" {
-			branchSuffix = m.cfg.NewID()
+			branchSuffix = string(id)
 		}
 		// Finish creating the checkout before checking cancellation so Git
 		// cannot be interrupted between creating the branch and the worktree.
@@ -220,7 +223,6 @@ func (m *Manager) StartNativeChild(ctx context.Context, parentID domain.SessionI
 	if err := ctx.Err(); err != nil {
 		return domain.SessionSnapshot{}, err
 	}
-	id := domain.SessionID(m.cfg.NewID())
 	child, err := domain.NewChildSession(id, agent, cwd, parentID)
 	if err != nil {
 		return domain.SessionSnapshot{}, err

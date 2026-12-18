@@ -102,6 +102,9 @@ func (f *fakeChildAgents) Wait(ctx context.Context, _, child domain.SessionID, l
 func (f *fakeChildAgents) Send(_ context.Context, _, child domain.SessionID, message string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.doneCh[child] == nil {
+		return "", app.ErrSessionNotFound
+	}
 	f.sent[child] = append(f.sent[child], message)
 	return "Guidance queued", nil
 }
@@ -438,5 +441,30 @@ func TestWorkflowAgentsExternalForegroundStopAndStandaloneList(t *testing.T) {
 	defer cancel()
 	if wctx.Err() == nil {
 		t.Fatal("watcherContext after Factory.Close() must be cancelled immediately")
+	}
+}
+
+func TestExternalChildCaseInsensitiveWordLookup(t *testing.T) {
+	f, _ := testFactory(t)
+	ext := newFakeChildAgents()
+	ext.doneCh["amber-falcon"] = make(chan struct{})
+	f.ChildAgents = ext
+	ctx := context.Background()
+
+	root := domain.Conversation{ID: "root-ext", Model: "codex:fresh", PermissionMode: "auto"}
+	_ = f.Repo.SaveConversation(ctx, root)
+	tools := &taskTools{base: noTools{}, factory: f, parent: root, session: "s-root", emit: func(domain.Event) {}}
+
+	if _, err := tools.Execute(ctx, domain.ModelToolCall{
+		Name:      "send_agent",
+		Arguments: []byte(`{"id":"Amber-Falcon","message":"check again"}`),
+	}); err != nil {
+		t.Fatalf("send_agent case-folded external failed: %v", err)
+	}
+	ext.mu.Lock()
+	got := append([]string(nil), ext.sent["amber-falcon"]...)
+	ext.mu.Unlock()
+	if len(got) != 1 || got[0] != "check again" {
+		t.Fatalf("external sent = %v, want [check again]", got)
 	}
 }

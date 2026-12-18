@@ -64,3 +64,74 @@ func TestResolveParentChainRoot(t *testing.T) {
 		t.Fatalf("propagated err = %v, want boom", err)
 	}
 }
+
+func TestSubagentWordListsAndFormatting(t *testing.T) {
+	adjs, nouns := SubagentWordCounts()
+	if adjs < 64 || nouns < 64 {
+		t.Fatalf("word list too small: adjs=%d nouns=%d", adjs, nouns)
+	}
+	seenAdj := make(map[string]bool, adjs)
+	seenNoun := make(map[string]bool, nouns)
+	for i := range adjs {
+		name := SubagentNameAt(i, 0)
+		if !IsWordSubagentName(name) {
+			t.Fatalf("SubagentNameAt(%d, 0) = %q, not a valid word subagent name", i, name)
+		}
+		adj := name[:len(name)-len(SubagentNameAt(0, 0))+len(subagentAdjectives[0])]
+		if seenAdj[adj] {
+			t.Fatalf("duplicate adjective %q", adj)
+		}
+		seenAdj[adj] = true
+	}
+	for j := range nouns {
+		name := SubagentNameAt(0, j)
+		if !IsWordSubagentName(name) {
+			t.Fatalf("SubagentNameAt(0, %d) = %q, not a valid word subagent name", j, name)
+		}
+		noun := subagentNouns[j]
+		if seenNoun[noun] {
+			t.Fatalf("duplicate noun %q", noun)
+		}
+		if seenAdj[noun] {
+			t.Fatalf("word %q appears in both adjectives and nouns", noun)
+		}
+		seenNoun[noun] = true
+	}
+
+	triple := SubagentTripleNameAt(5, 5, 3)
+	if !IsWordSubagentName(triple) {
+		t.Fatalf("SubagentTripleNameAt(5, 5, 3) = %q, invalid", triple)
+	}
+	// Identical adjective indices must pick distinct adjectives.
+	if triple == subagentAdjectives[5]+"-"+subagentAdjectives[5]+"-"+subagentNouns[3] {
+		t.Fatalf("triple repeated adjective: %q", triple)
+	}
+	if neg := SubagentNameAt(-1, -2); !IsWordSubagentName(neg) {
+		t.Fatalf("SubagentNameAt(-1, -2) = %q, invalid", neg)
+	}
+}
+
+func TestIsWordSubagentName(t *testing.T) {
+	for _, tc := range []struct {
+		id   string
+		want bool
+	}{
+		{"amber-falcon", true},
+		{"bright-cedar-otter", true},
+		{"amber-falcon-ridge-owl", true},
+		{"", false},
+		{"amber", false},
+		{"Amber-Falcon", false},
+		{"amber-falcon-2", false},
+		{"amber_falcon", false},
+		{"-amber-falcon", false},
+		{"amber-falcon-", false},
+		{"amber--falcon", false},
+		{"K7X4M2P9Q3R8S5T6V7W2X3Y4Z5", false},
+		{"a1b2c3d4e5f60708901234567890abcd", false},
+	} {
+		if got := IsWordSubagentName(tc.id); got != tc.want {
+			t.Errorf("IsWordSubagentName(%q) = %v, want %v", tc.id, got, tc.want)
+		}
+	}
+}

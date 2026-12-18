@@ -39,6 +39,19 @@ test('PLAN5: nested subagents, shared team board, declarative workflow, and exte
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     await expect(page.getByText(/nested result:.*grandchild done/)).toBeVisible({ timeout: 15_000 })
 
+    // Subagents receive word-based names (no alphanumeric gibberish IDs).
+    const listRes = await page.request.get('/api/sessions', { headers })
+    expect(listRes.ok()).toBe(true)
+    const allSessions = (await listRes.json()) as Array<{ id: string; parentId?: string; nativeId?: string; title?: string }>
+    const childL1 = allSessions.find((s) => s.parentId === session.id && s.title === 'Child L1')
+    expect(childL1).toBeTruthy()
+    expect(childL1!.id).toMatch(/^[a-z]+(-[a-z]+)+$/)
+    expect(childL1!.nativeId).toBe(childL1!.id)
+    const grandL2 = allSessions.find((s) => s.parentId === childL1!.id && s.title === 'Grand L2')
+    expect(grandL2).toBeTruthy()
+    expect(grandL2!.id).toMatch(/^[a-z]+(-[a-z]+)+$/)
+    expect(grandL2!.nativeId).toBe(grandL2!.id)
+
     // 3. Declarative workflow with foreach agent steps + read tool step.
     await box.fill('native workflow probe')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
@@ -55,6 +68,7 @@ test('PLAN5: nested subagents, shared team board, declarative workflow, and exte
     expect(extChild.agent).toBe('claude')
     expect(extChild.parentId).toBe(session.id)
     expect(extChild.permissionMode).toBe('plan')
+    expect(extChild.id).toMatch(/^[a-z]+(-[a-z]+)+$/)
   } finally {
     fs.rmSync(cwd, { recursive: true, force: true })
   }

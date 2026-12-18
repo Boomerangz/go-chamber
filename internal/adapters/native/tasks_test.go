@@ -617,3 +617,41 @@ func TestForegroundChildDoesNotWakeItsParent(t *testing.T) {
 		t.Fatalf("model called %d times", len(model.requests))
 	}
 }
+
+func TestNativeSpawnAssignsWordBasedNameAndCaseInsensitiveLookup(t *testing.T) {
+	f, _ := testFactory(t)
+	ctx := context.Background()
+	parent, err := f.Start(ctx, app.StartRequest{SessionID: "parent", Agent: domain.AgentNative, Cwd: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tasks := &taskTools{base: noTools{}, factory: f, parent: domain.Conversation{ID: parent.NativeID(), Model: "codex:fresh"}, emit: parent.(*nativecore.NativeRuntime).Emit}
+	raw, err := tasks.Execute(ctx, domain.ModelToolCall{Name: "spawn_agent", Arguments: []byte(`{"task":"inspect code","background":true}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var spawned taskResult
+	if err := json.Unmarshal([]byte(raw), &spawned); err != nil {
+		t.Fatal(err)
+	}
+	if !domain.IsWordSubagentName(spawned.ID) {
+		t.Fatalf("spawned.ID = %q, want word-based name", spawned.ID)
+	}
+	<-parent.Events()
+	child, err := f.Start(ctx, app.StartRequest{SessionID: domain.SessionID(spawned.ID), Agent: domain.AgentNative, NativeID: spawned.ID, Passive: true, Cwd: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	endTurn(t, child)
+
+	// Model passes differently capitalized / padded word name to wait_agent and stop_agent.
+	upper := "  " + strings.ToUpper(spawned.ID) + "  "
+	args, _ := json.Marshal(map[string]string{"id": upper})
+	waited, err := tasks.Execute(ctx, domain.ModelToolCall{Name: "wait_agent", Arguments: args})
+	if err != nil || !strings.Contains(waited, "hello") || !strings.Contains(waited, spawned.ID) {
+		t.Fatalf("wait_agent(%q) = %s, err=%v", upper, waited, err)
+	}
+	if _, err := tasks.Execute(ctx, domain.ModelToolCall{Name: "stop_agent", Arguments: args}); err != nil {
+		t.Fatalf("stop_agent(%q) err=%v", upper, err)
+	}
+}
