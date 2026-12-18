@@ -165,6 +165,8 @@ func (m *Manager) forget(s *domain.Session) {
 	delete(m.titleSeed, id)
 	delete(m.stopping, id)
 	delete(m.answering, id)
+	delete(m.turnResults, id)
+	delete(m.turnWaiters, id)
 	delete(m.sessions, id)
 	m.deleted[id] = true
 }

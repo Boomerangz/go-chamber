@@ -165,6 +165,7 @@ export type EventType =
   | 'request.opened'
   | 'request.resolved'
   | 'subagent.spawned'
+  | 'team.task'
   | 'quota'
   | 'usage'
 
@@ -230,6 +231,37 @@ export interface SessionEvent {
   review?: { sourceId: string; status: AutoReviewStatus }
   quota?: QuotaSnapshot
   usage?: Usage
+  teamTask?: TeamTask
+}
+
+export type TeamTaskStatus = 'pending' | 'in_progress' | 'completed' | 'deleted'
+
+export interface TeamTask {
+  id: string
+  revision: number
+  subject: string
+  description?: string
+  status: TeamTaskStatus
+  ownerId?: string
+  ownerName?: string
+  blockedBy?: string[]
+  writeScopes?: string[]
+  updatedAt: string
+}
+
+export interface TeamTaskView extends TeamTask {
+  blocked: boolean
+  ready: boolean
+  writeScopeWarnings?: string[]
+}
+
+export interface TeamBoard {
+  rootId: string
+  tasks: TeamTaskView[]
+}
+
+export function getTeamBoard(id: string): Promise<TeamBoard> {
+  return request(`/api/sessions/${encodeURIComponent(id)}/team`)
 }
 
 export async function fetchHealth(): Promise<Health> {
@@ -640,6 +672,7 @@ export function startNativeHandoff(id: string, item: string, input: NativeHandof
 }
 
 export interface NativeDelegationInput {
+  agent?: AgentKind
   task: string
   model: string
   permissionMode: string

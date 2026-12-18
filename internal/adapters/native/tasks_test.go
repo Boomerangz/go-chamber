@@ -268,7 +268,8 @@ func TestOnlyRootCanSpawnAgents(t *testing.T) {
 		allowed      bool
 	}{
 		{"root", domain.Conversation{ID: "root", Model: "codex:fresh"}, true},
-		{"child", domain.Conversation{ID: "child", Parent: "root", Depth: 1}, false},
+		{"child depth 1", domain.Conversation{ID: "child", Parent: "root", Depth: 1, Model: "codex:fresh"}, true},
+		{"grandchild depth 2 at limit", domain.Conversation{ID: "grand", Parent: "child", Depth: 2, Model: "codex:fresh"}, false},
 		{"legacy grandchild", domain.Conversation{ID: "child", Parent: "parent", Depth: 3}, false},
 		{"parent marker", domain.Conversation{ID: "child", Parent: "root"}, false},
 		{"depth marker", domain.Conversation{ID: "child", Depth: 1}, false},
@@ -304,23 +305,52 @@ func TestChildReceivesExecutorInstructions(t *testing.T) {
 	if err := f.Repo.SaveConversation(ctx, domain.Conversation{ID: "child", Parent: "parent", Depth: 1, Model: "codex:fresh"}); err != nil {
 		t.Fatal(err)
 	}
-	rt, err := f.Start(ctx, app.StartRequest{SessionID: "child-session", Agent: domain.AgentNative, NativeID: "child", Cwd: t.TempDir()})
+	if err := f.Repo.SaveConversation(ctx, domain.Conversation{ID: "grand", Parent: "child", Depth: 2, Model: "codex:fresh"}); err != nil {
+		t.Fatal(err)
+	}
+	// Depth 1 gets nested delegation hint + spawn_agent
+	rt1, err := f.Start(ctx, app.StartRequest{SessionID: "child-session", Agent: domain.AgentNative, NativeID: "child", Cwd: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := rt.Send(ctx, "turn", "inspect files"); err != nil {
+	if err := rt1.Send(ctx, "turn1", "inspect files"); err != nil {
 		t.Fatal(err)
 	}
-	endTurn(t, rt)
+	endTurn(t, rt1)
 	model.mu.Lock()
-	defer model.mu.Unlock()
-	req := model.requests[len(model.requests)-1]
-	if !strings.Contains(req.Instructions, "Complete the assigned task yourself") {
-		t.Fatalf("missing executor role: %s", req.Instructions)
+	req1 := model.requests[len(model.requests)-1]
+	model.mu.Unlock()
+	if !strings.Contains(req1.Instructions, "depth 1 of 2") {
+		t.Fatalf("missing depth 1 hint: %s", req1.Instructions)
 	}
-	for _, tool := range req.Tools {
+	hasSpawn := false
+	for _, tool := range req1.Tools {
 		if tool.Name == "spawn_agent" {
-			t.Fatal("child model received spawn_agent")
+			hasSpawn = true
+		}
+	}
+	if !hasSpawn {
+		t.Fatal("depth 1 child should receive spawn_agent")
+	}
+
+	// Depth 2 (at max depth) gets executor-only instructions and no spawn_agent
+	rt2, err := f.Start(ctx, app.StartRequest{SessionID: "grand-session", Agent: domain.AgentNative, NativeID: "grand", Cwd: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := rt2.Send(ctx, "turn2", "inspect files"); err != nil {
+		t.Fatal(err)
+	}
+	endTurn(t, rt2)
+	model.mu.Lock()
+	req2 := model.requests[len(model.requests)-1]
+	model.mu.Unlock()
+	if !strings.Contains(req2.Instructions, "Complete the assigned task yourself") {
+		t.Fatalf("missing executor role at depth limit: %s", req2.Instructions)
+	}
+	for _, tool := range req2.Tools {
+		if tool.Name == "spawn_agent" {
+			t.Fatal("depth 2 grandchild model received spawn_agent")
 		}
 	}
 }

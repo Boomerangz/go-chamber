@@ -20,6 +20,8 @@ func TestEventValidates(t *testing.T) {
 		{"delta event without delta", Event{SessionID: "s1", Type: EventTextDelta}},
 		{"session event without snapshot", Event{SessionID: "s1", Type: EventSessionState}},
 		{"request event without request", Event{SessionID: "s1", Type: EventRequestOpened}},
+		{"team task event without payload", Event{SessionID: "s1", Type: EventTeamTask}},
+		{"team task event with invalid payload", Event{SessionID: "s1", Type: EventTeamTask, TeamTask: &TeamTask{ID: "bad"}}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -34,6 +36,7 @@ func TestEventValidates(t *testing.T) {
 		{SessionID: "s1", Type: EventTextDelta, Delta: &Delta{ItemID: "i1", Text: "x"}},
 		{SessionID: "s1", Type: EventSessionState, Session: &snap},
 		{SessionID: "s1", Type: EventRequestOpened, Request: req},
+		{SessionID: "s1", Type: EventTeamTask, TeamTask: &TeamTask{ID: "task-1", Revision: 1, Subject: "Do work", Status: TeamTaskPending}},
 		{SessionID: "s1", Type: EventTurnStarted},
 		{SessionID: "s1", Type: EventTurnEnded},
 	}

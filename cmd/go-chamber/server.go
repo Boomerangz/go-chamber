@@ -184,6 +184,7 @@ func serve(ctx context.Context, args []string, out io.Writer) error {
 			Office:                  c.OfficeDocs,
 			Trajectory:              c.Trajectory,
 			Feedback:                c.Feedback,
+			TeamBoards:              c.TeamBoards,
 			ImagesDir:               filepath.Join(c.DataDir, "images"),
 			OfficeDir:               c.OfficeDir,
 			ReadWorkspaceAttachment: fsys.ReadWorkspaceFile,

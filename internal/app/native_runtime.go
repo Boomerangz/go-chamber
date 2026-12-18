@@ -89,6 +89,8 @@ type NativeRuntimeConfig struct {
 	GoalAuditor string
 	// OnTurnEnd runs after a turn's result is durable and announced.
 	OnTurnEnd func(domain.TurnResult)
+	// WorkflowAgents runs foreground Native children for declarative workflows.
+	WorkflowAgents WorkflowAgents
 }
 
 type NativeRuntime struct {
@@ -958,7 +960,8 @@ func (r *NativeRuntime) executeToolWithImage(ctx context.Context, turn domain.Tu
 	}
 	if autoReview {
 		switch call.Name {
-		case "spawn_agent", "wait_agent", "send_agent", "stop_agent", "session_send_message":
+		case "spawn_agent", "wait_agent", "send_agent", "stop_agent", "list_agents", "session_send_message",
+			workflowTool.Name, "team_task_create", "team_task_list", "team_task_get", "team_task_update":
 			return "", domain.ModelImage{}, errors.New("complete the auto-review turn in the current session")
 		}
 		if reviewReadOnly && call.Name != "bash" {
@@ -988,7 +991,7 @@ func (r *NativeRuntime) executeToolWithImage(ctx context.Context, turn domain.Tu
 	needsApproval := r.cfg.Tools.NeedsApproval(call)
 	switch call.Name {
 	case todoTool.Name, getGoalTool.Name, scheduleListTool.Name, scheduleViewTool.Name,
-		jobOutputTool.Name, jobListTool.Name, jobKillTool.Name:
+		jobOutputTool.Name, jobListTool.Name, jobKillTool.Name, workflowTool.Name:
 		needsApproval = false
 	case createGoalTool.Name, updateGoalTool.Name, scheduleCreateTool.Name, scheduleEditTool.Name:
 		needsApproval = true
@@ -1023,6 +1026,8 @@ func (r *NativeRuntime) executeToolWithImage(ctx context.Context, turn domain.Tu
 			out, execErr = r.executeScheduleTool(execCtx, c)
 		case c.Name == jobOutputTool.Name || c.Name == jobListTool.Name || c.Name == jobKillTool.Name:
 			out, execErr = r.executeJobTool(execCtx, c)
+		case c.Name == workflowTool.Name:
+			out, execErr = r.executeWorkflowTool(execCtx, turn, step, c, reviewReadOnly)
 		case func() bool { _, ok := r.cfg.Tools.(NativeImageExecutor); return ok && c.Name == "read_image" }():
 			out, img, execErr = r.cfg.Tools.(NativeImageExecutor).ExecuteImage(execCtx, c)
 		default:
@@ -1166,6 +1171,9 @@ func (r *NativeRuntime) definitions() []domain.ModelTool {
 			if r.cfg.ToolPolicy.Allows(scheduleEditTool.Name) {
 				tools = append(tools, scheduleEditTool)
 			}
+		}
+		if r.cfg.WorkflowAgents != nil && r.cfg.ToolPolicy.Allows(workflowTool.Name) {
+			tools = append(tools, workflowTool)
 		}
 	}
 	if r.cfg.Jobs != nil {

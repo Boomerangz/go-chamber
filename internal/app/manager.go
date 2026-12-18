@@ -167,6 +167,10 @@ type Manager struct {
 	// deleted marks sessions being (or already) deleted, so a late caller
 	// does not load the record back before it is erased.
 	deleted map[domain.SessionID]bool
+	// turnResults stores the most recent completed turn outcome per session for
+	// race-free ChildAgents.Wait; turnWaiters holds channels waiting on the turn.
+	turnResults map[domain.SessionID]domain.TurnResult
+	turnWaiters map[domain.SessionID][]chan domain.TurnResult
 	// closed is set by Close: no agent starts after it.
 	closed bool
 }
@@ -622,6 +626,9 @@ func (m *Manager) sendInput(ctx context.Context, id domain.SessionID, text strin
 			result = &domain.TurnResult{IsError: true, AutoReview: options.autoReview != "", Error: fmt.Sprintf("The message could not be sent: %v", sendErr)}
 		}
 		s.NoteTurnEnd(m.cfg.Now(), result)
+		if result != nil {
+			m.notifyTurnEndLocked(id, *result)
+		}
 		m.mu.Unlock()
 		if result != nil {
 			m.cfg.Bus.Publish(domain.Event{SessionID: id, Type: domain.EventTurnEnded, Result: result})
@@ -1384,6 +1391,11 @@ func (m *Manager) consume(s *domain.Session, rt AgentRuntime) {
 				_ = s.TurnCompleted()
 			}
 			s.NoteTurnEnd(m.cfg.Now(), ev.Result)
+			var turnRes domain.TurnResult
+			if ev.Result != nil {
+				turnRes = *ev.Result
+			}
+			m.notifyTurnEndLocked(s.ID(), turnRes)
 		case domain.EventRequestOpened:
 			if ev.Request.OpenedAt.IsZero() {
 				ev.Request.OpenedAt = m.cfg.Now().UTC()
@@ -1590,6 +1602,7 @@ func (m *Manager) detach(s *domain.Session, rt AgentRuntime, open map[domain.Ite
 	s.RuntimeExited(reason)
 	if cutOff {
 		s.NoteTurnEnd(m.cfg.Now(), nil)
+		m.notifyTurnEndLocked(s.ID(), domain.TurnResult{IsError: true, InterruptionReason: reason, Error: "child runtime exited"})
 	}
 	if len(stale) > 0 {
 		s.InterruptedWithRequest(stale[0])
@@ -1606,6 +1619,21 @@ func (m *Manager) detach(s *domain.Session, rt AgentRuntime, open map[domain.Ite
 		m.publishInterrupted(s.ID(), reason)
 	}
 	m.settle(s)
+}
+
+func (m *Manager) notifyTurnEndLocked(id domain.SessionID, res domain.TurnResult) {
+	if m.turnResults == nil {
+		m.turnResults = map[domain.SessionID]domain.TurnResult{}
+	}
+	m.turnResults[id] = res
+	waiters := m.turnWaiters[id]
+	delete(m.turnWaiters, id)
+	for _, ch := range waiters {
+		select {
+		case ch <- res:
+		default:
+		}
+	}
 }
 
 // stopItems publishes the unfinished items of a closed runtime as stopped,

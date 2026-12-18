@@ -289,6 +289,51 @@ http.createServer(async (req, res) => {
    delta = {content: `ps step 2: ${results[0].content.trim()}`}
   }
  }
+ if(text==='native team probe') {
+  if(!results.length) {
+   call('team_task_create', {subject:'E2E team task',writeScopes:['hello.txt']})
+  } else if(results.length===1) {
+   call('team_task_update', {id:'task-1',expectedRevision:1,action:'claim'})
+  } else {
+   delta = {content: `team result: ${results[1].content}`}
+  }
+ }
+ if(text==='native workflow probe') {
+  if(!results.length) {
+   call('workflow', {
+    name:'e2e-batch',
+    args:{items:['one','two']},
+    steps:[
+     {id:'fan',kind:'agent',prompt:'wf item ${item}',foreach:'${args.items}',concurrency:2},
+     {id:'check',kind:'tool',tool:'read',arguments:{path:'hello.txt'}}
+    ]
+   })
+  } else {
+   delta = {content: `workflow result: ${results[0].content}`}
+  }
+ }
+ if(text.startsWith('wf item ')) {
+  delta = {content: `handled ${text}`}
+ }
+ if(text==='native nested probe') {
+  if(!results.length) {
+   call('spawn_agent', {task:'native nested child task',title:'Child L1'})
+  } else if(results.length===1) {
+   call('list_agents', {})
+  } else {
+   delta = {content: `nested result: ${results[0].content} | list: ${results[1].content}`}
+  }
+ }
+ if(text==='native nested child task') {
+  if(!results.length) {
+   call('spawn_agent', {task:'native nested grand task',title:'Grand L2'})
+  } else {
+   delta = {content: `child saw: ${results[0].content}`}
+  }
+ }
+ if(text==='native nested grand task') {
+  delta = {content: 'grandchild done'}
+ }
  if(text==='native repeat reminder probe') {
   call('ls', {path:'.'})
  }
@@ -344,6 +389,10 @@ http.createServer(async (req, res) => {
   else if(results.length===1)call('wait_agent',{id:JSON.parse(results[0].content).id})
  }
  if(text==='native executor check') {
+  if(!results.length) call('spawn_agent',{task:'native leaf executor check',title:'Leaf executor'})
+  else delta={content: `child relayed: ${results[0].content}`}
+ }
+ if(text==='native leaf executor check') {
   const canSpawn=body.tools?.some(t=>t.function?.name==='spawn_agent')
   const instructions=msgs.filter(m=>m.role==='system'||m.role==='developer').map(m=>m.content).join('\n')
   delta={content: !canSpawn && instructions.includes('Complete the assigned task yourself') ? 'executor boundary verified' : 'executor boundary missing'}

@@ -86,3 +86,52 @@ func TestOnlyModesWithoutAnyCheckAreUnbounded(t *testing.T) {
 		}
 	}
 }
+
+func TestDelegateChildPermissionMode(t *testing.T) {
+	cases := []struct {
+		name      string
+		parent    string
+		target    AgentKind
+		requested string
+		want      string
+		wantAppr  bool
+		wantErr   bool
+	}{
+		{"native inherit", "auto", AgentNative, "", "auto", false, false},
+		{"native narrow", "full-access", AgentNative, "read-only", "read-only", false, false},
+		{"native widen rejected", "read-only", AgentNative, "auto", "", false, true},
+		{"claude read-only -> plan", "auto", AgentClaude, "read-only", "plan", false, false},
+		{"claude auto -> default", "auto", AgentClaude, "", "default", false, false},
+		{"claude full -> bypassPermissions", "full-access", AgentClaude, "full-access", "bypassPermissions", false, false},
+		{"codex read-only", "auto", AgentCodex, "read-only", "read-only", false, false},
+		{"codex auto under auto needs approval", "auto", AgentCodex, "", "auto", true, false},
+		{"codex auto under empty parent needs approval", "", AgentCodex, "auto", "auto", true, false},
+		{"codex auto under full-access no approval", "full-access", AgentCodex, "auto", "auto", false, false},
+		{"codex full-access", "full-access", AgentCodex, "full-access", "full-access", false, false},
+		{"opencode under full-access", "full-access", AgentOpenCode, "", "", false, false},
+		{"opencode under auto rejected", "auto", AgentOpenCode, "", "", false, true},
+		{"opencode under read-only rejected", "read-only", AgentOpenCode, "read-only", "", false, true},
+		{"opencode narrowed under full-access rejected", "full-access", AgentOpenCode, "read-only", "", false, true},
+		{"unknown target agent", "auto", AgentKind("other"), "", "", false, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := DelegateChildPermissionMode(tc.parent, tc.target, tc.requested)
+			if tc.wantErr {
+				if !errors.Is(err, ErrInvalidPermissionMode) {
+					t.Fatalf("got (%q, %v), want ErrInvalidPermissionMode", got, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected err: %v", err)
+			}
+			if got != tc.want {
+				t.Fatalf("mode = %q, want %q", got, tc.want)
+			}
+			if appr := DelegateChildNeedsApproval(tc.parent, tc.target, got); appr != tc.wantAppr {
+				t.Fatalf("needsApproval = %v, want %v", appr, tc.wantAppr)
+			}
+		})
+	}
+}

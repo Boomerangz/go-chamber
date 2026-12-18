@@ -64,6 +64,7 @@ type core struct {
 	OfficeDocs            *app.OfficeDocuments
 	Trajectory            *app.Trajectory
 	Feedback              *app.Feedback
+	TeamBoards            *app.TeamBoards
 	Worktrees             *app.Worktrees
 	Terminals             *app.Terminals
 }
@@ -309,6 +310,9 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 		Folders:   fsys.Reader{},
 		Terminals: terminals,
 	})
+	teamBoards := app.NewTeamBoards(store.TeamBoards(), store.Sessions(), events, time.Now)
+	nativeFactory.TeamBoards = teamBoards
+	nativeFactory.ChildAgents = manager.ChildAgents(worktrees)
 	nativeFactory.StartChild = func(ctx context.Context, parent domain.SessionID, req app.NativeChildRequest) (domain.SessionSnapshot, error) {
 		return manager.StartNativeChild(ctx, parent, req, worktrees)
 	}
@@ -365,6 +369,7 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 		OfficeDocs:            officeDocs,
 		Trajectory:            trajectory,
 		Feedback:              feedback,
+		TeamBoards:            teamBoards,
 		Worktrees:             worktrees,
 		Terminals:             terminals,
 	}

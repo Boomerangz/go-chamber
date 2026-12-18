@@ -291,7 +291,7 @@ test('Native completes slash skills and reads the selected instructions', async 
 })
 
 
-test('Native delegates only one level', async ({ page }) => {
+test('Native delegates up to two levels and stops at leaf', async ({ page }) => {
  const cwd = realpathSync(mkdtempSync(path.join(tmpdir(), 'native-depth-')))
  try {
   const response = await page.request.post('/api/sessions', { headers, data: { agent: 'native', cwd, model: 'openrouter:test/native' } })
@@ -300,12 +300,14 @@ test('Native delegates only one level', async ({ page }) => {
   await page.goto(`/s/${parent.id}?token=${token}`)
   await page.getByLabel('Message', { exact: true }).fill('native delegation boundary')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
-  await expect(page.getByText('native: native delegation boundary', { exact: true })).toBeVisible()
+  await expect(page.getByText('native: native delegation boundary', { exact: true })).toBeVisible({ timeout: 15_000 })
   const sessions = await (await page.request.get('/api/sessions', { headers })).json()
   const children = sessions.filter((s: { parentId?: string }) => s.parentId === parent.id)
   expect(children).toHaveLength(1)
-  expect(sessions.filter((s: { parentId?: string }) => s.parentId === children[0].id)).toHaveLength(0)
-  await page.goto(`/s/${children[0].id}?token=${token}`)
+  const grandchildren = sessions.filter((s: { parentId?: string }) => s.parentId === children[0].id)
+  expect(grandchildren).toHaveLength(1)
+  expect(sessions.filter((s: { parentId?: string }) => s.parentId === grandchildren[0].id)).toHaveLength(0)
+  await page.goto(`/s/${grandchildren[0].id}?token=${token}`)
   await expect(page.getByText('executor boundary verified', { exact: true })).toBeVisible()
  } finally {
   rmSync(cwd, { recursive: true, force: true })

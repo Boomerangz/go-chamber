@@ -42,6 +42,57 @@ func NativeChildPermissionMode(parent, requested string) (string, error) {
 	return requested, nil
 }
 
+// DelegateChildPermissionMode resolves a Native parent's permission ceiling and
+// maps it into the target agent's permission vocabulary.
+func DelegateChildPermissionMode(parentNative string, target AgentKind, requested string) (string, error) {
+	if !target.Valid() {
+		return "", fmt.Errorf("%w: unknown target agent %q", ErrInvalidPermissionMode, target)
+	}
+	effectiveParent := parentNative
+	if effectiveParent == "" {
+		effectiveParent = "auto"
+	}
+	nativeMode, err := NativeChildPermissionMode(parentNative, requested)
+	if err != nil {
+		return "", err
+	}
+	effectiveNative := nativeMode
+	if effectiveNative == "" {
+		effectiveNative = effectiveParent
+	}
+	switch target {
+	case AgentNative:
+		return nativeMode, nil
+	case AgentCodex:
+		return effectiveNative, nil
+	case AgentClaude:
+		switch effectiveNative {
+		case "read-only":
+			return "plan", nil
+		case "auto":
+			return "default", nil
+		case "full-access":
+			return "bypassPermissions", nil
+		}
+	case AgentOpenCode:
+		if effectiveParent != "full-access" || (requested != "" && requested != "full-access") {
+			return "", fmt.Errorf("%w: opencode delegation requires full-access parent; go-chamber cannot enforce its permission ceiling", ErrInvalidPermissionMode)
+		}
+		return "", nil
+	}
+	return "", fmt.Errorf("%w: unsupported delegation target %q", ErrInvalidPermissionMode, target)
+}
+
+// DelegateChildNeedsApproval reports whether model-initiated delegation to
+// target requires explicit owner confirmation beyond ordinary child spawning.
+func DelegateChildNeedsApproval(parentNative string, target AgentKind, mapped string) bool {
+	effectiveParent := parentNative
+	if effectiveParent == "" {
+		effectiveParent = "auto"
+	}
+	return target == AgentCodex && mapped == "auto" && effectiveParent == "auto"
+}
+
 // UnboundedPermissionMode reports whether mode lets the agent act with no
 // check at all: no question, no sandbox.
 func UnboundedPermissionMode(mode string) bool {

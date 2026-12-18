@@ -165,6 +165,7 @@ func PolicyForSelection(res ResolvedToolSelection) ToolPolicy {
 		"job_output":      res.Allows("jobs", "job_output"),
 		"job_list":        res.Allows("jobs", "job_list"),
 		"job_kill":        res.Allows("jobs", "job_kill"),
+		"workflow":        res.Allows("workflow", "workflow"),
 	}}
 }
 
@@ -183,7 +184,7 @@ type ToolRegistry struct {
 
 var presetSetName = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
 
-var standardToolGroups = []string{"files", "shell", "plan", "interaction", "agents", "knowledge", "mcp", "skills", "web", "todo", "goals", "schedule", "jobs", "sessions"}
+var standardToolGroups = []string{"files", "shell", "plan", "interaction", "agents", "team", "workflow", "knowledge", "mcp", "skills", "web", "todo", "goals", "schedule", "jobs", "sessions"}
 
 var builtinToolInfos = []ToolInfo{
 	{Name: "read", Group: "files"},
@@ -200,10 +201,16 @@ var builtinToolInfos = []ToolInfo{
 	{Name: "update_plan", Group: "plan"},
 	{Name: "ask_user", Group: "interaction"},
 	{Name: "spawn_agent", Group: "agents"},
+	{Name: "list_agents", Group: "agents"},
 	{Name: "list_models", Group: "agents"},
 	{Name: "wait_agent", Group: "agents"},
 	{Name: "send_agent", Group: "agents"},
 	{Name: "stop_agent", Group: "agents"},
+	{Name: "team_task_create", Group: "team"},
+	{Name: "team_task_list", Group: "team"},
+	{Name: "team_task_get", Group: "team"},
+	{Name: "team_task_update", Group: "team"},
+	{Name: "workflow", Group: "workflow"},
 	{Name: "project_knowledge", Group: "knowledge"},
 	{Name: "skill", Group: "skills"},
 	{Name: "web_search", Group: "web"},
@@ -230,7 +237,9 @@ func NewToolRegistry() *ToolRegistry {
 		{Name: "default", Description: "All standard Native tools", Groups: append([]string(nil), standardToolGroups...)},
 		{Name: "read-only", Description: "Inspect files without changing them", Groups: []string{"plan", "interaction", "knowledge"}, Tools: []string{"read", "read_image", "ls", "find", "grep", "skill", "web_search", "web_fetch", "todo_write", "get_goal", "schedule_list", "schedule_view", "job_list", "job_output", "session_search", "session_read"}},
 		{Name: "coding", Description: "Edit files and run shell commands", Groups: []string{"files", "shell", "plan", "interaction", "skills", "todo", "jobs"}},
-		{Name: "orchestration", Description: "Delegate bounded tasks to subagents", Groups: []string{"agents", "todo", "jobs"}},
+		{Name: "orchestration", Description: "Delegate bounded tasks to subagents, shared team board, and workflows", Groups: []string{"agents", "team", "workflow", "todo", "jobs"}},
+		{Name: "team", Description: "Coordinate shared tasks across a Native agent tree", Groups: []string{"team"}},
+		{Name: "workflow", Description: "Execute declarative multi-step agent and tool workflows", Groups: []string{"workflow"}},
 		{Name: "knowledge", Description: "Read and update project knowledge", Groups: []string{"knowledge"}},
 		{Name: "skills", Description: "Load workspace and user skill instructions", Groups: []string{"skills"}},
 		{Name: "web", Description: "Search the web and fetch public web pages", Groups: []string{"web"}},

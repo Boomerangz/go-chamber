@@ -220,4 +220,15 @@ describe('turn results', () => {
     state = applyEvent(state, ev({ seq: 3, type: 'turn.ended' }))
     expect(state.turnResults).toBeUndefined()
   })
+
+  it('bumps teamRevision on team.task events without mutating items', () => {
+    const initial = initialChat('idle')
+    const next = applyEvent(initial, ev({
+      seq: 1,
+      type: 'team.task',
+      teamTask: { id: 'task-1', revision: 1, subject: 'Sync', status: 'pending', updatedAt: '2026-12-18T00:00:00Z' },
+    }))
+    expect(next.teamRevision).toBe(1)
+    expect(next.order).toEqual([])
+  })
 })

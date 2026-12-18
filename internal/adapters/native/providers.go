@@ -11,7 +11,7 @@ import (
 
 var (
 	agentToolGroups = map[string]string{
-		"spawn_agent": "agents", "list_models": "agents", "wait_agent": "agents",
+		"spawn_agent": "agents", "list_agents": "agents", "list_models": "agents", "wait_agent": "agents",
 		"send_agent": "agents", "stop_agent": "agents",
 	}
 	knowledgeToolGroups = map[string]string{projectKnowledgeTool: "knowledge"}
@@ -139,6 +139,9 @@ func (f *Factory) RegisterProviders(registry *app.ToolRegistry) error {
 		return err
 	}
 	if err := registry.RegisterProvider(TasksProvider{Factory: f}); err != nil {
+		return err
+	}
+	if err := registry.RegisterProvider(TeamProvider{Factory: f}); err != nil {
 		return err
 	}
 	if err := registry.RegisterProvider(SessionsProvider{Factory: f}); err != nil {

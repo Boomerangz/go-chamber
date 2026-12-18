@@ -43,6 +43,8 @@ const (
 	EventAutoReviewFinished  EventType = "review.finished"
 	EventAutoReviewStarted   EventType = "review.started"
 	EventMessageQueueChanged EventType = "session.queue"
+	// EventTeamTask reports a mutation on the shared task board of a Native tree.
+	EventTeamTask EventType = "team.task"
 )
 
 // Event is one entry in a session's append-only event log. Seq is assigned
@@ -66,6 +68,7 @@ type Event struct {
 	Todos           []TodoItem        `json:"todos,omitempty"`
 	Jobs            []Job             `json:"jobs,omitempty"`
 	Review          *AutoReviewNotice `json:"review,omitempty"`
+	TeamTask        *TeamTask         `json:"teamTask,omitempty"`
 }
 
 type AutoReviewNotice struct {
@@ -159,6 +162,13 @@ func (e Event) Valid() error {
 			if err := job.Valid(); err != nil {
 				return fmt.Errorf("%w: %w", ErrInvalidEvent, err)
 			}
+		}
+	case EventTeamTask:
+		if e.TeamTask == nil {
+			return fmt.Errorf("%w: %s without team task", ErrInvalidEvent, e.Type)
+		}
+		if err := e.TeamTask.Validate(); err != nil {
+			return fmt.Errorf("%w: %w", ErrInvalidEvent, err)
 		}
 	case EventTurnStarted, EventTurnEnded, EventSessionRemoved, EventGoal, EventMultiRunMembership, EventMessageQueueChanged:
 	default:

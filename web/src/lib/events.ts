@@ -17,6 +17,8 @@ export interface ChatState {
   lastTurnFailed?: boolean
   // Backfilled items appear without animation and do not count as new replies.
   historicalItems?: ReadonlySet<string>
+  // teamRevision bumps whenever a team.task event arrives so the board panel refreshes.
+  teamRevision?: number
 }
 
 // TURN_FAILED names the error item written for a turn that ended with an
@@ -59,6 +61,9 @@ export function applyEvent(state: ChatState, ev: SessionEvent): ChatState {
       return withRequest(next, ev.request)
     case 'request.resolved':
       return withoutRequest(next, ev.request?.id)
+    case 'team.task':
+      next.teamRevision = (next.teamRevision ?? 0) + 1
+      return next
     default:
       return next
   }

@@ -23,8 +23,10 @@ func (s *server) delegateNative(tasks nativeDelegationSessions) http.HandlerFunc
 		switch {
 		case err == nil:
 			writeJSON(w, http.StatusCreated, child)
-		case errors.Is(err, app.ErrInvalidNativeDelegation):
+		case errors.Is(err, app.ErrInvalidNativeDelegation), errors.Is(err, domain.ErrInvalidPermissionMode), errors.Is(err, domain.ErrInvalidModel):
 			writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
+		case errors.Is(err, domain.ErrCLIMissing):
+			writeJSON(w, http.StatusConflict, errorBody{Error: err.Error()})
 		default:
 			s.failWorktree(w, err)
 		}

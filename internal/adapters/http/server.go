@@ -57,6 +57,8 @@ type Config struct {
 	Trajectory *app.Trajectory
 	// Feedback stores owner ratings and notes when non-nil.
 	Feedback *app.Feedback
+	// TeamBoards serves shared Native agent tree task boards when non-nil.
+	TeamBoards *app.TeamBoards
 	// Complete suggests files and commands for the composer when non-nil.
 	Complete Completer
 	// ImagesDir stores images attached to messages when non-empty.
@@ -153,6 +155,7 @@ func NewServer(cfg Config) http.Handler {
 	s.nativeModelSettingsRoutes()
 	s.nativeCredentialsRoutes()
 	s.projectKnowledgeRoutes()
+	s.teamBoardRoutes()
 	s.multiRunRoutes()
 	s.nativeHandoffRoutes()
 	s.scheduledTaskRoutes()
