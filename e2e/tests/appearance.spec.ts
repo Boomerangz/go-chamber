@@ -48,5 +48,5 @@ test('Settings set the sheet, the colour scheme, the transcript size and its wid
   await expect(page.locator('html')).toHaveAttribute('data-scheme', 'lime')
   await expect(page.locator('html')).toHaveAttribute('data-framed', '')
   expect(await paper()).toBe('rgb(251, 253, 248)')
-  expect(await page.locator('.topbar').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(163, 211, 98)')
+  await expect(page.locator('.topbar')).toHaveCSS('background-color', 'rgb(163, 211, 98)')
 })

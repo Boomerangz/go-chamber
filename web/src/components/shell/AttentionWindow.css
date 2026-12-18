@@ -1,7 +1,11 @@
-.attention-body { margin: 0; overflow: auto; height: auto; min-width: 0; }
-.attention-panel { padding: 14px; display: flex; flex-direction: column; gap: 14px; min-height: 100dvh; box-sizing: border-box; }
+.attention-body { margin: 0; overflow: auto; height: auto; min-width: 0; background: var(--paper); }
+.attention-panel { padding: 16px; display: flex; flex-direction: column; gap: 14px; min-height: 100dvh; box-sizing: border-box; background: var(--paper); }
 .attention-panel header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.attention-summary { margin: 0; font-family: var(--font-ui); font-size: var(--t-meta); }
+.attention-summary {
+  align-self: flex-start; margin: 0; padding: 4px 10px; border-radius: 999px;
+  background: var(--paper-2); border: 1px solid var(--rule);
+  font-family: var(--font-ui); font-size: var(--t-meta); color: var(--ink-2); font-variant-numeric: tabular-nums;
+}
 .attention-panel .panel { padding: 0; }
 .attention-panel .request-tray { max-height: none; }
 .attention-panel .tray-actions { flex-wrap: wrap; }
@@ -11,46 +15,73 @@
 /* one quiet line for every empty list here, the inbox's included */
 .attention-panel .tray-empty, .attention-empty { display: block; margin: 0; color: var(--ink-3); font-size: var(--t-small); }
 .attention-panel .loading-line, .attention-panel .load-failed { margin: 0; }
-/* cards are divided by hairlines between them: the last one leaves the
-   floating panel's footer rule alone */
-.attention-session { display: flex; flex-direction: column; gap: 4px; width: 100%; min-width: 0; padding: 10px 0; color: var(--ink); }
-.attention-session + .attention-session { border-top: 1px solid var(--rule); }
+.attention-panel > section[aria-label='Session activity'] { display: flex; flex-direction: column; gap: 8px; }
+.attention-panel > section[aria-label='Session activity'] > h3.section-title { margin: 6px 0 0; }
+.attention-panel > section[aria-label='Session activity'] > details { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.attention-panel > section[aria-label='Session activity'] > details > summary {
+  cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 6px;
+  font-size: var(--t-meta); color: var(--ink-3);
+}
+.attention-panel > section[aria-label='Session activity'] > details > summary::-webkit-details-marker { display: none; }
+.attention-panel > section[aria-label='Session activity'] > details > summary::before {
+  content: '▸'; display: inline-block; width: 1ch; transition: transform 160ms var(--ease-out);
+}
+.attention-panel > section[aria-label='Session activity'] > details[open] > summary::before { transform: rotate(90deg); }
+
+/* session activity cards */
+.attention-session {
+  display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 0;
+  padding: 12px 14px; border: 1px solid var(--rule); border-radius: var(--r-pop);
+  background: var(--paper-2); color: var(--ink);
+  transition: border-color var(--dur-fast), background var(--dur-fast);
+}
+@media (hover: hover) { .attention-session:hover { border-color: var(--rule-strong); } }
+.attention-session:has(.attention-waiting) { border-left: 3px solid var(--req-mark); }
+.attention-session:not([data-outcome]):not(:has(.attention-waiting)) { border-left: 3px solid var(--act); }
+.attention-session[data-outcome='Failed'] { border-left: 3px solid var(--bad); }
 .attention-session span { max-width: 100%; overflow-wrap: anywhere; }
 .attention-session small, .attention-panel footer { color: var(--ink-3); font-size: var(--t-meta); }
 .attention-panel footer { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--rule); }
-.attention-session-head { display: flex; justify-content: space-between; gap: 12px; font: 12px var(--font-ui); color: var(--ink-3); }
+.attention-session-head { display: flex; justify-content: space-between; gap: 12px; font: var(--t-meta) var(--font-ui); color: var(--ink-3); }
 .attention-session-head > :last-child, .attention-clock { flex: none; font-variant-numeric: tabular-nums; }
 /* the task is one line cut to the card's width; the whole of it on hover */
 .attention-task {
   display: block; max-width: 100%; padding: 0; background: transparent; border: 0; color: var(--ink);
-  text-align: left; font: 600 14px/1.4 var(--font-ui); cursor: pointer;
+  text-align: left; font-family: var(--font-ui); font-size: var(--t-body); font-weight: 600; line-height: 1.4; cursor: pointer;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-@media (hover: hover) { .attention-task:hover { text-decoration: underline; } }
+@media (hover: hover) { .attention-task:hover { color: var(--act); } }
 /* the latest ask, when the title (the first one) no longer says it */
-.attention-latest { margin: 0; font: 12px/1.4 var(--font-ui); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.attention-action { display: flex; align-items: baseline; gap: 8px; color: var(--ink-2); font: 12px var(--font-ui); }
+.attention-latest { margin: 0; font-family: var(--font-ui); font-size: var(--t-meta); line-height: 1.45; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.attention-action { display: flex; align-items: baseline; gap: 8px; color: var(--ink-2); font-family: var(--font-ui); font-size: var(--t-meta); }
 .attention-action-label { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .attention-panel .attention-action, .attention-panel .attention-result { margin: 0; }
 .attention-waiting {
-  display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 0; border: 0; background: none;
-  color: var(--req); font: 12px var(--font-ui); text-align: left; cursor: pointer;
+  display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 6px 10px; border-radius: var(--r);
+  border: 1px solid color-mix(in srgb, var(--req) 35%, transparent); background: var(--req-wash);
+  color: var(--req); font-family: var(--font-ui); font-size: var(--t-meta); font-weight: 500; text-align: left; cursor: pointer;
+  transition: border-color var(--dur-fast);
 }
 .attention-waiting > :first-child { flex: 1 1 auto; }
 .attention-waiting > :last-child:not(:first-child) { flex: none; font-variant-numeric: tabular-nums; }
-@media (hover: hover) { .attention-waiting:hover > :first-child { text-decoration: underline; } }
+@media (hover: hover) { .attention-waiting:hover { border-color: var(--req); } }
 /* outcome, result and its actions share one line while there is room */
-.attention-result-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
-/* an outcome annotates the card: a bracketed mono keyword */
-.attention-session .attention-outcome { flex: none; font: 400 12px var(--font-ui); letter-spacing: 0.02em; }
-.attention-outcome::before { content: '['; }
-.attention-outcome::after { content: ']'; }
-.attention-session[data-outcome='Failed'] .attention-outcome { color: var(--bad); }
+.attention-result-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
+.attention-result-line time { font-size: var(--t-label); color: var(--ink-3); }
+/* an outcome pill badge */
+.attention-session .attention-outcome {
+  flex: none; padding: 1px 8px; border-radius: 999px;
+  border: 1px solid var(--rule); background: var(--paper);
+  font-family: var(--font-ui); font-size: var(--t-label); font-weight: 500; color: var(--ink-2);
+}
+.attention-session[data-outcome='Failed'] .attention-outcome {
+  background: var(--bad-wash); border-color: color-mix(in srgb, var(--bad) 35%, transparent); color: var(--bad);
+}
 .attention-result { flex: 1 1 140px; min-width: 0; font-size: var(--t-small); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.attention-result-actions { display: flex; gap: 8px; margin-left: auto; }
+.attention-result-actions { display: flex; gap: 6px; margin-left: auto; }
 
-.attention-overview { min-height: 0; overflow-y: auto; padding: 24px max(20px, calc((100% - 800px) / 2)); }
-.attention-overview h2 { margin: 0; }
+.attention-overview { min-height: 0; overflow-y: auto; padding: 24px max(20px, calc((100% - 820px) / 2)); }
+.attention-overview h2 { margin: 0; font-size: var(--t-title); font-weight: 600; letter-spacing: -0.015em; }
 /* a finger needs room; a mouse doesn't */
 @media (pointer: coarse) {
   .attention-panel .btn, .attention-task, .attention-waiting { min-height: 44px; }

@@ -34,6 +34,7 @@ export default function CopyButton({
     <button
       type="button"
       className={`btn btn-ghost ${iconOnly ? 'btn-icon' : 'btn-xs'} copy-btn ${className}`}
+      data-copied={copied ? 'true' : undefined}
       aria-label={iconOnly ? name : undefined}
       title={iconOnly ? name : undefined}
       aria-busy={copying || undefined}

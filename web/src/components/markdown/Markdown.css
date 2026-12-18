@@ -1,23 +1,38 @@
-/* a fenced code block: a header strip naming the language, with Copy */
-.md .md-codeblock { margin: 0 0 10px; }
+/* a fenced code block: rounded card with a language header strip and Copy/Wrap */
+.md .md-codeblock {
+  margin: 0 0 12px;
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  background: var(--paper-2);
+  overflow: hidden;
+}
 .md > .md-codeblock:last-child { margin-bottom: 0; }
-.md .md-codeblock pre.md-code, .item .md .md-codeblock pre.md-code { margin: 0; }
+.md .md-codeblock pre.md-code,
+.item .md .md-codeblock pre.md-code {
+  margin: 0;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
 .md-code-bar {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  min-height: 26px; padding: 1px 2px 1px 12px; border-bottom: 1px solid var(--rule);
+  min-height: 30px; padding: 3px 6px 3px 12px;
+  border-bottom: 1px solid var(--rule);
+  background: color-mix(in srgb, var(--paper-3) 45%, var(--paper-2));
 }
-.item .md-code-bar { background: var(--paper-2); border-left: 1px solid var(--rule-strong); }
+.item .md-code-bar { border-left: 0; }
 .md-code-lang {
   font-family: var(--font-mono); font-size: var(--t-label); color: var(--ink-3);
 }
 .md-code-bar .copy-btn, .md-code-bar .md-code-wrap-toggle { height: 22px; }
 .md-code-tools { display: inline-flex; gap: 2px; }
-.md-code-wrap-toggle[aria-pressed='true'] { color: var(--ink); border-color: var(--rule-strong); }
+.md-code-wrap-toggle[aria-pressed='true'] { color: var(--ink); border-color: var(--rule-strong); background: var(--paper); }
 
 /* long lines wrapped on request; a capped block shown whole */
 .md pre.md-code.md-code-wrap, .item .md pre.md-code.md-code-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
 .item .md pre.md-code.full { max-height: none; }
-.md-codeblock > .show-all { margin: 4px 0 0; }
+.md-codeblock > .show-all { margin: 0; padding: 6px 12px; border-top: 1px solid var(--rule); display: flex; width: 100%; }
 
 /* the line a file link points at, in the file viewer */
 .md-line-mark { background: var(--paper-3); box-shadow: inset 1px 0 0 var(--ink); scroll-margin: 40px; }

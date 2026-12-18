@@ -12,7 +12,12 @@
 .diff-project { display: flex; flex: 1 0 100%; min-width: 0; align-items: center; gap: 8px; color: var(--ink-2); font-size: var(--t-meta); }
 .diff-project > span:first-child, .diff-branch > bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .diff-project > span:first-child { max-width: 65%; }
-.diff-branch { display: flex; min-width: 0; align-items: center; gap: 4px; font-family: var(--font-mono); }
+.diff-branch {
+  display: inline-flex; min-width: 0; align-items: center; gap: 4px;
+  padding: 1px 7px; border-radius: 999px;
+  border: 1px solid var(--rule); background: var(--paper-2);
+  font-family: var(--font-mono); color: var(--ink-2);
+}
 .diff-branch > svg { flex: none; }
 .diff-scope { display: flex; align-items: center; gap: 8px; font-size: var(--t-small); }
 .diff-scope > label { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -60,8 +65,10 @@
   font: inherit; text-align: left; cursor: pointer;
 }
 @media (hover: hover) { .diff-file-toggle:hover { background: var(--paper-2); } }
-/* an open file's whole header, actions included, is framed as wide as its diff */
-.diff-file-head:has(> .diff-file-toggle[aria-expanded='true']) { border-radius: var(--r); box-shadow: inset 0 0 0 1px var(--rule-strong); }
+/* an open file's whole header, actions included, sits on a clean tinted strip */
+.diff-file-head:has(> .diff-file-toggle[aria-expanded='true']) {
+  border-radius: 8px; background: var(--paper-2); box-shadow: inset 0 0 0 1px var(--rule);
+}
 .diff-file-toggle .busy-mark { align-self: center; color: var(--ink-3); }
 .diff-file-actions { flex: none; display: inline-flex; gap: 2px; opacity: 0; transition: opacity var(--dur-fast); }
 .diff-file:hover .diff-file-actions, .diff-file-head:focus-within .diff-file-actions { opacity: 1; }
@@ -119,13 +126,16 @@
 .diff-arrow { flex: none; white-space: pre; color: var(--ink-3); }
 .diff-counts { flex: none; display: inline-flex; gap: 6px; font-family: var(--font-mono); font-size: var(--t-meta); color: var(--ink-3); }
 .diff-counts > span { min-width: 4ch; text-align: right; }
+.diff-counts > span:first-child { color: var(--ok); }
+.diff-counts > span:last-child:not(:first-child) { color: var(--bad); }
 /* the diff grows with the panel (no inner scroll trap); one grid column as
    wide as the longest line keeps every row's wash the same width */
 .diff-view {
   display: grid; grid-template-columns: minmax(100%, max-content);
   margin: 4px 0 8px; padding: 6px 0; overflow-x: auto;
-  border: 1px solid var(--rule); border-radius: var(--r); background: var(--paper); font-size: var(--t-meta); line-height: 1.45;
+  border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); font-size: var(--t-meta); line-height: 1.45;
   tab-size: 4;
+  animation: fold-open 180ms var(--ease-out);
 }
 .diff-view > div { display: flex; min-height: 1.45em; padding-right: 8px; border-left: 1px solid transparent; }
 .diff-comment-gutter { flex: 0 0 23px; align-self: start; min-height: 1.45em; display: inline-grid; place-items: center; }
@@ -148,25 +158,24 @@ button.diff-comment-gutter { padding: 0; border: 0; background: transparent; col
 .diff-wide { padding-left: 10px; }
 .diff-view[data-wrap] { grid-template-columns: minmax(0, 1fr); }
 .diff-view[data-wrap] .diff-code { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-/* added lines are ink on the sheet with a strong hairline; blue is for pressable only */
-.diff-view > .diff-add { color: var(--ink); border-left: 3px solid var(--ink-2); background: var(--paper-3); }
-.diff-view > .diff-del { border-left: 3px dotted var(--ink-3); background: var(--paper-2); }
+/* added/removed lines carry subtle green/red washes that stay legible on any theme */
+.diff-view > .diff-add { color: var(--ink); border-left: 3px solid var(--ok); background: var(--ok-wash); }
+.diff-view > .diff-add .diff-sign { color: var(--ok); }
+.diff-view > .diff-del { border-left: 3px solid color-mix(in srgb, var(--bad) 65%, transparent); background: var(--bad-wash); }
+.diff-view > .diff-del .diff-sign { color: var(--bad); }
 .diff-hunk { color: var(--ink-3); }
 .diff-meta { color: var(--ink-3); }
 .diff-ctx { color: var(--ink-2); }
 .diff-code span { color: var(--shiki-light, inherit); }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) .diff-code span { color: var(--shiki-dark, inherit); }
-  /* pressed paper is too close to the sheet in the dark: added lines take deep paper */
-  :root:not([data-theme='light']) .diff-view > .diff-add { background: var(--paper-3); }
 }
 :root[data-theme='dark'] .diff-code span { color: var(--shiki-dark, inherit); }
-:root[data-theme='dark'] .diff-view > .diff-add { background: var(--paper-3); }
 .diff-more { margin: 0 0 8px; font-family: var(--font-ui); font-size: var(--t-meta); color: var(--ink-3); }
 .diff-more .act-link, .diff-none .act-link { margin: 0; }
 .diff-none { margin: 4px 6px; color: var(--ink-3); font-size: var(--t-meta); }
 .diff-note { margin: 4px 6px 0; font-family: var(--font-ui); font-size: var(--t-meta); color: var(--ink-3); }
-.diff-panel .changes-walkthrough { padding: 10px; border: 1px solid var(--rule); border-radius: var(--r); font-size: var(--t-small); overflow-wrap: anywhere; }
+.diff-panel .changes-walkthrough { padding: 12px 14px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper-2); font-size: var(--t-small); overflow-wrap: anywhere; }
 .changes-walkthrough > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
 .walkthrough-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px; margin-top: 8px; }
 .walkthrough-options label { display: grid; gap: 3px; min-width: 0; }
@@ -189,7 +198,7 @@ button.diff-comment-gutter { padding: 0; border: 0; background: transparent; col
 .walkthrough-export-formats { display: grid; gap: 4px; padding: 4px; }
 .walkthrough-importance { font-size: var(--t-meta); color: var(--ink-2); }
 .changes-walkthrough .walkthrough-observation { border-inline-start: 2px solid var(--rule-strong); padding-inline-start: 8px; }
-.worktree-bar { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--rule); border-radius: var(--r); font-size: var(--t-small); }
+.worktree-bar { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper-2); font-size: var(--t-small); }
 .worktree-bar p { margin: 0; }
 .worktree-bar > .btn { align-self: flex-start; }
 .merge-row { display: flex; align-items: center; gap: 4px; min-width: 0; }

@@ -2,7 +2,7 @@
 .inline-diff-wrap { grid-column: 1 / -1; min-width: 0; }
 .inline-diff {
   margin: 6px 0 0; padding: 6px 0; max-height: 280px; overflow: auto;
-  border: 1px solid var(--rule); border-radius: var(--r); background: var(--paper);
+  border: 1px solid var(--rule); border-radius: 8px; background: var(--paper);
   font-family: var(--font-mono); font-size: var(--t-meta); line-height: 1.45; color: var(--ink-2);
 }
 .inline-diff.full { max-height: none; }
@@ -11,10 +11,10 @@
   width: max-content; min-width: 100%;
 }
 .idiff-sign { display: inline-block; width: 2ch; color: var(--ink-3); user-select: none; }
-/* added lines are ink on pressed paper with a strong hairline; blue is for pressable only */
-.inline-diff > .idiff-add { color: var(--ink); background: var(--paper-3); border-left-color: var(--ink-2); }
-.inline-diff > .idiff-del { color: var(--ink); background: var(--paper-2); border-left: 3px dotted var(--ink-3); }
-.idiff-add .idiff-sign { color: var(--ink); }
+.inline-diff > .idiff-add { color: var(--ink); background: var(--ok-wash); border-left-color: var(--ok); }
+.inline-diff > .idiff-del { color: var(--ink); background: var(--bad-wash); border-left-color: color-mix(in srgb, var(--bad) 65%, transparent); }
+.idiff-add .idiff-sign { color: var(--ok); }
+.idiff-del .idiff-sign { color: var(--bad); }
 .inline-diff > .idiff-hunk, .inline-diff > .idiff-meta { color: var(--ink-3); }
 .inline-diff-wrap > .show-all { margin-top: 4px; }
 
