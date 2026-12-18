@@ -81,11 +81,15 @@ function apply({ theme, scheme, text, wide, agentIcons, smoothing, termSmoothing
   const found = scheme === DEFAULT_SCHEME ? undefined : findScheme(scheme)
   if (!found) {
     delete data.scheme
+    delete data.framed
     return
   }
   data.scheme = found.id
   const dark = theme === 'system' ? systemDark() : theme === 'dark'
-  for (const [name, value] of Object.entries(tokens(dark ? found.dark : found.light))) {
+  const palette = dark ? found.dark : found.light
+  if (palette.chrome) data.framed = ''
+  else delete data.framed
+  for (const [name, value] of Object.entries(tokens(palette))) {
     root.style.setProperty(name, value)
     painted.add(name)
   }

@@ -13,8 +13,8 @@ function pageTokens(): TokenReader {
 
 // The tokens' values when the stylesheet is not there to read.
 const fallback = {
-  dark: { paper: '#151412', ink: '#d4cfc4', act: '#9aa8e6', bad: '#f07a6a', paper3: '#23211e', rule: '#2a2825', ruleStrong: '#6b665e' },
-  light: { paper: '#faf9f6', ink: '#2c2b27', act: '#3550b8', bad: '#b3261e', paper3: '#e7e4dd', rule: '#e4e0d9', ruleStrong: '#8c8780' },
+  dark: { paper: '#141413', ink: '#e2ddd4', act: '#9aa8e6', bad: '#f07c6c', paper3: '#252421', rule: '#2a2926', ruleStrong: '#4a4741' },
+  light: { paper: '#faf9f5', ink: '#252420', act: '#3550b8', bad: '#b82a22', paper3: '#e7e4dc', rule: '#e5e1d8', ruleStrong: '#c7c2b7' },
 }
 
 // searchDecorations marks scrollback matches in the sheet's quiet tones and

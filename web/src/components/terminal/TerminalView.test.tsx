@@ -98,11 +98,11 @@ describe('TerminalView', () => {
   it('follows the sheet the owner chose over the system one', () => {
     render(<TerminalView id="t1" {...props} />)
     const background = () => (xterms[0].options.theme as { background: string }).background
-    expect(background()).toBe('#faf9f6')
+    expect(background()).toBe('#faf9f5')
     act(() => useAppearanceStore.getState().setTheme('dark'))
-    expect(background()).toBe('#151412')
+    expect(background()).toBe('#141413')
     act(() => useAppearanceStore.getState().setTheme('system'))
-    expect(background()).toBe('#faf9f6')
+    expect(background()).toBe('#faf9f5')
   })
 
   it('lets go of the shell once the terminal is gone', () => {

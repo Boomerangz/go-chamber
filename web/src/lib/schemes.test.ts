@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { schemes, tokens, type Palette } from './schemes'
+import { CHAMBER_PALETTE, findScheme, schemes, tokens, type Palette } from './schemes'
 
 function luminance(hex: string): number {
   const [r, g, b] = [1, 3, 5].map((i) => {
@@ -14,33 +14,63 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05)
 }
 
-const sheets = schemes.flatMap((s) => [
-  [`${s.name} light`, s.light, false],
-  [`${s.name} dark`, s.dark, true],
-] as [string, Palette, boolean][])
+const sheets: [string, Palette, boolean][] = [
+  ['Chamber light', CHAMBER_PALETTE.light, false],
+  ['Chamber dark', CHAMBER_PALETTE.dark, true],
+  ...schemes.flatMap((s) => [
+    [`${s.name} light`, s.light, false],
+    [`${s.name} dark`, s.dark, true],
+  ] as [string, Palette, boolean][]),
+]
 
 describe('colour schemes', () => {
   it('have unique ids and a dark and a light palette each', () => {
     expect(new Set(schemes.map((s) => s.id)).size).toBe(schemes.length)
-    expect(sheets).toHaveLength(schemes.length * 2)
+    expect(sheets).toHaveLength((schemes.length + 1) * 2)
   })
 
-  it.each(sheets)('%s reads: text and signal colours clear 4.5:1 on the sheet', (_, p) => {
+  it('includes both classic schemes and color-frame schemes', () => {
+    expect(findScheme('solarized')).toBeDefined()
+    expect(findScheme('nord')).toBeDefined()
+    expect(findScheme('lime')?.light.chrome).toBeDefined()
+    expect(findScheme('mustard')?.light.chrome).toBeDefined()
+    expect(findScheme('denim')?.light.chrome).toBeDefined()
+  })
+
+  it.each(sheets)('%s reads: text, chrome, and signal colours clear 4.5:1', (_, p) => {
     for (const ink of [p.ink, p.ink2, p.ink3, p.act, p.req, p.bad]) expect(contrast(ink, p.paper)).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(p.ink2, p.paper2)).toBeGreaterThanOrEqual(4.5)
     expect(contrast(p.ink, p.paper3)).toBeGreaterThanOrEqual(4.5)
     expect(contrast(p.actInk, p.act)).toBeGreaterThanOrEqual(4.5)
+    if (p.chrome) {
+      expect(contrast(p.chrome.ink, p.chrome.bg)).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(p.chrome.ink2, p.chrome.bg)).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(p.chrome.ink, p.chrome.hover)).toBeGreaterThanOrEqual(4.5)
+    }
   })
 
-  it.each(sheets)('%s keeps its sheets in order and its rules apart', (_, p, dark) => {
-    expect(luminance(p.paper3) < luminance(p.paper)).toBe(!dark)
+  it.each(sheets)('%s keeps its surface ladder monotonic and its rules apart', (_, p, dark) => {
+    const lp1 = luminance(p.paper)
+    const lp2 = luminance(p.paper2)
+    const lp3 = luminance(p.paper3)
+    expect(dark ? lp1 < lp2 && lp2 < lp3 : lp1 > lp2 && lp2 > lp3).toBe(true)
     expect(p.rule).not.toBe(p.paper)
     expect(p.ruleStrong).not.toBe(p.rule)
   })
 
-  it('maps a palette onto the stylesheet tokens', () => {
-    const t = tokens(schemes[0]!.dark)
-    expect(t['--paper']).toBe(schemes[0]!.dark.paper)
-    expect(t['--chevron']).toContain(schemes[0]!.dark.ink3.slice(1))
-    expect(Object.keys(t)).toContain('--act-wash')
+  it('maps a palette onto the stylesheet tokens, including chrome frame tokens when present', () => {
+    const plain = tokens(schemes[0]!.dark)
+    expect(plain['--paper']).toBe(schemes[0]!.dark.paper)
+    expect(plain['--chevron']).toContain(schemes[0]!.dark.ink3.slice(1))
+    expect(Object.keys(plain)).toContain('--act-wash')
+    expect(plain['--chrome']).toBeUndefined()
+
+    const framed = findScheme('lime')!
+    const framedTokens = tokens(framed.light)
+    expect(framedTokens['--chrome']).toBe(framed.light.chrome!.bg)
+    expect(framedTokens['--chrome-hover']).toBe(framed.light.chrome!.hover)
+    expect(framedTokens['--chrome-ink']).toBe(framed.light.chrome!.ink)
+    expect(framedTokens['--chrome-ink-2']).toBe(framed.light.chrome!.ink2)
+    expect(framedTokens['--chrome-rule']).toBe(framed.light.chrome!.rule)
   })
 })

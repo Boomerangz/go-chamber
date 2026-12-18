@@ -1,6 +1,6 @@
 import { useId, useState, type ComponentType } from 'react'
 import { type TextSize, type Theme, isDark, useAppearanceStore } from '../../stores/appearance'
-import { DEFAULT_SCHEME, schemes } from '../../lib/schemes'
+import { CHAMBER_PALETTE, DEFAULT_SCHEME, schemes, type Palette } from '../../lib/schemes'
 import type { Hooks } from '../../lib/tree'
 import { useLayoutStore } from '../../stores/layout'
 import { FONT_DEFAULT, FONT_MAX, FONT_MIN, useTerminalStore } from '../../stores/terminals'
@@ -45,31 +45,71 @@ function Choice<T extends string>(props: { id: string; label: string; options: [
   )
 }
 
+function SchemeCard(props: { id: string; name: string; p: Palette; checked: boolean; onSelect: () => void }) {
+  const { name, p, checked, onSelect } = props
+  const framed = Boolean(p.chrome)
+  const chr = p.chrome?.bg ?? p.paper2
+  const chrInk = p.chrome?.ink ?? p.ink
+  const chrRule = p.chrome?.rule ?? p.rule
+  return (
+    <button type="button" role="radio" aria-checked={checked} tabIndex={checked ? 0 : -1} className="scheme-card" onClick={onSelect}>
+      <span className="scheme-mini" aria-hidden="true" style={{ background: chr, borderColor: chrRule }}>
+        <span className="scheme-mini-top" style={{ background: chr, borderColor: framed ? 'transparent' : chrRule }}>
+          <span className="scheme-mini-bar" style={{ background: chrInk }} />
+          <span className="scheme-mini-bar scheme-mini-bar-wide" style={{ background: chrInk }} />
+        </span>
+        <span className="scheme-mini-body">
+          <span className="scheme-mini-sb" style={{ background: chr, borderRight: framed ? 'none' : `1px solid ${chrRule}` }}>
+            <span className="scheme-mini-line" style={{ background: chrInk }} />
+            <span className="scheme-mini-active" style={{ background: p.paper, borderColor: framed ? 'transparent' : p.rule }} />
+            <span className="scheme-mini-line scheme-mini-line-short" style={{ background: chrInk }} />
+          </span>
+          <span className={`scheme-mini-doc${framed ? ' framed' : ''}`} style={{ background: p.paper, borderColor: chrRule }}>
+            <span className="scheme-mini-lines">
+              <span className="scheme-mini-l1" style={{ background: p.ink }} />
+              <span className="scheme-mini-l2" style={{ background: p.ink2 }} />
+            </span>
+            <span className="scheme-mini-dots">
+              <i style={{ background: p.act }} />
+              <i style={{ background: p.req }} />
+              <i style={{ background: p.bad }} />
+            </span>
+          </span>
+        </span>
+      </span>
+      <span className="scheme-name">{name}</span>
+    </button>
+  )
+}
+
 // Each card previews its scheme on the sheet in use, in its own colours.
 function Schemes() {
   const { scheme, theme, setScheme } = useAppearanceStore()
   const dark = theme === 'system' ? isDark() : theme === 'dark'
-  const cards = [
-    { id: DEFAULT_SCHEME, name: 'Chamber', p: null },
+  const all = [
+    { id: DEFAULT_SCHEME, name: 'Chamber', p: dark ? CHAMBER_PALETTE.dark : CHAMBER_PALETTE.light },
     ...schemes.map((s) => ({ id: s.id, name: s.name, p: dark ? s.dark : s.light })),
   ]
+  const classic = all.filter((c) => !c.p.chrome)
+  const framed = all.filter((c) => Boolean(c.p.chrome))
   return (
-    <div className="scheme-grid" role="radiogroup" aria-label="Color scheme" onKeyDown={radioKey}>
-      {cards.map(({ id, name, p }) => (
-        <button key={id} type="button" role="radio" aria-checked={scheme === id} tabIndex={scheme === id ? 0 : -1} className="scheme-card" onClick={() => setScheme(id)}>
-          <span
-            className="scheme-swatch"
-            data-default={p ? undefined : ''}
-            style={p ? { background: p.paper, color: p.ink, borderColor: p.rule } : undefined}
-          >
-            <span>Aa</span>
-            <i style={p ? { background: p.act } : undefined} />
-            <i style={p ? { background: p.req } : undefined} />
-            <i style={p ? { background: p.bad } : undefined} />
-          </span>
-          <span className="scheme-name">{name}</span>
-        </button>
-      ))}
+    <div className="scheme-groups" role="radiogroup" aria-label="Color scheme" onKeyDown={radioKey}>
+      <div className="scheme-group">
+        <span className="scheme-group-label">Classic</span>
+        <div className="scheme-grid">
+          {classic.map((c) => (
+            <SchemeCard key={c.id} id={c.id} name={c.name} p={c.p} checked={scheme === c.id} onSelect={() => setScheme(c.id)} />
+          ))}
+        </div>
+      </div>
+      <div className="scheme-group">
+        <span className="scheme-group-label">Color frame</span>
+        <div className="scheme-grid">
+          {framed.map((c) => (
+            <SchemeCard key={c.id} id={c.id} name={c.name} p={c.p} checked={scheme === c.id} onSelect={() => setScheme(c.id)} />
+          ))}
+        </div>
+      </div>
     </div>
   )
 }
