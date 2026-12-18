@@ -84,7 +84,7 @@ export default function TrajectoryPanel({ sessionId, sessionStatus }: Props) {
   }
 
   return (
-    <section className="trajectory-panel" aria-label="Execution trajectory" style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+    <section className="trajectory-panel" aria-label="Execution trajectory">
       <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 10px', borderBottom: '1px solid var(--rule)' }}>
         <span>Trajectory ({turns.length} {turns.length === 1 ? 'turn' : 'turns'})</span>
         <button type="button" className="btn btn-ghost btn-icon" aria-label="Refresh trajectory" onClick={() => void loadLatest()}>

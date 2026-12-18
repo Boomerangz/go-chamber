@@ -9,7 +9,8 @@ export function useSidebarShown(): boolean {
   const focus = useLayoutStore((s) => s.focus)
   const dock = useLayoutStore((s) => s.dock)
   const layout = { sidebar, focus, dock }
+  const hasSession = useSessionStore((s) => Boolean(s.activeId))
   const hasProject = useSessionStore(hasProjectSession)
   const hasNative = useSessionStore(hasNativeSession)
-  return sidebarShown(layout, visibleDock(layout, hasProject, hasNative), crowded)
+  return sidebarShown(layout, visibleDock(layout, hasProject, hasNative, hasSession), crowded)
 }

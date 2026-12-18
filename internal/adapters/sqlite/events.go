@@ -265,11 +265,11 @@ func (l eventLog) TurnStartSeqs(ctx context.Context, session domain.SessionID, b
 	var err error
 	if before > 0 {
 		rows, err = l.reader().QueryContext(ctx,
-			`SELECT seq FROM events INDEXED BY events_state WHERE session_id = ? AND type = 'turn.started' AND seq < ? ORDER BY seq DESC LIMIT ?`,
+			`SELECT seq FROM events INDEXED BY events_state WHERE session_id = ? AND type IN ('session.state', 'turn.started', 'turn.ended', 'usage') AND type = 'turn.started' AND seq < ? ORDER BY seq DESC LIMIT ?`,
 			session, before, limit)
 	} else {
 		rows, err = l.reader().QueryContext(ctx,
-			`SELECT seq FROM events INDEXED BY events_state WHERE session_id = ? AND type = 'turn.started' ORDER BY seq DESC LIMIT ?`,
+			`SELECT seq FROM events INDEXED BY events_state WHERE session_id = ? AND type IN ('session.state', 'turn.started', 'turn.ended', 'usage') AND type = 'turn.started' ORDER BY seq DESC LIMIT ?`,
 			session, limit)
 	}
 	if err != nil {

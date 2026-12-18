@@ -102,21 +102,22 @@ function save(layout: Layout) {
 
 // Focus mode keeps the session tools closed. Changes and Context are
 // available for the kinds of sessions they describe.
-export function visibleDock(layout: Pick<Layout, 'dock' | 'focus'>, hasProjectSession = true, hasNative = false): Dock {
+export function visibleDock(layout: Pick<Layout, 'dock' | 'focus'>, hasProjectSession = true, hasNative = false, hasSession = hasProjectSession): Dock {
   if (layout.focus) return null
   if (layout.dock === 'changes' && !hasProjectSession) return null
   if (layout.dock === 'context' && !hasNative) return null
+  if ((layout.dock === 'files' || layout.dock === 'trajectory') && !hasSession) return null
   return layout.dock
 }
 
 // CROWDED covers the desktop layout with room for only one side panel
-// alongside the chat. Changes and Context can overlay the chat there.
+// alongside the chat. Changes, Context, Files and Trajectory can overlay the chat there.
 export const CROWDED = '(min-width: 721px) and (max-width: 1100px)'
 
 const crowdedNow = () => typeof window !== 'undefined' && !!window.matchMedia?.(CROWDED).matches
 
 export function canOverlayChat(dock: Dock): boolean {
-  return dock === 'changes' || dock === 'context'
+  return dock === 'changes' || dock === 'context' || dock === 'files' || dock === 'trajectory'
 }
 
 export function sidebarShown(layout: Pick<Layout, 'sidebar' | 'focus'>, dock: Dock, crowded: boolean): boolean {
@@ -155,7 +156,7 @@ export const useLayoutStore = create<LayoutStore>((set, get) => {
       // Crowded out by the dock: bringing the sessions back collapses the dock.
       if (layout.sidebar && crowdedNow()) {
         const state = useSessionStore.getState()
-        const dock = visibleDock(layout, hasProjectSession(state), hasNativeSession(state))
+        const dock = visibleDock(layout, hasProjectSession(state), hasNativeSession(state), Boolean(state.activeId))
         if (dock && !canOverlayChat(dock)) return update({ dock: null })
       }
       update({ sidebar: !layout.sidebar })

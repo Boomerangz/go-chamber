@@ -168,7 +168,7 @@ export default function FilesPanel({ sessionId, cwd }: Props) {
   }
 
   return (
-    <section className="files-panel" aria-label="Workspace files" style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+    <section className="files-panel" aria-label="Workspace files">
       <header style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 10px', borderBottom: '1px solid var(--rule)' }}>
         <PathText path={cwd} />
         <button

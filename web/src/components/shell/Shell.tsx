@@ -121,7 +121,7 @@ export function DockRail({ overlay = false }: { overlay?: boolean }) {
   const hasNative = useSessionStore(hasNativeSession)
   const running = useTerminalStore((s) => s.terminals.filter((t) => t.status === 'running').length)
   // Pressed is what is on screen, not what was last chosen.
-  const dock = visibleDock({ dock: chosen, focus }, hasProject, hasNative)
+  const dock = visibleDock({ dock: chosen, focus }, hasProject, hasNative, hasSession)
   // A toolbar is one tab stop; the arrows move between its buttons.
   const [current, setCurrent] = useState<string | null>(null)
   const tabs = [

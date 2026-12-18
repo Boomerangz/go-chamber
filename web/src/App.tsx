@@ -60,7 +60,8 @@ export default function App() {
   const focus = useLayoutStore((s) => s.focus)
   const toggleFocus = useLayoutStore((s) => s.toggleFocus)
   const chosenDock = useLayoutStore((s) => s.dock)
-  const dock = visibleDock({ dock: chosenDock, focus }, hasProject, hasNative)
+  const activeSession = sessions.find((s) => s.id === activeId)
+  const dock = visibleDock({ dock: chosenDock, focus }, hasProject, hasNative, Boolean(activeId))
   const sidebar = useSidebarShown()
   const layoutVars = useLayoutVars(dock)
   const loadTerminals = useTerminalStore((s) => s.load)
@@ -175,10 +176,10 @@ export default function App() {
                     <DiffPanel key={activeId} sessionId={activeId} />
                   ) : dock === 'context' ? (
                     <ContextPanel />
-                  ) : dock === 'files' && activeId ? (
-                    <FilesPanel key={activeId} sessionId={activeId} cwd={useSessionStore.getState().sessions.find((s) => s.id === activeId)?.cwd ?? ''} />
-                  ) : dock === 'trajectory' && activeId ? (
-                    <TrajectoryPanel key={activeId} sessionId={activeId} sessionStatus={useSessionStore.getState().sessions.find((s) => s.id === activeId)?.status} />
+                  ) : dock === 'files' ? (
+                    activeId ? <FilesPanel key={activeId} sessionId={activeId} cwd={activeSession?.cwd ?? ''} /> : <p className="tray-empty">Open a session to browse its files</p>
+                  ) : dock === 'trajectory' ? (
+                    activeId ? <TrajectoryPanel key={activeId} sessionId={activeId} sessionStatus={activeSession?.status} /> : <p className="tray-empty">Open a session to inspect its trajectory</p>
                   ) : (
                     <Suspense fallback={<LoadingLine>loading terminals…</LoadingLine>}><TerminalPanel sessionId={activeId} /></Suspense>
                   )}
@@ -188,8 +189,8 @@ export default function App() {
             <div className="requests-pane">{pane === 'requests' && <RequestTray />}</div>
             <div className="changes-pane">{pane === 'changes' && <DiffPanel key={activeId} sessionId={activeId} />}</div>
             <div className="context-pane">{pane === 'context' && <ContextPanel mobile />}</div>
-            <div className="files-pane">{pane === 'files' && activeId && <FilesPanel key={activeId} sessionId={activeId} cwd={useSessionStore.getState().sessions.find((s) => s.id === activeId)?.cwd ?? ''} />}</div>
-            <div className="trajectory-pane">{pane === 'trajectory' && activeId && <TrajectoryPanel key={activeId} sessionId={activeId} sessionStatus={useSessionStore.getState().sessions.find((s) => s.id === activeId)?.status} />}</div>
+            <div className="files-pane">{pane === 'files' && activeId && <FilesPanel key={activeId} sessionId={activeId} cwd={activeSession?.cwd ?? ''} />}</div>
+            <div className="trajectory-pane">{pane === 'trajectory' && activeId && <TrajectoryPanel key={activeId} sessionId={activeId} sessionStatus={activeSession?.status} />}</div>
           </div>
       )}
       <Notices />

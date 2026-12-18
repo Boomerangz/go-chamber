@@ -128,3 +128,39 @@ func TestSessionSearchIndexesFailedItemsAndValidUTF8Cap(t *testing.T) {
 		t.Fatalf("capHeadTailBytes produced invalid UTF-8: %q", capped)
 	}
 }
+
+func TestTrajectoryReaderTurnStartSeqs(t *testing.T) {
+	store := openTest(t)
+	ctx := context.Background()
+
+	s1, _ := domain.NewSession("s1", domain.AgentNative, "/work")
+	if err := store.Sessions().Save(ctx, s1.Snapshot()); err != nil {
+		t.Fatal(err)
+	}
+	evLog := store.Events()
+	for _, ev := range []domain.Event{
+		{SessionID: "s1", Seq: 1, Type: domain.EventTurnStarted},
+		{SessionID: "s1", Seq: 2, Type: domain.EventTurnEnded},
+		{SessionID: "s1", Seq: 3, Type: domain.EventTurnStarted},
+		{SessionID: "s1", Seq: 4, Type: domain.EventTurnEnded},
+	} {
+		if err := evLog.Append(ctx, ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	seqs, err := store.TrajectoryReader().TurnStartSeqs(ctx, "s1", 0, 5)
+	if err != nil {
+		t.Fatalf("TurnStartSeqs(before=0): %v", err)
+	}
+	if len(seqs) != 2 || seqs[0] != 3 || seqs[1] != 1 {
+		t.Fatalf("TurnStartSeqs(before=0) = %v, want [3 1]", seqs)
+	}
+	older, err := store.TrajectoryReader().TurnStartSeqs(ctx, "s1", 3, 5)
+	if err != nil {
+		t.Fatalf("TurnStartSeqs(before=3): %v", err)
+	}
+	if len(older) != 1 || older[0] != 1 {
+		t.Fatalf("TurnStartSeqs(before=3) = %v, want [1]", older)
+	}
+}

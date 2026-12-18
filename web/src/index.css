@@ -403,6 +403,8 @@ button.health { border: 0; background: none; padding: 0; }
 }
 /* --dock is each dock's default width; --dock-w a dragged one */
 .layout[data-dock='context'] { --dock: max(300px, 26%); }
+.layout[data-dock='files'] { --dock: max(320px, 28%); }
+.layout[data-dock='trajectory'] { --dock: max(360px, 32%); }
 .layout[data-dock='terminal'] { --dock: calc(var(--rail-w) + max(376px, 34%)); }
 @media (min-width: 721px) {
   .layout:not([data-dock='closed']) {
@@ -411,7 +413,8 @@ button.health { border: 0; background: none; padding: 0; }
   .layout[data-sidebar='off'] { --sb: 0px; }
   .layout[data-sidebar='off'] > .sidebar { visibility: hidden; overflow: hidden; border: 0; }
 }
-.requests-pane { display: none; }
+.requests-pane, .files-pane, .trajectory-pane { display: none; }
+.files-panel, .trajectory-panel { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; }
 /* focus: only the chat, until a request waits; then the tray opens beside it */
 @media (min-width: 721px) {
   .layout[data-focus='on'] { grid-template-columns: minmax(0, 1fr); }
@@ -1284,6 +1287,8 @@ span.plan::before { content: '· '; }
   .layout[data-pane='sessions'] > .sidebar,
   .layout[data-pane='chat'] > .chat,
   .layout[data-pane='requests'] > .requests-pane { display: flex; }
+  .layout[data-pane='files'] > .files-pane,
+  .layout[data-pane='trajectory'] > .trajectory-pane { display: flex; flex-direction: column; min-height: 0; }
   .layout[data-pane='chat'] > .chat.empty { display: grid; }
   .layout, .layout[data-dock='terminal'] { grid-template-columns: minmax(0, 1fr); }
   .sidebar { border-right: 0; }
