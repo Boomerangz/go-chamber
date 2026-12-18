@@ -17,17 +17,29 @@
 .term-restore-image { position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; background: var(--paper); }
 .term-prediction { position: absolute; z-index: 2; white-space: pre; pointer-events: none; background: var(--paper); color: var(--ink); opacity: .7; }
 .term-prediction[hidden] { display: none; }
-.term-history { display: flex; flex-direction: column; flex: 0 1 45%; min-height: 100px; overflow: hidden; gap: 5px; }
-.term-history .field { flex: 1; min-width: 80px; }
-.term-history-lines { overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 40px; padding: 8px; margin: 0; font-family: var(--font-mono); font-size: var(--t-meta); }
+.term-history {
+  display: flex; flex-direction: column; flex: 0 1 45%; min-height: 100px; overflow: hidden; gap: 6px;
+  padding: 8px; border: 1px solid var(--rule); border-radius: var(--r-pop); background: var(--paper-2);
+}
+.term-history .field { flex: 1; min-width: 80px; background: var(--paper); }
+.term-history-lines {
+  overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 40px;
+  padding: 8px 10px; margin: 0; border-radius: var(--r); background: var(--paper);
+  font-family: var(--font-mono); font-size: var(--t-meta);
+}
 .term-new-output {
-  position: absolute; right: 14px; bottom: 10px; z-index: 2; gap: 4px;
-  background: var(--paper); text-transform: lowercase;
+  position: absolute; right: 14px; bottom: 12px; z-index: 2; gap: 4px;
+  border-radius: 999px; padding: 0 10px;
+  background: var(--paper); border-color: var(--rule-strong);
+  box-shadow: var(--shadow-pop); text-transform: lowercase;
 }
 
-/* find in scrollback: one line in the strip's place */
-.term-find { flex-wrap: nowrap; text-transform: none; }
-.term-find-input { flex: 1; min-width: 0; max-width: 320px; height: 24px; font-family: var(--font-mono); font-size: var(--t-meta); }
+/* find in scrollback: compact rounded strip above the screen */
+.term-find {
+  flex-wrap: nowrap; text-transform: none;
+  padding: 4px 6px 4px 8px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper-2);
+}
+.term-find-input { flex: 1; min-width: 0; max-width: 320px; height: 24px; background: var(--paper); font-family: var(--font-mono); font-size: var(--t-meta); }
 .term-find-count { min-width: 9ch; }
 .term-find .btn-icon { width: 24px; height: 24px; }
 
@@ -119,9 +131,11 @@
 .term-new { position: relative; flex: none; display: flex; align-items: center; height: 30px; padding-left: 4px; }
 .term-new .term-new-more { width: 24px; }
 .term-new-menu {
-  position: absolute; top: calc(100% + 4px); right: 0; z-index: 5; width: min(320px, 80vw);
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 25; width: min(320px, 80vw);
   display: grid; gap: 8px; padding: 10px;
-  border: 1px solid var(--ink); border-radius: var(--r); background: var(--paper);
+  border: 1px solid var(--rule-strong); border-radius: var(--r-pop); background: var(--paper);
+  box-shadow: var(--shadow-pop);
+  animation: pop-in 110ms var(--ease-out);
 }
 .term-new-in { display: grid; gap: 8px; }
 .term-new-in > .btn { justify-self: start; }
@@ -153,8 +167,9 @@
 
 /* the size a zoom just set, for a moment, in the screen's corner */
 .term-zoom {
-  position: absolute; top: 8px; right: 14px; z-index: 2; padding: 2px 6px;
-  border: 1px solid var(--rule-strong); border-radius: var(--r); background: var(--paper);
+  position: absolute; top: 10px; right: 14px; z-index: 2; padding: 3px 8px;
+  border: 1px solid var(--rule-strong); border-radius: 999px; background: var(--paper);
+  box-shadow: var(--shadow-pop);
   font-family: var(--font-mono); font-size: var(--t-meta); color: var(--ink-2); pointer-events: none;
 }
 
