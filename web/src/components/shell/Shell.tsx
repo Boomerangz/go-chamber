@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Component, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNow } from '../../lib/now'
 import type { Health } from '../../lib/api'
 import { useRequestsFailure, useWaitingCount } from '../../lib/waiting'
@@ -93,6 +93,31 @@ export function RequestsButton() {
   )
 }
 
+class DockErrorBoundary extends Component<{ resetKey: string; children: ReactNode }, { error: string | null }> {
+  state = { error: null as string | null }
+  static getDerivedStateFromError(err: unknown) {
+    return { error: err instanceof Error ? err.message : 'Panel failed to render' }
+  }
+  componentDidUpdate(prevProps: { resetKey: string }) {
+    if (prevProps.resetKey !== this.props.resetKey && this.state.error) {
+      this.setState({ error: null })
+    }
+  }
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="dock-body" style={{ padding: '14px', color: 'var(--bad)' }} role="alert">
+          <p>{this.state.error}</p>
+          <button type="button" className="btn btn-ghost btn-xs" style={{ marginTop: '8px', alignSelf: 'flex-start' }} onClick={() => this.setState({ error: null })}>
+            Retry
+          </button>
+        </div>
+      )
+    }
+    return this.props.children
+  }
+}
+
 export function DockFrame({ dock, children }: { dock: Dock; children: ReactNode }) {
   const crowded = useMedia(CROWDED)
   const overlay = crowded && canOverlayChat(dock)
@@ -105,7 +130,7 @@ export function DockFrame({ dock, children }: { dock: Dock; children: ReactNode 
       event.currentTarget.querySelector<HTMLElement>(`[data-rail="${dock}"]`)?.focus({ preventScroll: true })
     }}>
       {dock && <DockSplitter dock={dock} overlay={overlay} />}
-      {children}
+      <DockErrorBoundary resetKey={dock ?? 'closed'}>{children}</DockErrorBoundary>
       <DockRail overlay={overlay} />
     </div>
   )

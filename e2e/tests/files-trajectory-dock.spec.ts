@@ -12,6 +12,9 @@ test('Files and Trajectory docks fit alongside sidebar and chat on desktop and t
   await openNewSession(page)
   await page.getByLabel('Working directory').fill('/tmp')
   await page.getByRole('button', { name: 'New session', exact: true }).click()
+  // Open Trajectory BEFORE sending any message (only session.state exists -> must not crash with null turns).
+  await dockButton(page, 'Trajectory').click()
+  await expect(page.getByText('No activity yet')).toBeVisible()
   await page.getByLabel('Message', { exact: true }).fill('hello trajectory')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.item.assistant', { hasText: 'echo: hello trajectory' })).toBeVisible()

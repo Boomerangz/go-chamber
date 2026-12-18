@@ -38,7 +38,7 @@ export const useFeedbackStore = create<FeedbackStore>((set) => ({
     try {
       const bundle = await getFeedback(sessionId)
       const map: Record<string, FeedbackEntry> = {}
-      for (const m of bundle.messages) {
+      for (const m of Array.isArray(bundle?.messages) ? bundle.messages : []) {
         if (m.itemId) map[m.itemId] = m
       }
       set((s) => ({

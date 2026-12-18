@@ -46,8 +46,8 @@ export default function FilesPanel({ sessionId, cwd }: Props) {
       try {
         const res = await listWorkspaceFiles(sessionId, rel, hidden, controller.signal)
         if (controller.signal.aborted || genRef.current !== gen) return
-        setExpanded((prev) => ({ ...prev, [rel]: res.entries }))
-        setTruncatedDirs((prev) => ({ ...prev, [rel]: res.truncated }))
+        setExpanded((prev) => ({ ...prev, [rel]: Array.isArray(res?.entries) ? res.entries : [] }))
+        setTruncatedDirs((prev) => ({ ...prev, [rel]: Boolean(res?.truncated) }))
       } catch (err) {
         if (controller.signal.aborted || genRef.current !== gen) return
         setErrors((prev) => ({ ...prev, [rel]: err instanceof Error ? err.message : 'Failed to list directory' }))

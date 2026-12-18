@@ -79,7 +79,14 @@ func (b *WorkspaceBrowser) List(ctx context.Context, sessionID domain.SessionID,
 	if opts.Limit > MaxWorkspaceListLimit {
 		opts.Limit = MaxWorkspaceListLimit
 	}
-	return b.fs.List(ctx, snap.Cwd, clean, opts)
+	list, err := b.fs.List(ctx, snap.Cwd, clean, opts)
+	if err != nil {
+		return WorkspaceList{}, err
+	}
+	if list.Entries == nil {
+		list.Entries = []WorkspaceEntry{}
+	}
+	return list, nil
 }
 
 func (b *WorkspaceBrowser) Open(ctx context.Context, sessionID domain.SessionID, rel string) (io.ReadCloser, int64, string, error) {

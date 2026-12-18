@@ -74,6 +74,9 @@ func (s *NativeModelSettings) ListProfiles(ctx context.Context) ([]NativeModelPr
 	if err != nil {
 		return nil, err
 	}
+	if list == nil {
+		list = []NativeModelProfile{}
+	}
 	slices.SortStableFunc(list, func(a, b NativeModelProfile) int {
 		if a.Preferred != b.Preferred {
 			if a.Preferred {

@@ -172,3 +172,29 @@ func TestTrajectoryBeforeWithSeqGapTerminates(t *testing.T) {
 		t.Fatalf("unexpected page: %+v", page)
 	}
 }
+
+func TestTrajectoryOnlySessionStateReturnsEmptyNonNilTurns(t *testing.T) {
+	t0 := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	snap := domain.SessionSnapshot{ID: "s1", Agent: domain.AgentNative, Status: domain.StatusIdle}
+	repo := &fakeTrajectoryRepo{
+		fakeExportRepos: fakeExportRepos{
+			sessions: map[domain.SessionID]domain.SessionSnapshot{"s1": snap},
+			events: map[domain.SessionID][]domain.Event{
+				"s1": {
+					{Seq: 1, SessionID: "s1", Type: domain.EventSessionState, At: t0, Session: &snap},
+				},
+			},
+		},
+	}
+	traj := NewTrajectory(repo, repo, repo)
+	page, err := traj.Get(context.Background(), "s1", 0, 5)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if page.Turns == nil {
+		t.Fatalf("expected non-nil empty Turns slice (JSON []), got nil")
+	}
+	if len(page.Turns) != 0 {
+		t.Fatalf("expected 0 turns, got %d", len(page.Turns))
+	}
+}

@@ -205,7 +205,7 @@ func projectTrajectory(events []domain.Event) []TrajectoryTurn {
 		hasText    bool
 	}
 
-	var turns []TrajectoryTurn
+	turns := []TrajectoryTurn{}
 	var cur *TrajectoryTurn
 	var items map[domain.ItemID]*itemAcc
 	var itemOrder []domain.ItemID

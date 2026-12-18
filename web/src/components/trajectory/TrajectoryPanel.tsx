@@ -27,9 +27,9 @@ export default function TrajectoryPanel({ sessionId, sessionStatus }: Props) {
     try {
       const page = await getTrajectory(sessionId, undefined, 5, controller.signal)
       if (controller.signal.aborted || genRef.current !== gen) return
-      setTurns(page.turns)
-      setBefore(page.before)
-      setHasMore(page.hasMore)
+      setTurns(Array.isArray(page?.turns) ? page.turns : [])
+      setBefore(page?.before ?? 0)
+      setHasMore(Boolean(page?.hasMore))
     } catch (err) {
       if (controller.signal.aborted || genRef.current !== gen) return
       setError(err instanceof Error ? err.message : 'Failed to load trajectory')
@@ -66,13 +66,14 @@ export default function TrajectoryPanel({ sessionId, sessionStatus }: Props) {
     try {
       const page = await getTrajectory(sessionId, before, 5, controller.signal)
       if (controller.signal.aborted || genRef.current !== gen) return
+      const incoming = Array.isArray(page?.turns) ? page.turns : []
       setTurns((prev) => {
         const seen = new Set(prev.map((t) => t.key))
-        const fresh = page.turns.filter((t) => !seen.has(t.key))
+        const fresh = incoming.filter((t) => !seen.has(t.key))
         return [...fresh, ...prev]
       })
-      setBefore(page.before)
-      setHasMore(page.hasMore)
+      setBefore(page?.before ?? 0)
+      setHasMore(Boolean(page?.hasMore))
     } catch (err) {
       if (controller.signal.aborted || genRef.current !== gen) return
       setError(err instanceof Error ? err.message : 'Failed to load older turns')
@@ -115,10 +116,10 @@ export default function TrajectoryPanel({ sessionId, sessionStatus }: Props) {
               </span>
               <span style={{ color: 'var(--ink-3)', fontVariantNumeric: 'tabular-nums', flex: 'none' }}>
                 {turn.durationMs != null ? `${turn.durationMs} ms` : '—'}
-                {turn.usage.reported && turn.usage.totalTokens ? ` · ${turn.usage.totalTokens} tok` : ''}
+                {turn.usage?.reported && turn.usage?.totalTokens ? ` · ${turn.usage.totalTokens} tok` : ''}
               </span>
             </div>
-            {turn.records.map((rec) => (
+            {(turn.records ?? []).map((rec) => (
               <details key={rec.id} style={{ marginTop: '4px', paddingLeft: '8px', minWidth: 0 }}>
                 <summary style={{ cursor: 'pointer', display: 'flex', justifyContent: 'space-between', gap: '8px', minWidth: 0 }}>
                   <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
