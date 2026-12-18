@@ -38,6 +38,9 @@ import {
   listAgentPresets,
   saveAgentPreset,
   removeAgentPreset,
+  listNativeLSP,
+  saveNativeLSP,
+  removeNativeLSP,
 } from './api'
 import { describeError } from '../stores/notices'
 
@@ -513,5 +516,24 @@ describe('native web settings and skills API', () => {
       '/api/native/skills?session=s1',
       '/api/native/skills?cwd=%2Frepo',
     ])
+  })
+})
+
+describe('native LSP settings API', () => {
+  it('lists, saves, and deletes LSP servers with optional session scope', async () => {
+    const listFn = stubFetch(async () => json({ project: '/repo', servers: [] }))
+    const listed = await listNativeLSP('s1')
+    expect(listFn.mock.calls[0]![0]).toBe('/api/native/lsp?session=s1')
+    expect(listed.servers).toEqual([])
+
+    const saveFn = stubFetch(async () => json({ project: '/repo', servers: [{ name: 'gopls', enabled: true, command: 'gopls', extensions: { '.go': 'go' } }] }))
+    await saveNativeLSP('project', { name: 'gopls', enabled: true, command: 'gopls', extensions: { '.go': 'go' } }, 's1')
+    expect(saveFn.mock.calls[0]![0]).toBe('/api/native/lsp/project/gopls?session=s1')
+    expect(saveFn.mock.calls[0]![1]).toMatchObject({ method: 'PUT' })
+
+    const delFn = stubFetch(async () => json({ project: '/repo', servers: [] }))
+    await removeNativeLSP('project', 'gopls', 's1')
+    expect(delFn.mock.calls[0]![0]).toBe('/api/native/lsp/project/gopls?session=s1')
+    expect(delFn.mock.calls[0]![1]).toMatchObject({ method: 'DELETE' })
   })
 })

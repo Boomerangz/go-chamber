@@ -196,6 +196,7 @@ func serve(ctx context.Context, args []string, out io.Writer) error {
 			}),
 			Worktrees:             c.Worktrees,
 			NativeMCP:             c.NativeMCP,
+			NativeLSP:             c.NativeLSP,
 			NativePermissionRules: c.NativePermissionRules,
 			Extensions:            c.Extensions,
 			NativeUsage:           c.NativeUsage,

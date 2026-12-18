@@ -184,7 +184,7 @@ type ToolRegistry struct {
 
 var presetSetName = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
 
-var standardToolGroups = []string{"files", "shell", "plan", "interaction", "agents", "team", "workflow", "knowledge", "mcp", "skills", "web", "todo", "goals", "schedule", "jobs", "sessions"}
+var standardToolGroups = []string{"files", "shell", "plan", "interaction", "agents", "team", "workflow", "knowledge", "mcp", "skills", "web", "todo", "goals", "schedule", "jobs", "sessions", "lsp"}
 
 var builtinToolInfos = []ToolInfo{
 	{Name: "read", Group: "files"},
@@ -229,14 +229,15 @@ var builtinToolInfos = []ToolInfo{
 	{Name: "session_search", Group: "sessions"},
 	{Name: "session_read", Group: "sessions"},
 	{Name: "session_send_message", Group: "sessions"},
+	{Name: "lsp", Group: "lsp"},
 }
 
 func NewToolRegistry() *ToolRegistry {
 	r := &ToolRegistry{provider: map[string]bool{}, sets: map[string]ToolSet{}}
 	for _, set := range []ToolSet{
 		{Name: "default", Description: "All standard Native tools", Groups: append([]string(nil), standardToolGroups...)},
-		{Name: "read-only", Description: "Inspect files without changing them", Groups: []string{"plan", "interaction", "knowledge"}, Tools: []string{"read", "read_image", "ls", "find", "grep", "skill", "web_search", "web_fetch", "todo_write", "get_goal", "schedule_list", "schedule_view", "job_list", "job_output", "session_search", "session_read"}},
-		{Name: "coding", Description: "Edit files and run shell commands", Groups: []string{"files", "shell", "plan", "interaction", "skills", "todo", "jobs"}},
+		{Name: "read-only", Description: "Inspect files without changing them", Groups: []string{"plan", "interaction", "knowledge", "lsp"}, Tools: []string{"read", "read_image", "ls", "find", "grep", "skill", "web_search", "web_fetch", "todo_write", "get_goal", "schedule_list", "schedule_view", "job_list", "job_output", "session_search", "session_read"}},
+		{Name: "coding", Description: "Edit files and run shell commands", Groups: []string{"files", "shell", "plan", "interaction", "skills", "todo", "jobs", "lsp"}},
 		{Name: "orchestration", Description: "Delegate bounded tasks to subagents, shared team board, and workflows", Groups: []string{"agents", "team", "workflow", "todo", "jobs"}},
 		{Name: "team", Description: "Coordinate shared tasks across a Native agent tree", Groups: []string{"team"}},
 		{Name: "workflow", Description: "Execute declarative multi-step agent and tool workflows", Groups: []string{"workflow"}},

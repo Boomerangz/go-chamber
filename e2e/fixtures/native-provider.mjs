@@ -334,6 +334,15 @@ http.createServer(async (req, res) => {
  if(text==='native nested grand task') {
   delta = {content: 'grandchild done'}
  }
+ if(text==='native lsp probe') {
+  if(!results.length) {
+   call('lsp', {operation:'goToDefinition',file_path:'main.go',line:1,character:1})
+  } else if(results.length===1) {
+   call('lsp', {operation:'hover',file_path:'main.go',line:2,character:6})
+  } else {
+   delta = {content: `lsp def: ${results[0].content} | hover: ${results[1].content}`}
+  }
+ }
  if(text==='native repeat reminder probe') {
   call('ls', {path:'.'})
  }

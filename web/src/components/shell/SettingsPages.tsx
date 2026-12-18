@@ -7,6 +7,7 @@ import { FONT_DEFAULT, FONT_MAX, FONT_MIN, useTerminalStore } from '../../stores
 import { allFonts, knownFonts } from '../../lib/fonts'
 import { radioKey } from '../../lib/radio'
 import NativeMCPSettings from './NativeMCPSettings'
+import NativeLSPSettings from './NativeLSPSettings'
 import NativePermissionSettings from './NativePermissionSettings'
 import NativeUsageSettings from './NativeUsageSettings'
 import NativeRuntimeSettings from './NativeRuntimeSettings'
@@ -245,7 +246,7 @@ const pages = {
     return <><GoalDefaults /><WalkthroughDefaults /></>
   },
   integrations: function Integrations() {
-    return <><NativeMCPSettings /><NativePermissionSettings /><NativeWebSettings /><NativeSkillsSettings /></>
+    return <><NativeMCPSettings /><NativeLSPSettings /><NativePermissionSettings /><NativeWebSettings /><NativeSkillsSettings /></>
   },
 } satisfies Record<SettingsPageId, ComponentType<PageActions>>
 

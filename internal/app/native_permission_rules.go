@@ -174,10 +174,11 @@ func (s *NativePermissionRules) effectiveRules(ctx context.Context, project stri
 
 func (s *NativePermissionRules) resources(cwd, anchor string, call domain.ModelToolCall) []string {
 	var args struct {
-		Path    string `json:"path"`
-		Command string `json:"command"`
-		Pattern string `json:"pattern"`
-		Input   string `json:"input"`
+		Path     string `json:"path"`
+		FilePath string `json:"file_path"`
+		Command  string `json:"command"`
+		Pattern  string `json:"pattern"`
+		Input    string `json:"input"`
 	}
 	if json.Unmarshal(call.Arguments, &args) != nil {
 		return []string{string(call.Arguments)}
@@ -191,6 +192,8 @@ func (s *NativePermissionRules) resources(cwd, anchor string, call domain.ModelT
 		return s.patchResources(cwd, anchor, args.Input)
 	case "read", "write", "edit", "ls", "read_image":
 		return s.pathResources(cwd, anchor, args.Path)
+	case "lsp":
+		return s.pathResources(cwd, anchor, args.FilePath)
 	default:
 		if grant, valid := permissionGrant(call); valid {
 			return []string{grant.args}

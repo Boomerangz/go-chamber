@@ -17,6 +17,7 @@ import (
 	"github.com/igorzygin/go-chamber/internal/adapters/hooks"
 	httpapi "github.com/igorzygin/go-chamber/internal/adapters/http"
 	"github.com/igorzygin/go-chamber/internal/adapters/hub"
+	"github.com/igorzygin/go-chamber/internal/adapters/lsp"
 	"github.com/igorzygin/go-chamber/internal/adapters/mcpclient"
 	"github.com/igorzygin/go-chamber/internal/adapters/native"
 	"github.com/igorzygin/go-chamber/internal/adapters/nativetools"
@@ -46,6 +47,7 @@ type core struct {
 	NativeFactory         *native.Factory
 	NativeJobs            *app.NativeJobs
 	NativeMCP             *app.NativeMCPSettings
+	NativeLSP             *app.NativeLSPSettings
 	NativePermissionRules *app.NativePermissionRules
 	NativeRuntimeSettings *app.NativeRuntimeSettings
 	NativeModelSettings   *app.NativeModelSettings
@@ -213,6 +215,12 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 		_ = lock.Close()
 		return nil, err
 	}
+	nativeLSPSettings := app.NewNativeLSPSettings(store.NativeLSP(), store.Sessions(), git.Repo{}.ProjectRoot)
+	if err := toolRegistry.RegisterProvider(lsp.Provider{Settings: nativeLSPSettings}); err != nil {
+		_ = store.Close()
+		_ = lock.Close()
+		return nil, err
+	}
 	if err := toolRegistry.RegisterProvider(nativetools.SkillsProvider{ExtraRoots: skillRoots}); err != nil {
 		_ = store.Close()
 		_ = lock.Close()
@@ -351,6 +359,7 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 		NativeFactory:         nativeFactory,
 		NativeJobs:            nativeJobs,
 		NativeMCP:             nativeMCPSettings,
+		NativeLSP:             nativeLSPSettings,
 		NativePermissionRules: nativePermissionRules,
 		NativeRuntimeSettings: nativeRuntimeSettings,
 		NativeModelSettings:   nativeModelSettings,

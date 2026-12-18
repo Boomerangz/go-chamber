@@ -264,6 +264,40 @@ export function getTeamBoard(id: string): Promise<TeamBoard> {
   return request(`/api/sessions/${encodeURIComponent(id)}/team`)
 }
 
+export interface LSPServer {
+  name: string
+  enabled: boolean
+  scope?: 'personal' | 'project'
+  command: string
+  args?: string[]
+  extensions: Record<string, string>
+  env?: Record<string, string>
+}
+
+export interface NativeLSPList {
+  project?: string
+  servers: LSPServer[]
+}
+
+export function listNativeLSP(sessionId?: string): Promise<NativeLSPList> {
+  const q = sessionId ? `?session=${encodeURIComponent(sessionId)}` : ''
+  return request(`/api/native/lsp${q}`)
+}
+
+export function saveNativeLSP(scope: 'personal' | 'project', server: LSPServer, sessionId?: string): Promise<NativeLSPList> {
+  const q = sessionId ? `?session=${encodeURIComponent(sessionId)}` : ''
+  return request(`/api/native/lsp/${encodeURIComponent(scope)}/${encodeURIComponent(server.name)}${q}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(server),
+  })
+}
+
+export function removeNativeLSP(scope: 'personal' | 'project', name: string, sessionId?: string): Promise<NativeLSPList> {
+  const q = sessionId ? `?session=${encodeURIComponent(sessionId)}` : ''
+  return request(`/api/native/lsp/${encodeURIComponent(scope)}/${encodeURIComponent(name)}${q}`, { method: 'DELETE' })
+}
+
 export async function fetchHealth(): Promise<Health> {
   return withDeadline(undefined, TIMEOUT_MS, async (signal) => {
     try {

@@ -42,8 +42,9 @@ export const settingsPages = {
     ['goal-budget', 'Default goal token budget', 'native goals tokens limit'],
     ['walkthrough-model', 'Default walkthrough model', 'changes diff review'],
   ) },
-  integrations: { title: 'Integrations & permissions', description: 'MCP servers and Native access rules', scope: 'This server · Personal or active project', icon: Plug, items: items(
+  integrations: { title: 'Integrations & permissions', description: 'MCP, LSP servers and Native access rules', scope: 'This server · Personal or active project', icon: Plug, items: items(
     ['mcp', 'MCP servers', 'tools integrations model context protocol'],
+    ['lsp', 'Language servers (LSP)', 'language server go to definition references hover implementation code navigation'],
     ['permissions', 'Native permission rules', 'security tool access approval allow deny'],
     ['web', 'Native web access', 'web search fetch provider credentials'],
     ['skills', 'Native skills', 'skill catalog SKILL.md'],

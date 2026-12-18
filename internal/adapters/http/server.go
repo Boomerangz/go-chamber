@@ -76,6 +76,7 @@ type Config struct {
 	GitContextSources       app.GitContextSourceReader
 	MessageQueue            *app.MessageQueue
 	NativeMCP               *app.NativeMCPSettings
+	NativeLSP               *app.NativeLSPSettings
 	NativePermissionRules   *app.NativePermissionRules
 	Extensions              *app.Extensions
 	NativeUsage             *app.NativeUsage
@@ -145,6 +146,7 @@ func NewServer(cfg Config) http.Handler {
 	s.gitBoardRoutes()
 	s.messageQueueRoutes()
 	s.nativeMCPRoutes()
+	s.nativeLSPRoutes()
 	s.nativePermissionRoutes()
 	s.agentPresetRoutes()
 	s.nativeSkillRoutes()
