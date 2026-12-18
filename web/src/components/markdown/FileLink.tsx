@@ -3,7 +3,7 @@ import { Download, WrapText, X } from 'lucide-react'
 import CodeView from './CodeView'
 import CopyButton from './CopyButton'
 import { icon } from '../icon'
-import { imageUrl } from '../../lib/api'
+import { getOfficeCapabilities, imageUrl } from '../../lib/api'
 import { downloadText } from '../../lib/download'
 import { officeFileURLs } from '../../lib/inline-office-files'
 import { LoadingLine } from '../ui/Loading'
@@ -129,6 +129,7 @@ export function FileViewer({
   const wrap = useLayoutStore((s) => s.wrap)
   const toggleWrap = useLayoutStore((s) => s.toggleWrap)
   const [fetched, setLoaded] = useState<Loaded>()
+  const [officePdf, setOfficePdf] = useState(false)
   const loaded = snapshot === undefined ? fetched : { text: snapshot, truncated: false, size: snapshot.length }
   // opener has the focus before the dialog takes it; it gets it back on close.
   const [opener] = useState(() => (typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null)))
@@ -144,16 +145,39 @@ export function FileViewer({
   }, [opener, restoreFocus])
   useBackStep(onClose)
   useEffect(() => {
+    setOfficePdf(false)
+    setLoaded(undefined)
     if (kind === 'image' || kind === 'html' || kind === 'pdf' || snapshot !== undefined) return
     let live = true
-    const url = kind === 'office' && !previewURL ? previewUrl(sessionId, path, true) : previewURL
-    const loading = url ? fetchFile(sessionId, path, url) : fetchFile(sessionId, path)
-    loading.then(
-      (l) => live && setLoaded(l),
-      (err: unknown) => live && setLoaded({ error: err instanceof Error ? err.message : "Couldn't load the file" }),
-    )
+    const controller = new AbortController()
+    const loadText = (url?: string) => {
+      const loading = url ? fetchFile(sessionId, path, url) : fetchFile(sessionId, path)
+      loading.then(
+        (l) => live && setLoaded(l),
+        (err: unknown) => live && setLoaded({ error: err instanceof Error ? err.message : "Couldn't load the file" }),
+      )
+    }
+    if (kind === 'office' && !previewURL) {
+      void getOfficeCapabilities(controller.signal).then(
+        (caps) => {
+          if (!live) return
+          if (caps?.available) {
+            setOfficePdf(true)
+            return
+          }
+          loadText(previewUrl(sessionId, path, true))
+        },
+        () => {
+          if (!live) return
+          loadText(previewUrl(sessionId, path, true))
+        },
+      )
+    } else {
+      loadText(previewURL)
+    }
     return () => {
       live = false
+      controller.abort()
     }
   }, [sessionId, path, kind, snapshot, previewURL])
   const download = uploaded ?? office?.download ?? fileUrl(sessionId, path, true)
@@ -201,7 +225,7 @@ export function FileViewer({
           <ImageView src={uploaded ?? fileUrl(sessionId, path)} alt={label} />
         ) : kind === 'html' ? (
           <iframe className="file-viewer-frame" title={label} sandbox="" src={previewUrl(sessionId, path)} style={{ width: '100%', height: '70vh', border: 0 }} />
-        ) : kind === 'pdf' ? (
+        ) : kind === 'pdf' || officePdf ? (
           <iframe className="file-viewer-frame" title={label} loading="lazy" src={previewUrl(sessionId, path)} style={{ width: '100%', height: '70vh', border: 0 }} />
         ) : !loaded ? (
           <LoadingLine>loading file…</LoadingLine>

@@ -287,12 +287,17 @@ export default function AccountPanel({ agent, quietFailure = false }: { agent: A
           {error}
         </span>
       )}
-      {agent === 'native' && <NativeCredentialsControl onUpdated={() => void getAccount(agent).then(setAccount).catch(() => {})} />}
+      {agent === 'native' && (
+        <NativeCredentialsControl
+          refreshKey={account?.loggedIn ? 1 : 0}
+          onUpdated={() => void getAccount(agent).then(setAccount).catch(() => {})}
+        />
+      )}
     </div>
   )
 }
 
-function NativeCredentialsControl({ onUpdated }: { onUpdated: () => void }) {
+function NativeCredentialsControl({ refreshKey, onUpdated }: { refreshKey: number; onUpdated: () => void }) {
   const [state, setState] = useState<NativeCredentialState | null>(null)
   const [keyInput, setKeyInput] = useState('')
   const [busy, setBusy] = useState(false)
@@ -305,7 +310,7 @@ function NativeCredentialsControl({ onUpdated }: { onUpdated: () => void }) {
       () => {},
     )
     return () => controller.abort()
-  }, [])
+  }, [refreshKey])
 
   if (!state) return null
 

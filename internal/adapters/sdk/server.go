@@ -183,6 +183,8 @@ func (s *Server) handleSessionCreate(ctx context.Context, params json.RawMessage
 		Cwd              string `json:"cwd"`
 		Model            string `json:"model"`
 		Effort           string `json:"effort"`
+		Preset           string `json:"preset"`
+		StepLimit        int    `json:"stepLimit"`
 		PermissionMode   string `json:"permissionMode"`
 		ApprovalReviewer string `json:"approvalReviewer"`
 	}
@@ -216,7 +218,24 @@ func (s *Server) handleSessionCreate(ctx context.Context, params json.RawMessage
 		}
 	}
 
-	snap, err := s.sessions.CreateSession(ctx, agent, cwd)
+	if req.StepLimit != 0 {
+		if err := domain.ValidateStepLimit(req.StepLimit); err != nil {
+			return nil, jsonrpc.NewError(jsonrpc.CodeInvalidParams, err.Error(), nil)
+		}
+	}
+
+	var snap domain.SessionSnapshot
+	if req.Preset != "" {
+		if withPreset, ok := s.sessions.(interface {
+			CreateSessionWithPreset(context.Context, domain.AgentKind, string, string) (domain.SessionSnapshot, error)
+		}); ok {
+			snap, err = withPreset.CreateSessionWithPreset(ctx, agent, cwd, req.Preset)
+		} else {
+			snap, err = s.sessions.CreateSession(ctx, agent, cwd)
+		}
+	} else {
+		snap, err = s.sessions.CreateSession(ctx, agent, cwd)
+	}
 	if err != nil {
 		return nil, mapError(err)
 	}
@@ -224,6 +243,16 @@ func (s *Server) handleSessionCreate(ctx context.Context, params json.RawMessage
 		snap, err = s.sessions.SetModel(ctx, snap.ID, req.Model, req.Effort)
 		if err != nil {
 			return nil, mapError(err)
+		}
+	}
+	if req.StepLimit > 0 {
+		if setter, ok := s.sessions.(interface {
+			SetStepLimit(context.Context, domain.SessionID, int) (domain.SessionSnapshot, error)
+		}); ok {
+			snap, err = setter.SetStepLimit(ctx, snap.ID, req.StepLimit)
+			if err != nil {
+				return nil, mapError(err)
+			}
 		}
 	}
 	if req.PermissionMode != "" {

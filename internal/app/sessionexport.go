@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
+	"io/fs"
 	"path"
 	"strings"
 	"time"
@@ -208,7 +208,7 @@ func (e *SessionExport) writeAttachment(
 
 	rc, size, err := e.files.ReadAttachment(ctx, sid, kind, id)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
+		if errors.Is(err, fs.ErrNotExist) {
 			*missing = append(*missing, fmt.Sprintf("%s: missing", zipPath))
 			return nil
 		}
@@ -389,7 +389,24 @@ func SessionMarkdown(snap domain.SessionSnapshot, events []domain.Event, feedbac
 				if out := closeOpenFences(strings.TrimRight(it.Text, "\n")); out != "" {
 					fmt.Fprintf(&b, "```\n%s\n```\n\n", out)
 				}
+				if diff := closeOpenFences(strings.TrimRight(it.Diff, "\n")); diff != "" {
+					fmt.Fprintf(&b, "```diff\n%s\n```\n\n", diff)
+				}
 				b.WriteString("</details>\n\n")
+			case domain.ItemError:
+				body := closeOpenFences(strings.TrimRight(it.Text, "\n"))
+				if body == "" {
+					body = it.Name
+				}
+				if body != "" {
+					fmt.Fprintf(&b, "> **Error**: %s\n\n", strings.ReplaceAll(body, "\n", "\n> "))
+				}
+			case domain.ItemPlan:
+				if body := closeOpenFences(strings.TrimRight(it.Text, "\n")); body != "" {
+					b.WriteString("<details>\n<summary>Plan</summary>\n\n")
+					b.WriteString(body)
+					b.WriteString("\n\n</details>\n\n")
+				}
 			}
 		}
 	}

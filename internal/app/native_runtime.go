@@ -958,7 +958,7 @@ func (r *NativeRuntime) executeToolWithImage(ctx context.Context, turn domain.Tu
 	}
 	if autoReview {
 		switch call.Name {
-		case "spawn_agent", "wait_agent", "send_agent", "stop_agent":
+		case "spawn_agent", "wait_agent", "send_agent", "stop_agent", "session_send_message":
 			return "", domain.ModelImage{}, errors.New("complete the auto-review turn in the current session")
 		}
 		if reviewReadOnly && call.Name != "bash" {

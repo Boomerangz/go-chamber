@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { icon } from '../icon'
 import { getTrajectory, type TrajectoryTurn } from '../../lib/api'
@@ -14,38 +14,72 @@ export default function TrajectoryPanel({ sessionId, sessionStatus }: Props) {
   const [hasMore, setHasMore] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const genRef = useRef(0)
+  const controllerRef = useRef<AbortController | null>(null)
 
   const loadLatest = useCallback(async () => {
+    controllerRef.current?.abort()
+    const controller = new AbortController()
+    controllerRef.current = controller
+    const gen = genRef.current
     setLoading(true)
     setError(null)
     try {
-      const page = await getTrajectory(sessionId, undefined, 5)
+      const page = await getTrajectory(sessionId, undefined, 5, controller.signal)
+      if (controller.signal.aborted || genRef.current !== gen) return
       setTurns(page.turns)
       setBefore(page.before)
       setHasMore(page.hasMore)
     } catch (err) {
+      if (controller.signal.aborted || genRef.current !== gen) return
       setError(err instanceof Error ? err.message : 'Failed to load trajectory')
     } finally {
-      setLoading(false)
+      if (genRef.current === gen && !controller.signal.aborted) {
+        setLoading(false)
+      }
     }
   }, [sessionId])
 
   useEffect(() => {
+    genRef.current += 1
+    controllerRef.current?.abort()
+    setTurns([])
+    setBefore(0)
+    setHasMore(false)
+    setError(null)
+  }, [sessionId])
+
+  useEffect(() => {
     void loadLatest()
+    return () => {
+      controllerRef.current?.abort()
+    }
   }, [loadLatest, sessionStatus])
 
   const loadOlder = async () => {
     if (!before || loading) return
+    controllerRef.current?.abort()
+    const controller = new AbortController()
+    controllerRef.current = controller
+    const gen = genRef.current
     setLoading(true)
     try {
-      const page = await getTrajectory(sessionId, before, 5)
-      setTurns((prev) => [...page.turns, ...prev])
+      const page = await getTrajectory(sessionId, before, 5, controller.signal)
+      if (controller.signal.aborted || genRef.current !== gen) return
+      setTurns((prev) => {
+        const seen = new Set(prev.map((t) => t.key))
+        const fresh = page.turns.filter((t) => !seen.has(t.key))
+        return [...fresh, ...prev]
+      })
       setBefore(page.before)
       setHasMore(page.hasMore)
     } catch (err) {
+      if (controller.signal.aborted || genRef.current !== gen) return
       setError(err instanceof Error ? err.message : 'Failed to load older turns')
     } finally {
-      setLoading(false)
+      if (genRef.current === gen && !controller.signal.aborted) {
+        setLoading(false)
+      }
     }
   }
 
@@ -72,11 +106,11 @@ export default function TrajectoryPanel({ sessionId, sessionStatus }: Props) {
           </div>
         )}
         {!loading && turns.length === 0 && !error && <div style={{ color: 'var(--ink-3)' }}>No activity yet</div>}
-        {turns.map((turn) => (
+        {turns.map((turn, idx) => (
           <div key={turn.key} style={{ borderBottom: '1px solid var(--rule)', paddingBottom: '8px', marginBottom: '8px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 500 }}>
               <span>
-                Turn {turn.number} · {turn.status}
+                Turn {idx + 1} · {turn.status}
               </span>
               <span style={{ color: 'var(--ink-3)', fontVariantNumeric: 'tabular-nums' }}>
                 {turn.durationMs != null ? `${turn.durationMs} ms` : '—'}

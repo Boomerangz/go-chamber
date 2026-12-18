@@ -26,10 +26,18 @@ describe('file links', () => {
   })
 
   it('offer other files as downloads', () => {
-    inSession('[report](/work/report.pdf)')
-    const a = screen.getByRole('link', { name: 'report' })
-    expect(a).toHaveAttribute('href', '/api/sessions/s1/file?path=%2Fwork%2Freport.pdf&download=1')
+    inSession('[archive](/work/bundle.zip)')
+    const a = screen.getByRole('link', { name: 'archive' })
+    expect(a).toHaveAttribute('href', '/api/sessions/s1/file?path=%2Fwork%2Fbundle.zip&download=1')
     expect(a).toHaveAttribute('download')
+  })
+
+  it('opens PDF files in an inline preview viewer', () => {
+    inSession('[report](/work/report.pdf)')
+    fireEvent.click(screen.getByRole('link', { name: 'report' }))
+    const frame = document.querySelector('.file-viewer iframe')
+    expect(frame).not.toBeNull()
+    expect(frame).toHaveAttribute('src', '/api/sessions/s1/preview?path=%2Fwork%2Freport.pdf')
   })
 
   it.each([

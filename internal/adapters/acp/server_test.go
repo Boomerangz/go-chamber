@@ -568,3 +568,32 @@ func TestACPErrorPathsAndCancelAll(t *testing.T) {
 		t.Fatalf("expected CancelAll to call Interrupt")
 	}
 }
+
+func TestACPPromptTerminatesOnSessionInterruptedWithoutTurnEnded(t *testing.T) {
+	dir := t.TempDir()
+	h := startACPTest(t, acp.Options{DefaultAgent: domain.AgentNative})
+	sid := domain.SessionID("sess-int")
+	h.sess.sessions[sid] = domain.SessionSnapshot{ID: sid, Agent: domain.AgentNative, Cwd: dir}
+	h.sess.sendFn = func(_ context.Context, _ domain.SessionID, _ string) error {
+		go func() {
+			time.Sleep(10 * time.Millisecond)
+			s := domain.SessionSnapshot{ID: sid, Status: domain.StatusInterrupted}
+			h.hub.Publish(domain.Event{SessionID: sid, Type: domain.EventSessionState, Session: &s})
+		}()
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	var res struct {
+		StopReason string `json:"stopReason"`
+	}
+	if err := h.client.Call(ctx, "session/prompt", map[string]any{
+		"sessionId": string(sid),
+		"prompt":    []any{map[string]any{"type": "text", "text": "crash"}},
+	}, &res); err != nil {
+		t.Fatalf("session/prompt: %v", err)
+	}
+	if res.StopReason != "cancelled" {
+		t.Fatalf("stopReason = %q, want cancelled", res.StopReason)
+	}
+}

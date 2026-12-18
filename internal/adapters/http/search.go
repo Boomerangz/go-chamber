@@ -28,12 +28,16 @@ func (s *server) searchMessages(w http.ResponseWriter, r *http.Request) {
 	archParam := q.Get("includeArchived")
 
 	if s.cfg.SessionSearch != nil && (kindParam != "" || agentParam != "" || sessionParam != "" || archParam != "") {
+		includeArchived := true
+		if archParam != "" {
+			includeArchived = archParam == "1" || archParam == "true"
+		}
 		req := app.SearchRequest{
 			Query:           q.Get("q"),
 			SessionID:       domain.SessionID(sessionParam),
 			Agent:           domain.AgentKind(agentParam),
 			Kinds:           parseSearchKinds(kindParam),
-			IncludeArchived: archParam == "1" || archParam == "true",
+			IncludeArchived: includeArchived,
 			Limit:           limit,
 		}
 		hits, err := s.cfg.SessionSearch.SearchSessions(r.Context(), req)

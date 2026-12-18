@@ -160,7 +160,7 @@ func (s *server) applyNativeSessionProfile(w http.ResponseWriter, r *http.Reques
 			model = prof.Model
 			effort = prof.Effort
 		}
-		if stepLimit == nil && prof.StepLimit > 0 {
+		if stepLimit == nil {
 			sl := prof.StepLimit
 			stepLimit = &sl
 		}

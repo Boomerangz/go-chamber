@@ -118,6 +118,8 @@ describe('DockRail', () => {
     render(<DockRail />)
     const terminal = screen.getByRole('button', { name: 'Session terminal' })
     const changes = screen.getByRole('button', { name: 'Changes' })
+    const files = screen.getByRole('button', { name: 'Files' })
+    const trajectory = screen.getByRole('button', { name: 'Trajectory' })
     expect(terminal).toHaveAttribute('tabindex', '0')
     expect(changes).toHaveAttribute('tabindex', '-1')
     terminal.focus()
@@ -125,9 +127,13 @@ describe('DockRail', () => {
     expect(changes).toHaveFocus()
     expect(changes).toHaveAttribute('tabindex', '0')
     fireEvent.keyDown(changes, { key: 'ArrowDown' })
+    expect(files).toHaveFocus()
+    fireEvent.keyDown(files, { key: 'ArrowDown' })
+    expect(trajectory).toHaveFocus()
+    fireEvent.keyDown(trajectory, { key: 'ArrowDown' })
     expect(terminal).toHaveFocus()
     fireEvent.keyDown(terminal, { key: 'End' })
-    expect(changes).toHaveFocus()
+    expect(trajectory).toHaveFocus()
   })
 
   it('takes the focus into a dock opened from the keyboard, not from a click', async () => {

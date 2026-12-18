@@ -477,7 +477,7 @@ func (s SessionSnapshot) Equal(o SessionSnapshot) bool {
 		s.Interruption == o.Interruption && s.AutoContinue == o.AutoContinue &&
 		s.ApprovalReviewer == o.ApprovalReviewer && s.PermissionMode == o.PermissionMode &&
 		s.CreatedAt.Equal(o.CreatedAt) && s.ActiveAt.Equal(o.ActiveAt) &&
-		s.Model == o.Model && s.Effort == o.Effort && s.Preset == o.Preset &&
+		s.Model == o.Model && s.Effort == o.Effort && s.StepLimit == o.StepLimit && s.Preset == o.Preset &&
 		s.ArchivedAt.Equal(o.ArchivedAt) && s.Seen == o.Seen && s.EndedAt.Equal(o.EndedAt) &&
 		s.LastTurnFailed == o.LastTurnFailed && s.BackgroundTasks == o.BackgroundTasks
 }

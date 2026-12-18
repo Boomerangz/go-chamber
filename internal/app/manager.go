@@ -338,8 +338,11 @@ func (m *Manager) ListSessions(ctx context.Context) ([]domain.SessionSnapshot, e
 	m.mu.Lock()
 	for i := range snaps {
 		if s := m.sessions[snaps[i].ID]; s != nil {
-			snaps[i].BackgroundTasks = s.Snapshot().BackgroundTasks
-			snaps[i].Goal = s.Snapshot().Goal
+			live := s.Snapshot()
+			snaps[i].BackgroundTasks = live.BackgroundTasks
+			snaps[i].Goal = live.Goal
+			snaps[i].Todos = live.Todos
+			snaps[i].Jobs = live.Jobs
 		}
 	}
 	m.mu.Unlock()
@@ -842,6 +845,8 @@ func (m *Manager) SetStepLimit(ctx context.Context, id domain.SessionID, stepLim
 		return domain.SessionSnapshot{}, err
 	}
 	m.mu.Lock()
+	oldLimit := s.Snapshot().StepLimit
+	oldRestart := m.restart[id]
 	if err := s.SetStepLimit(stepLimit); err != nil {
 		m.mu.Unlock()
 		return domain.SessionSnapshot{}, err
@@ -852,6 +857,14 @@ func (m *Manager) SetStepLimit(ctx context.Context, id domain.SessionID, stepLim
 	m.mu.Unlock()
 	snap, err := m.save(ctx, s)
 	if err != nil {
+		m.mu.Lock()
+		_ = s.SetStepLimit(oldLimit)
+		if oldRestart {
+			m.restart[id] = true
+		} else {
+			delete(m.restart, id)
+		}
+		m.mu.Unlock()
 		return domain.SessionSnapshot{}, err
 	}
 	m.cfg.Bus.Publish(domain.Event{SessionID: id, Type: domain.EventSessionState, Session: &snap})

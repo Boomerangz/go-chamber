@@ -58,6 +58,7 @@ export interface Session {
   // model and effort are empty when the agent's configuration decides.
   model?: string
   effort?: string
+  stepLimit?: number
   // preset is the Native agent preset chosen for the session.
   preset?: string
   // worktree is set when go-chamber created the session folder as a git worktree.
@@ -358,6 +359,7 @@ export function listSessions(): Promise<Session[]> {
 export interface ModelChoice {
   model: string
   effort: string
+  stepLimit?: number
 }
 
 export interface ChatDefaults extends ModelChoice {
@@ -967,7 +969,7 @@ export function exportSessionURL(id: string, format: 'zip' | 'md', subagents = t
 }
 
 export async function exportSessionMarkdown(id: string): Promise<string> {
-  const res = await fetch(exportSessionURL(id, 'md'), { credentials: 'same-origin' })
+  const res = await requestRaw(exportSessionURL(id, 'md'))
   if (!res.ok) {
     throw new Error(`Export failed (${res.status})`)
   }
@@ -1822,12 +1824,21 @@ export interface WorkspaceList {
   truncated: boolean
 }
 
-export function listWorkspaceFiles(id: string, path = '', hidden = false): Promise<WorkspaceList> {
+export function listWorkspaceFiles(id: string, path = '', hidden = false, signal?: AbortSignal): Promise<WorkspaceList> {
   const qs = new URLSearchParams()
   if (path) qs.set('path', path)
   if (hidden) qs.set('hidden', '1')
   const suffix = qs.toString()
-  return request<WorkspaceList>(`/api/sessions/${encodeURIComponent(id)}/files${suffix ? '?' + suffix : ''}`)
+  return request<WorkspaceList>(`/api/sessions/${encodeURIComponent(id)}/files${suffix ? '?' + suffix : ''}`, { signal })
+}
+
+export interface OfficeCapabilities {
+  available: boolean
+  version?: string
+}
+
+export function getOfficeCapabilities(signal?: AbortSignal): Promise<OfficeCapabilities> {
+  return request<OfficeCapabilities>('/api/office/capabilities', { signal })
 }
 
 export interface TrajectoryUsage {
@@ -1882,10 +1893,10 @@ export interface TrajectoryPage {
   lastSeq: number
 }
 
-export function getTrajectory(id: string, before?: number, limit = 5): Promise<TrajectoryPage> {
+export function getTrajectory(id: string, before?: number, limit = 5, signal?: AbortSignal): Promise<TrajectoryPage> {
   const qs = new URLSearchParams({ limit: String(limit) })
   if (before && before > 0) qs.set('before', String(before))
-  return request<TrajectoryPage>(`/api/sessions/${encodeURIComponent(id)}/trajectory?${qs}`)
+  return request<TrajectoryPage>(`/api/sessions/${encodeURIComponent(id)}/trajectory?${qs}`, { signal })
 }
 
 export type FeedbackRating = '' | 'up' | 'down'
@@ -1910,8 +1921,8 @@ export function getFeedback(id: string): Promise<FeedbackBundle> {
 
 export function putMessageFeedback(id: string, itemId: string, rating: 'up' | 'down', note = ''): Promise<FeedbackEntry> {
   return request<FeedbackEntry>(`/api/sessions/${encodeURIComponent(id)}/feedback/messages/${encodeURIComponent(itemId)}`, {
+    ...json({ rating, note }),
     method: 'PUT',
-    body: JSON.stringify({ rating, note }),
   })
 }
 
@@ -1923,8 +1934,8 @@ export function deleteMessageFeedback(id: string, itemId: string): Promise<void>
 
 export function putSessionFeedback(id: string, rating: FeedbackRating, note = ''): Promise<FeedbackEntry> {
   return request<FeedbackEntry>(`/api/sessions/${encodeURIComponent(id)}/feedback`, {
+    ...json({ rating, note }),
     method: 'PUT',
-    body: JSON.stringify({ rating, note }),
   })
 }
 
@@ -1964,8 +1975,8 @@ export function getNativeModelSettings(sessionId?: string, signal?: AbortSignal)
 
 export function saveNativeModelProfile(profile: NativeModelProfile): Promise<NativeModelProfile> {
   return request<NativeModelProfile>(`/api/settings/native/profiles/${encodeURIComponent(profile.id)}`, {
+    ...json(profile),
     method: 'PUT',
-    body: JSON.stringify(profile),
   })
 }
 
@@ -1976,16 +1987,13 @@ export function deleteNativeModelProfile(id: string): Promise<void> {
 export function saveNativeModelDefault(scope: 'personal' | 'project', def: NativeModelDefault, sessionId?: string): Promise<NativeModelDefault> {
   const qs = sessionId ? `?${new URLSearchParams({ session: sessionId })}` : ''
   return request<NativeModelDefault>(`/api/settings/native/defaults/${scope}${qs}`, {
+    ...json(def),
     method: 'PUT',
-    body: JSON.stringify(def),
   })
 }
 
-export function applyNativeSessionProfile(sessionId: string, body: { profileId?: string; model?: string; effort?: string }): Promise<Session> {
-  return request<Session>(`/api/sessions/${encodeURIComponent(sessionId)}/profile`, {
-    method: 'POST',
-    body: JSON.stringify(body),
-  })
+export function applyNativeSessionProfile(sessionId: string, body: { profileId?: string; model?: string; effort?: string; stepLimit?: number }): Promise<Session> {
+  return request<Session>(`/api/sessions/${encodeURIComponent(sessionId)}/profile`, json(body))
 }
 
 export interface NativeCredentialState {
@@ -2007,8 +2015,8 @@ export function getNativeCredentials(signal?: AbortSignal): Promise<NativeCreden
 
 export function saveOpenRouterCredential(key: string): Promise<NativeCredentialState> {
   return request<NativeCredentialState>('/api/settings/native/credentials/openrouter', {
+    ...json({ key }),
     method: 'PUT',
-    body: JSON.stringify({ key }),
   })
 }
 

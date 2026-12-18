@@ -84,3 +84,20 @@ func TestPersistentShellStateExitTimeoutAndToggle(t *testing.T) {
 		t.Fatalf("one-shot fallback failed: %q %v", outOneShot, err)
 	}
 }
+
+func TestPersistentShellOutputWithoutTrailingNewline(t *testing.T) {
+	dir := t.TempDir()
+	tools := &Tools{
+		Cwd:                dir,
+		UsePersistentShell: func(context.Context) (bool, error) { return true, nil },
+	}
+	defer func() { _ = tools.Close() }()
+
+	out, err := tools.Execute(context.Background(), bashCall("printf 'hello-no-nl'", 5))
+	if err != nil {
+		t.Fatalf("printf without newline failed: %v (out=%q)", err, out)
+	}
+	if out != "hello-no-nl" {
+		t.Fatalf("out = %q, want %q", out, "hello-no-nl")
+	}
+}

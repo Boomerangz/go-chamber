@@ -125,12 +125,15 @@ func (t *Tools) runPersistentShell(ctx context.Context, command string, seconds 
 			}
 			stripped := strings.TrimSuffix(item.text, "\n")
 			if !started {
-				if stripped == startMarker {
+				if stripped == startMarker || strings.HasSuffix(stripped, startMarker) {
 					started = true
 				}
 				continue
 			}
-			if rest, ok := strings.CutPrefix(stripped, endPrefix); ok && strings.HasSuffix(rest, "\x1e") {
+			if prefix, rest, ok := strings.Cut(stripped, endPrefix); ok && strings.HasSuffix(rest, "\x1e") {
+				if prefix != "" {
+					_, _ = output.Write([]byte(prefix))
+				}
 				codeStr := strings.TrimSuffix(rest, "\x1e")
 				code, convErr := strconv.Atoi(codeStr)
 				if convErr != nil {

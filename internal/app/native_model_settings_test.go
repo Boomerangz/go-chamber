@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/igorzygin/go-chamber/internal/domain"
@@ -131,5 +132,39 @@ func TestNativeRuntimeClearsStaleReplayAndRetriesOnce(t *testing.T) {
 	}
 	if len(rt.cfg.Conversation.Messages[0].Replay.Data) != 0 {
 		t.Fatalf("expected Replay to be cleared on conversation message")
+	}
+}
+
+type noopTools struct{}
+
+func (noopTools) Definitions() []domain.ModelTool {
+	return []domain.ModelTool{{Name: "session_send_message"}}
+}
+func (noopTools) NeedsApproval(domain.ModelToolCall) bool { return false }
+func (noopTools) Execute(context.Context, domain.ModelToolCall) (string, error) {
+	return "ok", nil
+}
+
+func TestAutoReviewBlocksSessionSendMessage(t *testing.T) {
+	rt := NewNativeRuntime(NativeRuntimeConfig{
+		Tools: noopTools{},
+	})
+	_, err := rt.executeTurnTool(context.Background(), "t1", domain.ModelToolCall{
+		ID: "c1", Name: "session_send_message", Arguments: []byte(`{"session_id":"s2","message":"hi"}`),
+	}, nativeTurnOptions{autoReview: true, reviewReadOnly: false})
+	if err == nil || !strings.Contains(err.Error(), "auto-review") {
+		t.Fatalf("expected auto-review block for session_send_message, got err=%v", err)
+	}
+}
+
+func TestSessionSnapshotEqualChecksStepLimit(t *testing.T) {
+	a := domain.SessionSnapshot{ID: "s1", StepLimit: 10}
+	b := domain.SessionSnapshot{ID: "s1", StepLimit: 20}
+	if a.Equal(b) {
+		t.Fatalf("expected snapshots with different StepLimit not to be Equal")
+	}
+	b.StepLimit = 10
+	if !a.Equal(b) {
+		t.Fatalf("expected identical snapshots to be Equal")
 	}
 }

@@ -9,6 +9,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/igorzygin/go-chamber/internal/adapters/fsys"
+	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
 func TestExecuteUnknownSubcommandAndHelp(t *testing.T) {
@@ -128,4 +132,77 @@ func TestExecuteACPAndRPCPureStdout(t *testing.T) {
 func jsonString(s string) string {
 	b, _ := json.Marshal(s)
 	return string(b)
+}
+
+type stubPTY struct {
+	closed chan struct{}
+}
+
+func (p *stubPTY) Read(b []byte) (int, error) {
+	<-p.closed
+	return 0, io.EOF
+}
+func (p *stubPTY) Write(b []byte) (int, error) { return len(b), nil }
+func (p *stubPTY) Resize(uint16, uint16) error { return nil }
+func (p *stubPTY) Wait() (int, error) {
+	<-p.closed
+	return 0, nil
+}
+func (p *stubPTY) Close() error {
+	select {
+	case <-p.closed:
+	default:
+		close(p.closed)
+	}
+	return nil
+}
+
+type stubPTYFactory struct{}
+
+func (stubPTYFactory) Start(app.PTYSpec) (app.PTY, error) {
+	return &stubPTY{closed: make(chan struct{})}, nil
+}
+
+func TestBuildCoreWiresTerminalsIntoManager(t *testing.T) {
+	ctx := context.Background()
+	dataDir := t.TempDir()
+	workDir := t.TempDir()
+	c, err := buildCore(ctx, runtimeOptions{DataDir: dataDir, NoClaude: true, NoOpenCode: true}, func(dataDir, home string, sessions app.SessionRepo) *app.Terminals {
+		return app.NewTerminals(app.TerminalsConfig{
+			PTYs:     stubPTYFactory{},
+			Sessions: sessions,
+			Home:     home,
+			Folders:  fsys.Reader{},
+		})
+	}, io.Discard)
+	if err != nil {
+		t.Fatalf("buildCore: %v", err)
+	}
+	defer func() { _ = c.Close() }()
+	if c.Terminals == nil {
+		t.Fatalf("expected c.Terminals != nil")
+	}
+	// Seed a session directly in store so we don't need live model credentials.
+	sess, err := domain.NewSession("s1", domain.AgentNative, workDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Store.Sessions().Save(ctx, sess.Snapshot()); err != nil {
+		t.Fatal(err)
+	}
+	term, err := c.Terminals.Open(ctx, app.OpenTerminal{SessionID: sess.ID(), Cols: 80, Rows: 24})
+	if err != nil {
+		t.Fatalf("Terminals.Open: %v", err)
+	}
+	if term.SessionID != sess.ID() {
+		t.Fatalf("term.SessionID = %q, want %q", term.SessionID, sess.ID())
+	}
+	// Deleting the session via Manager must unbind the terminal.
+	if err := c.Manager.DeleteSession(ctx, sess.ID()); err != nil {
+		t.Fatalf("DeleteSession: %v", err)
+	}
+	list := c.Terminals.List()
+	if len(list) != 1 || list[0].SessionID != "" {
+		t.Fatalf("expected terminal to be unbound after DeleteSession, got %+v", list)
+	}
 }

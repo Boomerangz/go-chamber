@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, FileText, Folder, RefreshCw } from 'lucide-react'
 import { icon } from '../icon'
 import { listWorkspaceFiles, type WorkspaceEntry } from '../../lib/api'
@@ -21,9 +21,22 @@ export default function FilesPanel({ sessionId, cwd }: Props) {
   const [query, setQuery] = useState('')
   const [matches, setMatches] = useState<FileMatch[]>([])
   const [selectedFile, setSelectedFile] = useState<string | null>(null)
+  const genRef = useRef(0)
+  const controllersRef = useRef<Map<string, AbortController>>(new Map())
+
+  const abortAll = useCallback(() => {
+    for (const c of controllersRef.current.values()) {
+      c.abort()
+    }
+    controllersRef.current.clear()
+  }, [])
 
   const loadDir = useCallback(
     async (rel: string) => {
+      const gen = genRef.current
+      controllersRef.current.get(rel)?.abort()
+      const controller = new AbortController()
+      controllersRef.current.set(rel, controller)
       setLoading((prev) => ({ ...prev, [rel]: true }))
       setErrors((prev) => {
         const next = { ...prev }
@@ -31,24 +44,45 @@ export default function FilesPanel({ sessionId, cwd }: Props) {
         return next
       })
       try {
-        const res = await listWorkspaceFiles(sessionId, rel, hidden)
+        const res = await listWorkspaceFiles(sessionId, rel, hidden, controller.signal)
+        if (controller.signal.aborted || genRef.current !== gen) return
         setExpanded((prev) => ({ ...prev, [rel]: res.entries }))
         setTruncatedDirs((prev) => ({ ...prev, [rel]: res.truncated }))
       } catch (err) {
+        if (controller.signal.aborted || genRef.current !== gen) return
         setErrors((prev) => ({ ...prev, [rel]: err instanceof Error ? err.message : 'Failed to list directory' }))
       } finally {
-        setLoading((prev) => ({ ...prev, [rel]: false }))
+        if (controllersRef.current.get(rel) === controller) {
+          controllersRef.current.delete(rel)
+        }
+        if (genRef.current === gen) {
+          setLoading((prev) => ({ ...prev, [rel]: false }))
+        }
       }
     },
     [sessionId, hidden],
   )
 
   useEffect(() => {
+    setSelectedFile(null)
+    setQuery('')
+    setMatches([])
+  }, [sessionId])
+
+  useEffect(() => {
+    genRef.current += 1
+    abortAll()
     setExpanded({})
+    setTruncatedDirs({})
     setOpenDirs({ '': true })
     setErrors({})
+    setLoading({})
     void loadDir('')
-  }, [loadDir])
+    return () => {
+      genRef.current += 1
+      abortAll()
+    }
+  }, [loadDir, abortAll])
 
   useEffect(() => {
     const q = query.trim()

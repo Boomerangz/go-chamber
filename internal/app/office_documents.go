@@ -38,9 +38,15 @@ type OfficeCache interface {
 	SaveArtifact(session domain.SessionID, baseName, ext string, data []byte) (string, error)
 }
 
+type OfficeTextExtractor interface {
+	Supports(ext string) bool
+	Extract(data []byte, ext string, maxBytes int) (string, error)
+}
+
 type OfficeDocuments struct {
 	engine OfficeEngine
 	cache  OfficeCache
+	text   OfficeTextExtractor
 
 	mu       sync.Mutex
 	inflight map[string]*inflightRender
@@ -60,6 +66,22 @@ func NewOfficeDocuments(engine OfficeEngine, cache OfficeCache) *OfficeDocuments
 		cache:    cache,
 		inflight: make(map[string]*inflightRender),
 	}
+}
+
+func (o *OfficeDocuments) WithTextExtractor(ext OfficeTextExtractor) *OfficeDocuments {
+	o.text = ext
+	return o
+}
+
+func (o *OfficeDocuments) SupportsText(ext string) bool {
+	return o != nil && o.text != nil && o.text.Supports(ext)
+}
+
+func (o *OfficeDocuments) ExtractText(data []byte, ext string, maxBytes int) (string, error) {
+	if o == nil || o.text == nil {
+		return "", ErrOfficeUnavailable
+	}
+	return o.text.Extract(data, ext, maxBytes)
 }
 
 func (o *OfficeDocuments) Available() bool {

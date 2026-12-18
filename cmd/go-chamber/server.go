@@ -57,17 +57,20 @@ func serve(ctx context.Context, args []string, out io.Writer) error {
 	if err := os.MkdirAll(absData, 0o700); err != nil {
 		return err
 	}
-	home, _ := os.UserHomeDir()
 	var screens app.TerminalScreenFactory
 	if *terminalV2 {
 		screens = terminalscreen.Factory{}
 	}
-	// Terminals need Store, which is opened by buildCore; open a lightweight
-	// Store handle or attach terminals after buildCore? buildCore opens Store
-	// and takes terminals; we can construct terminals after buildCore if we
-	// pass nil and set it, or open store in buildCore. Actually, terminals only
-	// needs store.Sessions(), so let's build core first and wire terminals!
-	c, err := buildCore(ctx, opts, nil, os.Stderr)
+	c, err := buildCore(ctx, opts, func(dataDir, home string, sessions app.SessionRepo) *app.Terminals {
+		return app.NewTerminals(app.TerminalsConfig{
+			Screens:  screens,
+			PTYs:     shellFactory(*useTmux, dataDir),
+			Sessions: sessions,
+			Home:     home,
+			Folders:  fsys.Reader{},
+			Shell:    os.Getenv("SHELL"),
+		})
+	}, os.Stderr)
 	if err != nil {
 		return err
 	}
@@ -79,15 +82,7 @@ func serve(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 
-	terminals := app.NewTerminals(app.TerminalsConfig{
-		Screens:  screens,
-		PTYs:     shellFactory(*useTmux, c.DataDir),
-		Sessions: c.Store.Sessions(),
-		Home:     home,
-		Folders:  fsys.Reader{},
-		Shell:    os.Getenv("SHELL"),
-	})
-	c.Terminals = terminals
+	terminals := c.Terminals
 	if err := terminals.Restore(); err != nil {
 		_, _ = fmt.Fprintln(os.Stderr, "restore terminals:", err)
 	}

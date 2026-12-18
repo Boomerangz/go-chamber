@@ -97,3 +97,52 @@ func TestTrajectoryProjectionAndPagination(t *testing.T) {
 		t.Fatalf("unexpected durationMs: %+v", page2.Turns[0].Records[0].DurationMs)
 	}
 }
+
+func TestTrajectoryCoalescesDeltasAndPreservesUsageContext(t *testing.T) {
+	t0 := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	var evs []domain.Event
+	seq := domain.Seq(1)
+	evs = append(evs, domain.Event{Seq: seq, SessionID: "s1", Type: domain.EventTurnStarted, At: t0})
+	seq++
+	evs = append(evs, domain.Event{Seq: seq, SessionID: "s1", Type: domain.EventItemUpdated, At: t0.Add(10 * time.Millisecond), Item: &domain.Item{
+		ID: "a1", Kind: domain.ItemAssistantMessage, Status: domain.ItemStreaming,
+	}})
+	seq++
+	for i := 0; i < 4500; i++ {
+		evs = append(evs, domain.Event{Seq: seq, SessionID: "s1", Type: domain.EventTextDelta, At: t0.Add(time.Duration(20+i) * time.Millisecond), Delta: &domain.Delta{ItemID: "a1", Text: "x"}})
+		seq++
+	}
+	evs = append(evs, domain.Event{Seq: seq, SessionID: "s1", Type: domain.EventUsage, At: t0.Add(5 * time.Second), Usage: &domain.Usage{
+		InputTokens: 10, OutputTokens: 5, TotalTokens: 15, Context: &domain.NativeContext{Used: 15, Window: 1000},
+	}})
+	seq++
+	evs = append(evs, domain.Event{Seq: seq, SessionID: "s1", Type: domain.EventUsage, At: t0.Add(6 * time.Second), Usage: &domain.Usage{
+		InputTokens: 200, OutputTokens: 80, TotalTokens: 280, Context: &domain.NativeContext{Used: 280, Window: 1000},
+	}})
+	seq++
+	evs = append(evs, domain.Event{Seq: seq, SessionID: "s1", Type: domain.EventTurnEnded, At: t0.Add(7 * time.Second), Result: &domain.TurnResult{
+		InputTokens: 200, OutputTokens: 80, CostUSD: 0.05,
+	}})
+
+	repo := &fakeTrajectoryRepo{
+		fakeExportRepos: fakeExportRepos{
+			sessions: map[domain.SessionID]domain.SessionSnapshot{"s1": {ID: "s1", Agent: domain.AgentNative}},
+			events:   map[domain.SessionID][]domain.Event{"s1": evs},
+		},
+	}
+	traj := NewTrajectory(repo, repo, repo)
+	page, err := traj.Get(context.Background(), "s1", 0, 5)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if len(page.Turns) != 1 || page.Turns[0].Truncated {
+		t.Fatalf("expected 1 non-truncated turn after delta coalescing, got %+v", page.Turns)
+	}
+	u := page.Turns[0].Usage
+	if u.InputTokens != 200 || u.Context == nil || u.Context.Used != 280 {
+		t.Fatalf("expected updated usage and preserved Context, got %+v", u)
+	}
+	if page.Turns[0].Records[0].TTFTMs == nil || *page.Turns[0].Records[0].TTFTMs != 10 {
+		t.Fatalf("expected TTFT from first delta (10ms), got %+v", page.Turns[0].Records[0].TTFTMs)
+	}
+}

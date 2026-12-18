@@ -157,3 +157,19 @@ func TestSessionExportZIPAndMarkdown(t *testing.T) {
 		t.Fatalf("expected missing.png in attachments-missing.txt, got %q", names["attachments-missing.txt"])
 	}
 }
+
+func TestSessionMarkdownRendersErrorPlanAndDiff(t *testing.T) {
+	snap := domain.SessionSnapshot{ID: "s1", Title: "Demo", Agent: domain.AgentNative}
+	events := []domain.Event{
+		{Seq: 1, SessionID: "s1", Type: domain.EventItemUpdated, Item: &domain.Item{ID: "u1", Kind: domain.ItemUserMessage, Text: "fix it"}},
+		{Seq: 2, SessionID: "s1", Type: domain.EventItemUpdated, Item: &domain.Item{ID: "p1", Kind: domain.ItemPlan, Text: "1. Edit main.go"}},
+		{Seq: 3, SessionID: "s1", Type: domain.EventItemUpdated, Item: &domain.Item{ID: "f1", Kind: domain.ItemFileChange, Path: "main.go", Diff: "+hello\n-world"}},
+		{Seq: 4, SessionID: "s1", Type: domain.EventItemUpdated, Item: &domain.Item{ID: "e1", Kind: domain.ItemError, Status: domain.ItemFailed, Text: "compile failed"}},
+	}
+	md := SessionMarkdown(snap, events)
+	for _, want := range []string{"<summary>Plan</summary>", "1. Edit main.go", "```diff\n+hello\n-world\n```", "> **Error**: compile failed"} {
+		if !strings.Contains(md, want) {
+			t.Fatalf("expected markdown to contain %q, got:\n%s", want, md)
+		}
+	}
+}

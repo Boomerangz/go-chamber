@@ -135,6 +135,11 @@ func (s *SessionMessages) takeToken(from domain.SessionID) (time.Duration, bool)
 	now := s.now()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	for id, bucket := range s.buckets {
+		if id != from && now.Sub(bucket.last) > 10*time.Minute {
+			delete(s.buckets, id)
+		}
+	}
 	b := s.buckets[from]
 	if b == nil {
 		b = &tokenBucket{tokens: sessionMsgBurst, last: now}

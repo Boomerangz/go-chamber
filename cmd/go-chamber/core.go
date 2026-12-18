@@ -68,7 +68,7 @@ type core struct {
 	Terminals             *app.Terminals
 }
 
-func buildCore(ctx context.Context, opts runtimeOptions, terminals *app.Terminals, errOut io.Writer) (*core, error) {
+func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(dataDir, home string, sessions app.SessionRepo) *app.Terminals, errOut io.Writer) (*core, error) {
 	if errOut == nil {
 		errOut = os.Stderr
 	}
@@ -101,6 +101,10 @@ func buildCore(ctx context.Context, opts runtimeOptions, terminals *app.Terminal
 		return nil, err
 	}
 	home, _ := os.UserHomeDir()
+	var terminals *app.Terminals
+	if makeTerminals != nil {
+		terminals = makeTerminals(dataDir, home, store.Sessions())
+	}
 	eventLog := store.Events()
 	events := hub.NewLogged(eventLog, func(err error) {
 		_, _ = fmt.Fprintln(errOut, "event log:", err)
@@ -321,7 +325,8 @@ func buildCore(ctx context.Context, opts runtimeOptions, terminals *app.Terminal
 	nativeFactory.SessionLastSeq = events
 	nativeFactory.SessionMessages = sessionMessages
 	workspaceBrowser := app.NewWorkspaceBrowser(store.Sessions(), fsys.WorkspaceBrowserFS{})
-	officeDocs := app.NewOfficeDocuments(office.NewSofficeEngine(""), fsys.OfficeStore{DataDir: dataDir})
+	officeDocs := app.NewOfficeDocuments(office.NewSofficeEngine(""), fsys.OfficeStore{DataDir: dataDir}).
+		WithTextExtractor(office.TextExtractor{})
 	nativeFactory.OfficeDocuments = officeDocs
 	trajectory := app.NewTrajectory(store.Sessions(), store.TrajectoryReader(), events)
 	feedback := app.NewFeedback(store.Sessions(), store.Feedback(), store, time.Now)

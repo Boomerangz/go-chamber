@@ -293,6 +293,7 @@ func (s *Server) handleSessionPrompt(ctx context.Context, params json.RawMessage
 	streamedDeltas := make(map[domain.ItemID]bool)
 	handledReqs := make(map[domain.RequestID]bool)
 	lastSeq := baseline
+	sawRunning := false
 
 	processEvent := func(ev domain.Event) (done bool, stopReason string) {
 		if ev.SessionID != sid || ev.Seq <= lastSeq {
@@ -300,6 +301,21 @@ func (s *Server) handleSessionPrompt(ctx context.Context, params json.RawMessage
 		}
 		lastSeq = ev.Seq
 		switch ev.Type {
+		case domain.EventTurnStarted:
+			sawRunning = true
+		case domain.EventSessionState:
+			if ev.Session != nil {
+				switch ev.Session.Status {
+				case domain.StatusRunning:
+					sawRunning = true
+				case domain.StatusInterrupted:
+					return true, "cancelled"
+				default:
+					if sawRunning {
+						return true, "end_turn"
+					}
+				}
+			}
 		case domain.EventRequestOpened:
 			if ev.Request != nil && !handledReqs[ev.Request.ID] {
 				handledReqs[ev.Request.ID] = true
@@ -317,14 +333,14 @@ func (s *Server) handleSessionPrompt(ctx context.Context, params json.RawMessage
 		return false, ""
 	}
 
-	for {
-		// Check buffered history in case turn completed before we entered select.
-		for _, ev := range s.events.History(sid, lastSeq) {
-			if done, reason := processEvent(ev); done {
-				return map[string]any{"stopReason": reason}, nil
-			}
+	// Catch up once in case the turn emitted events or finished before entering select.
+	for _, ev := range s.events.History(sid, lastSeq) {
+		if done, reason := processEvent(ev); done {
+			return map[string]any{"stopReason": reason}, nil
 		}
+	}
 
+	for {
 		select {
 		case <-pctx.Done():
 			cctx, ccancel := context.WithTimeout(context.Background(), 2*time.Second)

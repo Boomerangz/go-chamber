@@ -183,7 +183,7 @@ type ToolRegistry struct {
 
 var presetSetName = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
 
-var standardToolGroups = []string{"files", "shell", "plan", "interaction", "agents", "knowledge", "mcp", "skills", "web", "todo", "goals", "schedule", "jobs"}
+var standardToolGroups = []string{"files", "shell", "plan", "interaction", "agents", "knowledge", "mcp", "skills", "web", "todo", "goals", "schedule", "jobs", "sessions"}
 
 var builtinToolInfos = []ToolInfo{
 	{Name: "read", Group: "files"},
@@ -194,6 +194,8 @@ var builtinToolInfos = []ToolInfo{
 	{Name: "ls", Group: "files"},
 	{Name: "find", Group: "files"},
 	{Name: "grep", Group: "files"},
+	{Name: "document_convert", Group: "files"},
+	{Name: "document_recalculate", Group: "files"},
 	{Name: "bash", Group: "shell"},
 	{Name: "update_plan", Group: "plan"},
 	{Name: "ask_user", Group: "interaction"},
@@ -217,13 +219,16 @@ var builtinToolInfos = []ToolInfo{
 	{Name: "job_output", Group: "jobs"},
 	{Name: "job_list", Group: "jobs"},
 	{Name: "job_kill", Group: "jobs"},
+	{Name: "session_search", Group: "sessions"},
+	{Name: "session_read", Group: "sessions"},
+	{Name: "session_send_message", Group: "sessions"},
 }
 
 func NewToolRegistry() *ToolRegistry {
 	r := &ToolRegistry{provider: map[string]bool{}, sets: map[string]ToolSet{}}
 	for _, set := range []ToolSet{
 		{Name: "default", Description: "All standard Native tools", Groups: append([]string(nil), standardToolGroups...)},
-		{Name: "read-only", Description: "Inspect files without changing them", Groups: []string{"plan", "interaction", "knowledge"}, Tools: []string{"read", "read_image", "ls", "find", "grep", "skill", "web_search", "web_fetch", "todo_write", "get_goal", "schedule_list", "schedule_view", "job_list", "job_output"}},
+		{Name: "read-only", Description: "Inspect files without changing them", Groups: []string{"plan", "interaction", "knowledge"}, Tools: []string{"read", "read_image", "ls", "find", "grep", "skill", "web_search", "web_fetch", "todo_write", "get_goal", "schedule_list", "schedule_view", "job_list", "job_output", "session_search", "session_read"}},
 		{Name: "coding", Description: "Edit files and run shell commands", Groups: []string{"files", "shell", "plan", "interaction", "skills", "todo", "jobs"}},
 		{Name: "orchestration", Description: "Delegate bounded tasks to subagents", Groups: []string{"agents", "todo", "jobs"}},
 		{Name: "knowledge", Description: "Read and update project knowledge", Groups: []string{"knowledge"}},
@@ -233,6 +238,7 @@ func NewToolRegistry() *ToolRegistry {
 		{Name: "goals", Description: "Inspect and manage the session goal", Groups: []string{"goals"}},
 		{Name: "schedule", Description: "Inspect and manage scheduled tasks", Groups: []string{"schedule"}},
 		{Name: "jobs", Description: "Inspect and control background jobs", Groups: []string{"jobs"}},
+		{Name: "sessions", Description: "Search, read, and message other sessions", Groups: []string{"sessions"}},
 		{Name: "mcp", Description: "Tools from configured MCP servers", Groups: []string{"mcp"}},
 	} {
 		if err := r.RegisterToolSet(set); err != nil {

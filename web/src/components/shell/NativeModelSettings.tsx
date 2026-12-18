@@ -141,6 +141,19 @@ export default function NativeModelSettings() {
               value={personal.effort ?? ''}
               onChange={(e) => setPersonal({ ...personal, effort: e.target.value })}
             />
+            <input
+              className="field field-sm"
+              type="number"
+              min={0}
+              max={1000}
+              placeholder="steps"
+              aria-label="Personal default step limit"
+              value={personal.stepLimit ?? ''}
+              onChange={(e) => {
+                const raw = e.target.value
+                setPersonal({ ...personal, stepLimit: raw === '' ? 0 : Math.max(0, Number(raw) || 0) })
+              }}
+            />
             <button
               type="button"
               className="btn btn-xs"
@@ -171,6 +184,19 @@ export default function NativeModelSettings() {
                   placeholder="effort"
                   value={projectDef.effort ?? ''}
                   onChange={(e) => setProjectDef({ ...projectDef, effort: e.target.value })}
+                />
+                <input
+                  className="field field-sm"
+                  type="number"
+                  min={0}
+                  max={1000}
+                  placeholder="steps"
+                  aria-label="Project default step limit"
+                  value={projectDef.stepLimit ?? ''}
+                  onChange={(e) => {
+                    const raw = e.target.value
+                    setProjectDef({ ...projectDef, stepLimit: raw === '' ? 0 : Math.max(0, Number(raw) || 0) })
+                  }}
                 />
                 <button
                   type="button"

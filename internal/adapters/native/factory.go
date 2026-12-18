@@ -201,7 +201,7 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 		}
 	}
 	conversation.Model = selected
-	if req.StepLimit > 0 {
+	if !req.Passive || req.StepLimit > 0 {
 		conversation.StepLimit = req.StepLimit
 	}
 	if !req.Passive {
@@ -345,27 +345,29 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 			return f.ProjectKnowledge.Pins(ctx, scope, req.SessionID)
 		}
 	}
-	if f.SessionSearch != nil || (f.SessionPages != nil && f.SessionLastSeq != nil) || f.SessionMessages != nil {
-		finalTools = &sessionTools{
-			base:     finalTools,
-			session:  req.SessionID,
-			search:   f.SessionSearch,
-			sessions: f.SessionReader,
-			pages:    f.SessionPages,
-			lastSeq:  f.SessionLastSeq,
-			messages: f.SessionMessages,
+	if !useRegistry {
+		if f.SessionSearch != nil || (f.SessionPages != nil && f.SessionLastSeq != nil) || f.SessionMessages != nil {
+			finalTools = &sessionTools{
+				base:     finalTools,
+				session:  req.SessionID,
+				search:   f.SessionSearch,
+				sessions: f.SessionReader,
+				pages:    f.SessionPages,
+				lastSeq:  f.SessionLastSeq,
+				messages: f.SessionMessages,
+			}
 		}
-	}
-	if f.OfficeDocuments != nil && f.OfficeDocuments.Available() {
-		roots := []string{req.Cwd}
-		if f.OfficeDir != "" {
-			roots = append(roots, filepath.Join(f.OfficeDir, string(req.SessionID)))
-		}
-		finalTools = &officeTools{
-			base:    finalTools,
-			session: req.SessionID,
-			roots:   roots,
-			office:  f.OfficeDocuments,
+		if f.OfficeDocuments != nil && f.OfficeDocuments.Available() {
+			roots := []string{req.Cwd}
+			if f.OfficeDir != "" {
+				roots = append(roots, filepath.Join(f.OfficeDir, string(req.SessionID)))
+			}
+			finalTools = &officeTools{
+				base:    finalTools,
+				session: req.SessionID,
+				roots:   roots,
+				office:  f.OfficeDocuments,
+			}
 		}
 	}
 	pending := conversation.PendingPrompt

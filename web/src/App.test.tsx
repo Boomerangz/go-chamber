@@ -26,6 +26,9 @@ vi.mock('./lib/api', () => ({
   interrupt: vi.fn(),
   respondRequest: vi.fn(),
   fetchHistoryPage: vi.fn(async (id: string, _before: number, signal?: AbortSignal) => ({ events: await api.fetchEvents(id, 0, signal), before: 0, hasMore: false, lastSeq: 0 })), fetchEvents: vi.fn(),
+  exportSessionURL: vi.fn((id: string, format: string) => `/api/sessions/${encodeURIComponent(id)}/export?format=${format}`),
+  exportSessionMarkdown: vi.fn(async () => ''),
+  getFeedback: vi.fn(async () => ({ session: null, messages: {} })),
   UNAUTHORIZED_EVENT: 'gc:unauthorized',
 }))
 

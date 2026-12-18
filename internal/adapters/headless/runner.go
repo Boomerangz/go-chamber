@@ -49,6 +49,8 @@ type Options struct {
 	Cwd            string
 	Model          string
 	Effort         string
+	Preset         string
+	StepLimit      int
 	PermissionMode string
 	Prompt         string
 	Output         string // text | json | stream
@@ -110,7 +112,17 @@ func Run(ctx context.Context, sessions Sessions, events Events, opts Options, st
 			_, _ = fmt.Fprintln(stderr, "go-chamber: -agent is required when creating a new session")
 			return ExitInvalidArgs
 		}
-		snap, err = sessions.CreateSession(ctx, opts.Agent, opts.Cwd)
+		if opts.Preset != "" {
+			if withPreset, ok := sessions.(interface {
+				CreateSessionWithPreset(context.Context, domain.AgentKind, string, string) (domain.SessionSnapshot, error)
+			}); ok {
+				snap, err = withPreset.CreateSessionWithPreset(ctx, opts.Agent, opts.Cwd, opts.Preset)
+			} else {
+				snap, err = sessions.CreateSession(ctx, opts.Agent, opts.Cwd)
+			}
+		} else {
+			snap, err = sessions.CreateSession(ctx, opts.Agent, opts.Cwd)
+		}
 		if err != nil {
 			_, _ = fmt.Fprintf(stderr, "go-chamber: %v\n", err)
 			return exitForError(err)
@@ -122,6 +134,17 @@ func Run(ctx context.Context, sessions Sessions, events Events, opts Options, st
 		if err != nil {
 			_, _ = fmt.Fprintf(stderr, "go-chamber: %v\n", err)
 			return exitForError(err)
+		}
+	}
+	if opts.StepLimit > 0 {
+		if setter, ok := sessions.(interface {
+			SetStepLimit(context.Context, domain.SessionID, int) (domain.SessionSnapshot, error)
+		}); ok {
+			snap, err = setter.SetStepLimit(ctx, snap.ID, opts.StepLimit)
+			if err != nil {
+				_, _ = fmt.Fprintf(stderr, "go-chamber: %v\n", err)
+				return exitForError(err)
+			}
 		}
 	}
 	if opts.PermissionMode != "" {

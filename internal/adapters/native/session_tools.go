@@ -77,8 +77,10 @@ func (t *sessionTools) Definitions() []domain.ModelTool {
 
 func (t *sessionTools) NeedsApproval(call domain.ModelToolCall) bool {
 	switch call.Name {
-	case "session_search", "session_read", "session_send_message":
+	case "session_search", "session_read":
 		return false
+	case "session_send_message":
+		return true
 	}
 	if t.base == nil {
 		return true

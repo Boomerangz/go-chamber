@@ -22,13 +22,16 @@ func runHeadlessCommand(ctx context.Context, args []string, stdin io.Reader, std
 	opts := defaultRuntimeOptions()
 	registerRuntimeFlags(fl, &opts)
 
-	var agentStr, cwd, sessionID, model, effort, permMode, output, reqPolicy string
+	var agentStr, cwd, sessionID, model, effort, preset, permMode, output, reqPolicy string
+	var stepLimit int
 	var timeout time.Duration
 	fl.StringVar(&agentStr, "agent", "", "agent kind (claude, codex, opencode, native)")
 	fl.StringVar(&cwd, "cwd", "", "working directory for a new session")
 	fl.StringVar(&sessionID, "session", "", "resume an existing session ID")
 	fl.StringVar(&model, "model", "", "model override")
 	fl.StringVar(&effort, "effort", "", "reasoning effort override")
+	fl.StringVar(&preset, "preset", "", "agent preset ID")
+	fl.IntVar(&stepLimit, "step-limit", 0, "native turn step limit override")
 	fl.StringVar(&permMode, "permission-mode", "", "permission mode override")
 	fl.StringVar(&output, "output", "text", "output format: text, json, or stream")
 	fl.StringVar(&reqPolicy, "request-policy", "fail", "permission/question policy: fail or deny")
@@ -100,6 +103,8 @@ func runHeadlessCommand(ctx context.Context, args []string, stdin io.Reader, std
 		Cwd:            cwd,
 		Model:          model,
 		Effort:         effort,
+		Preset:         preset,
+		StepLimit:      stepLimit,
 		PermissionMode: permMode,
 		Prompt:         prompt,
 		Output:         output,

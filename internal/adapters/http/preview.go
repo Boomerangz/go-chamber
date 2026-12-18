@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strconv"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/office"
 	"github.com/igorzygin/go-chamber/internal/app"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
@@ -58,20 +57,20 @@ func (s *server) previewWorkspaceFile(w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = rc.Close() }()
 
 	if as == "text" {
-		if kind != "office" || !office.Supports(filepath.Ext(rel)) {
+		if kind != "office" || s.cfg.Office == nil || !s.cfg.Office.SupportsText(filepath.Ext(rel)) {
 			writeJSON(w, http.StatusUnsupportedMediaType, map[string]string{"error": "text fallback is only supported for OOXML/ODF office files"})
 			return
 		}
-		if size > office.MaxDocumentBytes {
+		if size > app.MaxOfficeInputBytes {
 			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "office document exceeds 10 MiB limit"})
 			return
 		}
-		data, rerr := io.ReadAll(io.LimitReader(rc, office.MaxDocumentBytes+1))
+		data, rerr := io.ReadAll(io.LimitReader(rc, app.MaxOfficeInputBytes+1))
 		if rerr != nil {
 			s.fail(w, rerr)
 			return
 		}
-		text, err := office.Extract(data, filepath.Ext(rel), 512<<10)
+		text, err := s.cfg.Office.ExtractText(data, filepath.Ext(rel), 512<<10)
 		if err != nil {
 			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
 			return

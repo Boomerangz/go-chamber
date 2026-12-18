@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -107,7 +108,7 @@ func (e *SofficeEngine) Render(ctx context.Context, input []byte, inExt, outForm
 		"--nolockcheck",
 		"--nodefault",
 		"--nofirststartwizard",
-		"-env:UserInstallation=file://"+profileDir,
+		"-env:UserInstallation="+(&url.URL{Scheme: "file", Path: filepath.ToSlash(profileDir)}).String(),
 		"--convert-to", outFormat,
 		"--outdir", outDir,
 		inPath,
@@ -145,4 +146,12 @@ func (e *SofficeEngine) Render(ctx context.Context, input []byte, inExt, outForm
 		return nil, fmt.Errorf("%w: invalid PDF output", app.ErrOfficeFailed)
 	}
 	return data, nil
+}
+
+// TextExtractor adapts package-level OOXML/ODF text extraction to app.OfficeTextExtractor.
+type TextExtractor struct{}
+
+func (TextExtractor) Supports(ext string) bool { return Supports(ext) }
+func (TextExtractor) Extract(data []byte, ext string, maxBytes int) (string, error) {
+	return Extract(data, ext, maxBytes)
 }

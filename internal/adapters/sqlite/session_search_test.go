@@ -2,8 +2,10 @@ package sqlite
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/igorzygin/go-chamber/internal/app"
 	"github.com/igorzygin/go-chamber/internal/domain"
@@ -85,5 +87,44 @@ func TestSQLiteSessionSearchKindsFiltersAndReadEvents(t *testing.T) {
 	page2, err := store.LogPages().ReadEvents(ctx, "s1", 2, 2)
 	if err != nil || len(page2) != 1 || page2[0].Seq != 3 {
 		t.Fatalf("ReadEvents page2 = %+v, err=%v", page2, err)
+	}
+}
+
+func TestSessionSearchIndexesFailedItemsAndValidUTF8Cap(t *testing.T) {
+	store := openTest(t)
+	ctx := context.Background()
+
+	s1, _ := domain.NewSession("s1", domain.AgentNative, "/work/app_100%")
+	if err := store.Sessions().Save(ctx, s1.Snapshot()); err != nil {
+		t.Fatal(err)
+	}
+	s2, _ := domain.NewSession("s2", domain.AgentNative, "/work/appX100Y/sub")
+	if err := store.Sessions().Save(ctx, s2.Snapshot()); err != nil {
+		t.Fatal(err)
+	}
+	evLog := store.Events()
+	if err := evLog.Append(ctx, domain.Event{
+		SessionID: "s1", Seq: 1, Type: domain.EventItemUpdated,
+		Item: &domain.Item{ID: "e1", Kind: domain.ItemError, Status: domain.ItemFailed, Text: "fatalcrashboom"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := evLog.Append(ctx, domain.Event{
+		SessionID: "s2", Seq: 1, Type: domain.EventItemUpdated,
+		Item: &domain.Item{ID: "e2", Kind: domain.ItemCommand, Status: domain.ItemFailed, Name: "bash", Text: "fatalcrashboom"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	hits, err := store.SessionSearch().SearchSessions(ctx, app.SearchRequest{Query: "fatalcrashboom", Cwd: "/work/app_100%"})
+	if err != nil || len(hits) != 1 || hits[0].SessionID != "s1" {
+		t.Fatalf("expected only s1 matched with escaped LIKE and ItemFailed, got %+v err=%v", hits, err)
+	}
+
+	// Ensure capHeadTailBytes never produces invalid UTF-8.
+	cyr := strings.Repeat("Приветмир", 100)
+	capped := capHeadTailBytes(cyr, 21)
+	if !utf8.ValidString(capped) {
+		t.Fatalf("capHeadTailBytes produced invalid UTF-8: %q", capped)
 	}
 }

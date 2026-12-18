@@ -3,6 +3,7 @@ package native
 import (
 	"context"
 	"errors"
+	"path/filepath"
 
 	"github.com/igorzygin/go-chamber/internal/app"
 	"github.com/igorzygin/go-chamber/internal/domain"
@@ -14,6 +15,15 @@ var (
 		"send_agent": "agents", "stop_agent": "agents",
 	}
 	knowledgeToolGroups = map[string]string{projectKnowledgeTool: "knowledge"}
+	sessionToolGroups   = map[string]string{
+		"session_search":       "sessions",
+		"session_read":         "sessions",
+		"session_send_message": "sessions",
+	}
+	officeToolGroups = map[string]string{
+		"document_convert":     "files",
+		"document_recalculate": "files",
+	}
 )
 
 type emptyBinding struct{}
@@ -71,8 +81,56 @@ func (p KnowledgeProvider) Build(_ context.Context, build app.ToolBuild) (app.To
 	return app.LegacyBinding(tools, knowledgeToolGroups, nil), nil
 }
 
-// RegisterProviders registers knowledge then agents so tool order matches
-// the legacy wrapping order (workspace, MCP, knowledge, agents).
+// SessionsProvider supplies cross-session search, read, and messaging tools.
+type SessionsProvider struct {
+	Factory *Factory
+}
+
+func (SessionsProvider) Name() string { return "sessions" }
+
+func (p SessionsProvider) Build(_ context.Context, build app.ToolBuild) (app.ToolBinding, error) {
+	if p.Factory == nil || (p.Factory.SessionSearch == nil && (p.Factory.SessionPages == nil || p.Factory.SessionLastSeq == nil) && p.Factory.SessionMessages == nil) {
+		return emptyBinding{}, nil
+	}
+	tools := &sessionTools{
+		base:     noBaseTools{},
+		session:  build.Request.SessionID,
+		search:   p.Factory.SessionSearch,
+		sessions: p.Factory.SessionReader,
+		pages:    p.Factory.SessionPages,
+		lastSeq:  p.Factory.SessionLastSeq,
+		messages: p.Factory.SessionMessages,
+	}
+	return app.LegacyBinding(tools, sessionToolGroups, nil), nil
+}
+
+// OfficeProvider supplies LibreOffice document conversion/recalculation tools.
+type OfficeProvider struct {
+	Factory *Factory
+}
+
+func (OfficeProvider) Name() string { return "office" }
+
+func (p OfficeProvider) Build(_ context.Context, build app.ToolBuild) (app.ToolBinding, error) {
+	if p.Factory == nil || p.Factory.OfficeDocuments == nil || !p.Factory.OfficeDocuments.Available() {
+		return emptyBinding{}, nil
+	}
+	roots := []string{build.Request.Cwd}
+	if p.Factory.OfficeDir != "" {
+		roots = append(roots, filepath.Join(p.Factory.OfficeDir, string(build.Request.SessionID)))
+	}
+	tools := &officeTools{
+		base:    noBaseTools{},
+		session: build.Request.SessionID,
+		roots:   roots,
+		office:  p.Factory.OfficeDocuments,
+	}
+	return app.LegacyBinding(tools, officeToolGroups, nil), nil
+}
+
+// RegisterProviders registers knowledge, agents, sessions, and office providers
+// so tool order matches the legacy wrapping order and preserves registry
+// capabilities (image results, timeouts, preset filtering).
 func (f *Factory) RegisterProviders(registry *app.ToolRegistry) error {
 	if registry == nil {
 		return errors.New("tool registry is nil")
@@ -80,5 +138,11 @@ func (f *Factory) RegisterProviders(registry *app.ToolRegistry) error {
 	if err := registry.RegisterProvider(KnowledgeProvider{Factory: f}); err != nil {
 		return err
 	}
-	return registry.RegisterProvider(TasksProvider{Factory: f})
+	if err := registry.RegisterProvider(TasksProvider{Factory: f}); err != nil {
+		return err
+	}
+	if err := registry.RegisterProvider(SessionsProvider{Factory: f}); err != nil {
+		return err
+	}
+	return registry.RegisterProvider(OfficeProvider{Factory: f})
 }

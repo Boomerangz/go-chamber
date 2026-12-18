@@ -123,6 +123,20 @@ func (t *Trajectory) Get(ctx context.Context, sessionID domain.SessionID, before
 	}
 
 	var events []domain.Event
+	appendEvent := func(ev domain.Event) {
+		if ev.Type == domain.EventTextDelta && ev.Delta != nil && len(events) > 0 {
+			prev := &events[len(events)-1]
+			if prev.Type == domain.EventTextDelta && prev.Delta != nil && prev.Delta.ItemID == ev.Delta.ItemID {
+				if len(prev.Delta.Text) <= maxTrajectoryFieldByte {
+					merged := *prev.Delta
+					merged.Text += ev.Delta.Text
+					prev.Delta = &merged
+				}
+				return
+			}
+		}
+		events = append(events, ev)
+	}
 	if minStart > 0 {
 		after := minStart - 1
 		for {
@@ -137,7 +151,7 @@ func (t *Trajectory) Get(ctx context.Context, sessionID domain.SessionID, before
 				if before > 0 && ev.Seq >= before {
 					break
 				}
-				events = append(events, ev)
+				appendEvent(ev)
 				after = ev.Seq
 				if len(events) >= maxTrajectoryEvents {
 					break
@@ -286,10 +300,12 @@ func projectTrajectory(events []domain.Event) []TrajectoryTurn {
 					cur.Status = "failed"
 				}
 				if ev.Result.InputTokens > 0 || ev.Result.OutputTokens > 0 || ev.Result.CostUSD > 0 {
+					prevContext := cur.Usage.Context
 					cur.Usage = TrajectoryUsage{
 						InputTokens:  ev.Result.InputTokens,
 						OutputTokens: ev.Result.OutputTokens,
 						TotalTokens:  ev.Result.InputTokens + ev.Result.OutputTokens,
+						Context:      prevContext,
 						CostUSD:      ev.Result.CostUSD,
 						Source:       "turn.result",
 						Reported:     true,
@@ -300,16 +316,18 @@ func projectTrajectory(events []domain.Event) []TrajectoryTurn {
 		case domain.EventUsage:
 			if ev.Usage != nil {
 				ensureTurn("turn-0", turnCounter, ev.At)
-				if !cur.Usage.Reported {
-					cur.Usage = TrajectoryUsage{
-						InputTokens:  ev.Usage.InputTokens,
-						OutputTokens: ev.Usage.OutputTokens,
-						TotalTokens:  ev.Usage.TotalTokens,
-						Context:      ev.Usage.Context,
-						CostUSD:      ev.Usage.CostUSD,
-						Source:       "usage",
-						Reported:     true,
-					}
+				ctxUsage := ev.Usage.Context
+				if ctxUsage == nil {
+					ctxUsage = cur.Usage.Context
+				}
+				cur.Usage = TrajectoryUsage{
+					InputTokens:  ev.Usage.InputTokens,
+					OutputTokens: ev.Usage.OutputTokens,
+					TotalTokens:  ev.Usage.TotalTokens,
+					Context:      ctxUsage,
+					CostUSD:      ev.Usage.CostUSD,
+					Source:       "usage",
+					Reported:     true,
 				}
 			}
 		case domain.EventTextDelta:

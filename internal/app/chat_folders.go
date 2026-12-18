@@ -20,6 +20,7 @@ type ChatInput struct {
 	Agent          domain.AgentKind `json:"agent"`
 	Model          string           `json:"model"`
 	Effort         string           `json:"effort"`
+	StepLimit      int              `json:"stepLimit,omitempty"`
 	PermissionMode string           `json:"permissionMode"`
 }
 
@@ -36,9 +37,23 @@ func (m *Manager) CreateChat(ctx context.Context, in ChatInput) (_ domain.Sessio
 		if in.Model == "" && in.Effort == "" {
 			in.Model, in.Effort = defaults.Model, defaults.Effort
 		}
+		if in.StepLimit == 0 {
+			in.StepLimit = defaults.StepLimit
+		}
 	}
 	if !in.Agent.Valid() {
 		return domain.SessionSnapshot{}, fmt.Errorf("%w: invalid chat agent", domain.ErrInvalidSession)
+	}
+	if in.Agent == domain.AgentNative && m.modelSettings != nil {
+		if resolved, rerr := m.modelSettings.ResolveForNewSession(ctx, "", true, ResolvedNativeChoice{
+			Model:     in.Model,
+			Effort:    in.Effort,
+			StepLimit: in.StepLimit,
+		}, ""); rerr == nil {
+			in.Model = resolved.Model
+			in.Effort = resolved.Effort
+			in.StepLimit = resolved.StepLimit
+		}
 	}
 	id := domain.SessionID(m.cfg.NewID())
 	m.chatMu.Lock()
@@ -56,7 +71,7 @@ func (m *Manager) CreateChat(ctx context.Context, in ChatInput) (_ domain.Sessio
 	if err != nil {
 		return domain.SessionSnapshot{}, err
 	}
-	if err := errors.Join(session.SetChatWorkspace(id), session.SetModel(in.Model, in.Effort), session.SetPermissionMode(in.PermissionMode)); err != nil {
+	if err := errors.Join(session.SetChatWorkspace(id), session.SetModel(in.Model, in.Effort), session.SetStepLimit(in.StepLimit), session.SetPermissionMode(in.PermissionMode)); err != nil {
 		return domain.SessionSnapshot{}, err
 	}
 	return m.registerSessionLocked(ctx, session)

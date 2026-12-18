@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/igorzygin/go-chamber/internal/app"
 	"github.com/igorzygin/go-chamber/internal/domain"
@@ -107,9 +108,12 @@ func (l eventLog) Append(ctx context.Context, ev domain.Event) error {
 
 const maxSearchIndexBytes = 32 << 10
 
-// searchable reports whether ev completes an indexable item.
+// searchable reports whether ev finishes an indexable item.
 func searchable(ev domain.Event) bool {
-	if ev.Type != domain.EventItemUpdated || ev.Item == nil || ev.Item.Status != domain.ItemCompleted {
+	if ev.Type != domain.EventItemUpdated || ev.Item == nil {
+		return false
+	}
+	if ev.Item.Status != domain.ItemCompleted && ev.Item.Status != domain.ItemFailed {
 		return false
 	}
 	switch ev.Item.Kind {
@@ -211,7 +215,15 @@ func capHeadTailBytes(s string, max int) string {
 		return s
 	}
 	half := max / 2
-	return s[:half] + "\n...\n" + s[len(s)-half:]
+	headEnd := half
+	for headEnd > 0 && !utf8.RuneStart(s[headEnd]) {
+		headEnd--
+	}
+	tailStart := len(s) - half
+	for tailStart < len(s) && !utf8.RuneStart(s[tailStart]) {
+		tailStart++
+	}
+	return s[:headEnd] + "\n...\n" + s[tailStart:]
 }
 
 func (l eventLog) History(ctx context.Context, session domain.SessionID, since domain.Seq) ([]domain.Event, error) {
@@ -395,19 +407,28 @@ func (l eventLog) searchRaw(ctx context.Context, req app.SearchRequest) ([]app.S
 		args = append(args, string(req.Agent))
 	}
 	if req.Cwd != "" {
-		conds = append(conds, "(s.cwd = ? OR s.cwd LIKE ?)")
-		args = append(args, req.Cwd, strings.TrimRight(req.Cwd, "/")+"/%")
+		escaped := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(strings.TrimRight(req.Cwd, "/")) + "/%"
+		conds = append(conds, `(s.cwd = ? OR s.cwd LIKE ? ESCAPE '\')`)
+		args = append(args, req.Cwd, escaped)
 	}
 	if !req.IncludeArchived {
 		conds = append(conds, "COALESCE(s.archived_at, '') = ''")
 	}
 	if len(req.Kinds) > 0 {
 		ph := make([]string, len(req.Kinds))
+		allowLegacyEmpty := false
 		for i, k := range req.Kinds {
 			ph[i] = "?"
 			args = append(args, string(k))
+			if k == domain.ItemUserMessage || k == domain.ItemAssistantMessage {
+				allowLegacyEmpty = true
+			}
 		}
-		conds = append(conds, "(k.kind IN ("+strings.Join(ph, ",")+") OR k.kind = '')")
+		if allowLegacyEmpty {
+			conds = append(conds, "(k.kind IN ("+strings.Join(ph, ",")+") OR k.kind = '')")
+		} else {
+			conds = append(conds, "k.kind IN ("+strings.Join(ph, ",")+")")
+		}
 	}
 
 	q := `SELECT f.session_id, f.item_id, f.text, k.kind, k.seq

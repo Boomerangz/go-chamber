@@ -91,22 +91,41 @@ func (p *Peer) Serve(ctx context.Context) error {
 		p.wg.Wait()
 	}()
 	reader := bufio.NewReaderSize(p.r, 64<<10)
+	type readResult struct {
+		line []byte
+		err  error
+	}
+	lines := make(chan readResult, 1)
+	go func() {
+		for {
+			line, err := readLineUnbounded(reader)
+			select {
+			case lines <- readResult{line: line, err: err}:
+			case <-serveCtx.Done():
+				return
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
 	for {
-		if err := serveCtx.Err(); err != nil {
-			return err
-		}
-		line, err := readLineUnbounded(reader)
-		if len(line) > 0 {
-			trimmed := bytes.TrimSpace(line)
-			if len(trimmed) > 0 {
-				p.dispatchLine(serveCtx, trimmed)
+		select {
+		case <-serveCtx.Done():
+			return serveCtx.Err()
+		case res := <-lines:
+			if len(res.line) > 0 {
+				trimmed := bytes.TrimSpace(res.line)
+				if len(trimmed) > 0 {
+					p.dispatchLine(serveCtx, trimmed)
+				}
 			}
-		}
-		if err != nil {
-			if errors.Is(err, io.EOF) {
-				return nil
+			if res.err != nil {
+				if errors.Is(res.err, io.EOF) {
+					return nil
+				}
+				return res.err
 			}
-			return err
 		}
 	}
 }
