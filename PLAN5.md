@@ -1,6 +1,14 @@
 # PLAN5 — Оркестрация и субагенты
 
-Связь с макропланами: пункт 5 [PLAN.md](PLAN.md) («Оркестрация и субагенты», P1),
+> **Синхронизация с `main` (2026-12-18, коммит `409744b8`):**
+> - Зависимости из Волны 1 (`PLAN1`–`PLAN3` и `PLAN6`–`PLAN9`) уже реализованы в `main`:
+>   - реестр инструментов и наборы в `internal/app/tool_registry.go` (`ToolRegistry`, `ToolProvider`, `ToolBinding`, `standardToolGroups`);
+>   - `app.HookRunner` (`internal/app/hooks.go`), `app.AgentPresets` (`internal/app/agent_presets.go`), `Factory.RegisterProviders` (`internal/adapters/native/providers.go`);
+>   - таймауты инструментов (`Tool.Timeout`), `repeat-tool-reminder` (`internal/app/native_repeat.go`), `todo_write` (`internal/app/native_todo.go`), goal/schedule tools и кросс-сессионные инструменты (`internal/adapters/native/session_tools.go`).
+> - **Актуальный номер SQLite-миграции:** последняя миграция в `main` — `0063_session_step_limit.sql`. Все упоминания `0057_team_tasks.sql` ниже читать как **`0064_team_tasks.sql`** (или следующий свободный номер при фактическом мерже).
+> - Раздел «Текущее состояние по коду» ниже отражает срез до Волны 1; перед стартом реализации этапов 1–6 ориентироваться на актуальные сигнатуры `NativeRuntimeConfig`, `ToolRegistry` и `Factory` на `main`.
+
+Связь с макропланами: пункт 5 [PLAN.md](PLAN.md) («Оркестрация и субагенты», приоритет P0, Волна 2),
 зависит от [PLAN1.md](PLAN1.md) (реестр инструментов, `ToolProvider`/tool sets,
 hooks, command/preset, наследование preset) и [PLAN3.md](PLAN3.md) (core runtime
 tools, `ToolPolicy`, таймауты инструментов, `todo_write`, проекции и события).

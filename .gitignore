@@ -12,3 +12,7 @@
 /.impeccable/questions/
 /fakecodex
 /fakeclaude
+# Local secrets, ephemeral agent scratchpads, and heavy visual mockups
+/openkey
+/.claude/launch.json
+/docs/design-concepts/

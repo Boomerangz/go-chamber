@@ -21,10 +21,16 @@ Codex (отдельный credential file) и API key OpenRouter. Контекс
   InterruptTurn, OpenTerminal, CreateWorktree…) и порты — интерфейсы `AgentRuntime`,
   `SessionRepo`, `EventBus`, `PTYFactory`, `GitRepo`, `Notifier`, `Clock`.
   Зависит только от `domain`.
-- `internal/adapters/*` — реализации портов: `claude`, `codex`, `sqlite`, `pty`, `git`,
-  `webpush`, `http`. Протокольные типы CLI не покидают свой адаптер: anti-corruption layer
+- `internal/adapters/*` — реализации портов:
+  - агенты и рантаймы: `claude`, `codex`, `opencode`, `native`, `openai`, `router`;
+  - инструменты и расширения Native: `nativetools`, `nettools`, `office`, `hooks`, `mcpclient`;
+  - хранилище, ФС, Git и терминалы: `sqlite`, `fsys`, `git`, `githost`, `pty`, `terminalscreen`, `command`, `hostmonitor`;
+  - транспорт и поверхности: `http`, `hub`, `oauth`, `webpush`, `mcp`, `acp`, `headless`, `sdk`, `jsonrpc`, `sessionwait`.
+  Протокольные типы CLI и внешних API не покидают свой адаптер: anti-corruption layer
   переводит их в доменные.
-- `cmd/go-chamber` — composition root: единственное место, где адаптеры связываются с app.
+- `cmd/go-chamber` — composition root: единственное место, где адаптеры связываются с app
+  (режимы `serve`, `run`, `acp`, `rpc`; документация — в `docs/README.md`, `docs/cli.md`,
+  `docs/acp.md`, `docs/sdk.md`, `docs/extensions.md`, `docs/session-log-format.md`).
 - Единый язык: Session / Turn / Item / Request / Quota — одинаково в коде, API и UI.
 
 ## SOLID

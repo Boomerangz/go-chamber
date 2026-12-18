@@ -1,6 +1,12 @@
 # PLAN4 — LSP-навигация по коду
 
-Связь с [PLAN.md](PLAN.md): пункт 4 макроплана («LSP-навигация по коду», приоритет P1).
+> **Синхронизация с `main` (2026-12-18, коммит `409744b8`):**
+> - Зависимости из Волны 1 (`PLAN1`–`PLAN3`) уже реализованы в `main`: существуют `app.ToolRegistry`, `app.ToolProvider`, `app.ToolBinding`, `Tool.Timeout`, `app.HookRunner` и `Factory.RegisterProviders` (`internal/adapters/native/providers.go`).
+> - В `internal/app/tool_registry.go` уже 14 стандартных групп (`standardToolGroups`); при реализации добавляем 15-ю группу `"lsp"`.
+> - **Актуальный номер SQLite-миграции:** последняя миграция в `main` — `0063_session_step_limit.sql`, `PLAN5` резервирует `0064_team_tasks.sql`. Все упоминания `0057_native_lsp.sql` ниже читать как **`0065_native_lsp.sql`** (или следующий свободный номер при фактическом мерже).
+> - Раздел «Текущее состояние по коду» ниже сохранён как исходный контекст; перед стартом сверять детали `nativetools`/`native_runtime` с текущим `main`.
+
+Связь с [PLAN.md](PLAN.md): пункт 4 макроплана («LSP-навигация по коду», приоритет P1, Волна 2).
 План опирается на [PLAN1.md](PLAN1.md): реестр инструментов, `ToolProvider`/`ToolBinding`,
 tool sets и группы, settings/HTTP/UI-паттерны. Согласуется с
 [PLAN2.md](PLAN2.md) и [PLAN3.md](PLAN3.md) в части контракта инструментов и таймаутов
