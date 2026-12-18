@@ -7,7 +7,7 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/extensions"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -57,13 +57,13 @@ func (s *server) listNativeSkills(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if skills == nil {
-		skills = []app.Skill{}
+		skills = []extensions.Skill{}
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, struct {
-		Project       string      `json:"project"`
-		Skills        []app.Skill `json:"skills"`
-		PriorityOrder []string    `json:"priorityOrder"`
+		Project       string             `json:"project"`
+		Skills        []extensions.Skill `json:"skills"`
+		PriorityOrder []string           `json:"priorityOrder"`
 	}{
 		Project:       cwd,
 		Skills:        skills,
@@ -72,7 +72,7 @@ func (s *server) listNativeSkills(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) getNativeSkill(w http.ResponseWriter, r *http.Request) {
-	mgr, ok := s.cfg.NativeSkills.(app.SkillManager)
+	mgr, ok := s.cfg.NativeSkills.(extensions.SkillManager)
 	if !ok {
 		writeJSON(w, http.StatusNotImplemented, errorBody{Error: "skill management not configured"})
 		return
@@ -93,7 +93,7 @@ func (s *server) getNativeSkill(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) saveNativeSkill(w http.ResponseWriter, r *http.Request) {
-	mgr, ok := s.cfg.NativeSkills.(app.SkillManager)
+	mgr, ok := s.cfg.NativeSkills.(extensions.SkillManager)
 	if !ok {
 		writeJSON(w, http.StatusNotImplemented, errorBody{Error: "skill management not configured"})
 		return
@@ -112,7 +112,7 @@ func (s *server) saveNativeSkill(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
 		return
 	}
-	detail, err := mgr.SaveSkill(ctx, cwd, app.SkillWriteInput{
+	detail, err := mgr.SaveSkill(ctx, cwd, extensions.SkillWriteInput{
 		Scope:       r.PathValue("scope"),
 		Name:        r.PathValue("name"),
 		Description: body.Description,
@@ -126,7 +126,7 @@ func (s *server) saveNativeSkill(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) deleteNativeSkill(w http.ResponseWriter, r *http.Request) {
-	mgr, ok := s.cfg.NativeSkills.(app.SkillManager)
+	mgr, ok := s.cfg.NativeSkills.(extensions.SkillManager)
 	if !ok {
 		writeJSON(w, http.StatusNotImplemented, errorBody{Error: "skill management not configured"})
 		return
@@ -145,7 +145,7 @@ func (s *server) deleteNativeSkill(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) toggleNativeSkill(w http.ResponseWriter, r *http.Request) {
-	mgr, ok := s.cfg.NativeSkills.(app.SkillManager)
+	mgr, ok := s.cfg.NativeSkills.(extensions.SkillManager)
 	if !ok {
 		writeJSON(w, http.StatusNotImplemented, errorBody{Error: "skill management not configured"})
 		return
@@ -165,18 +165,18 @@ func (s *server) toggleNativeSkill(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) failSkill(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, app.ErrInvalidSkill):
+	case errors.Is(err, extensions.ErrInvalidSkill):
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
-	case errors.Is(err, app.ErrSkillNotFound):
+	case errors.Is(err, extensions.ErrSkillNotFound):
 		writeJSON(w, http.StatusNotFound, errorBody{Error: err.Error()})
 	default:
 		s.fail(w, err)
 	}
 }
 
-// SkillCatalogFunc adapts a discovery function to app.SkillCatalog.
-type SkillCatalogFunc func(ctx context.Context, cwd string) ([]app.Skill, error)
+// SkillCatalogFunc adapts a discovery function to extensions.SkillCatalog.
+type SkillCatalogFunc func(ctx context.Context, cwd string) ([]extensions.Skill, error)
 
-func (f SkillCatalogFunc) ListSkills(ctx context.Context, cwd string) ([]app.Skill, error) {
+func (f SkillCatalogFunc) ListSkills(ctx context.Context, cwd string) ([]extensions.Skill, error) {
 	return f(ctx, cwd)
 }

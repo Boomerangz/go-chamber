@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	appgithost "github.com/igorzygin/go-chamber/internal/app/githost"
 )
 
 const boardPageSize = 30
@@ -73,10 +74,10 @@ type hostBoardItem struct {
 	} `json:"pull_request"`
 }
 
-func (i hostBoardItem) item(repo app.HostedRepository, kind app.GitBoardKind) app.GitBoardItem {
-	item := app.GitBoardItem{Kind: kind, Number: i.Number, Title: i.Title, Body: i.Body, State: i.State, StateReason: i.StateReason, Updated: i.Updated,
+func (i hostBoardItem) item(repo appgithost.HostedRepository, kind appgithost.GitBoardKind) appgithost.GitBoardItem {
+	item := appgithost.GitBoardItem{Kind: kind, Number: i.Number, Title: i.Title, Body: i.Body, State: i.State, StateReason: i.StateReason, Updated: i.Updated,
 		Author: i.User.display(), BaseBranch: i.Base.Ref, HeadBranch: i.Head.Ref, Head: i.Head.SHA,
-		Draft: kind == app.GitBoardPullRequests && (i.Draft || i.WorkInProgress)}
+		Draft: kind == appgithost.GitBoardPullRequests && (i.Draft || i.WorkInProgress)}
 	if repo.Host == "gitlab.com" {
 		item.Number, item.Body, item.Author = i.IID, i.Description, i.Author.display()
 		item.BaseBranch, item.HeadBranch = i.TargetBranch, i.SourceBranch
@@ -96,7 +97,7 @@ func (i hostBoardItem) item(repo app.HostedRepository, kind app.GitBoardKind) ap
 	if i.Merged != nil || (i.PullRequest != nil && i.PullRequest.Merged != nil) {
 		item.State = "merged"
 	}
-	item.URL = app.GitBoardItemURL(repo, kind, item.Number)
+	item.URL = appgithost.GitBoardItemURL(repo, kind, item.Number)
 	for _, label := range i.Labels {
 		item.Labels = append(item.Labels, string(label))
 	}
@@ -117,7 +118,7 @@ func (i hostBoardItem) item(repo app.HostedRepository, kind app.GitBoardKind) ap
 	return item
 }
 
-func (c CLI) ListGitBoardItems(ctx context.Context, dir string, q app.GitBoardQuery) (app.GitBoardPage, error) {
+func (c CLI) ListGitBoardItems(ctx context.Context, dir string, q appgithost.GitBoardQuery) (appgithost.GitBoardPage, error) {
 	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
 	switch q.Repository.Host {
@@ -126,27 +127,27 @@ func (c CLI) ListGitBoardItems(ctx context.Context, dir string, q app.GitBoardQu
 	case "gitlab.com":
 		return gitlabBoardList(ctx, c.activityReader(dir, "glab", q.Repository.Host), q)
 	default:
-		return app.GitBoardPage{}, app.ErrInvalidGitBoard
+		return appgithost.GitBoardPage{}, appgithost.ErrInvalidGitBoard
 	}
 }
 
-func githubBoardList(ctx context.Context, read activityReader, q app.GitBoardQuery) (app.GitBoardPage, error) {
-	return githubBoardSearch(ctx, read, q, []app.HostedRepository{q.Repository})
+func githubBoardList(ctx context.Context, read activityReader, q appgithost.GitBoardQuery) (appgithost.GitBoardPage, error) {
+	return githubBoardSearch(ctx, read, q, []appgithost.HostedRepository{q.Repository})
 }
 
-func githubBoardSearch(ctx context.Context, read activityReader, q app.GitBoardQuery, repositories []app.HostedRepository) (app.GitBoardPage, error) {
+func githubBoardSearch(ctx context.Context, read activityReader, q appgithost.GitBoardQuery, repositories []appgithost.HostedRepository) (appgithost.GitBoardPage, error) {
 	search, err := parseGitHubBoardSearch(q.Search)
 	if err != nil {
-		return app.GitBoardPage{}, err
+		return appgithost.GitBoardPage{}, err
 	}
 	repositories, err = search.repositories(repositories)
 	if err != nil {
-		return app.GitBoardPage{}, err
+		return appgithost.GitBoardPage{}, err
 	}
 	if len(repositories) == 0 {
-		return app.GitBoardPage{Items: []app.GitBoardItem{}}, nil
+		return appgithost.GitBoardPage{Items: []appgithost.GitBoardItem{}}, nil
 	}
-	byURL := make(map[string]app.HostedRepository, len(repositories))
+	byURL := make(map[string]appgithost.HostedRepository, len(repositories))
 	for _, repo := range repositories {
 		byURL["https://api.github.com/repos/"+strings.ToLower(repo.Repository)] = repo
 	}
@@ -162,14 +163,14 @@ func githubBoardSearch(ctx context.Context, read activityReader, q app.GitBoardQ
 		Incomplete bool            `json:"incomplete_results"`
 	}
 	if err := read(ctx, "search/issues?"+params.Encode(), &response); err != nil {
-		return app.GitBoardPage{}, err
+		return appgithost.GitBoardPage{}, err
 	}
-	result := app.GitBoardPage{Items: make([]app.GitBoardItem, 0, len(response.Items)), Incomplete: response.Incomplete || response.Total > 1000,
+	result := appgithost.GitBoardPage{Items: make([]appgithost.GitBoardItem, 0, len(response.Items)), Incomplete: response.Incomplete || response.Total > 1000,
 		More: q.Page*boardPageSize < min(response.Total, 1000)}
 	for _, entry := range response.Items {
 		repo, allowed := byURL[strings.ToLower(entry.Repository)]
 		if entry.Number < 1 || !allowed ||
-			(entry.PullRequest != nil) != (q.Kind == app.GitBoardPullRequests) {
+			(entry.PullRequest != nil) != (q.Kind == appgithost.GitBoardPullRequests) {
 			continue
 		}
 		item := entry.item(repo, q.Kind)
@@ -181,7 +182,7 @@ func githubBoardSearch(ctx context.Context, read activityReader, q app.GitBoardQ
 	return result, nil
 }
 
-func gitlabBoardList(ctx context.Context, read activityReader, q app.GitBoardQuery) (app.GitBoardPage, error) {
+func gitlabBoardList(ctx context.Context, read activityReader, q appgithost.GitBoardQuery) (appgithost.GitBoardPage, error) {
 	params := boardPageParams(q.Page)
 	params.Set("scope", "all")
 	params.Set("order_by", "updated_at")
@@ -204,18 +205,18 @@ func gitlabBoardList(ctx context.Context, read activityReader, q app.GitBoardQue
 	if filter := people[q.People]; filter != "" {
 		var viewer activityActor
 		if err := read(ctx, "user", &viewer); err != nil {
-			return app.GitBoardPage{}, err
+			return appgithost.GitBoardPage{}, err
 		}
 		if viewer.Username == "" {
-			return app.GitBoardPage{}, fmt.Errorf("%w: sign in to GitLab to filter by your account", app.ErrPullRequestUnavailable)
+			return appgithost.GitBoardPage{}, fmt.Errorf("%w: sign in to GitLab to filter by your account", app.ErrPullRequestUnavailable)
 		}
 		params.Set(filter, viewer.Username)
 	}
 	var entries []hostBoardItem
 	if err := read(ctx, gitlabBoardPath(q.Repository, q.Kind)+"?"+params.Encode(), &entries); err != nil {
-		return app.GitBoardPage{}, err
+		return appgithost.GitBoardPage{}, err
 	}
-	result := app.GitBoardPage{Items: make([]app.GitBoardItem, 0, len(entries)), More: len(entries) == boardPageSize}
+	result := appgithost.GitBoardPage{Items: make([]appgithost.GitBoardItem, 0, len(entries)), More: len(entries) == boardPageSize}
 	for _, entry := range entries {
 		if entry.IID > 0 {
 			result.Items = append(result.Items, entry.item(q.Repository, q.Kind))
@@ -224,9 +225,9 @@ func gitlabBoardList(ctx context.Context, read activityReader, q app.GitBoardQue
 	return result, nil
 }
 
-func gitlabBoardPath(repo app.HostedRepository, kind app.GitBoardKind) string {
+func gitlabBoardPath(repo appgithost.HostedRepository, kind appgithost.GitBoardKind) string {
 	resource := "/issues"
-	if kind == app.GitBoardPullRequests {
+	if kind == appgithost.GitBoardPullRequests {
 		resource = "/merge_requests"
 	}
 	return "projects/" + url.PathEscape(repo.Repository) + resource
@@ -236,12 +237,12 @@ func boardPageParams(page int) url.Values {
 	return url.Values{"per_page": {strconv.Itoa(boardPageSize)}, "page": {strconv.Itoa(page)}}
 }
 
-func boardItemEndpoint(repo app.HostedRepository, kind app.GitBoardKind, number int64) (cli, endpoint string) {
+func boardItemEndpoint(repo appgithost.HostedRepository, kind appgithost.GitBoardKind, number int64) (cli, endpoint string) {
 	suffix := "/" + strconv.FormatInt(number, 10)
 	switch repo.Host {
 	case "github.com":
 		resource := "/issues"
-		if kind == app.GitBoardPullRequests {
+		if kind == appgithost.GitBoardPullRequests {
 			resource = "/pulls"
 		}
 		return "gh", "repos/" + repo.Repository + resource + suffix
@@ -252,46 +253,46 @@ func boardItemEndpoint(repo app.HostedRepository, kind app.GitBoardKind, number 
 	}
 }
 
-func readBoardRecord(ctx context.Context, read activityReader, cli, endpoint string, kind app.GitBoardKind, number int64) (hostBoardItem, error) {
+func readBoardRecord(ctx context.Context, read activityReader, cli, endpoint string, kind appgithost.GitBoardKind, number int64) (hostBoardItem, error) {
 	var record hostBoardItem
 	if err := read(ctx, endpoint, &record); err != nil {
 		return record, err
 	}
-	if (cli == "gh" && (record.Number != number || (kind == app.GitBoardIssues && record.PullRequest != nil))) ||
+	if (cli == "gh" && (record.Number != number || (kind == appgithost.GitBoardIssues && record.PullRequest != nil))) ||
 		(cli == "glab" && record.IID != number) {
-		return record, app.ErrInvalidGitBoard
+		return record, appgithost.ErrInvalidGitBoard
 	}
 	return record, nil
 }
 
-func (c CLI) ReadGitBoardReference(ctx context.Context, dir string, repo app.HostedRepository, kind app.GitBoardKind, number int64) (app.GitBoardItem, error) {
+func (c CLI) ReadGitBoardReference(ctx context.Context, dir string, repo appgithost.HostedRepository, kind appgithost.GitBoardKind, number int64) (appgithost.GitBoardItem, error) {
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	cli, endpoint := boardItemEndpoint(repo, kind, number)
 	if cli == "" {
-		return app.GitBoardItem{}, app.ErrInvalidGitBoard
+		return appgithost.GitBoardItem{}, appgithost.ErrInvalidGitBoard
 	}
 	record, err := readBoardRecord(ctx, c.activityReader(dir, cli, repo.Host), cli, endpoint, kind, number)
 	if err != nil {
-		return app.GitBoardItem{}, err
+		return appgithost.GitBoardItem{}, err
 	}
 	return record.item(repo, kind), nil
 }
 
-func (c CLI) ReadGitBoardItem(ctx context.Context, dir string, repo app.HostedRepository, kind app.GitBoardKind, number int64) (app.GitBoardDetail, error) {
+func (c CLI) ReadGitBoardItem(ctx context.Context, dir string, repo appgithost.HostedRepository, kind appgithost.GitBoardKind, number int64) (appgithost.GitBoardDetail, error) {
 	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
 	cli, endpoint := boardItemEndpoint(repo, kind, number)
 	if cli == "" {
-		return app.GitBoardDetail{}, app.ErrInvalidGitBoard
+		return appgithost.GitBoardDetail{}, appgithost.ErrInvalidGitBoard
 	}
 	read := c.activityReader(dir, cli, repo.Host)
 	record, err := readBoardRecord(ctx, read, cli, endpoint, kind, number)
 	if err != nil {
-		return app.GitBoardDetail{}, err
+		return appgithost.GitBoardDetail{}, err
 	}
 	item := record.item(repo, kind)
-	result := app.GitBoardDetail{Item: item}
+	result := appgithost.GitBoardDetail{Item: item}
 	var lookups sync.WaitGroup
 	lookups.Go(func() {
 		permissions, merge := c.boardAccess(ctx, dir, repo, kind, number)
@@ -299,7 +300,7 @@ func (c CLI) ReadGitBoardItem(ctx context.Context, dir string, repo app.HostedRe
 		if merge.matches(item) {
 			result.Item.MergeState = merge.state
 		}
-		if kind == app.GitBoardPullRequests && item.State == "open" && item.Head != "" && item.BaseBranch != "" && !item.Draft {
+		if kind == appgithost.GitBoardPullRequests && item.State == "open" && item.Head != "" && item.BaseBranch != "" && !item.Draft {
 			if cli == "glab" && record.User.CanMerge {
 				merge.methods = []string{"project"}
 			}
@@ -308,7 +309,7 @@ func (c CLI) ReadGitBoardItem(ctx context.Context, dir string, repo app.HostedRe
 			}
 		}
 	})
-	if kind == app.GitBoardPullRequests {
+	if kind == appgithost.GitBoardPullRequests {
 		lookups.Go(func() { result.Checks = c.boardChecks(ctx, dir, repo, item, record.HeadPipeline) })
 	}
 	lookups.Wait()

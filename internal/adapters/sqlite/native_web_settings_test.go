@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 )
 
 func TestNativeWebSettingsRoundTrip(t *testing.T) {
@@ -15,7 +15,7 @@ func TestNativeWebSettingsRoundTrip(t *testing.T) {
 	}
 	defer func() { _ = store.Close() }()
 
-	svc := app.NewNativeWebSettings(store.NativeWebSettings())
+	svc := nativecore.NewNativeWebSettings(store.NativeWebSettings())
 	got, err := svc.Get(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -24,7 +24,7 @@ func TestNativeWebSettingsRoundTrip(t *testing.T) {
 		t.Fatalf("unexpected defaults: %+v", got)
 	}
 
-	want := app.NativeWebSettingsValue{
+	want := nativecore.NativeWebSettingsValue{
 		Enabled:             true,
 		FetchEnabled:        true,
 		Provider:            "searxng",

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	appgithost "github.com/igorzygin/go-chamber/internal/app/githost"
 )
 
 func TestGitHubActivityUsesTimelineAndInlineComments(t *testing.T) {
@@ -64,14 +65,14 @@ func TestEditGitHubCommentRequiresOwnerItemAndVersion(t *testing.T) {
 		},
 	}
 	text := "edited"
-	change := app.PullRequestCommentChange{ID: "comment-11", Version: commentVersion(time, "original"), Body: &text}
+	change := appgithost.PullRequestCommentChange{ID: "comment-11", Version: commentVersion(time, "original"), Body: &text}
 	for _, trial := range []struct {
 		owner, number, body string
 		want                error
 	}{
-		{"8", "17", "original", app.ErrPullRequestCommentForbidden},
-		{"7", "18", "original", app.ErrPullRequestCommentForbidden},
-		{"7", "17", "changed remotely", app.ErrPullRequestCommentChanged},
+		{"8", "17", "original", appgithost.ErrPullRequestCommentForbidden},
+		{"7", "18", "original", appgithost.ErrPullRequestCommentForbidden},
+		{"7", "17", "changed remotely", appgithost.ErrPullRequestCommentChanged},
 		{"7", "17", "original", nil},
 	} {
 		owner, number, currentBody = trial.owner, trial.number, trial.body

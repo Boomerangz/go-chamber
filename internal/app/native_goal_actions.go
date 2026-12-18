@@ -77,11 +77,11 @@ func (m *Manager) changeNativeGoal(ctx context.Context, id domain.SessionID, com
 		return fmt.Errorf("%w: unknown or unavailable action", ErrInvalidNativeGoal)
 	}
 	if command.Kind == "set" || command.Kind == "edit" {
-		if command.Kind == "set" && !command.savedPlan && (localTextMarker.MatchString(command.Objective) || officeAttachmentMarker.MatchString(command.Objective)) {
-			command.draft = command.Objective
+		if command.Kind == "set" && !command.SavedPlan && (localTextMarker.MatchString(command.Objective) || officeAttachmentMarker.MatchString(command.Objective)) {
+			command.Draft = command.Objective
 			command.Objective = nativeLocalFileNames(command.Objective)
 		}
-		validate := command.newGoal
+		validate := command.NewGoal
 		if command.Kind == "edit" {
 			validate = goal.WithObjective
 		}
@@ -98,10 +98,10 @@ func (m *Manager) changeNativeGoal(ctx context.Context, id domain.SessionID, com
 		return fmt.Errorf("%w: attach images when starting a goal", ErrInvalidNativeGoal)
 	}
 	text := command.Objective
-	if command.draft != "" {
-		text = command.draft
+	if command.Draft != "" {
+		text = command.Draft
 	}
-	text += command.extraOffice
+	text += command.ExtraOffice
 	options.goal = &command
 	return m.sendInput(ctx, id, text, images, options)
 }

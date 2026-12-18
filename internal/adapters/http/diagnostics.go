@@ -9,6 +9,7 @@ import (
 
 	"github.com/igorzygin/go-chamber/internal/adapters/hub"
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/terminal"
 )
 
 func (s *server) diagnosticsRoutes() {
@@ -42,22 +43,22 @@ func (s *server) diagnostics(w http.ResponseWriter, _ *http.Request) {
 	if s.cfg.Events != nil {
 		events = s.cfg.Events.Stats()
 	}
-	terminals := []app.TerminalDiagnostic{}
+	terminals := []terminal.TerminalDiagnostic{}
 	if provider, ok := s.cfg.Terminals.(interface {
-		Diagnostics() []app.TerminalDiagnostic
+		Diagnostics() []terminal.TerminalDiagnostic
 	}); ok {
 		terminals = provider.Diagnostics()
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, struct {
-		UptimeSeconds float64                  `json:"uptimeSeconds"`
-		Goroutines    int                      `json:"goroutines"`
-		HeapBytes     uint64                   `json:"heapBytes"`
-		Events        hub.Stats                `json:"events"`
-		Terminals     []app.TerminalDiagnostic `json:"terminals"`
-		CLIs          []app.CLIStatus          `json:"clis"`
-		RTC           []rtcDiagnostic          `json:"rtc,omitempty"`
-	}{time.Since(s.started).Seconds(), runtime.NumGoroutine(), memory.HeapAlloc, events, terminals, s.clis(), s.rtcStats.snapshot()})
+		UptimeSeconds float64                       `json:"uptimeSeconds"`
+		Goroutines    int                           `json:"goroutines"`
+		HeapBytes     uint64                        `json:"heapBytes"`
+		Events        hub.Stats                     `json:"events"`
+		Terminals     []terminal.TerminalDiagnostic `json:"terminals"`
+		CLIs          []app.CLIStatus               `json:"clis"`
+		RTC           []RTCDiagnostic               `json:"rtc,omitempty"`
+	}{time.Since(s.started).Seconds(), runtime.NumGoroutine(), memory.HeapAlloc, events, terminals, s.clis(), s.rtcSnapshot()})
 }
 
 // A separate bounded echo channel measures round trips with the browser's

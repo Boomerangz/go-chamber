@@ -6,12 +6,13 @@ import (
 	"testing"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/extensions"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
-// AgentPresetRepoContract verifies an app.AgentPresetRepo implementation.
+// AgentPresetRepoContract verifies an extensions.AgentPresetRepo implementation.
 // newRepo must return an empty repository.
-func AgentPresetRepoContract(t *testing.T, newRepo func(t *testing.T) app.AgentPresetRepo) {
+func AgentPresetRepoContract(t *testing.T, newRepo func(t *testing.T) extensions.AgentPresetRepo) {
 	ctx := context.Background()
 	preset := domain.AgentPreset{
 		ID: "custom", Name: "Custom", Agent: domain.AgentNative, Instructions: "Review.",

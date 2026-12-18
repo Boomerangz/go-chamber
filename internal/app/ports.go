@@ -5,15 +5,44 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
+// DefaultContextWindow stands in for a model whose catalog gives none.
+const DefaultContextWindow = 64000
+
 var ErrSessionNotFound = errors.New("session not found")
 var ErrRequestNotFound = errors.New("request not found")
+var ErrFileNotFound = errors.New("file not found")
+var ErrWorkspaceFileTooLarge = errors.New("file exceeds the attachment size limit")
 var ErrAccountsUnsupported = errors.New("agent account management is not supported")
 var ErrQuotasUnsupported = errors.New("agent quota lookup is not supported")
+var ErrAutoReviewOwnsSession = fmt.Errorf("%w: auto-review is using this session", domain.ErrSessionBusy)
+
+// SessionReferenceSummary describes one referenced session included in a message context.
+type SessionReferenceSummary struct {
+	SessionID          domain.SessionID `json:"sessionId"`
+	Label              string           `json:"label"`
+	Cwd                string           `json:"cwd,omitempty"`
+	CapturedThroughSeq domain.Seq       `json:"capturedThroughSeq"`
+	OmittedMessages    int              `json:"omittedMessages"`
+	OmittedBytes       int              `json:"omittedBytes"`
+	Truncated          bool             `json:"truncated"`
+}
+
+// SessionReferenceContext carries resolved session reference text and metadata.
+type SessionReferenceContext struct {
+	PromptBlock string                    `json:"-"`
+	Sources     []SessionReferenceSummary `json:"sources"`
+}
+
+// SessionReferenceResolver resolves @[Title](chamber-session:...) references for a session.
+type SessionReferenceResolver interface {
+	Resolve(ctx context.Context, current domain.SessionID, refs []domain.SessionRef) (SessionReferenceContext, error)
+}
 
 // ErrNoActiveTurn is returned by AgentRuntime.Steer when the agent has no
 // running turn to add the input to (for example, the turn just ended).
@@ -93,6 +122,11 @@ type QuotaProvider interface {
 type AccountManager interface {
 	Account(ctx context.Context, agent domain.AgentKind) (AccountInfo, error)
 	StartLogin(ctx context.Context, agent domain.AgentKind) (LoginChallenge, error)
+}
+
+// SessionLookup reads a single session snapshot by id.
+type SessionLookup interface {
+	Get(ctx context.Context, id domain.SessionID) (domain.SessionSnapshot, error)
 }
 
 // SessionRepo persists session snapshots.

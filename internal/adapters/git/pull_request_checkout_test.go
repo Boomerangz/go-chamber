@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/githost"
 )
 
 func TestCheckoutPullRequestFetchesForkHeadWithoutMovingLocalRefs(t *testing.T) {
@@ -46,7 +47,7 @@ func TestCheckoutPullRequestFetchesForkHeadWithoutMovingLocalRefs(t *testing.T) 
 			sh(t, root, "update-ref", "refs/remotes/upstream/pull-17", original)
 			write(t, filepath.Join(root, ".git", "FETCH_HEAD"), "existing fetch state\n")
 			write(t, filepath.Join(root, "a.txt"), "dirty original\n")
-			target := app.PullRequestCheckoutTarget{Repository: app.HostedRepository{Host: provider.host, Repository: "acme/service"}, Number: 17, Head: head}
+			target := githost.PullRequestCheckoutTarget{Repository: githost.HostedRepository{Host: provider.host, Repository: "acme/service"}, Number: 17, Head: head}
 			where := filepath.Join(group, "review")
 			wt, err := (Repo{}).AddPullRequestWorktree(ctx, root, where, "chamber/review", target)
 			if err != nil || wt.Base != head || revision(where, "HEAD") != head || revision(root, "HEAD") != original {

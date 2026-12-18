@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/sessionio"
 )
 
 const renderTimeout = 60 * time.Second
@@ -69,7 +69,7 @@ func (e *SofficeEngine) Version() string {
 
 func (e *SofficeEngine) Render(ctx context.Context, input []byte, inExt, outFormat string) ([]byte, error) {
 	if !e.Available() {
-		return nil, app.ErrOfficeUnavailable
+		return nil, sessionio.ErrOfficeUnavailable
 	}
 	select {
 	case e.sem <- struct{}{}:
@@ -127,28 +127,28 @@ func (e *SofficeEngine) Render(ctx context.Context, input []byte, inExt, outForm
 		if rctx.Err() != nil {
 			return nil, rctx.Err()
 		}
-		return nil, fmt.Errorf("%w: %v", app.ErrOfficeFailed, strings.TrimSpace(stderr.String()))
+		return nil, fmt.Errorf("%w: %v", sessionio.ErrOfficeFailed, strings.TrimSpace(stderr.String()))
 	}
 
 	outPath := filepath.Join(outDir, "input."+strings.TrimPrefix(outFormat, "."))
 	info, err := os.Stat(outPath)
 	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
-		return nil, fmt.Errorf("%w: missing output file", app.ErrOfficeFailed)
+		return nil, fmt.Errorf("%w: missing output file", sessionio.ErrOfficeFailed)
 	}
-	if info.Size() > app.MaxOfficeOutputBytes {
-		return nil, app.ErrOfficeTooLarge
+	if info.Size() > sessionio.MaxOfficeOutputBytes {
+		return nil, sessionio.ErrOfficeTooLarge
 	}
 	data, err := os.ReadFile(outPath)
 	if err != nil {
 		return nil, err
 	}
 	if strings.EqualFold(outFormat, "pdf") && !bytes.HasPrefix(data, []byte("%PDF-")) {
-		return nil, fmt.Errorf("%w: invalid PDF output", app.ErrOfficeFailed)
+		return nil, fmt.Errorf("%w: invalid PDF output", sessionio.ErrOfficeFailed)
 	}
 	return data, nil
 }
 
-// TextExtractor adapts package-level OOXML/ODF text extraction to app.OfficeTextExtractor.
+// TextExtractor adapts package-level OOXML/ODF text extraction to sessionio.OfficeTextExtractor.
 type TextExtractor struct{}
 
 func (TextExtractor) Supports(ext string) bool { return Supports(ext) }

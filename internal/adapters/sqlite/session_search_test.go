@@ -7,7 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/sessionio"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -62,19 +62,19 @@ func TestSQLiteSessionSearchKindsFiltersAndReadEvents(t *testing.T) {
 
 	ss := store.SessionSearch()
 	// Archived excluded by default.
-	hits, err := ss.SearchSessions(ctx, app.SearchRequest{Query: "needle"})
+	hits, err := ss.SearchSessions(ctx, sessionio.SearchRequest{Query: "needle"})
 	if err != nil || len(hits) != 1 || hits[0].SessionID != "s1" {
 		t.Fatalf("SearchSessions = %+v, err=%v", hits, err)
 	}
 
 	// IncludeArchived finds both.
-	hitsAll, err := ss.SearchSessions(ctx, app.SearchRequest{Query: "needle", IncludeArchived: true})
+	hitsAll, err := ss.SearchSessions(ctx, sessionio.SearchRequest{Query: "needle", IncludeArchived: true})
 	if err != nil || len(hitsAll) != 2 {
 		t.Fatalf("SearchSessions archived = %+v, err=%v", hitsAll, err)
 	}
 
 	// SearchSession inside s1 finds command and file_change too.
-	inSess, err := ss.SearchSession(ctx, app.SearchRequest{Query: "needle", SessionID: "s1"})
+	inSess, err := ss.SearchSession(ctx, sessionio.SearchRequest{Query: "needle", SessionID: "s1"})
 	if err != nil || len(inSess) != 3 {
 		t.Fatalf("SearchSession = %+v, err=%v", inSess, err)
 	}
@@ -116,7 +116,7 @@ func TestSessionSearchIndexesFailedItemsAndValidUTF8Cap(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	hits, err := store.SessionSearch().SearchSessions(ctx, app.SearchRequest{Query: "fatalcrashboom", Cwd: "/work/app_100%"})
+	hits, err := store.SessionSearch().SearchSessions(ctx, sessionio.SearchRequest{Query: "fatalcrashboom", Cwd: "/work/app_100%"})
 	if err != nil || len(hits) != 1 || hits[0].SessionID != "s1" {
 		t.Fatalf("expected only s1 matched with escaped LIKE and ItemFailed, got %+v err=%v", hits, err)
 	}

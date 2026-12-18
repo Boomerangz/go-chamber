@@ -5,12 +5,12 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
 type NativeHandoffLauncher interface {
-	Start(context.Context, domain.SessionID, domain.ItemID, app.NativeHandoffInput) (app.NativeHandoffResult, error)
+	Start(context.Context, domain.SessionID, domain.ItemID, nativecore.NativeHandoffInput) (nativecore.NativeHandoffResult, error)
 }
 
 func (s *server) nativeHandoffRoutes() {
@@ -20,7 +20,7 @@ func (s *server) nativeHandoffRoutes() {
 }
 
 func (s *server) startNativeHandoff(w http.ResponseWriter, r *http.Request) {
-	var input app.NativeHandoffInput
+	var input nativecore.NativeHandoffInput
 	if !decode(w, r, &input) {
 		return
 	}
@@ -28,7 +28,7 @@ func (s *server) startNativeHandoff(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 		writeJSON(w, http.StatusCreated, result)
-	case errors.Is(err, app.ErrInvalidNativeHandoff):
+	case errors.Is(err, nativecore.ErrInvalidNativeHandoff):
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
 	default:
 		s.failWorktree(w, err)

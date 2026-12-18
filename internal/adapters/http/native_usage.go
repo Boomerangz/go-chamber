@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 )
 
 func (s *server) nativeUsageRoutes() {
@@ -19,7 +19,7 @@ func (s *server) nativeUsage(w http.ResponseWriter, r *http.Request) {
 	if value := r.URL.Query().Get("days"); value != "" {
 		count, err := strconv.Atoi(value)
 		if err != nil {
-			writeJSON(w, http.StatusBadRequest, errorBody{Error: app.ErrNativeUsagePeriod.Error()})
+			writeJSON(w, http.StatusBadRequest, errorBody{Error: nativecore.ErrNativeUsagePeriod.Error()})
 			return
 		}
 		days = count
@@ -28,7 +28,7 @@ func (s *server) nativeUsage(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 		writeJSON(w, http.StatusOK, report)
-	case errors.Is(err, app.ErrNativeUsagePeriod):
+	case errors.Is(err, nativecore.ErrNativeUsagePeriod):
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
 	default:
 		s.fail(w, err)

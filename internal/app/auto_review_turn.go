@@ -9,12 +9,24 @@ import (
 )
 
 var (
-	ErrAutoReviewOwnsSession = fmt.Errorf("%w: auto-review is using this session", domain.ErrSessionBusy)
-	errAutoReviewTurnStopped = errors.New("the auto-review turn was stopped")
+	ErrAutoReviewTurnStopped = errors.New("the auto-review turn was stopped")
+	errAutoReviewTurnStopped = ErrAutoReviewTurnStopped
 )
 
 type autoReviewSender interface {
 	SendAutoReview(context.Context, domain.TurnID, string, bool, chan<- domain.TurnResult) error
+}
+
+func (m *Manager) ClaimAutoReview(ctx context.Context, source, reviewer domain.SessionID) error {
+	return m.claimAutoReview(ctx, source, reviewer)
+}
+
+func (m *Manager) ReleaseAutoReview(source, reviewer domain.SessionID) {
+	m.releaseAutoReview(source, reviewer)
+}
+
+func (m *Manager) AutoReviewTurn(ctx context.Context, member, reviewer domain.SessionID, prompt string) (string, error) {
+	return m.autoReviewTurn(ctx, member, reviewer, prompt)
 }
 
 func (m *Manager) claimAutoReview(ctx context.Context, source, reviewer domain.SessionID) error {
@@ -84,6 +96,29 @@ func (m *Manager) autoReviewTurn(ctx context.Context, member, reviewer domain.Se
 	}
 }
 
-func (r *NativeRuntime) SendAutoReview(ctx context.Context, turn domain.TurnID, prompt string, readOnly bool, done chan<- domain.TurnResult) error {
-	return r.send(ctx, turn, prompt, nil, nativeTurnOptions{reviewResult: done, autoReview: true, reviewReadOnly: readOnly})
+type reviewHandoffSender interface {
+	SendReviewHandoff(context.Context, domain.TurnID, string, chan<- domain.TurnResult) error
+}
+
+func (m *Manager) ReviewHandoff(ctx context.Context, id domain.SessionID, prompt string) (string, error) {
+	return m.reviewHandoff(ctx, id, prompt)
+}
+
+func (m *Manager) reviewHandoff(ctx context.Context, id domain.SessionID, prompt string) (string, error) {
+	done := make(chan domain.TurnResult, 1)
+	if err := m.sendInput(ctx, id, prompt, nil, inputOptions{reviewResult: done}); err != nil {
+		return "", err
+	}
+	select {
+	case <-ctx.Done():
+		return "", ctx.Err()
+	case result := <-done:
+		if result.Stopped {
+			return "", errors.New("review handoff stopped")
+		}
+		if result.IsError {
+			return "", fmt.Errorf("review handoff failed: %s", result.Error)
+		}
+		return result.Text, nil
+	}
 }

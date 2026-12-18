@@ -11,7 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/extensions"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -40,10 +41,10 @@ func TestWebSearchProviders(t *testing.T) {
 			_, _ = w.Write([]byte(`{"web":{"results":[{"title":"Go","url":"https://go.dev","description":"Go language"}]}}`))
 		}))
 
-		reg := app.NewToolRegistry()
+		reg := extensions.NewToolRegistry()
 		if err := reg.RegisterProvider(Provider{
-			Load: func(context.Context) (app.NativeWebSettingsValue, error) {
-				return app.NativeWebSettingsValue{Enabled: true, Provider: "brave", Endpoint: "https://brave.test/search", CredentialEnv: "BRAVE_KEY", MaxResults: 3}, nil
+			Load: func(context.Context) (nativecore.NativeWebSettingsValue, error) {
+				return nativecore.NativeWebSettingsValue{Enabled: true, Provider: "brave", Endpoint: "https://brave.test/search", CredentialEnv: "BRAVE_KEY", MaxResults: 3}, nil
 			},
 			Getenv: func(k string) string {
 				if k == "BRAVE_KEY" {
@@ -55,7 +56,7 @@ func TestWebSearchProviders(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		tools, err := reg.Build(context.Background(), app.ToolBuild{}, app.ToolSelection{})
+		tools, err := reg.Build(context.Background(), extensions.ToolBuild{}, extensions.ToolSelection{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -84,15 +85,15 @@ func TestWebSearchProviders(t *testing.T) {
 			_, _ = w.Write([]byte(`{"results":[{"title":"T","url":"https://example.com","content":"Snippet"}]}`))
 		}))
 
-		reg := app.NewToolRegistry()
+		reg := extensions.NewToolRegistry()
 		_ = reg.RegisterProvider(Provider{
-			Load: func(context.Context) (app.NativeWebSettingsValue, error) {
-				return app.NativeWebSettingsValue{Enabled: true, Provider: "tavily", Endpoint: "https://tavily.test/search", CredentialEnv: "TAV_KEY", MaxResults: 5}, nil
+			Load: func(context.Context) (nativecore.NativeWebSettingsValue, error) {
+				return nativecore.NativeWebSettingsValue{Enabled: true, Provider: "tavily", Endpoint: "https://tavily.test/search", CredentialEnv: "TAV_KEY", MaxResults: 5}, nil
 			},
 			Getenv:       func(string) string { return "tav-secret" },
 			SearchClient: client,
 		})
-		tools, _ := reg.Build(context.Background(), app.ToolBuild{}, app.ToolSelection{})
+		tools, _ := reg.Build(context.Background(), extensions.ToolBuild{}, extensions.ToolSelection{})
 		out, err := tools.Execute(context.Background(), domain.ModelToolCall{Name: "web_search", Arguments: []byte(`{"query":"test"}`)})
 		if err != nil || !strings.Contains(out, "Snippet") {
 			t.Fatalf("tavily failed: %q %v", out, err)
@@ -110,14 +111,14 @@ func TestWebSearchProviders(t *testing.T) {
 			_, _ = w.Write([]byte(`{"results":[]}`))
 		}))
 
-		reg := app.NewToolRegistry()
+		reg := extensions.NewToolRegistry()
 		_ = reg.RegisterProvider(Provider{
-			Load: func(context.Context) (app.NativeWebSettingsValue, error) {
-				return app.NativeWebSettingsValue{Enabled: true, Provider: "searxng", Endpoint: "http://localhost:8080"}, nil
+			Load: func(context.Context) (nativecore.NativeWebSettingsValue, error) {
+				return nativecore.NativeWebSettingsValue{Enabled: true, Provider: "searxng", Endpoint: "http://localhost:8080"}, nil
 			},
 			SearchClient: client,
 		})
-		tools, _ := reg.Build(context.Background(), app.ToolBuild{}, app.ToolSelection{})
+		tools, _ := reg.Build(context.Background(), extensions.ToolBuild{}, extensions.ToolSelection{})
 		out, err := tools.Execute(context.Background(), domain.ModelToolCall{Name: "web_search", Arguments: []byte(`{"query":"nothing"}`)})
 		if err != nil || out != "No results" {
 			t.Fatalf("expected No results, got %q %v", out, err)
@@ -129,14 +130,14 @@ func TestWebSearchProviders(t *testing.T) {
 	})
 
 	t.Run("missing_credential", func(t *testing.T) {
-		reg := app.NewToolRegistry()
+		reg := extensions.NewToolRegistry()
 		_ = reg.RegisterProvider(Provider{
-			Load: func(context.Context) (app.NativeWebSettingsValue, error) {
-				return app.NativeWebSettingsValue{Enabled: true, Provider: "brave", CredentialEnv: "MISSING_ENV"}, nil
+			Load: func(context.Context) (nativecore.NativeWebSettingsValue, error) {
+				return nativecore.NativeWebSettingsValue{Enabled: true, Provider: "brave", CredentialEnv: "MISSING_ENV"}, nil
 			},
 			Getenv: func(string) string { return "" },
 		})
-		tools, _ := reg.Build(context.Background(), app.ToolBuild{}, app.ToolSelection{})
+		tools, _ := reg.Build(context.Background(), extensions.ToolBuild{}, extensions.ToolSelection{})
 		if _, err := tools.Execute(context.Background(), domain.ModelToolCall{Name: "web_search", Arguments: []byte(`{"query":"x"}`)}); err == nil || !strings.Contains(err.Error(), "credential is not configured") {
 			t.Fatalf("expected credential error, got %v", err)
 		}
@@ -158,14 +159,14 @@ func TestWebFetchSSRFAndHTML(t *testing.T) {
 		}
 	}))
 
-	reg := app.NewToolRegistry()
+	reg := extensions.NewToolRegistry()
 	_ = reg.RegisterProvider(Provider{
-		Load: func(context.Context) (app.NativeWebSettingsValue, error) {
-			return app.NativeWebSettingsValue{FetchEnabled: true, FetchTimeoutSeconds: 10}, nil
+		Load: func(context.Context) (nativecore.NativeWebSettingsValue, error) {
+			return nativecore.NativeWebSettingsValue{FetchEnabled: true, FetchTimeoutSeconds: 10}, nil
 		},
 		FetchClient: client,
 	})
-	tools, _ := reg.Build(context.Background(), app.ToolBuild{}, app.ToolSelection{})
+	tools, _ := reg.Build(context.Background(), extensions.ToolBuild{}, extensions.ToolSelection{})
 
 	for _, blocked := range []string{
 		"http://localhost/x",
@@ -190,7 +191,7 @@ func TestWebFetchSSRFAndHTML(t *testing.T) {
 				return []net.IPAddr{{IP: net.ParseIP("127.0.0.1")}}, nil
 			},
 		},
-		cfg: app.NativeWebSettingsValue{FetchEnabled: true, FetchTimeoutSeconds: 5},
+		cfg: nativecore.NativeWebSettingsValue{FetchEnabled: true, FetchTimeoutSeconds: 5},
 	}
 	if _, err := b.executeFetch(context.Background(), domain.ModelToolCall{Name: "web_fetch", Arguments: []byte(`{"url":"https://rebind.example.com/"}`)}); err == nil || !strings.Contains(err.Error(), "blocked non-public IP") {
 		t.Fatalf("expected DNS rebinding block, got %v", err)
@@ -218,15 +219,15 @@ func TestWebFetchSSRFAndHTML(t *testing.T) {
 
 func TestWebPrepareTogglesTools(t *testing.T) {
 	var cfg atomic.Value
-	cfg.Store(app.NativeWebSettingsValue{})
+	cfg.Store(nativecore.NativeWebSettingsValue{})
 
-	reg := app.NewToolRegistry()
+	reg := extensions.NewToolRegistry()
 	_ = reg.RegisterProvider(Provider{
-		Load: func(context.Context) (app.NativeWebSettingsValue, error) {
-			return cfg.Load().(app.NativeWebSettingsValue), nil
+		Load: func(context.Context) (nativecore.NativeWebSettingsValue, error) {
+			return cfg.Load().(nativecore.NativeWebSettingsValue), nil
 		},
 	})
-	tools, err := reg.Build(context.Background(), app.ToolBuild{}, app.ToolSelection{})
+	tools, err := reg.Build(context.Background(), extensions.ToolBuild{}, extensions.ToolSelection{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +235,7 @@ func TestWebPrepareTogglesTools(t *testing.T) {
 		t.Fatalf("expected 0 tools when disabled, got %+v", tools.Definitions())
 	}
 
-	cfg.Store(app.NativeWebSettingsValue{Enabled: true, FetchEnabled: true, Provider: "searxng", Endpoint: "http://localhost:8080"})
+	cfg.Store(nativecore.NativeWebSettingsValue{Enabled: true, FetchEnabled: true, Provider: "searxng", Endpoint: "http://localhost:8080"})
 	changed, err := tools.(interface {
 		Prepare(context.Context) ([]string, error)
 	}).Prepare(context.Background())
@@ -245,7 +246,7 @@ func TestWebPrepareTogglesTools(t *testing.T) {
 		t.Fatalf("expected 2 changed & 2 defs, got changed=%v defs=%+v", changed, tools.Definitions())
 	}
 
-	roTools, err := reg.Build(context.Background(), app.ToolBuild{}, app.ToolSelection{ToolSets: []string{"read-only"}})
+	roTools, err := reg.Build(context.Background(), extensions.ToolBuild{}, extensions.ToolSelection{ToolSets: []string{"read-only"}})
 	if err != nil {
 		t.Fatal(err)
 	}

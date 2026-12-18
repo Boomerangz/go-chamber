@@ -7,21 +7,22 @@ import (
 	"time"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	appgithost "github.com/igorzygin/go-chamber/internal/app/githost"
 	"golang.org/x/sync/errgroup"
 )
 
-func boardActivityRef(repo app.HostedRepository, kind app.GitBoardKind, number int64) app.PullRequestRef {
-	return app.PullRequestRef{Host: repo.Host, Repository: repo.Repository, Number: number, URL: app.GitBoardItemURL(repo, kind, number)}
+func boardActivityRef(repo appgithost.HostedRepository, kind appgithost.GitBoardKind, number int64) app.PullRequestRef {
+	return app.PullRequestRef{Host: repo.Host, Repository: repo.Repository, Number: number, URL: appgithost.GitBoardItemURL(repo, kind, number)}
 }
 
-func (c CLI) ReadGitBoardActivity(ctx context.Context, dir string, repo app.HostedRepository, kind app.GitBoardKind, number int64, page int) (app.PullRequestActivityPage, error) {
+func (c CLI) ReadGitBoardActivity(ctx context.Context, dir string, repo appgithost.HostedRepository, kind appgithost.GitBoardKind, number int64, page int) (appgithost.PullRequestActivityPage, error) {
 	ref := boardActivityRef(repo, kind, number)
-	if kind == app.GitBoardPullRequests {
+	if kind == appgithost.GitBoardPullRequests {
 		return c.ReadPullRequestActivity(ctx, dir, ref, page)
 	}
 	cli, endpoint := boardItemEndpoint(repo, kind, number)
 	if cli == "" {
-		return app.PullRequestActivityPage{}, app.ErrInvalidGitBoard
+		return appgithost.PullRequestActivityPage{}, appgithost.ErrInvalidGitBoard
 	}
 	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
@@ -42,9 +43,9 @@ func (c CLI) ReadGitBoardActivity(ctx context.Context, dir string, repo app.Host
 		return read(ctx, endpoint+"/timeline"+query, &timeline)
 	})
 	if err := group.Wait(); err != nil {
-		return app.PullRequestActivityPage{}, err
+		return appgithost.PullRequestActivityPage{}, err
 	}
-	result := app.PullRequestActivityPage{Items: []app.PullRequestActivityItem{}, CanComment: viewer.ID > 0, More: len(timeline) == boardPageSize || len(discussions) == boardPageSize}
+	result := appgithost.PullRequestActivityPage{Items: []appgithost.PullRequestActivityItem{}, CanComment: viewer.ID > 0, More: len(timeline) == boardPageSize || len(discussions) == boardPageSize}
 	if cli == "glab" {
 		result.Items = append(result.Items, gitLabDiscussionActivity(ref, discussions, viewer.ID)...)
 	} else {
@@ -53,34 +54,34 @@ func (c CLI) ReadGitBoardActivity(ctx context.Context, dir string, repo app.Host
 	return result, nil
 }
 
-func (c CLI) PublishGitBoardDiscussion(ctx context.Context, dir string, repo app.HostedRepository, kind app.GitBoardKind, number int64,
-	input app.GitBoardDiscussionInput,
-) (app.PullRequestPublicationReceipt, error) {
+func (c CLI) PublishGitBoardDiscussion(ctx context.Context, dir string, repo appgithost.HostedRepository, kind appgithost.GitBoardKind, number int64,
+	input appgithost.GitBoardDiscussionInput,
+) (appgithost.PullRequestPublicationReceipt, error) {
 	cli, endpoint := boardItemEndpoint(repo, kind, number)
 	if cli == "" {
-		return app.PullRequestPublicationReceipt{}, app.ErrInvalidGitBoard
+		return appgithost.PullRequestPublicationReceipt{}, appgithost.ErrInvalidGitBoard
 	}
 	read := c.activityReader(dir, cli, repo.Host)
 	record, err := readBoardRecord(ctx, read, cli, endpoint, kind, number)
 	if err != nil {
-		return app.PullRequestPublicationReceipt{}, err
+		return appgithost.PullRequestPublicationReceipt{}, err
 	}
 	ref := boardActivityRef(repo, kind, number)
-	if input.Action != app.PullRequestComment {
+	if input.Action != appgithost.PullRequestComment {
 		item := record.item(repo, kind)
-		if kind != app.GitBoardPullRequests || item.Head != input.Head || item.State != "open" {
-			return app.PullRequestPublicationReceipt{}, app.ErrPullRequestChanged
+		if kind != appgithost.GitBoardPullRequests || item.Head != input.Head || item.State != "open" {
+			return appgithost.PullRequestPublicationReceipt{}, app.ErrPullRequestChanged
 		}
 		subject := app.PullRequestSubject{PullRequestRef: ref, PullRequestMetadata: app.PullRequestMetadata{Head: item.Head, State: item.State}}
 		return c.PublishPullRequest(ctx, dir, subject, input.Action, input.Body), nil
 	}
-	reply := app.PullRequestReplyInput{Comment: input.Comment, Discussion: input.Discussion, Body: input.Body}
-	if kind == app.GitBoardPullRequests && input.Comment != "" {
+	reply := appgithost.PullRequestReplyInput{Comment: input.Comment, Discussion: input.Discussion, Body: input.Body}
+	if kind == appgithost.GitBoardPullRequests && input.Comment != "" {
 		return c.ReplyPullRequest(ctx, dir, ref, reply), nil
 	}
 	var viewer activityActor
 	if err := read(ctx, "user", &viewer); err != nil || viewer.ID < 1 {
-		return app.PullRequestPublicationReceipt{Status: "rejected", Message: "Sign in to the Git host before commenting."}, nil
+		return appgithost.PullRequestPublicationReceipt{Status: "rejected", Message: "Sign in to the Git host before commenting."}, nil
 	}
 	post := c.postReview(ctx, dir, cli, repo.Host)
 	if input.Comment != "" {
@@ -93,7 +94,7 @@ func (c CLI) PublishGitBoardDiscussion(ctx context.Context, dir string, repo app
 	return publishBoardNote(post, ref, cli, endpoint, input.Body, viewer.ID), nil
 }
 
-func publishBoardNote(post postReview, ref app.PullRequestRef, cli, endpoint, body string, viewer int64) app.PullRequestPublicationReceipt {
+func publishBoardNote(post postReview, ref app.PullRequestRef, cli, endpoint, body string, viewer int64) appgithost.PullRequestPublicationReceipt {
 	path, kind := githubIssue(ref)+"/comments", "comment"
 	if cli == "glab" {
 		path, kind, body = endpoint+"/notes", "note", gitLabNoteText(body)
@@ -111,19 +112,19 @@ func publishBoardNote(post postReview, ref app.PullRequestRef, cli, endpoint, bo
 		return uncertainPublication()
 	}
 	item := saved.activity(ref, kind, viewer)
-	return app.PullRequestPublicationReceipt{Status: "published", URL: item.URL, Activity: &item}
+	return appgithost.PullRequestPublicationReceipt{Status: "published", URL: item.URL, Activity: &item}
 }
 
-func (c CLI) ChangeGitBoardComment(ctx context.Context, dir string, repo app.HostedRepository, kind app.GitBoardKind, number int64,
-	change app.PullRequestCommentChange,
-) (*app.PullRequestActivityItem, error) {
+func (c CLI) ChangeGitBoardComment(ctx context.Context, dir string, repo appgithost.HostedRepository, kind appgithost.GitBoardKind, number int64,
+	change appgithost.PullRequestCommentChange,
+) (*appgithost.PullRequestActivityItem, error) {
 	cli, endpoint := boardItemEndpoint(repo, kind, number)
 	if cli == "" {
-		return nil, app.ErrInvalidGitBoard
+		return nil, appgithost.ErrInvalidGitBoard
 	}
-	if cli == "gh" && kind == app.GitBoardIssues {
+	if cli == "gh" && kind == appgithost.GitBoardIssues {
 		if prefix, _, _ := strings.Cut(change.ID, "-"); prefix != "comment" {
-			return nil, app.ErrInvalidGitBoard
+			return nil, appgithost.ErrInvalidGitBoard
 		}
 		readCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()

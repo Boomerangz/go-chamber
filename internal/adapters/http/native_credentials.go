@@ -4,7 +4,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 )
 
 func (s *server) nativeCredentialsRoutes() {
@@ -32,7 +32,7 @@ func (s *server) putOpenRouterCredential(w http.ResponseWriter, r *http.Request)
 	}
 	state, err := s.cfg.NativeCredentials.SaveOpenRouter(r.Context(), body.Key)
 	if err != nil {
-		if errors.Is(err, app.ErrInvalidCredential) {
+		if errors.Is(err, nativecore.ErrInvalidCredential) {
 			writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
 			return
 		}
@@ -56,7 +56,7 @@ func (s *server) deleteOpenRouterCredential(w http.ResponseWriter, r *http.Reque
 func (s *server) importOpenRouterCredential(w http.ResponseWriter, r *http.Request) {
 	state, err := s.cfg.NativeCredentials.ImportOpenRouter(r.Context())
 	if err != nil {
-		if errors.Is(err, app.ErrNoLegacyCredential) {
+		if errors.Is(err, nativecore.ErrNoLegacyCredential) {
 			writeJSON(w, http.StatusConflict, errorBody{Error: err.Error()})
 			return
 		}

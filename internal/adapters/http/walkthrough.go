@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/review"
 )
 
 func (s *server) walkthroughRoutes() {
@@ -20,12 +21,12 @@ func (s *server) walkthroughRoutes() {
 func (s *server) walkthrough(w http.ResponseWriter, r *http.Request) {
 	ctx, id := r.Context(), sessionID(r)
 	query := r.URL.Query()
-	target := app.WalkthroughTarget{Scope: app.ChangeScope(query.Get("scope"))}
+	target := review.WalkthroughTarget{Scope: app.ChangeScope(query.Get("scope"))}
 	if target.Scope == app.ChangePullRequest {
 		target.PullRequest = &app.PullRequestSelection{URL: query.Get("pullRequest"), Snapshot: query.Get("snapshot")}
 	}
-	choice := app.WalkthroughChoice{Model: query.Get("model"), Language: query.Get("language")}
-	var state app.WalkthroughState
+	choice := review.WalkthroughChoice{Model: query.Get("model"), Language: query.Get("language")}
+	var state review.WalkthroughState
 	var err error
 	switch r.Method {
 	case http.MethodPost:
@@ -33,16 +34,16 @@ func (s *server) walkthrough(w http.ResponseWriter, r *http.Request) {
 	case http.MethodDelete:
 		state, err = s.cfg.Walkthroughs.Cancel(ctx, id, target)
 	default:
-		view := app.WalkthroughView{
-			Choice: choice, Previous: app.WalkthroughChoice{Model: query.Get("previousModel"), Language: query.Get("previousLanguage")},
+		view := review.WalkthroughView{
+			Choice: choice, Previous: review.WalkthroughChoice{Model: query.Get("previousModel"), Language: query.Get("previousLanguage")},
 		}
 		state, err = s.cfg.Walkthroughs.Status(ctx, id, target, view, query.Get("verify") == "1")
 	}
 	switch {
 	case err == nil:
 		writeJSON(w, http.StatusOK, state)
-	case errors.Is(err, app.ErrWalkthroughAgent), errors.Is(err, app.ErrWalkthroughEmpty), errors.Is(err, app.ErrWalkthroughSize),
-		errors.Is(err, app.ErrWalkthroughLang), errors.Is(err, app.ErrWalkthroughModel):
+	case errors.Is(err, review.ErrWalkthroughAgent), errors.Is(err, review.ErrWalkthroughEmpty), errors.Is(err, review.ErrWalkthroughSize),
+		errors.Is(err, review.ErrWalkthroughLang), errors.Is(err, review.ErrWalkthroughModel):
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
 	default:
 		s.failNativeReview(w, err)

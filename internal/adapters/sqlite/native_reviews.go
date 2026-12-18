@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/review"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -46,7 +47,7 @@ func (r nativeReviewRepo) SaveNativeAutoReview(ctx context.Context, id domain.Se
 	}
 	count, err := result.RowsAffected()
 	if err == nil && count == 0 {
-		return app.ErrAutoReviewNotFound
+		return review.ErrAutoReviewNotFound
 	}
 	return err
 }

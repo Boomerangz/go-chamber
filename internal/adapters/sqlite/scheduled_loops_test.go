@@ -11,6 +11,7 @@ import (
 
 	"github.com/igorzygin/go-chamber/internal/adapters/fsys"
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/scheduler"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -26,7 +27,7 @@ func TestProjectLoopNeedsApprovalAgainBeforeDispatchingAnEditedPrompt(t *testing
 		launched = append(launched, task)
 		return "loop-session", nil
 	}
-	scheduler := app.NewScheduledTasks(repo, launcher, nil, func() time.Time { return now }).WithLoopFiles(fsys.ScheduledLoops{})
+	scheduler := scheduler.NewScheduledTasks(repo, launcher, nil, func() time.Time { return now }).WithLoopFiles(fsys.ScheduledLoops{})
 	tasks, err := scheduler.SyncLoops(ctx, project)
 	if err != nil || len(tasks) != 1 || tasks[0].Enabled || !tasks[0].NextAt.IsZero() {
 		t.Fatalf("initial import = %+v, %v", tasks, err)
@@ -79,7 +80,7 @@ func TestProjectLoopShadowsPersonalLoopAndKeepsIdentityWhileEditing(t *testing.T
 	writeLoopFile(t, home, "digest.md", head+"Personal digest")
 	projectFile := writeLoopFile(t, repository, "digest.md", head+"Project digest")
 	repo := openTest(t).ScheduledTasks()
-	scheduler := app.NewScheduledTasks(repo, nil, nil, time.Now).WithLoopFiles(fsys.ScheduledLoops{
+	scheduler := scheduler.NewScheduledTasks(repo, nil, nil, time.Now).WithLoopFiles(fsys.ScheduledLoops{
 		Home:     home,
 		Toplevel: func(_ context.Context, _ string) (string, error) { return repository, nil },
 	})
@@ -129,7 +130,7 @@ func TestLoopReconciliationRollsBackWhenARunChangesTheRevision(t *testing.T) {
 	const definition = "---\nname: %s\nschedule: '0 9 * * *'\nmodel: test/native\n---\nA report."
 	writeLoopFile(t, project, "first.md", fmt.Sprintf(definition, "First"))
 	writeLoopFile(t, project, "second.md", fmt.Sprintf(definition, "Second"))
-	scheduler := app.NewScheduledTasks(repo, nil, nil, time.Now).WithLoopFiles(fsys.ScheduledLoops{})
+	scheduler := scheduler.NewScheduledTasks(repo, nil, nil, time.Now).WithLoopFiles(fsys.ScheduledLoops{})
 	tasks, err := scheduler.SyncLoops(ctx, project)
 	if err != nil || len(tasks) != 2 {
 		t.Fatalf("initial tasks = %+v, %v", tasks, err)

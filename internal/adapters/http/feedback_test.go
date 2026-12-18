@@ -10,7 +10,7 @@ import (
 	"time"
 
 	httpapi "github.com/igorzygin/go-chamber/internal/adapters/http"
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/knowledge"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -46,7 +46,7 @@ func TestHTTPFeedbackEndpoints(t *testing.T) {
 			"a1": {ID: "a1", Kind: domain.ItemAssistantMessage, Status: domain.ItemCompleted},
 		},
 	}
-	fb := app.NewFeedback(st, st, st, time.Now)
+	fb := knowledge.NewFeedback(st, st, st, time.Now)
 	srv := httpapi.NewServer(httpapi.Config{Token: "tok", Feedback: fb})
 
 	// PUT message feedback
@@ -66,7 +66,7 @@ func TestHTTPFeedbackEndpoints(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET feedback = %d", rec.Code)
 	}
-	var bundle app.FeedbackBundle
+	var bundle knowledge.FeedbackBundle
 	if err := json.Unmarshal(rec.Body.Bytes(), &bundle); err != nil || len(bundle.Messages) != 1 {
 		t.Fatalf("bundle = %+v err=%v", bundle, err)
 	}

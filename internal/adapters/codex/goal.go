@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -36,7 +37,7 @@ var goalCommand = app.Command{Name: "goal", Insert: "/goal ", ArgumentHint: "<ob
 
 func goalSummary(g *domain.Goal) string {
 	if g == nil {
-		return "No goal is set.\n" + app.GoalUsage
+		return "No goal is set.\n" + nativecore.GoalUsage
 	}
 	tokens := fmt.Sprintf("%d tokens", g.TokensUsed)
 	if g.TokenBudget > 0 {

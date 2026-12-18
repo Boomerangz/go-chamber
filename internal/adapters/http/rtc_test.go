@@ -12,7 +12,7 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/terminal"
 	"github.com/igorzygin/go-chamber/internal/domain"
 	"github.com/pion/webrtc/v4"
 )
@@ -61,7 +61,7 @@ func TestValidateICEServers(t *testing.T) {
 
 func TestRTCRejectsInvalidOffersAndCrossOrigin(t *testing.T) {
 	e := newTermEnv(t)
-	term, err := e.terms.Open(context.Background(), app.OpenTerminal{Cwd: "/tmp"})
+	term, err := e.terms.Open(context.Background(), terminal.OpenTerminal{Cwd: "/tmp"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +149,7 @@ func dialRTC(t *testing.T, e termEnv, id domain.TerminalID, buffer int) (*webrtc
 
 func TestRTCTerminalStreamsInputOutputResizeAndPing(t *testing.T) {
 	e := newTermEnv(t)
-	term, err := e.terms.Open(context.Background(), app.OpenTerminal{Cwd: "/tmp"})
+	term, err := e.terms.Open(context.Background(), terminal.OpenTerminal{Cwd: "/tmp"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +193,7 @@ func TestRTCTerminalStreamsInputOutputResizeAndPing(t *testing.T) {
 // dropped to the WebSocket fallback.
 func TestRTCTerminalKeepsUpWithLineByLineOutput(t *testing.T) {
 	e := newTermEnv(t)
-	term, err := e.terms.Open(context.Background(), app.OpenTerminal{Cwd: "/tmp"})
+	term, err := e.terms.Open(context.Background(), terminal.OpenTerminal{Cwd: "/tmp"})
 	if err != nil {
 		t.Fatal(err)
 	}

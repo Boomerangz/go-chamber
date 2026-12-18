@@ -13,6 +13,7 @@ import (
 
 	"github.com/igorzygin/go-chamber/internal/adapters/hooks"
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/extensions"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -58,20 +59,20 @@ func (r *testPresetRepo) DeleteAgentPreset(_ context.Context, project, id string
 
 type presetToolProvider struct {
 	name  string
-	tools []app.Tool
+	tools []extensions.Tool
 }
 
 func (p presetToolProvider) Name() string { return p.name }
-func (p presetToolProvider) Build(context.Context, app.ToolBuild) (app.ToolBinding, error) {
+func (p presetToolProvider) Build(context.Context, extensions.ToolBuild) (extensions.ToolBinding, error) {
 	return presetBinding(p.tools), nil
 }
 
-type presetBinding []app.Tool
+type presetBinding []extensions.Tool
 
-func (b presetBinding) Tools() []app.Tool { return b }
+func (b presetBinding) Tools() []extensions.Tool { return b }
 
-func presetTool(name, group string, exec func(context.Context, domain.ModelToolCall) (string, error)) app.Tool {
-	return app.Tool{
+func presetTool(name, group string, exec func(context.Context, domain.ModelToolCall) (string, error)) extensions.Tool {
+	return extensions.Tool{
 		Spec:          domain.ModelTool{Name: name, Description: name, Parameters: json.RawMessage(`{"type":"object"}`)},
 		Group:         group,
 		NeedsApproval: func(domain.ModelToolCall) bool { return group != "files" },
@@ -105,9 +106,9 @@ func (m *scriptedModel) Stream(_ context.Context, req domain.ModelRequest, _ fun
 	return domain.ModelResult{Message: domain.ModelMessage{Role: "assistant", Text: "hello"}}, nil
 }
 
-func presetFactory(t *testing.T, registry *app.ToolRegistry, service *app.AgentPresets, model *scriptedModel) *Factory {
+func presetFactory(t *testing.T, registry *extensions.ToolRegistry, service *extensions.AgentPresets, model *scriptedModel) *Factory {
 	t.Helper()
-	commands := app.NewCommandRegistry()
+	commands := extensions.NewCommandRegistry()
 	if service != nil {
 		service.WithCommands(commands)
 	}
@@ -116,8 +117,8 @@ func presetFactory(t *testing.T, registry *app.ToolRegistry, service *app.AgentP
 		Providers: map[string]Provider{
 			"codex": {Client: model, Catalog: model},
 		},
-		Extensions: &app.Extensions{
-			Tools: registry, Hooks: app.NewHookRunner(), Commands: commands, Presets: service,
+		Extensions: &extensions.Extensions{
+			Tools: registry, Hooks: extensions.NewHookRunner(), Commands: commands, Presets: service,
 		},
 		Instructions: func(string) (string, error) { return "WORKSPACE", nil },
 	}
@@ -126,9 +127,9 @@ func presetFactory(t *testing.T, registry *app.ToolRegistry, service *app.AgentP
 }
 
 func TestNativeFactoryAppliesPresetInstructionsToolsAndCommands(t *testing.T) {
-	registry := app.NewToolRegistry()
+	registry := extensions.NewToolRegistry()
 	writeCalls := 0
-	_ = registry.RegisterProvider(presetToolProvider{name: "workspace", tools: []app.Tool{
+	_ = registry.RegisterProvider(presetToolProvider{name: "workspace", tools: []extensions.Tool{
 		presetTool("read", "files", func(context.Context, domain.ModelToolCall) (string, error) { return "read", nil }),
 		presetTool("write", "files", func(context.Context, domain.ModelToolCall) (string, error) {
 			writeCalls++
@@ -137,8 +138,8 @@ func TestNativeFactoryAppliesPresetInstructionsToolsAndCommands(t *testing.T) {
 		presetTool("bash", "shell", func(context.Context, domain.ModelToolCall) (string, error) { return "bash", nil }),
 	}})
 	repo := newTestPresetRepo()
-	service := app.NewAgentPresets(repo, nil, func(context.Context, string) (string, error) { return "", app.ErrNotRepository }, registry).
-		WithHooks(app.NewHookRunner())
+	service := extensions.NewAgentPresets(repo, nil, func(context.Context, string) (string, error) { return "", app.ErrNotRepository }, registry).
+		WithHooks(extensions.NewHookRunner())
 	preset := domain.AgentPreset{
 		ID: "custom", Name: "Custom", Agent: domain.AgentNative, Instructions: "PERSONA RULE",
 		ToolSets: []string{"read-only"}, ExcludeTools: []string{"read"},
@@ -204,9 +205,9 @@ func TestNativeFactoryAppliesPresetInstructionsToolsAndCommands(t *testing.T) {
 }
 
 func TestNativeFactoryDeletedPresetFailsClosed(t *testing.T) {
-	registry := app.NewToolRegistry()
+	registry := extensions.NewToolRegistry()
 	repo := newTestPresetRepo()
-	service := app.NewAgentPresets(repo, nil, func(context.Context, string) (string, error) { return "", app.ErrNotRepository }, registry)
+	service := extensions.NewAgentPresets(repo, nil, func(context.Context, string) (string, error) { return "", app.ErrNotRepository }, registry)
 	ctx := context.Background()
 	preset := domain.AgentPreset{ID: "custom", Name: "Custom", Agent: domain.AgentNative, ToolSets: []string{"default"}}
 	if err := service.Save(ctx, "", t.TempDir(), "personal", preset); err != nil {
@@ -223,9 +224,9 @@ func TestNativeFactoryDeletedPresetFailsClosed(t *testing.T) {
 }
 
 func TestNativeFactoryRunsPresetCommandHook(t *testing.T) {
-	registry := app.NewToolRegistry()
+	registry := extensions.NewToolRegistry()
 	writeCalls := 0
-	_ = registry.RegisterProvider(presetToolProvider{name: "workspace", tools: []app.Tool{
+	_ = registry.RegisterProvider(presetToolProvider{name: "workspace", tools: []extensions.Tool{
 		presetTool("write", "files", func(context.Context, domain.ModelToolCall) (string, error) {
 			writeCalls++
 			return "written", nil
@@ -237,8 +238,8 @@ func TestNativeFactoryRunsPresetCommandHook(t *testing.T) {
 		t.Fatal(err)
 	}
 	repo := newTestPresetRepo()
-	service := app.NewAgentPresets(repo, nil, func(context.Context, string) (string, error) { return "", app.ErrNotRepository }, registry).
-		WithHooks(app.NewHookRunner()).WithHookFactory(hooks.New)
+	service := extensions.NewAgentPresets(repo, nil, func(context.Context, string) (string, error) { return "", app.ErrNotRepository }, registry).
+		WithHooks(extensions.NewHookRunner()).WithHookFactory(hooks.New)
 	preset := domain.AgentPreset{
 		ID: "guarded", Name: "Guarded", Agent: domain.AgentNative, ToolSets: []string{"default"},
 		Hooks: []domain.PresetHook{{Name: "deny-write", Event: domain.HookToolBefore, Command: script, TimeoutSeconds: 5}},

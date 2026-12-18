@@ -78,7 +78,6 @@ func TestPeerBidirectionalRequestsAndLargeLines(t *testing.T) {
 	_ = s2cW.Close()
 }
 
-
 func TestPeerEOFUnblocksPendingCallAndProtocolErrors(t *testing.T) {
 	// Test invalid JSON and invalid request frames + nil handler.
 	var out strings.Builder

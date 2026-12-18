@@ -7,11 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	appgithost "github.com/igorzygin/go-chamber/internal/app/githost"
 )
 
 func TestGitHubBoardSearchAcceptsQualifiersAndKeepsScope(t *testing.T) {
-	repo := app.HostedRepository{Host: "github.com", Repository: "acme/service", URL: "https://github.com/acme/service"}
+	repo := appgithost.HostedRepository{Host: "github.com", Repository: "acme/service", URL: "https://github.com/acme/service"}
 	for _, test := range []struct {
 		name, input, query, sort, order string
 	}{
@@ -34,8 +34,8 @@ func TestGitHubBoardSearchAcceptsQualifiersAndKeepsScope(t *testing.T) {
 				}
 				return `{"items":[]}`, nil
 			}}
-			_, err := cli.ListGitBoardItems(t.Context(), "/repo", app.GitBoardQuery{
-				Repository: repo, Kind: app.GitBoardIssues, State: "open", People: "assigned",
+			_, err := cli.ListGitBoardItems(t.Context(), "/repo", appgithost.GitBoardQuery{
+				Repository: repo, Kind: appgithost.GitBoardIssues, State: "open", People: "assigned",
 				Labels: []string{"bug", "build failure"}, Search: test.input, Page: 1,
 			})
 			if err != nil {
@@ -50,17 +50,17 @@ func TestGitHubBoardSearchCannotLookUpOutsideTheSelectedRepositories(t *testing.
 		t.Fatal("requested an out-of-scope repository from GitHub")
 		return "", nil
 	}}
-	_, err := cli.ListGitBoardItems(t.Context(), "/repo", app.GitBoardQuery{
-		Repository: app.HostedRepository{Host: "github.com", Repository: "acme/service"},
-		Kind:       app.GitBoardIssues, State: "open", Search: "repo:foreign/service", Page: 1,
+	_, err := cli.ListGitBoardItems(t.Context(), "/repo", appgithost.GitBoardQuery{
+		Repository: appgithost.HostedRepository{Host: "github.com", Repository: "acme/service"},
+		Kind:       appgithost.GitBoardIssues, State: "open", Search: "repo:foreign/service", Page: 1,
 	})
-	if !errors.Is(err, app.ErrInvalidGitBoard) {
+	if !errors.Is(err, appgithost.ErrInvalidGitBoard) {
 		t.Fatalf("got %v", err)
 	}
 }
 
 func TestGitHubBoardSearchIsScopedAndSkipsForeignItems(t *testing.T) {
-	repo := app.HostedRepository{Host: "github.com", Repository: "acme/service", URL: "https://github.com/acme/service"}
+	repo := appgithost.HostedRepository{Host: "github.com", Repository: "acme/service", URL: "https://github.com/acme/service"}
 	cli := CLI{read: func(_ context.Context, root, cli, host, endpoint string, _ ...string) (string, error) {
 		path, rawQuery, _ := strings.Cut(endpoint, "?")
 		params, err := url.ParseQuery(rawQuery)
@@ -72,14 +72,14 @@ func TestGitHubBoardSearchIsScopedAndSkipsForeignItems(t *testing.T) {
 			{"number":17,"title":"Fix retry loop","state":"closed","repository_url":"https://api.github.com/repos/acme/service","pull_request":{"merged_at":"2025-02-01T10:00:00Z"},"labels":[{"name":"bug"}]},
 			{"number":18,"title":"Foreign item","state":"open","repository_url":"https://api.github.com/repos/acme/other","pull_request":{}}]}`, nil
 	}}
-	page, err := cli.ListGitBoardItems(context.Background(), "/repo", app.GitBoardQuery{Repository: repo, Kind: app.GitBoardPullRequests, State: "merged", Search: "retry loop", Page: 2})
+	page, err := cli.ListGitBoardItems(context.Background(), "/repo", appgithost.GitBoardQuery{Repository: repo, Kind: appgithost.GitBoardPullRequests, State: "merged", Search: "retry loop", Page: 2})
 	if err != nil || !page.More || len(page.Items) != 1 || page.Items[0].URL != repo.URL+"/pull/17" || page.Items[0].State != "merged" || len(page.Items[0].Labels) != 1 {
 		t.Fatalf("page %+v, %v", page, err)
 	}
 }
 
 func TestGitLabBoardUsesProjectMRQueryAndLocalIID(t *testing.T) {
-	repo := app.HostedRepository{Host: "gitlab.com", Repository: "team/nested/service", URL: "https://gitlab.com/team/nested/service"}
+	repo := appgithost.HostedRepository{Host: "gitlab.com", Repository: "team/nested/service", URL: "https://gitlab.com/team/nested/service"}
 	cli := CLI{read: func(_ context.Context, _, cli, host, endpoint string, _ ...string) (string, error) {
 		path, rawQuery, _ := strings.Cut(endpoint, "?")
 		params, err := url.ParseQuery(rawQuery)
@@ -89,7 +89,7 @@ func TestGitLabBoardUsesProjectMRQueryAndLocalIID(t *testing.T) {
 		}
 		return `[{"id":123456,"iid":19,"title":"Retry loop","state":"opened","source_branch":"fix","target_branch":"main","labels":["bug"]}]`, nil
 	}}
-	page, err := cli.ListGitBoardItems(context.Background(), "/repo", app.GitBoardQuery{Repository: repo, Kind: app.GitBoardPullRequests, State: "open", Search: "retry loop", Page: 1})
+	page, err := cli.ListGitBoardItems(context.Background(), "/repo", appgithost.GitBoardQuery{Repository: repo, Kind: appgithost.GitBoardPullRequests, State: "open", Search: "retry loop", Page: 1})
 	if err != nil || page.More || len(page.Items) != 1 || page.Items[0].URL != repo.URL+"/-/merge_requests/19" || page.Items[0].HeadBranch != "fix" {
 		t.Fatalf("page %+v, %v", page, err)
 	}

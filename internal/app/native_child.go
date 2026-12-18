@@ -23,9 +23,11 @@ type NativeDelegationInput struct {
 	Worktree       bool             `json:"worktree"`
 }
 
-type nativeDelegationRuntime interface {
+type NativeDelegationRuntime interface {
 	DelegateNative(context.Context, NativeDelegationInput, string) (domain.SessionSnapshot, error)
 }
+
+type nativeDelegationRuntime = NativeDelegationRuntime
 
 // ChildOutcome summarizes the current or completed state of a delegated child.
 type ChildOutcome struct {

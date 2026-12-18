@@ -12,6 +12,7 @@ import (
 	"testing/fstest"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	appext "github.com/igorzygin/go-chamber/internal/app/extensions"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -123,15 +124,15 @@ func (f *presetFakeSessions) SetPreset(_ context.Context, id domain.SessionID, p
 
 func newPresetServer(t *testing.T, sessions Sessions) (http.Handler, *httpPresetRepo, *presetFakeSessions) {
 	t.Helper()
-	registry := app.NewToolRegistry()
+	registry := appext.NewToolRegistry()
 	presetRepo := newHTTPPresetRepo()
 	sessionStore := &httpSessionRepo{items: map[domain.SessionID]domain.SessionSnapshot{
 		"s1": {ID: "s1", Agent: domain.AgentNative, Cwd: "/repo"},
 	}}
-	presets := app.NewAgentPresets(presetRepo, sessionStore, func(context.Context, string) (string, error) {
+	presets := appext.NewAgentPresets(presetRepo, sessionStore, func(context.Context, string) (string, error) {
 		return "/repo", nil
 	}, registry)
-	extensions := &app.Extensions{Tools: registry, Hooks: app.NewHookRunner(), Commands: app.NewCommandRegistry(), Presets: presets}
+	extensions := &appext.Extensions{Tools: registry, Hooks: appext.NewHookRunner(), Commands: appext.NewCommandRegistry(), Presets: presets}
 	handler := NewServer(Config{
 		Token: testToken, Static: fstest.MapFS{}, Sessions: sessions, Extensions: extensions,
 	})
@@ -145,7 +146,7 @@ func TestNativeToolSetsEndpoint(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d body=%s", rec.Code, rec.Body)
 	}
-	var catalog app.ToolSetCatalog
+	var catalog appext.ToolSetCatalog
 	if err := json.Unmarshal(rec.Body.Bytes(), &catalog); err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +173,7 @@ func TestAgentPresetsCRUDAndValidation(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("list status %d body=%s", rec.Code, rec.Body)
 	}
-	var list app.AgentPresetList
+	var list appext.AgentPresetList
 	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +284,7 @@ func (presetCommandCatalog) Commands(context.Context, domain.AgentKind, string) 
 }
 
 func TestSessionCommandsIncludePresetCommandsHTTP(t *testing.T) {
-	registry := app.NewToolRegistry()
+	registry := appext.NewToolRegistry()
 	presetRepo := newHTTPPresetRepo()
 	sessionStore := &httpSessionRepo{items: map[domain.SessionID]domain.SessionSnapshot{
 		"s1": {ID: "s1", Agent: domain.AgentNative, Cwd: "/repo", Preset: "custom"},
@@ -294,12 +295,12 @@ func TestSessionCommandsIncludePresetCommandsHTTP(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	presets := app.NewAgentPresets(presetRepo, sessionStore, func(context.Context, string) (string, error) { return "/repo", nil }, registry)
-	commands := app.NewCommandRegistry()
-	_ = commands.RegisterCommand(app.CommandRegistration{Command: app.Command{Name: "host"}, Handler: func(context.Context, app.CommandInput) (app.CommandResult, error) {
-		return app.CommandResult{}, nil
+	presets := appext.NewAgentPresets(presetRepo, sessionStore, func(context.Context, string) (string, error) { return "/repo", nil }, registry)
+	commands := appext.NewCommandRegistry()
+	_ = commands.RegisterCommand(appext.CommandRegistration{Command: app.Command{Name: "host"}, Handler: func(context.Context, appext.CommandInput) (appext.CommandResult, error) {
+		return appext.CommandResult{}, nil
 	}})
-	extensions := &app.Extensions{Tools: registry, Hooks: app.NewHookRunner(), Commands: commands, Presets: presets}
+	extensions := &appext.Extensions{Tools: registry, Hooks: appext.NewHookRunner(), Commands: commands, Presets: presets}
 	completer := app.NewCompleter(app.CompleterConfig{Sessions: sessionStore, Commands: presetCommandCatalog{}, Extensions: extensions})
 	handler := NewServer(Config{Token: testToken, Static: fstest.MapFS{}, Complete: completer})
 	rec := do(handler, authed("GET", "/api/sessions/s1/commands", ""))

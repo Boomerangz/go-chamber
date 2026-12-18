@@ -8,7 +8,7 @@ import (
 	"time"
 
 	httpapi "github.com/igorzygin/go-chamber/internal/adapters/http"
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/sessionio"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -21,7 +21,7 @@ func TestHTTPCompleteSessions(t *testing.T) {
 			"s2":  {ID: "s2", Agent: domain.AgentClaude, Cwd: "/tmp/b", Title: "Beta", ActiveAt: now},
 		},
 	}
-	refs := app.NewSessionReferences(repo, repo, repo)
+	refs := sessionio.NewSessionReferences(repo, repo, repo)
 	srv := httpapi.NewServer(httpapi.Config{
 		Token:      "tok",
 		References: refs,
@@ -34,7 +34,7 @@ func TestHTTPCompleteSessions(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	var cands []app.SessionCandidate
+	var cands []sessionio.SessionCandidate
 	if err := json.Unmarshal(rec.Body.Bytes(), &cands); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}

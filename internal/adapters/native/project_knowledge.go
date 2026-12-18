@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/knowledge"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -15,7 +16,7 @@ const projectKnowledgeTool = "project_knowledge"
 
 type knowledgeTools struct {
 	app.NativeTools
-	knowledge *app.ProjectKnowledge
+	knowledge *knowledge.ProjectKnowledge
 	folder    string
 	session   domain.SessionID
 }
@@ -122,7 +123,7 @@ type knowledgeSummary struct {
 	Revision  int64                   `json:"revision"`
 }
 
-func (t knowledgeTools) summaries(ctx context.Context, scope app.ProjectKnowledgeScope, input knowledgeInput) ([]knowledgeSummary, error) {
+func (t knowledgeTools) summaries(ctx context.Context, scope knowledge.ProjectKnowledgeScope, input knowledgeInput) ([]knowledgeSummary, error) {
 	entries, err := t.knowledge.List(ctx, scope)
 	if err != nil {
 		return nil, err

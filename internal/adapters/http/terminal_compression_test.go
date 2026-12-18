@@ -11,7 +11,7 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/terminal"
 )
 
 // Count actual bytes received on the socket, including WebSocket framing.
@@ -34,7 +34,7 @@ func TestTerminalPTYCompression(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			e := newTermEnv(t)
-			term, err := e.terms.Open(context.Background(), app.OpenTerminal{})
+			term, err := e.terms.Open(context.Background(), terminal.OpenTerminal{})
 			if err != nil {
 				t.Fatal(err)
 			}

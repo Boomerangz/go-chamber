@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/terminal"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -32,8 +32,8 @@ type Tmux struct {
 }
 
 var (
-	_ app.PTYFactory  = Tmux{}
-	_ app.PTYRestorer = Tmux{}
+	_ terminal.PTYFactory  = Tmux{}
+	_ terminal.PTYRestorer = Tmux{}
 )
 
 func (tx Tmux) socket() string {
@@ -75,7 +75,7 @@ func tmuxEnv(env []string) []string {
 	return append(out, "TERM=xterm-256color")
 }
 
-func (tx Tmux) Start(spec app.PTYSpec) (app.PTY, error) {
+func (tx Tmux) Start(spec terminal.PTYSpec) (terminal.PTY, error) {
 	if spec.ID == "" {
 		return nil, errors.New("tmux: terminal id required")
 	}
@@ -125,7 +125,7 @@ func (tx Tmux) attach(name string, cols, rows uint16, cleanup func()) (*tmuxPTY,
 // Restore reattaches the sessions left by an earlier run. A session without
 // a description was never fully opened and is removed. One that fails to
 // reattach is reported and skipped; the rest are still restored.
-func (tx Tmux) Restore(cols, rows uint16) ([]app.RestoredTerminal, error) {
+func (tx Tmux) Restore(cols, rows uint16) ([]terminal.RestoredTerminal, error) {
 	return tx.restore(cols, rows, tx.attachRestored)
 }
 
@@ -133,12 +133,12 @@ func (tx Tmux) attachRestored(name string, cols, rows uint16) (*tmuxPTY, error) 
 	return tx.attach(name, cols, rows, nil)
 }
 
-func (tx Tmux) restore(cols, rows uint16, attach func(name string, cols, rows uint16) (*tmuxPTY, error)) ([]app.RestoredTerminal, error) {
+func (tx Tmux) restore(cols, rows uint16, attach func(name string, cols, rows uint16) (*tmuxPTY, error)) ([]terminal.RestoredTerminal, error) {
 	out, err := tx.command("list-sessions", "-F", "#{session_name}|#{"+tmuxMeta+"}").Output()
 	if err != nil {
 		return nil, nil // ponytail: no server running reads the same as any list failure
 	}
-	var restored []app.RestoredTerminal
+	var restored []terminal.RestoredTerminal
 	var errs []error
 	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 		name, meta, _ := strings.Cut(line, "|")
@@ -155,7 +155,7 @@ func (tx Tmux) restore(cols, rows uint16, attach func(name string, cols, rows ui
 			errs = append(errs, fmt.Errorf("reattach %s: %w", name, err))
 			continue
 		}
-		restored = append(restored, app.RestoredTerminal{Term: term, PTY: p})
+		restored = append(restored, terminal.RestoredTerminal{Term: term, PTY: p})
 	}
 	return restored, errors.Join(errs...)
 }

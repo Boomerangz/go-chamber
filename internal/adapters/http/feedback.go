@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/knowledge"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -110,13 +111,13 @@ func (s *server) deleteSessionFeedback(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) failFeedback(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, app.ErrFeedbackInvalid):
+	case errors.Is(err, knowledge.ErrFeedbackInvalid):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"code": "invalid_rating", "error": err.Error()})
-	case errors.Is(err, app.ErrFeedbackNoteTooLarge):
+	case errors.Is(err, knowledge.ErrFeedbackNoteTooLarge):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"code": "note_too_large", "error": err.Error()})
-	case errors.Is(err, app.ErrFeedbackNotFound), errors.Is(err, app.ErrSessionNotFound):
+	case errors.Is(err, knowledge.ErrFeedbackNotFound), errors.Is(err, app.ErrSessionNotFound):
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
-	case errors.Is(err, app.ErrFeedbackTarget):
+	case errors.Is(err, knowledge.ErrFeedbackTarget):
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
 	default:
 		s.fail(w, err)

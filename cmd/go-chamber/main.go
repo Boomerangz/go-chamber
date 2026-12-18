@@ -18,6 +18,7 @@ import (
 	httpapi "github.com/igorzygin/go-chamber/internal/adapters/http"
 	"github.com/igorzygin/go-chamber/internal/adapters/pty"
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/terminal"
 )
 
 // Hash once at startup: rebuilding the file under a running server must not
@@ -96,10 +97,10 @@ var (
 	_ httpapi.SessionRenamer  = (*app.Manager)(nil)
 	_ httpapi.SessionWatcher  = (*app.Manager)(nil)
 	_ httpapi.PresenceTracker = (*app.Presence)(nil)
-	_ httpapi.TerminalRenamer = (*app.Terminals)(nil)
+	_ httpapi.TerminalRenamer = (*terminal.Terminals)(nil)
 )
 
-func shellFactory(useTmux bool, dataDir string) app.PTYFactory {
+func shellFactory(useTmux bool, dataDir string) terminal.PTYFactory {
 	if !useTmux {
 		return pty.Factory{}
 	}

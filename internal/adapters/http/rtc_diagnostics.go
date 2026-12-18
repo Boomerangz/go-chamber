@@ -37,7 +37,8 @@ func rtcCheckCounters(stats webrtc.StatsReport) iceCheckCounters {
 	return out
 }
 
-type rtcDiagnostic struct {
+// RTCDiagnostic summarizes the WebRTC transport state for one terminal.
+type RTCDiagnostic struct {
 	ID             domain.TerminalID `json:"id"`
 	Active         bool              `json:"active"`
 	Connection     string            `json:"connectionState"`
@@ -45,8 +46,8 @@ type rtcDiagnostic struct {
 	CandidatePairs iceCheckCounters  `json:"candidatePairs"`
 }
 
-func rtcDiagnosticFor(id domain.TerminalID, pc *webrtc.PeerConnection, active bool) rtcDiagnostic {
-	return rtcDiagnostic{ID: id, Active: active, Connection: pc.ConnectionState().String(), ICE: pc.ICEConnectionState().String(), CandidatePairs: rtcCheckCounters(pc.GetStats())}
+func rtcDiagnosticFor(id domain.TerminalID, pc *webrtc.PeerConnection, active bool) RTCDiagnostic {
+	return RTCDiagnostic{ID: id, Active: active, Connection: pc.ConnectionState().String(), ICE: pc.ICEConnectionState().String(), CandidatePairs: rtcCheckCounters(pc.GetStats())}
 }
 
 // Only counts and states are retained. Native stats with addresses and ICE
@@ -55,14 +56,14 @@ func rtcDiagnosticFor(id domain.TerminalID, pc *webrtc.PeerConnection, active bo
 type rtcDiagnostics struct {
 	mu     sync.Mutex
 	active map[*webrtc.PeerConnection]domain.TerminalID
-	last   map[domain.TerminalID]rtcDiagnostic
+	last   map[domain.TerminalID]RTCDiagnostic
 }
 
 func (d *rtcDiagnostics) attach(id domain.TerminalID, pc *webrtc.PeerConnection) func() {
 	d.mu.Lock()
 	if d.active == nil {
 		d.active = make(map[*webrtc.PeerConnection]domain.TerminalID)
-		d.last = make(map[domain.TerminalID]rtcDiagnostic)
+		d.last = make(map[domain.TerminalID]RTCDiagnostic)
 	}
 	d.active[pc] = id
 	d.mu.Unlock()
@@ -81,9 +82,9 @@ func (d *rtcDiagnostics) attach(id domain.TerminalID, pc *webrtc.PeerConnection)
 	}
 }
 
-func (d *rtcDiagnostics) snapshot() []rtcDiagnostic {
+func (d *rtcDiagnostics) snapshot() []RTCDiagnostic {
 	d.mu.Lock()
-	latest := make(map[domain.TerminalID]rtcDiagnostic, len(d.last))
+	latest := make(map[domain.TerminalID]RTCDiagnostic, len(d.last))
 	for id, out := range d.last {
 		latest[id] = out
 	}
@@ -96,10 +97,10 @@ func (d *rtcDiagnostics) snapshot() []rtcDiagnostic {
 	for pc, id := range active {
 		latest[id] = rtcDiagnosticFor(id, pc, true)
 	}
-	out := make([]rtcDiagnostic, 0, len(latest))
+	out := make([]RTCDiagnostic, 0, len(latest))
 	for _, item := range latest {
 		out = append(out, item)
 	}
-	slices.SortFunc(out, func(a, b rtcDiagnostic) int { return strings.Compare(string(a.ID), string(b.ID)) })
+	slices.SortFunc(out, func(a, b RTCDiagnostic) int { return strings.Compare(string(a.ID), string(b.ID)) })
 	return out
 }

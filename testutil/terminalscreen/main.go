@@ -7,21 +7,21 @@ import (
 	"os"
 
 	"github.com/igorzygin/go-chamber/internal/adapters/terminalscreen"
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/terminal"
 )
 
 type fixture struct {
-	Name          string                     `json:"name"`
-	Cols          uint16                     `json:"cols"`
-	Rows          uint16                     `json:"rows"`
-	Before        string                     `json:"before"`
-	ChunkBytes    int                        `json:"chunkBytes,omitempty"`
-	Replies       int                        `json:"replies,omitempty"`
-	After         string                     `json:"after"`
-	ResizeCols    uint16                     `json:"resizeCols"`
-	ResizeRows    uint16                     `json:"resizeRows"`
-	Snapshot      app.TerminalScreenSnapshot `json:"snapshot"`
-	AfterSnapshot app.TerminalScreenSnapshot `json:"afterSnapshot"`
+	Name          string                          `json:"name"`
+	Cols          uint16                          `json:"cols"`
+	Rows          uint16                          `json:"rows"`
+	Before        string                          `json:"before"`
+	ChunkBytes    int                             `json:"chunkBytes,omitempty"`
+	Replies       int                             `json:"replies,omitempty"`
+	After         string                          `json:"after"`
+	ResizeCols    uint16                          `json:"resizeCols"`
+	ResizeRows    uint16                          `json:"resizeRows"`
+	Snapshot      terminal.TerminalScreenSnapshot `json:"snapshot"`
+	AfterSnapshot terminal.TerminalScreenSnapshot `json:"afterSnapshot"`
 }
 
 func main() {

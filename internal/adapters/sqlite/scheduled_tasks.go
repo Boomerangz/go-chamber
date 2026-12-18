@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/scheduler"
 )
 
 type scheduledTaskRepo struct{ db *sql.DB }
@@ -19,7 +20,7 @@ type scheduledTaskBody struct {
 	ScheduleVersion int                `json:"scheduleVersion,omitempty"`
 }
 
-func (s *Store) ScheduledTasks() app.ScheduledTaskRepo { return scheduledTaskRepo{s.db} }
+func (s *Store) ScheduledTasks() scheduler.ScheduledTaskRepo { return scheduledTaskRepo{s.db} }
 
 func scanScheduledTask(row scanner) (app.ScheduledTask, error) {
 	var task app.ScheduledTask

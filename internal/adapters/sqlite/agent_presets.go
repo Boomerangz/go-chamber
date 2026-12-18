@@ -6,12 +6,13 @@ import (
 	"encoding/json"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/extensions"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
 type agentPresetRepo struct{ db *sql.DB }
 
-func (s *Store) AgentPresets() app.AgentPresetRepo { return agentPresetRepo{s.db} }
+func (s *Store) AgentPresets() extensions.AgentPresetRepo { return agentPresetRepo{s.db} }
 
 func (r agentPresetRepo) ListAgentPresets(ctx context.Context, project string) ([]domain.AgentPreset, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT body FROM agent_presets WHERE project = ? ORDER BY id`, project)

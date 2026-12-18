@@ -6,7 +6,7 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -48,7 +48,7 @@ func (s *server) respondAgentPage(w http.ResponseWriter, r *http.Request) {
 	page, err := s.cfg.AgentPages.Respond(r.Context(), id, pageID, body.Action, body.Response)
 	if err != nil {
 		switch {
-		case errors.Is(err, app.ErrAgentPageNotFound):
+		case errors.Is(err, nativecore.ErrAgentPageNotFound):
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
 		case errors.Is(err, domain.ErrAgentPageClosed):
 			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})

@@ -7,6 +7,8 @@ import (
 	"errors"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/extensions"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -31,7 +33,7 @@ var teamToolGroups = map[string]string{
 
 type teamTools struct {
 	base    app.NativeTools
-	boards  *app.TeamBoards
+	boards  *nativecore.TeamBoards
 	session domain.SessionID
 }
 
@@ -80,7 +82,7 @@ func (t teamTools) Execute(ctx context.Context, call domain.ModelToolCall) (stri
 	}
 	switch call.Name {
 	case "team_task_create":
-		var in app.TeamCreateInput
+		var in nativecore.TeamCreateInput
 		if err := decodeStrictJSON(call.Arguments, &in); err != nil {
 			return "", errors.New("invalid team_task_create arguments")
 		}
@@ -91,7 +93,7 @@ func (t teamTools) Execute(ctx context.Context, call domain.ModelToolCall) (stri
 		raw, err := json.Marshal(view)
 		return string(raw), err
 	case "team_task_list":
-		var filter app.TeamListFilter
+		var filter nativecore.TeamListFilter
 		if len(bytes.TrimSpace(call.Arguments)) > 0 {
 			if err := decodeStrictJSON(call.Arguments, &filter); err != nil {
 				return "", errors.New("invalid team_task_list arguments")
@@ -117,7 +119,7 @@ func (t teamTools) Execute(ctx context.Context, call domain.ModelToolCall) (stri
 		raw, err := json.Marshal(view)
 		return string(raw), err
 	case "team_task_update":
-		var in app.TeamUpdateInput
+		var in nativecore.TeamUpdateInput
 		if err := decodeStrictJSON(call.Arguments, &in); err != nil {
 			return "", errors.New("invalid team_task_update arguments")
 		}
@@ -138,7 +140,7 @@ type TeamProvider struct {
 
 func (TeamProvider) Name() string { return "team" }
 
-func (p TeamProvider) Build(_ context.Context, build app.ToolBuild) (app.ToolBinding, error) {
+func (p TeamProvider) Build(_ context.Context, build extensions.ToolBuild) (extensions.ToolBinding, error) {
 	if p.Factory == nil || p.Factory.TeamBoards == nil || build.Request.SessionID == "" {
 		return emptyBinding{}, nil
 	}
@@ -147,5 +149,5 @@ func (p TeamProvider) Build(_ context.Context, build app.ToolBuild) (app.ToolBin
 		boards:  p.Factory.TeamBoards,
 		session: build.Request.SessionID,
 	}
-	return app.LegacyBinding(tools, teamToolGroups, nil), nil
+	return extensions.LegacyBinding(tools, teamToolGroups, nil), nil
 }

@@ -5,10 +5,11 @@ import (
 	"testing"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/extensions"
 )
 
 func TestProviderSkipsDisabledMCPGroupAndLoadsLazily(t *testing.T) {
-	registry := app.NewToolRegistry()
+	registry := extensions.NewToolRegistry()
 	loads := 0
 	provider := Provider{Load: func(context.Context, app.StartRequest) ([]Config, error) {
 		loads++
@@ -18,7 +19,7 @@ func TestProviderSkipsDisabledMCPGroupAndLoadsLazily(t *testing.T) {
 		t.Fatal(err)
 	}
 	// read-only does not include the mcp group: no connections, no load.
-	readOnly, err := registry.Build(context.Background(), app.ToolBuild{Request: app.StartRequest{Cwd: t.TempDir()}}, app.ToolSelection{ToolSets: []string{"read-only"}})
+	readOnly, err := registry.Build(context.Background(), extensions.ToolBuild{Request: app.StartRequest{Cwd: t.TempDir()}}, extensions.ToolSelection{ToolSets: []string{"read-only"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +33,7 @@ func TestProviderSkipsDisabledMCPGroupAndLoadsLazily(t *testing.T) {
 	}
 
 	// The default selection includes mcp; connections open on Prepare, not Build.
-	all, err := registry.Build(context.Background(), app.ToolBuild{Request: app.StartRequest{Cwd: t.TempDir()}}, app.ToolSelection{})
+	all, err := registry.Build(context.Background(), extensions.ToolBuild{Request: app.StartRequest{Cwd: t.TempDir()}}, extensions.ToolSelection{})
 	if err != nil {
 		t.Fatal(err)
 	}

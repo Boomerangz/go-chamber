@@ -66,7 +66,7 @@ Codex, OpenCode) и встроенный Native Go-харнесс в одном 
 | 5 | Оркестрация и вложенные субагенты | Вложенные Native-субагенты (`Depth <= 2`, лимит на дерево, `list_agents`), общая доска задач (`team_task_*`), декларативный `workflow`/fan-out, делегирование Native → Claude/Codex/OpenCode | P0 | **Реализовано** | Волна 1 (готово) | `0064` | [PLAN5.md](PLAN5.md) |
 | 4 | LSP-навигация по коду | Read-only инструмент `lsp` (`goToDefinition`, `findReferences`, `goToImplementation`, `hover`), stdio-адаптер, настройки personal/project | P1 | **Реализовано** | Волна 1 (готово) | `0065` | [PLAN4.md](PLAN4.md) |
 | 11 | Ключевые фичи OpenChamber | Safety Net и шаблоны Bash-разрешений; встроенный Dev-server Preview (DOM/ошибки в чат); интерактивные Agent Pages; MCP OAuth-клиент и UI-управление Skills/командами | P1 | **Реализовано** | Волна 1 (готово) | `0066`–`0067` | [PLAN11.md](PLAN11.md) |
-| 12 | Декомпозиция `internal/app` и `internal/adapters/http` | Поэтапное разбиение плоских пакетов (`22.3K` и `6.4K` prod LOC) на подпакеты по bounded contexts без поломки API и с сохранением порогов `coverage-gate` | P2 | В плане | После крупных фич или параллельно независимыми срезами | — | [PLAN12.md](PLAN12.md) |
+| 12 | Декомпозиция `internal/app` и `internal/adapters/http` | Поэтапное разбиение плоских пакетов (`22.3K` и `6.4K` prod LOC) на подпакеты по bounded contexts без поломки API и с сохранением порогов `coverage-gate` | P2 | **Реализовано** | После крупных фич или параллельно независимыми срезами | — | [PLAN12.md](PLAN12.md) |
 
 ## Рекомендуемый порядок выполнения Волны 2
 

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	appgithost "github.com/igorzygin/go-chamber/internal/app/githost"
 )
 
 const gitHubBoardChecksQuery = `query BoardChecks($owner: String!, $name: String!, $number: Int!, $after: String) {
@@ -62,8 +62,8 @@ type gitHubCheckCommit struct {
 	}
 }
 
-func (c CLI) boardChecks(ctx context.Context, dir string, repo app.HostedRepository, item app.GitBoardItem, pipeline *gitLabBoardPipeline) *app.GitBoardChecks {
-	result := &app.GitBoardChecks{Items: []app.GitBoardCheck{}}
+func (c CLI) boardChecks(ctx context.Context, dir string, repo appgithost.HostedRepository, item appgithost.GitBoardItem, pipeline *gitLabBoardPipeline) *appgithost.GitBoardChecks {
+	result := &appgithost.GitBoardChecks{Items: []appgithost.GitBoardCheck{}}
 	if item.Head == "" {
 		result.Unavailable = true
 		return result
@@ -80,7 +80,7 @@ func (c CLI) boardChecks(ctx context.Context, dir string, repo app.HostedReposit
 	return result
 }
 
-func readGitHubBoardChecks(post postReview, head string, variables map[string]any, result *app.GitBoardChecks) {
+func readGitHubBoardChecks(post postReview, head string, variables map[string]any, result *appgithost.GitBoardChecks) {
 	var cursor string
 	for {
 		status, raw, err := post("graphql", map[string]any{"query": gitHubBoardChecksQuery, "variables": variables})
@@ -90,7 +90,7 @@ func readGitHubBoardChecks(post postReview, head string, variables map[string]an
 			return
 		}
 		if !strings.EqualFold(commit.OID, head) {
-			*result = app.GitBoardChecks{Items: []app.GitBoardCheck{}, Unavailable: true}
+			*result = appgithost.GitBoardChecks{Items: []appgithost.GitBoardCheck{}, Unavailable: true}
 			return
 		}
 		rollup := commit.StatusCheckRollup
@@ -103,11 +103,11 @@ func readGitHubBoardChecks(post postReview, head string, variables map[string]an
 			switch entry.Type {
 			case "CheckRun":
 				if entry.Name != "" {
-					result.Items = append(result.Items, app.GitBoardCheck{Name: entry.Name, Status: boardCheckStatus(cmp.Or(entry.Conclusion, entry.Status)), URL: checkLink(entry.DetailsURL)})
+					result.Items = append(result.Items, appgithost.GitBoardCheck{Name: entry.Name, Status: boardCheckStatus(cmp.Or(entry.Conclusion, entry.Status)), URL: checkLink(entry.DetailsURL)})
 				}
 			case "StatusContext":
 				if entry.Context != "" {
-					result.Items = append(result.Items, app.GitBoardCheck{Name: entry.Context, Status: boardCheckStatus(entry.State), URL: checkLink(entry.TargetURL)})
+					result.Items = append(result.Items, appgithost.GitBoardCheck{Name: entry.Context, Status: boardCheckStatus(entry.State), URL: checkLink(entry.TargetURL)})
 				}
 			}
 		}
@@ -146,7 +146,7 @@ func decodeGitHubCheckCommit(raw string) *gitHubCheckCommit {
 	return &nodes[0].Commit
 }
 
-func readGitLabBoardChecks(ctx context.Context, read activityReader, item app.GitBoardItem, pipeline *gitLabBoardPipeline, result *app.GitBoardChecks) {
+func readGitLabBoardChecks(ctx context.Context, read activityReader, item appgithost.GitBoardItem, pipeline *gitLabBoardPipeline, result *appgithost.GitBoardChecks) {
 	if pipeline == nil {
 		return
 	}
@@ -177,7 +177,7 @@ func readGitLabBoardChecks(ctx context.Context, read activityReader, item app.Gi
 		}
 		for _, job := range jobs {
 			if job.Name != "" {
-				result.Items = append(result.Items, app.GitBoardCheck{Name: job.Name, Status: boardCheckStatus(job.Status), URL: checkLink(job.URL)})
+				result.Items = append(result.Items, appgithost.GitBoardCheck{Name: job.Name, Status: boardCheckStatus(job.Status), URL: checkLink(job.URL)})
 			}
 		}
 		if len(jobs) < pageSize {

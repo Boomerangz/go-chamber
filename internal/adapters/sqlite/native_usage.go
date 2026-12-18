@@ -4,14 +4,14 @@ import (
 	"context"
 	"database/sql"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 )
 
 type nativeUsageRepo struct{ db, read *sql.DB }
 
-func (s *Store) NativeUsage() app.NativeUsageRepo { return nativeUsageRepo{s.db, s.read} }
+func (s *Store) NativeUsage() nativecore.NativeUsageRepo { return nativeUsageRepo{s.db, s.read} }
 
-func (r nativeUsageRepo) RecordNativeUsage(ctx context.Context, row app.NativeUsageBucket) error {
+func (r nativeUsageRepo) RecordNativeUsage(ctx context.Context, row nativecore.NativeUsageBucket) error {
 	_, err := r.db.ExecContext(ctx, `INSERT INTO native_usage_daily
 		(day, provider, model, input_tokens, output_tokens, cached_input, reasoning, requests, cost_reports, cost_usd)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -28,7 +28,7 @@ func (r nativeUsageRepo) RecordNativeUsage(ctx context.Context, row app.NativeUs
 	return err
 }
 
-func (r nativeUsageRepo) ListNativeUsage(ctx context.Context, start, end string) ([]app.NativeUsageBucket, error) {
+func (r nativeUsageRepo) ListNativeUsage(ctx context.Context, start, end string) ([]nativecore.NativeUsageBucket, error) {
 	rows, err := r.read.QueryContext(ctx, `SELECT day, provider, model, input_tokens, output_tokens,
 		cached_input, reasoning, requests, cost_reports, cost_usd FROM native_usage_daily
 		WHERE day BETWEEN ? AND ? ORDER BY day, provider, model`, start, end)
@@ -36,9 +36,9 @@ func (r nativeUsageRepo) ListNativeUsage(ctx context.Context, start, end string)
 		return nil, err
 	}
 	defer rows.Close()
-	var buckets []app.NativeUsageBucket
+	var buckets []nativecore.NativeUsageBucket
 	for rows.Next() {
-		var row app.NativeUsageBucket
+		var row nativecore.NativeUsageBucket
 		if err := rows.Scan(&row.Day, &row.Provider, &row.Model, &row.InputTokens, &row.OutputTokens,
 			&row.CachedInput, &row.Reasoning, &row.Requests, &row.CostReports, &row.CostUSD); err != nil {
 			return nil, err

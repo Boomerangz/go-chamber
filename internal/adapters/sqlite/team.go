@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -125,10 +125,10 @@ func (r *TeamRepo) UpdateTask(ctx context.Context, root domain.SessionID, id dom
 		}
 	}
 	if !found {
-		return domain.TeamTask{}, app.ErrTeamTaskNotFound
+		return domain.TeamTask{}, nativecore.ErrTeamTaskNotFound
 	}
 	if current.Revision != expectedRevision {
-		return domain.TeamTask{}, fmt.Errorf("%w: latest revision is %d", app.ErrTeamTaskStale, current.Revision)
+		return domain.TeamTask{}, fmt.Errorf("%w: latest revision is %d", nativecore.ErrTeamTaskStale, current.Revision)
 	}
 	next, err := mutate(current, existing)
 	if err != nil {
@@ -150,7 +150,7 @@ func (r *TeamRepo) UpdateTask(ctx context.Context, root domain.SessionID, id dom
 		return domain.TeamTask{}, err
 	}
 	if affected == 0 {
-		return domain.TeamTask{}, fmt.Errorf("%w: concurrent team task update", app.ErrTeamTaskStale)
+		return domain.TeamTask{}, fmt.Errorf("%w: concurrent team task update", nativecore.ErrTeamTaskStale)
 	}
 	if err := tx.Commit(); err != nil {
 		return domain.TeamTask{}, err
@@ -158,4 +158,4 @@ func (r *TeamRepo) UpdateTask(ctx context.Context, root domain.SessionID, id dom
 	return next, nil
 }
 
-var _ app.TeamRepo = (*TeamRepo)(nil)
+var _ nativecore.TeamRepo = (*TeamRepo)(nil)

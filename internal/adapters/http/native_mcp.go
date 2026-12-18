@@ -10,7 +10,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -58,9 +58,9 @@ func (s *server) listNativeMCP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, struct {
-		Project        string               `json:"project"`
-		Servers        []app.NativeMCPEntry `json:"servers"`
-		OAuthConnected map[string]bool      `json:"oauthConnected"`
+		Project        string                      `json:"project"`
+		Servers        []nativecore.NativeMCPEntry `json:"servers"`
+		OAuthConnected map[string]bool             `json:"oauthConnected"`
 	}{
 		Project:        list.Project,
 		Servers:        list.Servers,
@@ -75,7 +75,7 @@ func (s *server) changeNativeMCP(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodDelete {
 		err = s.cfg.NativeMCP.Delete(ctx, id, scope, name)
 	} else {
-		var entry app.NativeMCPEntry
+		var entry nativecore.NativeMCPEntry
 		if !decode(w, r, &entry) {
 			return
 		}
@@ -85,24 +85,24 @@ func (s *server) changeNativeMCP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 		s.listNativeMCP(w, r)
-	case errors.Is(err, app.ErrNativeMCP):
+	case errors.Is(err, nativecore.ErrNativeMCP):
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
 	default:
 		s.fail(w, err)
 	}
 }
 
-func (s *server) findRemoteMCPServer(ctx context.Context, session domain.SessionID, scope, name string) (app.NativeMCPEntry, bool, error) {
+func (s *server) findRemoteMCPServer(ctx context.Context, session domain.SessionID, scope, name string) (nativecore.NativeMCPEntry, bool, error) {
 	list, err := s.cfg.NativeMCP.List(ctx, session)
 	if err != nil {
-		return app.NativeMCPEntry{}, false, err
+		return nativecore.NativeMCPEntry{}, false, err
 	}
 	for _, srv := range list.Servers {
 		if srv.Name == name && (scope == "" || srv.Scope == scope) && srv.URL != "" {
 			return srv, true, nil
 		}
 	}
-	return app.NativeMCPEntry{}, false, nil
+	return nativecore.NativeMCPEntry{}, false, nil
 }
 
 func requestOriginURL(r *http.Request) string {

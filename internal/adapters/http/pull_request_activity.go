@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/githost"
 )
 
 func (s *server) pullRequestActivityRoutes() {
@@ -22,7 +23,7 @@ func (s *server) pullRequestActivityRoutes() {
 }
 
 func (s *server) replyPullRequestComment(w http.ResponseWriter, r *http.Request) {
-	var reply app.PullRequestReplyInput
+	var reply githost.PullRequestReplyInput
 	if !decode(w, r, &reply) {
 		return
 	}
@@ -50,7 +51,7 @@ func (s *server) pullRequestActivity(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) changePullRequestComment(w http.ResponseWriter, r *http.Request) {
-	var change app.PullRequestCommentChange
+	var change githost.PullRequestCommentChange
 	if !decode(w, r, &change) {
 		return
 	}
@@ -63,15 +64,15 @@ func (s *server) changePullRequestComment(w http.ResponseWriter, r *http.Request
 	s.writePullRequestCommentChange(w, updated, err)
 }
 
-func (s *server) writePullRequestCommentChange(w http.ResponseWriter, updated *app.PullRequestActivityItem, err error) {
+func (s *server) writePullRequestCommentChange(w http.ResponseWriter, updated *githost.PullRequestActivityItem, err error) {
 	switch {
-	case errors.Is(err, app.ErrInvalidGitBoard):
+	case errors.Is(err, githost.ErrInvalidGitBoard):
 		s.writeGitBoard(w, nil, err)
-	case errors.Is(err, app.ErrPullRequestCommentForbidden):
+	case errors.Is(err, githost.ErrPullRequestCommentForbidden):
 		writeJSON(w, http.StatusForbidden, errorBody{Error: err.Error()})
-	case errors.Is(err, app.ErrPullRequestCommentChanged):
+	case errors.Is(err, githost.ErrPullRequestCommentChanged):
 		writeJSON(w, http.StatusConflict, errorBody{Error: err.Error(), Code: "pull_request_comment_changed"})
-	case errors.Is(err, app.ErrPullRequestCommentBusy):
+	case errors.Is(err, githost.ErrPullRequestCommentBusy):
 		writeJSON(w, http.StatusConflict, errorBody{Error: err.Error(), Code: "pull_request_comment_busy"})
 	case err != nil:
 		s.failNativeReview(w, err)

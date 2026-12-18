@@ -13,12 +13,12 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/ansi/parser"
 	"github.com/charmbracelet/x/vt"
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/terminal"
 )
 
 type Factory struct{}
 
-func (Factory) New(cols, rows uint16) app.TerminalScreen { return New(cols, rows) }
+func (Factory) New(cols, rows uint16) terminal.TerminalScreen { return New(cols, rows) }
 
 // Screen is not concurrently safe; the use case serializes its operations.
 type Screen struct {
@@ -371,7 +371,7 @@ func (s *Screen) cursor() string {
 
 func (s *Screen) active() string { return s.render(s.capture()) }
 
-func (s *Screen) Snapshot() app.TerminalScreenSnapshot {
+func (s *Screen) Snapshot() terminal.TerminalScreenSnapshot {
 	var out strings.Builder
 	out.WriteString("\x1bc")
 	keysColors := make([]int, 0, len(s.colors))
@@ -434,7 +434,7 @@ func (s *Screen) Snapshot() app.TerminalScreenSnapshot {
 	// Unfinished sequences haven't changed the canonical screen yet. Live
 	// output completes them on both sides after this snapshot boundary.
 	out.Write(s.tail)
-	return app.TerminalScreenSnapshot{Data: []byte(out.String()), Cols: uint16(s.em.Width()), Rows: uint16(s.em.Height()), Prompt: s.prompt, PromptID: s.promptID, CommandID: s.commandID}
+	return terminal.TerminalScreenSnapshot{Data: []byte(out.String()), Cols: uint16(s.em.Width()), Rows: uint16(s.em.Height()), Prompt: s.prompt, PromptID: s.promptID, CommandID: s.commandID}
 }
 
 func (s *Screen) PromptState() (uint64, uint64, bool) { return s.promptID, s.commandID, s.prompt }

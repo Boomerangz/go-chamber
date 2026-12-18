@@ -8,23 +8,23 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 )
 
 type memWebSettingsRepo struct {
-	v app.NativeWebSettingsValue
+	v nativecore.NativeWebSettingsValue
 }
 
-func (m *memWebSettingsRepo) GetNativeWebSettings(context.Context) (app.NativeWebSettingsValue, error) {
+func (m *memWebSettingsRepo) GetNativeWebSettings(context.Context) (nativecore.NativeWebSettingsValue, error) {
 	return m.v, nil
 }
-func (m *memWebSettingsRepo) SaveNativeWebSettings(_ context.Context, v app.NativeWebSettingsValue) error {
+func (m *memWebSettingsRepo) SaveNativeWebSettings(_ context.Context, v nativecore.NativeWebSettingsValue) error {
 	m.v = v
 	return nil
 }
 
 func TestNativeWebSettingsEndpoints(t *testing.T) {
-	svc := app.NewNativeWebSettings(&memWebSettingsRepo{})
+	svc := nativecore.NewNativeWebSettings(&memWebSettingsRepo{})
 	h := NewServer(Config{
 		Token:             "secret",
 		NativeWebSettings: svc,
@@ -52,7 +52,7 @@ func TestNativeWebSettingsEndpoints(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
 	}
-	var got app.NativeWebSettingsValue
+	var got nativecore.NativeWebSettingsValue
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || !got.Enabled || !got.FetchEnabled || got.Endpoint != "http://localhost:8080" {
 		t.Fatalf("unexpected saved body: %s err=%v", rec.Body.String(), err)
 	}

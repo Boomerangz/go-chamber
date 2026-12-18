@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/extensions"
 )
 
 func TestNativeMCPOAuthAndSkillPrefsRepo(t *testing.T) {
@@ -22,7 +22,7 @@ func TestNativeMCPOAuthAndSkillPrefsRepo(t *testing.T) {
 		t.Fatalf("initial get = (%+v, %v)", tok, err)
 	}
 	exp := time.Now().UTC().Add(time.Hour).Truncate(time.Second)
-	if err := repo.SaveMCPOAuthToken(ctx, app.MCPOAuthToken{
+	if err := repo.SaveMCPOAuthToken(ctx, extensions.MCPOAuthToken{
 		ServerKey:     "https://mcp.example.test",
 		ServerURL:     "https://mcp.example.test/mcp",
 		ClientID:      "cid-1",

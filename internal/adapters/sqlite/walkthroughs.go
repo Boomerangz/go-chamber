@@ -6,15 +6,15 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/review"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
 type walkthroughRepo struct{ db *sql.DB }
 
-func (s *Store) Walkthroughs() app.WalkthroughCache { return walkthroughRepo{s.db} }
+func (s *Store) Walkthroughs() review.WalkthroughCache { return walkthroughRepo{s.db} }
 
-func (r walkthroughRepo) LoadWalkthrough(ctx context.Context, id domain.SessionID, lookup app.WalkthroughLookup) (*app.WalkthroughRecord, error) {
+func (r walkthroughRepo) LoadWalkthrough(ctx context.Context, id domain.SessionID, lookup review.WalkthroughLookup) (*review.WalkthroughRecord, error) {
 	q := `SELECT digest, language, body FROM walkthroughs WHERE session_id = ? AND scope = ? AND pull_request_url = ?`
 	args := []any{id, lookup.Scope, lookup.PullRequestURL}
 	if lookup.Model != "" {
@@ -30,7 +30,7 @@ func (r walkthroughRepo) LoadWalkthrough(ctx context.Context, id domain.SessionI
 		args = append(args, lookup.Digest)
 	}
 	q += ` ORDER BY rowid DESC LIMIT 1`
-	var record app.WalkthroughRecord
+	var record review.WalkthroughRecord
 	var language string
 	var body []byte
 	err := r.db.QueryRowContext(ctx, q, args...).Scan(&record.Digest, &language, &body)
@@ -47,7 +47,7 @@ func (r walkthroughRepo) LoadWalkthrough(ctx context.Context, id domain.SessionI
 	return &record, nil
 }
 
-func (r walkthroughRepo) SaveWalkthrough(ctx context.Context, id domain.SessionID, record app.WalkthroughRecord) error {
+func (r walkthroughRepo) SaveWalkthrough(ctx context.Context, id domain.SessionID, record review.WalkthroughRecord) error {
 	body, err := json.Marshal(record.State)
 	if err != nil {
 		return err

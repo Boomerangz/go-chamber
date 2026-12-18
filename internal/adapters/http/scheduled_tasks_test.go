@@ -14,6 +14,7 @@ import (
 
 	"github.com/igorzygin/go-chamber/internal/adapters/fsys"
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/scheduler"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -21,7 +22,7 @@ func TestScheduledTaskHTTPRejectsInvalidSchedulesAndKeepsTheNextRun(t *testing.T
 	store := projectTestStore(t)
 	now := time.Date(2026, 12, 4, 8, 30, 0, 0, time.UTC)
 	var launches int
-	service := app.NewScheduledTasks(store.ScheduledTasks(), func(context.Context, app.ScheduledTask) (domain.SessionID, error) {
+	service := scheduler.NewScheduledTasks(store.ScheduledTasks(), func(context.Context, app.ScheduledTask) (domain.SessionID, error) {
 		launches++
 		return "", errors.New("provider unavailable")
 	}, nil, func() time.Time { return now })
@@ -80,7 +81,7 @@ func TestScheduledLoopHTTPRequiresFreshApprovalAfterAnEdit(t *testing.T) {
 		t.Fatal(err)
 	}
 	var prompt string
-	service := app.NewScheduledTasks(store.ScheduledTasks(), func(_ context.Context, task app.ScheduledTask) (domain.SessionID, error) {
+	service := scheduler.NewScheduledTasks(store.ScheduledTasks(), func(_ context.Context, task app.ScheduledTask) (domain.SessionID, error) {
 		prompt = task.Prompt
 		return "scheduled", nil
 	}, nil, time.Now).WithLoopFiles(fsys.ScheduledLoops{})
@@ -100,10 +101,10 @@ func TestScheduledLoopHTTPRequiresFreshApprovalAfterAnEdit(t *testing.T) {
 		t.Fatalf("an imported project loop should await approval: %+v", tasks)
 	}
 	task := path + "/" + tasks[0].ID
-	var original, edited app.LoopDocument
+	var original, edited scheduler.LoopDocument
 	requestJSONForTest(t, handler, http.MethodGet, task+"/loop", "", http.StatusOK, &original)
 	requestJSONForTest(t, handler, http.MethodPut, task+"/loop/enabled", encode(map[string]string{"version": original.Version}), http.StatusBadRequest, nil)
-	requestJSONForTest(t, handler, http.MethodPut, task+"/loop", encode(app.LoopDocument{Version: original.Version, Markdown: markdown + "Review the latest report.\n"}), http.StatusNoContent, nil)
+	requestJSONForTest(t, handler, http.MethodPut, task+"/loop", encode(scheduler.LoopDocument{Version: original.Version, Markdown: markdown + "Review the latest report.\n"}), http.StatusNoContent, nil)
 	requestJSONForTest(t, handler, http.MethodPost, task+"/run?loopVersion="+original.Version, "", http.StatusConflict, nil)
 	if prompt != "" {
 		t.Fatal("a stale approval launched the edited loop")

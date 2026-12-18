@@ -8,15 +8,16 @@ import (
 	"time"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	appgithost "github.com/igorzygin/go-chamber/internal/app/githost"
 )
 
-func (c CLI) UpdateGitBoardBranch(ctx context.Context, dir string, repo app.HostedRepository, number int64, input app.GitBoardBranchUpdate) error {
+func (c CLI) UpdateGitBoardBranch(ctx context.Context, dir string, repo appgithost.HostedRepository, number int64, input appgithost.GitBoardBranchUpdate) error {
 	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
-	const kind = app.GitBoardPullRequests
+	const kind = appgithost.GitBoardPullRequests
 	cli, endpoint := boardItemEndpoint(repo, kind, number)
 	if cli == "" {
-		return app.ErrInvalidGitBoard
+		return appgithost.ErrInvalidGitBoard
 	}
 	permissions := c.boardPermissions(ctx, dir, repo, kind, number)
 	lookup := endpoint
@@ -29,10 +30,10 @@ func (c CLI) UpdateGitBoardBranch(ctx context.Context, dir string, repo app.Host
 	}
 	item := record.item(repo, kind)
 	if item.State != "open" || item.Draft || item.Head == "" || item.Head != input.Head || item.BaseBranch != input.BaseBranch {
-		return app.ErrGitBoardChanged
+		return appgithost.ErrGitBoardChanged
 	}
 	if !permissions.UpdateBranch {
-		return app.ErrGitBoardDenied
+		return appgithost.ErrGitBoardDenied
 	}
 	if cli == "gh" {
 		if record.NodeID == "" {
@@ -55,7 +56,7 @@ func (c CLI) UpdateGitBoardBranch(ctx context.Context, dir string, repo app.Host
 	return boardBranchUpdateFailure(status)
 }
 
-func updateGitHubBoardBranch(post postReview, nodeID string, input app.GitBoardBranchUpdate) error {
+func updateGitHubBoardBranch(post postReview, nodeID string, input appgithost.GitBoardBranchUpdate) error {
 	const query = `mutation BoardBranchUpdate($input: UpdatePullRequestBranchInput!) {
 		updatePullRequestBranch(input: $input) { pullRequest { id } }
 	}`
@@ -66,7 +67,7 @@ func updateGitHubBoardBranch(post postReview, nodeID string, input app.GitBoardB
 	variables := map[string]any{"input": map[string]string{"pullRequestId": nodeID, "expectedHeadOid": input.Head, "updateMethod": method}}
 	status, raw, err := post("graphql", map[string]any{"query": query, "variables": variables})
 	if status == http.StatusConflict || status == http.StatusPreconditionFailed {
-		return app.ErrGitBoardChanged
+		return appgithost.ErrGitBoardChanged
 	}
 	if err == nil && status == http.StatusOK {
 		var response struct {
@@ -80,7 +81,7 @@ func updateGitHubBoardBranch(post postReview, nodeID string, input app.GitBoardB
 		if json.Unmarshal([]byte(raw), &response) == nil {
 			for _, fault := range response.Errors {
 				if fault.Type == "FORBIDDEN" || fault.Type == "NOT_FOUND" {
-					return app.ErrGitBoardDenied
+					return appgithost.ErrGitBoardDenied
 				}
 			}
 			if len(response.Errors) > 0 {
@@ -97,9 +98,9 @@ func updateGitHubBoardBranch(post postReview, nodeID string, input app.GitBoardB
 func boardBranchUpdateFailure(status int) error {
 	switch status {
 	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
-		return app.ErrGitBoardDenied
+		return appgithost.ErrGitBoardDenied
 	case http.StatusBadRequest, http.StatusMethodNotAllowed, http.StatusConflict, http.StatusUnprocessableEntity, http.StatusTooManyRequests:
-		return fmt.Errorf("%w: the Git host rejected the branch update. Refresh the preview before retrying", app.ErrGitBoardBranchUpdateBlocked)
+		return fmt.Errorf("%w: the Git host rejected the branch update. Refresh the preview before retrying", appgithost.ErrGitBoardBranchUpdateBlocked)
 	default:
 		return fmt.Errorf("%w: the Git host could not confirm the branch update. Refresh the preview before retrying", app.ErrPullRequestUnavailable)
 	}

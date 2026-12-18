@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/extensions"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -33,16 +35,16 @@ var lspToolSpec = domain.ModelTool{
 // Provider supplies the read-only lsp tool to Native runtimes when at least one
 // language server is enabled for the session.
 type Provider struct {
-	Settings *app.NativeLSPSettings
+	Settings *nativecore.NativeLSPSettings
 }
 
 func (Provider) Name() string { return "lsp" }
 
-func (p Provider) Build(ctx context.Context, build app.ToolBuild) (app.ToolBinding, error) {
+func (p Provider) Build(ctx context.Context, build extensions.ToolBuild) (extensions.ToolBinding, error) {
 	if p.Settings == nil || !build.Selected.Allows("lsp", "lsp") {
 		return &binding{}, nil
 	}
-	svc := NewService(func(c context.Context) ([]app.LSPServer, error) {
+	svc := NewService(func(c context.Context) ([]nativecore.LSPServer, error) {
 		return p.Settings.Effective(c, build.Request.SessionID)
 	})
 	_, _ = svc.Prepare(ctx)
@@ -57,11 +59,11 @@ type binding struct {
 	cwd     string
 }
 
-func (b *binding) Tools() []app.Tool {
+func (b *binding) Tools() []extensions.Tool {
 	if b.service == nil || !b.service.Available() {
 		return nil
 	}
-	return []app.Tool{{
+	return []extensions.Tool{{
 		Spec:          lspToolSpec,
 		Group:         "lsp",
 		Timeout:       lspToolTimeout,

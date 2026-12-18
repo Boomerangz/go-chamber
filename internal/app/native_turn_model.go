@@ -10,36 +10,50 @@ import (
 
 type nativeTurnModelKey struct{}
 
-type nativeTurnModel struct {
-	session domain.SessionID
-	model   string
-	effort  string
-	window  int
+// NativeTurnModel carries a per-turn model/effort/context-window override.
+type NativeTurnModel struct {
+	Session domain.SessionID
+	Model   string
+	Effort  string
+	Window  int
 }
 
-func (m *Manager) resolveNativeTurnModel(ctx context.Context, id domain.SessionID, model, effort string) (nativeTurnModel, error) {
+func (m *Manager) resolveNativeTurnModel(ctx context.Context, id domain.SessionID, model, effort string) (NativeTurnModel, error) {
 	models, err := m.Models(ctx, domain.AgentNative)
 	if err != nil {
-		return nativeTurnModel{}, err
+		return NativeTurnModel{}, err
 	}
 	at := slices.IndexFunc(models, func(item ModelInfo) bool { return item.ID == model })
 	if at < 0 {
-		return nativeTurnModel{}, fmt.Errorf("%w: unknown Native model %q", domain.ErrInvalidModel, model)
+		return NativeTurnModel{}, fmt.Errorf("%w: unknown Native model %q", domain.ErrInvalidModel, model)
 	}
 	if effort != "" && !slices.Contains(models[at].Efforts, effort) {
-		return nativeTurnModel{}, fmt.Errorf("%w: reasoning effort %q is unavailable for %q", domain.ErrInvalidModel, effort, model)
+		return NativeTurnModel{}, fmt.Errorf("%w: reasoning effort %q is unavailable for %q", domain.ErrInvalidModel, effort, model)
 	}
-	return nativeTurnModel{session: id, model: model, effort: effort, window: models[at].ContextWindow}, nil
+	return NativeTurnModel{Session: id, Model: model, Effort: effort, Window: models[at].ContextWindow}, nil
 }
 
-func (r *NativeRuntime) modelFor(ctx context.Context) nativeTurnModel {
-	if override, ok := ctx.Value(nativeTurnModelKey{}).(nativeTurnModel); ok && override.session == r.cfg.SessionID {
+// WithNativeTurnModel attaches a per-turn model override to ctx.
+func WithNativeTurnModel(ctx context.Context, model NativeTurnModel) context.Context {
+	return context.WithValue(ctx, nativeTurnModelKey{}, model)
+}
+
+// LookupNativeTurnModel returns the per-turn model override for sessionID when present in ctx.
+func LookupNativeTurnModel(ctx context.Context, sessionID domain.SessionID) (NativeTurnModel, bool) {
+	override, ok := ctx.Value(nativeTurnModelKey{}).(NativeTurnModel)
+	return override, ok && override.Session == sessionID
+}
+
+// NativeTurnModelFromContext returns the per-turn model override in ctx for sessionID, or the fallback.
+func NativeTurnModelFromContext(ctx context.Context, sessionID domain.SessionID, model, effort string, window int) NativeTurnModel {
+	if override, ok := ctx.Value(nativeTurnModelKey{}).(NativeTurnModel); ok && override.Session == sessionID {
 		return override
 	}
-	return nativeTurnModel{session: r.cfg.SessionID, model: r.cfg.Conversation.Model, effort: r.cfg.Conversation.Effort, window: r.cfg.ContextWindow}
+	return NativeTurnModel{Session: sessionID, Model: model, Effort: effort, Window: window}
 }
 
-func (r *NativeRuntime) messagesForModel(messages []domain.ModelMessage, model string) []domain.ModelMessage {
+// MessagesForModel clears provider-specific replay blobs produced by a different model.
+func MessagesForModel(messages []domain.ModelMessage, conversationModel, model string) []domain.ModelMessage {
 	var filtered []domain.ModelMessage
 	for i, message := range messages {
 		if len(message.Replay.Data) == 0 {
@@ -47,7 +61,7 @@ func (r *NativeRuntime) messagesForModel(messages []domain.ModelMessage, model s
 		}
 		sourceModel := message.Replay.Model
 		if sourceModel == "" {
-			sourceModel = r.cfg.Conversation.Model // Legacy history was tied to the session's model.
+			sourceModel = conversationModel // Legacy history was tied to the session's model.
 		}
 		if sourceModel != model {
 			if filtered == nil {

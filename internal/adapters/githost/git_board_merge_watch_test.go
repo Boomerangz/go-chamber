@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	appgithost "github.com/igorzygin/go-chamber/internal/app/githost"
 )
 
 func TestGitHubMergeWatchReadsTheWatchedPullRequestAfterCheckoutRemoval(t *testing.T) {
@@ -50,9 +51,9 @@ func TestGitHubMergeWatchReadsTheWatchedPullRequestAfterCheckoutRemoval(t *testi
 				}
 				return tc.status, `{"data":{"repository":{"pullRequest":` + tc.body + `}}}`, nil
 			}}
-			status, err := cli.ReadGitBoardMergeWatch(t.Context(), app.GitBoardMergeWatch{Directory: tc.dir, Repository: "acme/service", Number: 17})
+			status, err := cli.ReadGitBoardMergeWatch(t.Context(), appgithost.GitBoardMergeWatch{Directory: tc.dir, Repository: "acme/service", Number: 17})
 			if tc.state == "" {
-				if !errors.Is(err, app.ErrPullRequestUnavailable) || status != (app.GitBoardMergeWatchStatus{}) {
+				if !errors.Is(err, app.ErrPullRequestUnavailable) || status != (appgithost.GitBoardMergeWatchStatus{}) {
 					t.Fatalf("unsafe merge watch status %+v, error %v", status, err)
 				}
 				return

@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/multirun"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -33,7 +34,7 @@ func (s *server) multiRunSource(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) askAnotherModel(w http.ResponseWriter, r *http.Request) {
-	var in app.MultiRunSourceInput
+	var in multirun.MultiRunSourceInput
 	if !decode(w, r, &in) {
 		return
 	}
@@ -47,9 +48,9 @@ func (s *server) askAnotherModel(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) multiRunSourceError(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, app.ErrSessionNotFound), errors.Is(err, app.ErrMultiRunNotFound):
+	case errors.Is(err, app.ErrSessionNotFound), errors.Is(err, multirun.ErrMultiRunNotFound):
 		writeJSON(w, http.StatusNotFound, errorBody{Error: err.Error()})
-	case errors.Is(err, app.ErrInvalidMultiRun):
+	case errors.Is(err, multirun.ErrInvalidMultiRun):
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
 	default:
 		s.failWorktree(w, err)
@@ -68,7 +69,7 @@ func (s *server) keepMultiRunMember(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) addMultiRunMember(w http.ResponseWriter, r *http.Request) {
 	var input struct {
-		app.MultiRunChoice
+		multirun.MultiRunChoice
 		Variant int `json:"variant"`
 	}
 	if !decode(w, r, &input) {
@@ -91,9 +92,9 @@ func (s *server) multiRunMemberResult(w http.ResponseWriter, err error) {
 	switch {
 	case err == nil:
 		w.WriteHeader(http.StatusNoContent)
-	case errors.Is(err, app.ErrMultiRunNotFound), errors.Is(err, app.ErrSessionNotFound):
+	case errors.Is(err, multirun.ErrMultiRunNotFound), errors.Is(err, app.ErrSessionNotFound):
 		writeJSON(w, http.StatusNotFound, errorBody{Error: err.Error()})
-	case errors.Is(err, app.ErrInvalidMultiRun):
+	case errors.Is(err, multirun.ErrInvalidMultiRun):
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
 	default:
 		s.fail(w, err)
@@ -101,7 +102,7 @@ func (s *server) multiRunMemberResult(w http.ResponseWriter, err error) {
 }
 
 func (s *server) startFusion(w http.ResponseWriter, r *http.Request) {
-	var input app.FusionInput
+	var input multirun.FusionInput
 	if !decode(w, r, &input) {
 		return
 	}
@@ -109,9 +110,9 @@ func (s *server) startFusion(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 		writeJSON(w, http.StatusAccepted, fusion)
-	case errors.Is(err, app.ErrMultiRunNotFound):
+	case errors.Is(err, multirun.ErrMultiRunNotFound):
 		writeJSON(w, http.StatusNotFound, errorBody{Error: err.Error()})
-	case errors.Is(err, app.ErrInvalidMultiRun):
+	case errors.Is(err, multirun.ErrInvalidMultiRun):
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
 	default:
 		s.fail(w, err)
@@ -128,7 +129,7 @@ func (s *server) listMultiRuns(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) startMultiRun(w http.ResponseWriter, r *http.Request) {
-	var in app.MultiRunInput
+	var in multirun.MultiRunInput
 	if !decode(w, r, &in) {
 		return
 	}
@@ -136,7 +137,7 @@ func (s *server) startMultiRun(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 		writeJSON(w, http.StatusAccepted, group)
-	case errors.Is(err, app.ErrInvalidMultiRun):
+	case errors.Is(err, multirun.ErrInvalidMultiRun):
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
 	default:
 		s.failWorktree(w, err)
@@ -148,7 +149,7 @@ func (s *server) multiRun(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 		writeJSON(w, http.StatusOK, group)
-	case errors.Is(err, app.ErrMultiRunNotFound):
+	case errors.Is(err, multirun.ErrMultiRunNotFound):
 		writeJSON(w, http.StatusNotFound, errorBody{Error: err.Error()})
 	default:
 		s.fail(w, err)

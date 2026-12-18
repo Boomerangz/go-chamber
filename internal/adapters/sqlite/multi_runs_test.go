@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/multirun"
 )
 
 func TestMultiRunMembershipIncludesOlderRunsAndFusionUntilKept(t *testing.T) {
@@ -18,21 +18,21 @@ func TestMultiRunMembershipIncludesOlderRunsAndFusionUntilKept(t *testing.T) {
 	}
 	defer store.Close()
 	repo := store.MultiRuns()
-	group := app.MultiRun{
+	group := multirun.MultiRun{
 		ID: "older", Name: "Compare", Cwd: "/project",
-		Runs:    []app.MultiRunEntry{{SessionID: "member"}, {SessionID: "other"}, {Model: "pending"}},
-		Fusions: []app.FusionEntry{{MultiRunEntry: app.MultiRunEntry{SessionID: "fusion"}}},
+		Runs:    []multirun.MultiRunEntry{{SessionID: "member"}, {SessionID: "other"}, {Model: "pending"}},
+		Fusions: []multirun.FusionEntry{{MultiRunEntry: multirun.MultiRunEntry{SessionID: "fusion"}}},
 	}
 	if err := repo.SaveMultiRun(ctx, group); err != nil {
 		t.Fatal(err)
 	}
 	for i := range 61 {
-		if err := repo.SaveMultiRun(ctx, app.MultiRun{ID: fmt.Sprintf("recent-%d", i)}); err != nil {
+		if err := repo.SaveMultiRun(ctx, multirun.MultiRun{ID: fmt.Sprintf("recent-%d", i)}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	membership, err := repo.MultiRunMembership(ctx)
-	want := app.MultiRunMembership{ID: group.ID, Name: group.Name, Cwd: group.Cwd}
+	want := multirun.MultiRunMembership{ID: group.ID, Name: group.Name, Cwd: group.Cwd}
 	if err != nil || len(membership) != 3 || membership["member"] != want || membership["fusion"] != want {
 		t.Fatalf("membership %+v, %v", membership, err)
 	}
@@ -52,11 +52,11 @@ func TestMultiRunGroupPersistsAcrossRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	group := app.MultiRun{ID: "first", Name: "Compare", Prompt: "Original task", Runs: []app.MultiRunEntry{{Model: "provider/model", Status: "queued"}}}
+	group := multirun.MultiRun{ID: "first", Name: "Compare", Prompt: "Original task", Runs: []multirun.MultiRunEntry{{Model: "provider/model", Status: "queued"}}}
 	if err := store.MultiRuns().SaveMultiRun(ctx, group); err != nil {
 		t.Fatal(err)
 	}
-	variants := app.MultiRun{ID: "variants", Name: "Compare variants", Prompts: []string{"First task", "Second task"}, Runs: []app.MultiRunEntry{
+	variants := multirun.MultiRun{ID: "variants", Name: "Compare variants", Prompts: []string{"First task", "Second task"}, Runs: []multirun.MultiRunEntry{
 		{Model: "provider/model", Variant: 1, Status: "launched", SessionID: "a"},
 		{Model: "provider/model", Variant: 2, Status: "launched", SessionID: "b"},
 	}}

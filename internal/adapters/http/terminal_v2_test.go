@@ -15,7 +15,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 	"github.com/igorzygin/go-chamber/internal/adapters/terminalscreen"
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/terminal"
 	"github.com/igorzygin/go-chamber/internal/domain"
 	"github.com/pion/webrtc/v4"
 )
@@ -70,8 +70,8 @@ func inputV2(epoch, offset uint64, text string) []byte {
 }
 
 func TestTerminalV2ReconnectDeduplicatesInputAndRestoresScreen(t *testing.T) {
-	e := newTermEnv(t, func(c *app.TerminalsConfig) { c.Screens = terminalscreen.Factory{} })
-	term, _ := e.terms.Open(context.Background(), app.OpenTerminal{Cols: 20, Rows: 5})
+	e := newTermEnv(t, func(c *terminal.TerminalsConfig) { c.Screens = terminalscreen.Factory{} })
+	term, _ := e.terms.Open(context.Background(), terminal.OpenTerminal{Cols: 20, Rows: 5})
 	c := dialV2(t, e, term.ID, "a")
 	hello, _ := v2Ready(t, c)
 	if !hello.Owner || hello.Run == "" {
@@ -106,8 +106,8 @@ func TestTerminalV2ReconnectDeduplicatesInputAndRestoresScreen(t *testing.T) {
 }
 
 func TestTerminalV2OutputWindowDoesNotBlockCtrlC(t *testing.T) {
-	e := newTermEnv(t, func(c *app.TerminalsConfig) { c.Screens = terminalscreen.Factory{} })
-	term, _ := e.terms.Open(context.Background(), app.OpenTerminal{})
+	e := newTermEnv(t, func(c *terminal.TerminalsConfig) { c.Screens = terminalscreen.Factory{} })
+	term, _ := e.terms.Open(context.Background(), terminal.OpenTerminal{})
 	c := dialV2(t, e, term.ID, "a")
 	hello, count := v2Ready(t, c)
 	go func() { _, _ = e.factory.ptys[0].outW.Write([]byte(strings.Repeat("x", 128<<10))) }()
@@ -166,7 +166,7 @@ func TestRTCV2UsesSeparateReliableChannelsAndSameInputPrefix(t *testing.T) {
 
 func testRTCV2Channels(t *testing.T, answerDelay time.Duration, interfaces ...string) {
 	t.Helper()
-	e := newTermEnv(t, func(c *app.TerminalsConfig) { c.Screens = terminalscreen.Factory{} })
+	e := newTermEnv(t, func(c *terminal.TerminalsConfig) { c.Screens = terminalscreen.Factory{} })
 	settings := webrtc.SettingEngine{}
 	if len(interfaces) > 0 {
 		name := interfaces[0]
@@ -176,7 +176,7 @@ func testRTCV2Channels(t *testing.T, answerDelay time.Duration, interfaces ...st
 		settings.SetInterfaceFilter(func(candidate string) bool { return candidate == name })
 		settings.SetIncludeLoopbackCandidate(true)
 	}
-	term, _ := e.terms.Open(context.Background(), app.OpenTerminal{})
+	term, _ := e.terms.Open(context.Background(), terminal.OpenTerminal{})
 	pc, err := webrtc.NewAPI(webrtc.WithSettingEngine(settings)).NewPeerConnection(webrtc.Configuration{})
 	if err != nil {
 		t.Fatal(err)
@@ -241,7 +241,7 @@ func testRTCV2Channels(t *testing.T, answerDelay time.Duration, interfaces ...st
 ready:
 	status, report := e.call(t, "GET", "/api/diagnostics", "")
 	var diagnostics struct {
-		RTC []rtcDiagnostic `json:"rtc"`
+		RTC []RTCDiagnostic `json:"rtc"`
 	}
 	if status != 200 || json.Unmarshal([]byte(report), &diagnostics) != nil || len(diagnostics.RTC) != 1 || diagnostics.RTC[0].CandidatePairs.Succeeded == 0 {
 		t.Fatalf("missing successful server ICE counters: %s", report)

@@ -6,18 +6,18 @@ import (
 	"errors"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/extensions"
 )
 
 type nativeMCPOAuthRepo struct{ db *sql.DB }
 type nativeSkillPrefRepo struct{ db *sql.DB }
 
-func (s *Store) NativeMCPOAuth() app.MCPOAuthTokenRepo { return nativeMCPOAuthRepo{s.db} }
-func (s *Store) NativeSkillPrefs() app.SkillPrefRepo   { return nativeSkillPrefRepo{s.db} }
+func (s *Store) NativeMCPOAuth() extensions.MCPOAuthTokenRepo { return nativeMCPOAuthRepo{s.db} }
+func (s *Store) NativeSkillPrefs() extensions.SkillPrefRepo   { return nativeSkillPrefRepo{s.db} }
 
-func (r nativeMCPOAuthRepo) GetMCPOAuthToken(ctx context.Context, serverKey string) (*app.MCPOAuthToken, error) {
+func (r nativeMCPOAuthRepo) GetMCPOAuthToken(ctx context.Context, serverKey string) (*extensions.MCPOAuthToken, error) {
 	var (
-		t         app.MCPOAuthToken
+		t         extensions.MCPOAuthToken
 		expiresNs int64
 		updatedNs int64
 	)
@@ -40,7 +40,7 @@ func (r nativeMCPOAuthRepo) GetMCPOAuthToken(ctx context.Context, serverKey stri
 	return &t, nil
 }
 
-func (r nativeMCPOAuthRepo) SaveMCPOAuthToken(ctx context.Context, tok app.MCPOAuthToken) error {
+func (r nativeMCPOAuthRepo) SaveMCPOAuthToken(ctx context.Context, tok extensions.MCPOAuthToken) error {
 	var expiresNs int64
 	if !tok.ExpiresAt.IsZero() {
 		expiresNs = tok.ExpiresAt.UTC().UnixNano()

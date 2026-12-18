@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -26,8 +27,8 @@ func TestNativePermissionRulesPersistAndFollowLinkedWorktrees(t *testing.T) {
 		}
 		return cwd, nil
 	}
-	settings := func(store *Store) *app.NativePermissionRules {
-		return app.NewNativePermissionRules(store.NativePermissionRules(), store.Sessions(), link, filepath.EvalSymlinks)
+	settings := func(store *Store) *nativecore.NativePermissionRules {
+		return nativecore.NewNativePermissionRules(store.NativePermissionRules(), store.Sessions(), link, filepath.EvalSymlinks)
 	}
 	for id, dir := range map[domain.SessionID]string{"main": root, "worktree": checkout, "other": other} {
 		s, err := domain.NewSession(id, domain.AgentNative, dir)
@@ -79,7 +80,7 @@ func TestNativePermissionRulesPersistAndFollowLinkedWorktrees(t *testing.T) {
 	if err != nil || len(list.Rules) != 2 || list.Rules[1].Scope != "project" {
 		t.Fatalf("rules = %+v, %v", list, err)
 	}
-	if err := permissions.Delete(ctx, "other", "project", list.Rules[1].ID); !errors.Is(err, app.ErrNativePermissionRuleMissing) {
+	if err := permissions.Delete(ctx, "other", "project", list.Rules[1].ID); !errors.Is(err, nativecore.ErrNativePermissionRuleMissing) {
 		t.Fatalf("unrelated project removed rule: %v", err)
 	}
 	if err := permissions.Delete(ctx, "worktree", "project", list.Rules[1].ID); err != nil {

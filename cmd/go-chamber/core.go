@@ -28,6 +28,11 @@ import (
 	"github.com/igorzygin/go-chamber/internal/adapters/router"
 	"github.com/igorzygin/go-chamber/internal/adapters/sqlite"
 	"github.com/igorzygin/go-chamber/internal/app"
+	appext "github.com/igorzygin/go-chamber/internal/app/extensions"
+	"github.com/igorzygin/go-chamber/internal/app/knowledge"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
+	"github.com/igorzygin/go-chamber/internal/app/sessionio"
+	"github.com/igorzygin/go-chamber/internal/app/terminal"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -45,36 +50,36 @@ type core struct {
 	CodexFactory          *codex.Factory
 	OpenCodeFactory       *opencode.Factory
 	NativeFactory         *native.Factory
-	NativeJobs            *app.NativeJobs
-	NativeMCP             *app.NativeMCPSettings
+	NativeJobs            *nativecore.NativeJobs
+	NativeMCP             *nativecore.NativeMCPSettings
 	NativeMCPOAuth        *mcpclient.OAuthManager
-	NativeLSP             *app.NativeLSPSettings
+	NativeLSP             *nativecore.NativeLSPSettings
 	SkillService          *nativetools.SkillService
-	NativePermissionRules *app.NativePermissionRules
-	NativeRuntimeSettings *app.NativeRuntimeSettings
-	NativeModelSettings   *app.NativeModelSettings
-	NativeCredentials     *app.NativeCredentials
-	NativeWebSettings     *app.NativeWebSettings
-	NativeUsage           *app.NativeUsage
-	ProjectKnowledge      *app.ProjectKnowledge
-	Extensions            *app.Extensions
+	NativePermissionRules *nativecore.NativePermissionRules
+	NativeRuntimeSettings *nativecore.NativeRuntimeSettings
+	NativeModelSettings   *nativecore.NativeModelSettings
+	NativeCredentials     *nativecore.NativeCredentials
+	NativeWebSettings     *nativecore.NativeWebSettings
+	NativeUsage           *nativecore.NativeUsage
+	ProjectKnowledge      *knowledge.ProjectKnowledge
+	Extensions            *appext.Extensions
 	Runtimes              *router.Router
 	Manager               *app.Manager
-	SessionExport         *app.SessionExport
-	SessionSearch         app.SessionSearch
-	SessionRefs           *app.SessionReferences
-	SessionMessages       *app.SessionMessages
-	Workspace             *app.WorkspaceBrowser
-	OfficeDocs            *app.OfficeDocuments
-	Trajectory            *app.Trajectory
-	Feedback              *app.Feedback
-	TeamBoards            *app.TeamBoards
-	AgentPages            *app.AgentPages
+	SessionExport         *sessionio.SessionExport
+	SessionSearch         sessionio.SessionSearch
+	SessionRefs           *sessionio.SessionReferences
+	SessionMessages       *sessionio.SessionMessages
+	Workspace             *sessionio.WorkspaceBrowser
+	OfficeDocs            *sessionio.OfficeDocuments
+	Trajectory            *sessionio.Trajectory
+	Feedback              *knowledge.Feedback
+	TeamBoards            *nativecore.TeamBoards
+	AgentPages            *nativecore.AgentPages
 	Worktrees             *app.Worktrees
-	Terminals             *app.Terminals
+	Terminals             *terminal.Terminals
 }
 
-func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(dataDir, home string, sessions app.SessionRepo) *app.Terminals, errOut io.Writer) (*core, error) {
+func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(dataDir, home string, sessions app.SessionRepo) *terminal.Terminals, errOut io.Writer) (*core, error) {
 	if errOut == nil {
 		errOut = os.Stderr
 	}
@@ -107,7 +112,7 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 		return nil, err
 	}
 	home, _ := os.UserHomeDir()
-	var terminals *app.Terminals
+	var terminals *terminal.Terminals
 	if makeTerminals != nil {
 		terminals = makeTerminals(dataDir, home, store.Sessions())
 	}
@@ -123,7 +128,7 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 		authPath = filepath.Join(dataDir, "native", "codex.json")
 	}
 	nativeAuth := &openai.CodexAuth{Path: authPath}
-	nativeRuntimeSettings := app.NewNativeRuntimeSettings(store.NativeRuntimeSettings())
+	nativeRuntimeSettings := nativecore.NewNativeRuntimeSettings(store.NativeRuntimeSettings())
 	maxAttemptsFn := func(ctx context.Context) int {
 		n, err := nativeRuntimeSettings.RetryMaxAttempts(ctx)
 		if err != nil || n < 1 {
@@ -171,14 +176,14 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 		}
 	}
 
-	nativeMCPSettings := app.NewNativeMCPSettings(store.NativeMCP(), store.Sessions(), git.Repo{}.ProjectRoot, mcpServers)
-	nativePermissionRules := app.NewNativePermissionRules(store.NativePermissionRules(), store.Sessions(), git.Repo{}.ProjectRoot, filepath.EvalSymlinks).
+	nativeMCPSettings := nativecore.NewNativeMCPSettings(store.NativeMCP(), store.Sessions(), git.Repo{}.ProjectRoot, mcpServers)
+	nativePermissionRules := nativecore.NewNativePermissionRules(store.NativePermissionRules(), store.Sessions(), git.Repo{}.ProjectRoot, filepath.EvalSymlinks).
 		WithProjectFile(fsys.ReadNativePermissionFile, git.Repo{}.Toplevel)
-	nativeWebSettings := app.NewNativeWebSettings(store.NativeWebSettings())
-	nativeUsage := app.NewNativeUsage(store.NativeUsage(), time.Now, func(err error) {
+	nativeWebSettings := nativecore.NewNativeWebSettings(store.NativeWebSettings())
+	nativeUsage := nativecore.NewNativeUsage(store.NativeUsage(), time.Now, func(err error) {
 		_, _ = fmt.Fprintln(errOut, "native usage:", err)
 	})
-	projectKnowledge := app.NewProjectKnowledge(store.ProjectKnowledge(), git.Repo{}.ProjectRoot, fsys.Reader{}, time.Now).
+	projectKnowledge := knowledge.NewProjectKnowledge(store.ProjectKnowledge(), git.Repo{}.ProjectRoot, fsys.Reader{}, time.Now).
 		WithSessions(store.Sessions()).WithMessageSources(store.HandoffSources())
 	skillRoots := []string{filepath.Join(home, ".agents", "skills"), filepath.Join(home, ".claude", "skills"), filepath.Join(home, ".codex", "skills")}
 	officeDir, err := filepath.Abs(filepath.Join(dataDir, "office"))
@@ -193,9 +198,9 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 		_ = lock.Close()
 		return nil, err
 	}
-	nativeJobs := app.NewNativeJobs()
+	nativeJobs := nativecore.NewNativeJobs()
 	sessionFiles := fsys.SessionFiles{Root: dataDir}
-	toolRegistry := app.NewToolRegistry()
+	toolRegistry := appext.NewToolRegistry()
 	if err := toolRegistry.RegisterProvider(nativetools.Provider{NewTools: func(req app.StartRequest) *nativetools.Tools {
 		return &nativetools.Tools{
 			Cwd:                req.Cwd,
@@ -222,7 +227,7 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 		_ = lock.Close()
 		return nil, err
 	}
-	nativeLSPSettings := app.NewNativeLSPSettings(store.NativeLSP(), store.Sessions(), git.Repo{}.ProjectRoot)
+	nativeLSPSettings := nativecore.NewNativeLSPSettings(store.NativeLSP(), store.Sessions(), git.Repo{}.ProjectRoot)
 	if err := toolRegistry.RegisterProvider(lsp.Provider{Settings: nativeLSPSettings}); err != nil {
 		_ = store.Close()
 		_ = lock.Close()
@@ -260,13 +265,13 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 		_ = lock.Close()
 		return nil, err
 	}
-	commandRegistry := app.NewCommandRegistry()
-	hookRunner := app.NewHookRunner()
-	agentPresets := app.NewAgentPresets(store.AgentPresets(), store.Sessions(), git.Repo{}.ProjectRoot, toolRegistry).
+	commandRegistry := appext.NewCommandRegistry()
+	hookRunner := appext.NewHookRunner()
+	agentPresets := appext.NewAgentPresets(store.AgentPresets(), store.Sessions(), git.Repo{}.ProjectRoot, toolRegistry).
 		WithPathResolver(filepath.EvalSymlinks).
 		WithCommands(commandRegistry).WithHooks(hookRunner).WithHookFactory(hooks.New).
 		WithLogger(func(format string, args ...any) { _, _ = fmt.Fprintf(errOut, format+"\n", args...) })
-	extensions := &app.Extensions{Tools: toolRegistry, Hooks: hookRunner, Commands: commandRegistry, Presets: agentPresets}
+	extensions := &appext.Extensions{Tools: toolRegistry, Hooks: hookRunner, Commands: commandRegistry, Presets: agentPresets}
 	nativeFactory.Extensions = extensions
 	nativeFactory.ChatInstructions = func(cwd string) (string, error) {
 		return skillService.ChatInstructionsWithSkills(ctx, cwd)
@@ -278,11 +283,11 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 	nativeFactory.ProjectKnowledge = projectKnowledge
 	accounts := &openai.NativeAccounts{Auth: nativeAuth, OpenRouter: routerCredentials, Context: ctx, OnLogin: nativeFactory.InvalidateModels}
 	nativeFactory.Accounts = accounts
-	nativeModelSettings := app.NewNativeModelSettings(store.NativeModelSettings(), nativeFactory, func(ctx context.Context, dir string) string {
+	nativeModelSettings := nativecore.NewNativeModelSettings(store.NativeModelSettings(), nativeFactory, func(ctx context.Context, dir string) string {
 		p, _ := (git.Repo{}).ProjectRoot(ctx, dir)
 		return p
 	})
-	nativeCredentials := app.NewNativeCredentials(routerCredentials, nativeAuth, nativeFactory.InvalidateModels).
+	nativeCredentials := nativecore.NewNativeCredentials(routerCredentials, nativeAuth, nativeFactory.InvalidateModels).
 		WithOnCodexLogout(accounts.CancelLogin)
 
 	runtimes := &router.Router{
@@ -330,8 +335,8 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 		Folders:   fsys.Reader{},
 		Terminals: terminals,
 	})
-	teamBoards := app.NewTeamBoards(store.TeamBoards(), store.Sessions(), events, time.Now)
-	agentPages := app.NewAgentPages(store.AgentPages(), store.Sessions(), manager)
+	teamBoards := nativecore.NewTeamBoards(store.TeamBoards(), store.Sessions(), events, time.Now)
+	agentPages := nativecore.NewAgentPages(store.AgentPages(), store.Sessions(), manager)
 	nativeFactory.TeamBoards = teamBoards
 	nativeFactory.AgentPages = agentPages
 	nativeFactory.ChildAgents = manager.ChildAgents(worktrees)
@@ -339,24 +344,24 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 		return manager.StartNativeChild(ctx, parent, req, worktrees)
 	}
 	sessionSearch := store.SessionSearch()
-	sessionRefs := app.NewSessionReferences(store.Sessions(), store.LogPages(), events)
+	sessionRefs := sessionio.NewSessionReferences(store.Sessions(), store.LogPages(), events)
 	manager.WithSessionReferences(sessionRefs)
 	manager.WithNativeModelSettings(nativeModelSettings)
-	sessionExport := app.NewSessionExport(store.Sessions(), store.LogPages(), events, sessionFiles, time.Now).
+	sessionExport := sessionio.NewSessionExport(store.Sessions(), store.LogPages(), events, sessionFiles, time.Now).
 		WithFeedback(store.Feedback()).
 		WithAgentPages(store.AgentPages())
-	sessionMessages := app.NewSessionMessages(manager, nil, time.Now)
+	sessionMessages := sessionio.NewSessionMessages(manager, nil, time.Now)
 	nativeFactory.SessionSearch = sessionSearch
 	nativeFactory.SessionReader = store.Sessions()
 	nativeFactory.SessionPages = store.LogPages()
 	nativeFactory.SessionLastSeq = events
 	nativeFactory.SessionMessages = sessionMessages
-	workspaceBrowser := app.NewWorkspaceBrowser(store.Sessions(), fsys.WorkspaceBrowserFS{})
-	officeDocs := app.NewOfficeDocuments(office.NewSofficeEngine(""), fsys.OfficeStore{DataDir: dataDir}).
+	workspaceBrowser := sessionio.NewWorkspaceBrowser(store.Sessions(), fsys.WorkspaceBrowserFS{})
+	officeDocs := sessionio.NewOfficeDocuments(office.NewSofficeEngine(""), fsys.OfficeStore{DataDir: dataDir}).
 		WithTextExtractor(office.TextExtractor{})
 	nativeFactory.OfficeDocuments = officeDocs
-	trajectory := app.NewTrajectory(store.Sessions(), store.TrajectoryReader(), events)
-	feedback := app.NewFeedback(store.Sessions(), store.Feedback(), store, time.Now)
+	trajectory := sessionio.NewTrajectory(store.Sessions(), store.TrajectoryReader(), events)
+	feedback := knowledge.NewFeedback(store.Sessions(), store.Feedback(), store, time.Now)
 
 	c := &core{
 		Version:               version,

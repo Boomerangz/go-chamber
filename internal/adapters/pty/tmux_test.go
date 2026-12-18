@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/terminal"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -27,7 +27,7 @@ func newTmux(t *testing.T) Tmux {
 
 func startTmux(t *testing.T, tx Tmux, id, cwd string) (*tmuxPTY, *reader) {
 	t.Helper()
-	p, err := tx.Start(app.PTYSpec{ID: id, Cwd: cwd, Shell: "/bin/sh", Cols: 80, Rows: 24})
+	p, err := tx.Start(terminal.PTYSpec{ID: id, Cwd: cwd, Shell: "/bin/sh", Cols: 80, Rows: 24})
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -126,7 +126,7 @@ func TestTmuxPassesPromptMarkersThrough(t *testing.T) {
 		t.Skip("zsh not installed")
 	}
 	tx := newTmux(t)
-	p, err := tx.Start(app.PTYSpec{ID: "a6", Cwd: t.TempDir(), Shell: "/bin/zsh", Cols: 80, Rows: 24, PromptHooks: true})
+	p, err := tx.Start(terminal.PTYSpec{ID: "a6", Cwd: t.TempDir(), Shell: "/bin/zsh", Cols: 80, Rows: 24, PromptHooks: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,9 +138,9 @@ func TestTmuxPassesPromptMarkersThrough(t *testing.T) {
 // The whole path a server restart takes: open, shut down, start anew.
 func TestTerminalsSurviveARestart(t *testing.T) {
 	tx := newTmux(t)
-	cfg := app.TerminalsConfig{PTYs: tx, Home: t.TempDir(), Shell: "/bin/sh"}
-	first := app.NewTerminals(cfg)
-	term, err := first.Open(context.Background(), app.OpenTerminal{Cwd: cfg.Home})
+	cfg := terminal.TerminalsConfig{PTYs: tx, Home: t.TempDir(), Shell: "/bin/sh"}
+	first := terminal.NewTerminals(cfg)
+	term, err := first.Open(context.Background(), terminal.OpenTerminal{Cwd: cfg.Home})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +158,7 @@ func TestTerminalsSurviveARestart(t *testing.T) {
 	att.Detach()
 	first.CloseAll()
 
-	second := app.NewTerminals(cfg)
+	second := terminal.NewTerminals(cfg)
 	t.Cleanup(second.CloseAll)
 	if err := second.Restore(); err != nil {
 		t.Fatal(err)
@@ -181,7 +181,7 @@ func TestTerminalsSurviveARestart(t *testing.T) {
 	}
 }
 
-func waitOutput(t *testing.T, att *app.TerminalAttachment, want string) {
+func waitOutput(t *testing.T, att *terminal.TerminalAttachment, want string) {
 	t.Helper()
 	seen := string(att.Scrollback)
 	deadline := time.After(outputWait)

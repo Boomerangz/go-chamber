@@ -7,13 +7,13 @@ import (
 	"errors"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/knowledge"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
 type projectKnowledgeRepo struct{ db, read *sql.DB }
 
-func (s *Store) ProjectKnowledge() app.ProjectKnowledgeRepo {
+func (s *Store) ProjectKnowledge() knowledge.ProjectKnowledgeRepo {
 	return projectKnowledgeRepo{s.db, s.read}
 }
 
@@ -91,7 +91,7 @@ func getProjectEntry(ctx context.Context, db interface {
 }, project, id string) (domain.ProjectEntry, error) {
 	entry, err := scanProjectEntry(db.QueryRowContext(ctx, projectEntryView+` WHERE e.project=? AND e.id=?`, project, id))
 	if errors.Is(err, sql.ErrNoRows) {
-		return entry, app.ErrProjectEntryMissing
+		return entry, knowledge.ErrProjectEntryMissing
 	}
 	return entry, err
 }
@@ -109,7 +109,7 @@ func (r projectKnowledgeRepo) SaveProjectEntry(ctx context.Context, project stri
 			return domain.ProjectEntry{}, err
 		}
 		if previous.Revision != entry.Revision || previous.Kind != entry.Kind {
-			return domain.ProjectEntry{}, app.ErrProjectEntryChanged
+			return domain.ProjectEntry{}, knowledge.ErrProjectEntryChanged
 		}
 	}
 	if err := validateProjectLinks(ctx, tx, project, entry); err != nil {
@@ -125,7 +125,7 @@ func (r projectKnowledgeRepo) SaveProjectEntry(ctx context.Context, project stri
 				return domain.ProjectEntry{}, err
 			}
 			if !exists {
-				return domain.ProjectEntry{}, app.ErrProjectNoteMessage
+				return domain.ProjectEntry{}, knowledge.ErrProjectNoteMessage
 			}
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO project_knowledge
@@ -165,7 +165,7 @@ func (r projectKnowledgeRepo) DeleteProjectEntry(ctx context.Context, project, i
 		return err
 	}
 	if entry.Revision != revision {
-		return app.ErrProjectEntryChanged
+		return knowledge.ErrProjectEntryChanged
 	}
 	updated := formatTime(now)
 	switch entry.Kind {

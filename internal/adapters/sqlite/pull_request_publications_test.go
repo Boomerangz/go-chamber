@@ -6,7 +6,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/githost"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -35,7 +35,7 @@ func TestPullRequestPublicationReservationSurvivesConcurrentRequestsAndRestart(t
 	if claimed.Load() != 1 {
 		t.Fatalf("claimed %d publications", claimed.Load())
 	}
-	want := app.PullRequestPublicationReceipt{Status: "partial", URL: "https://gitlab.com/acme/repo/-/merge_requests/1", CanRetryComment: true}
+	want := githost.PullRequestPublicationReceipt{Status: "partial", URL: "https://gitlab.com/acme/repo/-/merge_requests/1", CanRetryComment: true}
 	if err := journal.Finish(ctx, id, "one", want); err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestBoardPublicationIsScopedToTheItemAndIndependentOfSessions(t *testing.T)
 			t.Fatalf("reserve for %s: %v, %v", scope, claimed, err)
 		}
 	}
-	want := app.PullRequestPublicationReceipt{Status: "published", URL: first + "#issuecomment-4"}
+	want := githost.PullRequestPublicationReceipt{Status: "published", URL: first + "#issuecomment-4"}
 	if err := journal.Finish(ctx, first, "id", want); err != nil {
 		t.Fatal(err)
 	}

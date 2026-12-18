@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/sessionio"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -67,11 +68,11 @@ func (s *server) importWorkspaceImage(w http.ResponseWriter, r *http.Request) {
 	}
 	data, err := s.cfg.ReadWorkspaceAttachment(r.Context(), session.Cwd, body.Path, maxImageBytes)
 	switch {
-	case errors.Is(err, app.ErrFileOutsideSession):
+	case errors.Is(err, sessionio.ErrFileOutsideSession):
 		writeJSON(w, http.StatusForbidden, errorBody{Error: err.Error()})
 	case errors.Is(err, app.ErrFileNotFound):
 		writeJSON(w, http.StatusNotFound, errorBody{Error: err.Error()})
-	case errors.Is(err, app.ErrFileNotRegular):
+	case errors.Is(err, sessionio.ErrFileNotRegular):
 		writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: err.Error()})
 	case errors.Is(err, app.ErrWorkspaceFileTooLarge):
 		writeJSON(w, http.StatusRequestEntityTooLarge, errorBody{Error: "image is larger than 10 MB"})

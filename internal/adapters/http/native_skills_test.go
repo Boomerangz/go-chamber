@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/extensions"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -15,12 +15,12 @@ func TestListNativeSkillsEndpoint(t *testing.T) {
 	var gotCwd string
 	h := NewServer(Config{
 		Token: "secret",
-		NativeSkills: SkillCatalogFunc(func(_ context.Context, cwd string) ([]app.Skill, error) {
+		NativeSkills: SkillCatalogFunc(func(_ context.Context, cwd string) ([]extensions.Skill, error) {
 			gotCwd = cwd
 			if cwd == "" {
 				return nil, nil
 			}
-			return []app.Skill{{Name: "review", Description: "Review code", Scope: "project", Source: "agents"}}, nil
+			return []extensions.Skill{{Name: "review", Description: "Review code", Scope: "project", Source: "agents"}}, nil
 		}),
 	})
 
@@ -41,8 +41,8 @@ func TestListNativeSkillsEndpoint(t *testing.T) {
 		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
 	}
 	var body struct {
-		Project string      `json:"project"`
-		Skills  []app.Skill `json:"skills"`
+		Project string             `json:"project"`
+		Skills  []extensions.Skill `json:"skills"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body.Skills == nil || len(body.Skills) != 0 {
 		t.Fatalf("unexpected body: %s err=%v", rec.Body.String(), err)

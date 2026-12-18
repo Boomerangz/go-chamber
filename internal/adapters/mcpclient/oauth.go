@@ -19,7 +19,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/extensions"
 )
 
 var (
@@ -45,7 +45,7 @@ var (
 )
 
 type OAuthManager struct {
-	repo          app.MCPOAuthTokenRepo
+	repo          extensions.MCPOAuthTokenRepo
 	allowLoopback bool
 	client        *http.Client
 	mu            sync.Mutex
@@ -64,7 +64,7 @@ type pendingOAuthFlow struct {
 	expiresAt     time.Time
 }
 
-func NewOAuthManager(repo app.MCPOAuthTokenRepo) *OAuthManager {
+func NewOAuthManager(repo extensions.MCPOAuthTokenRepo) *OAuthManager {
 	m := &OAuthManager{
 		repo:          repo,
 		allowLoopback: os.Getenv("GO_CHAMBER_MCP_OAUTH_ALLOW_LOOPBACK") == "1",
@@ -390,23 +390,23 @@ func (m *OAuthManager) HandleCallback(ctx context.Context, serverName, state, co
 	return m.repo.SaveMCPOAuthToken(ctx, tok)
 }
 
-func (m *OAuthManager) exchangeToken(ctx context.Context, tokenEndpoint string, form url.Values) (app.MCPOAuthToken, error) {
+func (m *OAuthManager) exchangeToken(ctx context.Context, tokenEndpoint string, form url.Values) (extensions.MCPOAuthToken, error) {
 	if _, err := m.validateURL(tokenEndpoint); err != nil {
-		return app.MCPOAuthToken{}, err
+		return extensions.MCPOAuthToken{}, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, tokenEndpoint, strings.NewReader(form.Encode()))
 	if err != nil {
-		return app.MCPOAuthToken{}, err
+		return extensions.MCPOAuthToken{}, err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
 	resp, err := m.httpClient().Do(req)
 	if err != nil {
-		return app.MCPOAuthToken{}, err
+		return extensions.MCPOAuthToken{}, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return app.MCPOAuthToken{}, fmt.Errorf("%w: token endpoint returned %d", ErrMCPOAuth, resp.StatusCode)
+		return extensions.MCPOAuthToken{}, fmt.Errorf("%w: token endpoint returned %d", ErrMCPOAuth, resp.StatusCode)
 	}
 	var payload struct {
 		AccessToken  string `json:"access_token"`
@@ -416,7 +416,7 @@ func (m *OAuthManager) exchangeToken(ctx context.Context, tokenEndpoint string, 
 		ExpiresIn    int64  `json:"expires_in"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxDiscoveryBytes)).Decode(&payload); err != nil || payload.AccessToken == "" {
-		return app.MCPOAuthToken{}, fmt.Errorf("%w: invalid token response", ErrMCPOAuth)
+		return extensions.MCPOAuthToken{}, fmt.Errorf("%w: invalid token response", ErrMCPOAuth)
 	}
 	var expiresAt time.Time
 	if payload.ExpiresIn > 0 {
@@ -426,7 +426,7 @@ func (m *OAuthManager) exchangeToken(ctx context.Context, tokenEndpoint string, 
 	if tokenType == "" {
 		tokenType = "Bearer"
 	}
-	return app.MCPOAuthToken{
+	return extensions.MCPOAuthToken{
 		AccessToken:  payload.AccessToken,
 		RefreshToken: payload.RefreshToken,
 		TokenType:    tokenType,

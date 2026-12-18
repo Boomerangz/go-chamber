@@ -4,7 +4,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -24,7 +24,7 @@ func (s *server) listNativeLSP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if list.Servers == nil {
-		list.Servers = []app.LSPServer{}
+		list.Servers = []nativecore.LSPServer{}
 	}
 	writeJSON(w, http.StatusOK, list)
 }
@@ -36,7 +36,7 @@ func (s *server) changeNativeLSP(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodDelete {
 		err = s.cfg.NativeLSP.Delete(ctx, id, scope, name)
 	} else {
-		var entry app.LSPServer
+		var entry nativecore.LSPServer
 		if !decode(w, r, &entry) {
 			return
 		}
@@ -46,7 +46,7 @@ func (s *server) changeNativeLSP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 		s.listNativeLSP(w, r)
-	case errors.Is(err, app.ErrNativeLSP):
+	case errors.Is(err, nativecore.ErrNativeLSP):
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
 	default:
 		s.fail(w, err)

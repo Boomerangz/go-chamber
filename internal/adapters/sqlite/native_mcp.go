@@ -5,26 +5,26 @@ import (
 	"database/sql"
 	"encoding/json"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 )
 
 type nativeMCPRepo struct{ db *sql.DB }
 
-func (s *Store) NativeMCP() app.NativeMCPRepo { return nativeMCPRepo{s.db} }
+func (s *Store) NativeMCP() nativecore.NativeMCPRepo { return nativeMCPRepo{s.db} }
 
-func (r nativeMCPRepo) ListNativeMCP(ctx context.Context, project string) ([]app.NativeMCPEntry, error) {
+func (r nativeMCPRepo) ListNativeMCP(ctx context.Context, project string) ([]nativecore.NativeMCPEntry, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT body FROM native_mcp_servers WHERE project = ? ORDER BY name`, project)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var entries []app.NativeMCPEntry
+	var entries []nativecore.NativeMCPEntry
 	for rows.Next() {
 		var body []byte
 		if err := rows.Scan(&body); err != nil {
 			return nil, err
 		}
-		var entry app.NativeMCPEntry
+		var entry nativecore.NativeMCPEntry
 		if err := json.Unmarshal(body, &entry); err != nil {
 			return nil, err
 		}
@@ -33,7 +33,7 @@ func (r nativeMCPRepo) ListNativeMCP(ctx context.Context, project string) ([]app
 	return entries, rows.Err()
 }
 
-func (r nativeMCPRepo) SaveNativeMCP(ctx context.Context, project string, entry app.NativeMCPEntry) error {
+func (r nativeMCPRepo) SaveNativeMCP(ctx context.Context, project string, entry nativecore.NativeMCPEntry) error {
 	body, err := json.Marshal(entry)
 	if err != nil {
 		return err

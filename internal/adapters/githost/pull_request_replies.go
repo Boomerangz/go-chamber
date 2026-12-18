@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	appgithost "github.com/igorzygin/go-chamber/internal/app/githost"
 )
 
 var gitLabDiscussionID = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,128}$`)
@@ -18,7 +19,7 @@ type gitLabDiscussion struct {
 	Notes []hostedComment `json:"notes"`
 }
 
-func (c CLI) ReplyPullRequest(ctx context.Context, dir string, ref app.PullRequestRef, input app.PullRequestReplyInput) app.PullRequestPublicationReceipt {
+func (c CLI) ReplyPullRequest(ctx context.Context, dir string, ref app.PullRequestRef, input appgithost.PullRequestReplyInput) appgithost.PullRequestPublicationReceipt {
 	cli, endpoint := pullRequestEndpoint(ref)
 	kind, comment := parseActivityCommentID(input.Comment)
 	if comment == 0 || cli == "" {
@@ -27,7 +28,7 @@ func (c CLI) ReplyPullRequest(ctx context.Context, dir string, ref app.PullReque
 	read := c.activityReader(dir, cli, ref.Host)
 	var viewer activityActor
 	if err := read(ctx, "user", &viewer); err != nil || viewer.ID < 1 {
-		return app.PullRequestPublicationReceipt{Status: "rejected", Message: "Sign in to the Git host before replying."}
+		return appgithost.PullRequestPublicationReceipt{Status: "rejected", Message: "Sign in to the Git host before replying."}
 	}
 	post := c.postReview(ctx, dir, cli, ref.Host)
 	switch {
@@ -40,7 +41,7 @@ func (c CLI) ReplyPullRequest(ctx context.Context, dir string, ref app.PullReque
 	}
 }
 
-func replyGitHub(ctx context.Context, read activityReader, post postReview, ref app.PullRequestRef, endpoint string, comment, viewer int64, body string) app.PullRequestPublicationReceipt {
+func replyGitHub(ctx context.Context, read activityReader, post postReview, ref app.PullRequestRef, endpoint string, comment, viewer int64, body string) appgithost.PullRequestPublicationReceipt {
 	lookup := func(id int64) (hostedComment, bool) {
 		var value hostedComment
 		resource := "repos/" + ref.Repository + "/pulls/comments/" + strconv.FormatInt(id, 10)
@@ -67,10 +68,10 @@ func replyGitHub(ctx context.Context, read activityReader, post postReview, ref 
 		return uncertainPublication()
 	}
 	item := saved.activity(ref, "inline", viewer)
-	return app.PullRequestPublicationReceipt{Status: "published", URL: item.URL, Activity: &item}
+	return appgithost.PullRequestPublicationReceipt{Status: "published", URL: item.URL, Activity: &item}
 }
 
-func replyGitLab(ctx context.Context, read activityReader, post postReview, ref app.PullRequestRef, endpoint string, comment, viewer int64, input app.PullRequestReplyInput) app.PullRequestPublicationReceipt {
+func replyGitLab(ctx context.Context, read activityReader, post postReview, ref app.PullRequestRef, endpoint string, comment, viewer int64, input appgithost.PullRequestReplyInput) appgithost.PullRequestPublicationReceipt {
 	var discussion gitLabDiscussion
 	if err := read(ctx, endpoint, &discussion); err != nil || discussion.ID != input.Discussion || len(discussion.Notes) == 0 {
 		return rejectedThread()
@@ -93,9 +94,9 @@ func replyGitLab(ctx context.Context, read activityReader, post postReview, ref 
 	item.Parent = "note-" + strconv.FormatInt(root.ID, 10)
 	item.Discussion = discussion.ID
 	item.CanReply = true
-	return app.PullRequestPublicationReceipt{Status: "published", URL: item.URL, Activity: &item}
+	return appgithost.PullRequestPublicationReceipt{Status: "published", URL: item.URL, Activity: &item}
 }
 
-func rejectedThread() app.PullRequestPublicationReceipt {
-	return app.PullRequestPublicationReceipt{Status: "rejected", Message: "This reply thread is unavailable on the pull request. Refresh the activity before trying again."}
+func rejectedThread() appgithost.PullRequestPublicationReceipt {
+	return appgithost.PullRequestPublicationReceipt{Status: "rejected", Message: "This reply thread is unavailable on the pull request. Refresh the activity before trying again."}
 }

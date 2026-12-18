@@ -10,7 +10,7 @@ import (
 
 	httpapi "github.com/igorzygin/go-chamber/internal/adapters/http"
 	"github.com/igorzygin/go-chamber/internal/adapters/openai"
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 )
 
 func TestHTTPNativeCredentialsWriteOnly(t *testing.T) {
@@ -20,7 +20,7 @@ func TestHTTPNativeCredentialsWriteOnly(t *testing.T) {
 		EnvKey:      "sk-or-secret-env",
 	}
 	codexAuth := &openai.CodexAuth{Path: filepath.Join(dir, "codex.json")}
-	creds := app.NewNativeCredentials(orStore, codexAuth, nil)
+	creds := nativecore.NewNativeCredentials(orStore, codexAuth, nil)
 	srv := httpapi.NewServer(httpapi.Config{Token: "tok", NativeCredentials: creds})
 
 	// GET status never leaks secret

@@ -9,14 +9,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	appgithost "github.com/igorzygin/go-chamber/internal/app/githost"
 )
 
 func TestBoardChangesDraftStateThroughTheHost(t *testing.T) {
 	for _, host := range []string{"github.com", "gitlab.com"} {
 		for _, action := range []string{"draft", "ready"} {
 			t.Run(host+"/"+action, func(t *testing.T) {
-				repo := app.HostedRepository{Host: host, Repository: "acme/service"}
+				repo := appgithost.HostedRepository{Host: host, Repository: "acme/service"}
 				wantDraft := action == "draft"
 				draft, writes := !wantDraft, 0
 				endpoint, mutation := "projects/acme%2Fservice/merge_requests/17", "mergeRequestSetDraft"
@@ -62,7 +62,7 @@ func TestBoardChangesDraftStateThroughTheHost(t *testing.T) {
 					},
 				}
 				for range 2 {
-					item, err := cli.UpdateGitBoardItem(t.Context(), "/repo", repo, app.GitBoardPullRequests, 17, app.GitBoardUpdate{Action: action})
+					item, err := cli.UpdateGitBoardItem(t.Context(), "/repo", repo, appgithost.GitBoardPullRequests, 17, appgithost.GitBoardUpdate{Action: action})
 					if err != nil || item.Draft != wantDraft || item.Title != "Current title" || writes != 1 {
 						t.Fatalf("update %+v, %v, writes %d", item, err, writes)
 					}
@@ -75,7 +75,7 @@ func TestBoardChangesDraftStateThroughTheHost(t *testing.T) {
 func TestBoardRetargetsOnlyFromThePreviewedBase(t *testing.T) {
 	for _, host := range []string{"github.com", "gitlab.com"} {
 		t.Run(host, func(t *testing.T) {
-			repo := app.HostedRepository{Host: host, Repository: "acme/team"}
+			repo := appgithost.HostedRepository{Host: host, Repository: "acme/team"}
 			base, writes := "main", 0
 			endpoint, method, field := "projects/acme%2Fteam/merge_requests/17", "PUT", "target_branch"
 			branchPath := "projects/acme%2Fteam/repository/branches?page=2&per_page=30"
@@ -113,13 +113,13 @@ func TestBoardRetargetsOnlyFromThePreviewedBase(t *testing.T) {
 			if err != nil || branches.More || !reflect.DeepEqual(branches.Branches, []string{"release/next", "支線"}) {
 				t.Fatalf("branches %+v, %v", branches, err)
 			}
-			change := app.GitBoardUpdate{Action: "retarget", BaseBranch: "old", TargetBranch: "release/next"}
-			if _, err := cli.UpdateGitBoardItem(t.Context(), "/repo", repo, app.GitBoardPullRequests, 17, change); !errors.Is(err, app.ErrGitBoardChanged) || writes != 0 {
+			change := appgithost.GitBoardUpdate{Action: "retarget", BaseBranch: "old", TargetBranch: "release/next"}
+			if _, err := cli.UpdateGitBoardItem(t.Context(), "/repo", repo, appgithost.GitBoardPullRequests, 17, change); !errors.Is(err, appgithost.ErrGitBoardChanged) || writes != 0 {
 				t.Fatalf("stale branch: %v, writes %d", err, writes)
 			}
 			change.BaseBranch = "main"
 			for range 2 {
-				item, err := cli.UpdateGitBoardItem(t.Context(), "/repo", repo, app.GitBoardPullRequests, 17, change)
+				item, err := cli.UpdateGitBoardItem(t.Context(), "/repo", repo, appgithost.GitBoardPullRequests, 17, change)
 				if err != nil || item.BaseBranch != "release/next" || writes != 1 {
 					t.Fatalf("update %+v, %v, writes %d", item, err, writes)
 				}

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/terminal"
 )
 
 func TestBashHooksAreLocalAndPreserveUserProfile(t *testing.T) {
@@ -17,7 +17,7 @@ func TestBashHooksAreLocalAndPreserveUserProfile(t *testing.T) {
 	if err := os.WriteFile(profile, []byte(content), 0600); err != nil {
 		t.Fatal(err)
 	}
-	args, env, cleanup, err := shellHooks(app.PTYSpec{Shell: "/bin/bash", PromptHooks: true})
+	args, env, cleanup, err := shellHooks(terminal.PTYSpec{Shell: "/bin/bash", PromptHooks: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +39,7 @@ func TestBashHooksAreLocalAndPreserveUserProfile(t *testing.T) {
 }
 
 func TestOtherShellAndDisabledHooksKeepLoginArguments(t *testing.T) {
-	for _, spec := range []app.PTYSpec{{Shell: "/bin/sh", PromptHooks: true}, {Shell: "/bin/bash"}} {
+	for _, spec := range []terminal.PTYSpec{{Shell: "/bin/sh", PromptHooks: true}, {Shell: "/bin/bash"}} {
 		args, env, cleanup, err := shellHooks(spec)
 		if err != nil {
 			t.Fatal(err)
@@ -63,7 +63,7 @@ func TestZshHooksSourceOriginalDotfilesAndRestoreZdotdir(t *testing.T) {
 	if err := os.WriteFile(file, []byte(content), 0600); err != nil {
 		t.Fatal(err)
 	}
-	args, env, cleanup, err := shellHooks(app.PTYSpec{Shell: "/bin/zsh", PromptHooks: true})
+	args, env, cleanup, err := shellHooks(terminal.PTYSpec{Shell: "/bin/zsh", PromptHooks: true})
 	if err != nil {
 		t.Fatal(err)
 	}

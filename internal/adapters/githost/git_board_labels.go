@@ -13,31 +13,34 @@ import (
 	"time"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	appgithost "github.com/igorzygin/go-chamber/internal/app/githost"
 )
 
 type boardCatalogLabel struct {
-	app.GitBoardLabel
+	appgithost.GitBoardLabel
 	ID         int64  `json:"id"`
 	NodeID     string `json:"node_id"`
 	ArchivedAt string `json:"archived_at"`
 }
 
-func (c CLI) ListGitBoardLabels(ctx context.Context, dir string, repo app.HostedRepository) ([]app.GitBoardLabel, error) {
+func (c CLI) ListGitBoardLabels(ctx context.Context, dir string, repo appgithost.HostedRepository) ([]appgithost.GitBoardLabel, error) {
 	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
 	catalog, err := c.boardLabelCatalog(ctx, dir, repo)
 	if err != nil {
 		return nil, err
 	}
-	result := make([]app.GitBoardLabel, 0, len(catalog))
+	result := make([]appgithost.GitBoardLabel, 0, len(catalog))
 	for _, entry := range catalog {
 		result = append(result, entry.GitBoardLabel)
 	}
-	slices.SortFunc(result, func(a, b app.GitBoardLabel) int { return cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
+	slices.SortFunc(result, func(a, b appgithost.GitBoardLabel) int {
+		return cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	})
 	return result, nil
 }
 
-func (c CLI) boardLabelCatalog(ctx context.Context, dir string, repo app.HostedRepository) (map[string]boardCatalogLabel, error) {
+func (c CLI) boardLabelCatalog(ctx context.Context, dir string, repo appgithost.HostedRepository) (map[string]boardCatalogLabel, error) {
 	cli, endpoint := "gh", "repos/"+repo.Repository+"/labels"
 	params := url.Values{"per_page": {"100"}}
 	switch repo.Host {
@@ -46,7 +49,7 @@ func (c CLI) boardLabelCatalog(ctx context.Context, dir string, repo app.HostedR
 		cli, endpoint = "glab", "projects/"+url.PathEscape(repo.Repository)+"/labels"
 		params.Set("include_ancestor_groups", "true")
 	default:
-		return nil, app.ErrInvalidGitBoard
+		return nil, appgithost.ErrInvalidGitBoard
 	}
 	read := c.activityReader(dir, cli, repo.Host)
 	result := make(map[string]boardCatalogLabel)
@@ -78,52 +81,52 @@ func (c CLI) boardLabelCatalog(ctx context.Context, dir string, repo app.HostedR
 }
 
 // Only apply the requested changes. Reading the current item also makes retries safe after a partial write.
-func (c CLI) ChangeGitBoardLabels(ctx context.Context, dir string, repo app.HostedRepository, kind app.GitBoardKind, number int64,
-	change app.GitBoardSelectionChange,
-) (app.GitBoardSelectionResult, error) {
+func (c CLI) ChangeGitBoardLabels(ctx context.Context, dir string, repo appgithost.HostedRepository, kind appgithost.GitBoardKind, number int64,
+	change appgithost.GitBoardSelectionChange,
+) (appgithost.GitBoardSelectionResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
 	cli, endpoint := boardItemEndpoint(repo, kind, number)
 	if cli == "" {
-		return app.GitBoardSelectionResult{}, app.ErrInvalidGitBoard
+		return appgithost.GitBoardSelectionResult{}, appgithost.ErrInvalidGitBoard
 	}
 	read := c.activityReader(dir, cli, repo.Host)
 	current, err := readBoardRecord(ctx, read, cli, endpoint, kind, number)
 	if err != nil {
-		return app.GitBoardSelectionResult{}, err
+		return appgithost.GitBoardSelectionResult{}, err
 	}
 	item := current.item(repo, kind)
 	change = remainingBoardLabels(item.Labels, change)
 	if len(change.Add)+len(change.Remove) == 0 {
-		return app.GitBoardSelectionResult{Item: item}, nil
+		return appgithost.GitBoardSelectionResult{Item: item}, nil
 	}
 	catalog, err := c.boardLabelCatalog(ctx, dir, repo)
 	if err != nil {
-		return app.GitBoardSelectionResult{}, err
+		return appgithost.GitBoardSelectionResult{}, err
 	}
 	add, err := boardLabelIDs(cli, catalog, change.Add, true)
 	if err != nil {
-		return app.GitBoardSelectionResult{}, err
+		return appgithost.GitBoardSelectionResult{}, err
 	}
 	remove, err := boardLabelIDs(cli, catalog, change.Remove, false)
 	if err != nil {
-		return app.GitBoardSelectionResult{}, err
+		return appgithost.GitBoardSelectionResult{}, err
 	}
 	if cli == "gh" && current.NodeID == "" {
-		return app.GitBoardSelectionResult{}, app.ErrPullRequestUnavailable
+		return appgithost.GitBoardSelectionResult{}, app.ErrPullRequestUnavailable
 	}
 	mutation := boardLabelMutation(cli, repo.Repository, kind, number, current.NodeID, add, remove)
 	status, _, _ := c.postReview(ctx, dir, cli, repo.Host)("graphql", mutation)
 	if status == http.StatusUnauthorized || status == http.StatusForbidden {
-		return app.GitBoardSelectionResult{}, app.ErrGitBoardDenied
+		return appgithost.GitBoardSelectionResult{}, appgithost.ErrGitBoardDenied
 	}
 	// GraphQL may apply the first operation before rejecting the second, or lose the response entirely.
 	// Read the actual labels before confirming success or returning the remainder for a retry.
 	saved, err := readBoardRecord(ctx, read, cli, endpoint, kind, number)
 	if err != nil {
-		return app.GitBoardSelectionResult{}, fmt.Errorf("%w: label changes could not be confirmed. Refresh the preview before retrying", app.ErrPullRequestUnavailable)
+		return appgithost.GitBoardSelectionResult{}, fmt.Errorf("%w: label changes could not be confirmed. Refresh the preview before retrying", app.ErrPullRequestUnavailable)
 	}
-	result := app.GitBoardSelectionResult{Item: saved.item(repo, kind)}
+	result := appgithost.GitBoardSelectionResult{Item: saved.item(repo, kind)}
 	result.Remaining = remainingBoardLabels(result.Item.Labels, change)
 	if len(result.Remaining.Add)+len(result.Remaining.Remove) > 0 {
 		result.Warning = "The host did not apply every label change. Review the remaining selection before retrying."
@@ -131,8 +134,8 @@ func (c CLI) ChangeGitBoardLabels(ctx context.Context, dir string, repo app.Host
 	return result, nil
 }
 
-func remainingBoardLabels(labels []string, change app.GitBoardSelectionChange) app.GitBoardSelectionChange {
-	return app.GitBoardSelectionChange{
+func remainingBoardLabels(labels []string, change appgithost.GitBoardSelectionChange) appgithost.GitBoardSelectionChange {
+	return appgithost.GitBoardSelectionChange{
 		Add:    slices.DeleteFunc(slices.Clone(change.Add), func(name string) bool { return slices.Contains(labels, name) }),
 		Remove: slices.DeleteFunc(slices.Clone(change.Remove), func(name string) bool { return !slices.Contains(labels, name) }),
 	}
@@ -143,7 +146,7 @@ func boardLabelIDs(cli string, catalog map[string]boardCatalogLabel, names []str
 	for _, name := range names {
 		entry, exists := catalog[name]
 		if !exists || (adding && entry.Archived) {
-			return nil, fmt.Errorf("%w: label %q is no longer available. Reopen the label picker to refresh the catalog", app.ErrInvalidGitBoard, name)
+			return nil, fmt.Errorf("%w: label %q is no longer available. Reopen the label picker to refresh the catalog", appgithost.ErrInvalidGitBoard, name)
 		}
 		id := entry.NodeID
 		if cli == "glab" {
@@ -154,8 +157,8 @@ func boardLabelIDs(cli string, catalog map[string]boardCatalogLabel, names []str
 	return ids, nil
 }
 
-func boardLabelMutation(cli, repository string, kind app.GitBoardKind, number int64, node string, add, remove []string) map[string]any {
-	if cli == "glab" && kind == app.GitBoardIssues {
+func boardLabelMutation(cli, repository string, kind appgithost.GitBoardKind, number int64, node string, add, remove []string) map[string]any {
+	if cli == "glab" && kind == appgithost.GitBoardIssues {
 		return map[string]any{
 			"query": `mutation BoardLabels($input: UpdateIssueInput!) { updateIssue(input: $input) { errors } }`,
 			"variables": map[string]any{"input": map[string]any{"projectPath": repository, "iid": strconv.FormatInt(number, 10),

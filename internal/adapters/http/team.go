@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -22,7 +23,7 @@ func (s *server) getTeamBoard(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case errors.Is(err, app.ErrSessionNotFound), errors.Is(err, domain.ErrSubagentMissingParent):
 			writeJSON(w, http.StatusNotFound, errorBody{Error: err.Error()})
-		case errors.Is(err, app.ErrTeamUnauthorized), errors.Is(err, app.ErrTeamInvalid), errors.Is(err, domain.ErrSubagentCycle):
+		case errors.Is(err, nativecore.ErrTeamUnauthorized), errors.Is(err, nativecore.ErrTeamInvalid), errors.Is(err, domain.ErrSubagentCycle):
 			writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
 		default:
 			writeJSON(w, http.StatusInternalServerError, errorBody{Error: err.Error()})

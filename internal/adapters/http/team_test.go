@@ -10,7 +10,7 @@ import (
 
 	httpapi "github.com/igorzygin/go-chamber/internal/adapters/http"
 	"github.com/igorzygin/go-chamber/internal/adapters/sqlite"
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -31,8 +31,8 @@ func TestTeamBoardEndpoint(t *testing.T) {
 		}
 	}
 
-	boards := app.NewTeamBoards(store.TeamBoards(), store.Sessions(), nil, nil)
-	if _, err := boards.Create(ctx, "root-1", app.TeamCreateInput{Subject: "Ship PLAN5"}); err != nil {
+	boards := nativecore.NewTeamBoards(store.TeamBoards(), store.Sessions(), nil, nil)
+	if _, err := boards.Create(ctx, "root-1", nativecore.TeamCreateInput{Subject: "Ship PLAN5"}); err != nil {
 		t.Fatal(err)
 	}
 

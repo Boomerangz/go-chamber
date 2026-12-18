@@ -4,7 +4,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 )
 
 type nativeRuntimeSettingsBody struct {
@@ -46,7 +46,7 @@ func (s *server) setNativeRuntimeSettings(w http.ResponseWriter, r *http.Request
 	}
 	if body.TurnStepLimit != 0 {
 		err := s.cfg.NativeRuntimeSettings.SetTurnStepLimit(r.Context(), body.TurnStepLimit)
-		if errors.Is(err, app.ErrNativeTurnStepLimit) {
+		if errors.Is(err, nativecore.ErrNativeTurnStepLimit) {
 			writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
 			return
 		}
@@ -55,7 +55,7 @@ func (s *server) setNativeRuntimeSettings(w http.ResponseWriter, r *http.Request
 			return
 		}
 	} else if body.PersistentShell == nil && body.RetryMaxAttempts == nil {
-		writeJSON(w, http.StatusBadRequest, errorBody{Error: app.ErrNativeTurnStepLimit.Error()})
+		writeJSON(w, http.StatusBadRequest, errorBody{Error: nativecore.ErrNativeTurnStepLimit.Error()})
 		return
 	}
 	if body.PersistentShell != nil {
@@ -66,7 +66,7 @@ func (s *server) setNativeRuntimeSettings(w http.ResponseWriter, r *http.Request
 	}
 	if body.RetryMaxAttempts != nil {
 		err := s.cfg.NativeRuntimeSettings.SetRetryMaxAttempts(r.Context(), *body.RetryMaxAttempts)
-		if errors.Is(err, app.ErrNativeRetryMaxAttempts) {
+		if errors.Is(err, nativecore.ErrNativeRetryMaxAttempts) {
 			writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
 			return
 		}

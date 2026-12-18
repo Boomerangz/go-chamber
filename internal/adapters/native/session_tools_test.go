@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/extensions"
+	"github.com/igorzygin/go-chamber/internal/app/sessionio"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -57,10 +59,10 @@ func (f *fakeNativeSessionDeps) ReadEvents(_ context.Context, id domain.SessionI
 	}
 	return out, nil
 }
-func (f *fakeNativeSessionDeps) SearchSessions(_ context.Context, req app.SearchRequest) ([]app.SearchHit, error) {
+func (f *fakeNativeSessionDeps) SearchSessions(_ context.Context, req sessionio.SearchRequest) ([]app.SearchHit, error) {
 	return []app.SearchHit{{SessionID: "other", ItemID: "i1", Snippet: "[[match]]", Kind: domain.ItemAssistantMessage, Seq: 2}}, nil
 }
-func (f *fakeNativeSessionDeps) SearchSession(_ context.Context, req app.SearchRequest) ([]app.SearchHit, error) {
+func (f *fakeNativeSessionDeps) SearchSession(_ context.Context, req sessionio.SearchRequest) ([]app.SearchHit, error) {
 	return []app.SearchHit{{SessionID: req.SessionID, ItemID: "i1", Snippet: "[[match]]", Kind: domain.ItemAssistantMessage, Seq: 2}}, nil
 }
 
@@ -77,7 +79,7 @@ func TestSessionToolsSearchReadAndSendMessage(t *testing.T) {
 			},
 		},
 	}
-	sm := app.NewSessionMessages(deps, func() string { return "msg-1" }, time.Now)
+	sm := sessionio.NewSessionMessages(deps, func() string { return "msg-1" }, time.Now)
 	st := &sessionTools{
 		session:  "cur",
 		search:   deps,
@@ -159,8 +161,8 @@ func (fakeOfficeStore) SaveArtifact(_ domain.SessionID, baseName, ext string, _ 
 }
 
 func TestFactoryRegistryPreservesImageTimeoutAndPresetForSessionAndOfficeTools(t *testing.T) {
-	registry := app.NewToolRegistry()
-	_ = registry.RegisterProvider(presetToolProvider{name: "workspace", tools: []app.Tool{
+	registry := extensions.NewToolRegistry()
+	_ = registry.RegisterProvider(presetToolProvider{name: "workspace", tools: []extensions.Tool{
 		{
 			Spec:          domain.ModelTool{Name: "read_image", Description: "read image", Parameters: json.RawMessage(`{"type":"object"}`)},
 			Group:         "files",
@@ -193,8 +195,8 @@ func TestFactoryRegistryPreservesImageTimeoutAndPresetForSessionAndOfficeTools(t
 	}
 	model := &capabilityModel{}
 	repo := newTestPresetRepo()
-	service := app.NewAgentPresets(repo, nil, func(context.Context, string) (string, error) { return "", app.ErrNotRepository }, registry).
-		WithHooks(app.NewHookRunner())
+	service := extensions.NewAgentPresets(repo, nil, func(context.Context, string) (string, error) { return "", app.ErrNotRepository }, registry).
+		WithHooks(extensions.NewHookRunner())
 	preset := domain.AgentPreset{
 		ID: "restricted", Name: "Restricted", Agent: domain.AgentNative,
 		ToolSets:     []string{"read-only"},
@@ -206,13 +208,13 @@ func TestFactoryRegistryPreservesImageTimeoutAndPresetForSessionAndOfficeTools(t
 	f := &Factory{
 		Repo:            &memory{values: map[string]domain.Conversation{}},
 		Providers:       map[string]Provider{"codex": {Client: model, Catalog: model}},
-		Extensions:      &app.Extensions{Tools: registry, Hooks: app.NewHookRunner(), Commands: app.NewCommandRegistry(), Presets: service},
+		Extensions:      &extensions.Extensions{Tools: registry, Hooks: extensions.NewHookRunner(), Commands: extensions.NewCommandRegistry(), Presets: service},
 		SessionSearch:   deps,
 		SessionReader:   deps,
 		SessionPages:    deps,
 		SessionLastSeq:  deps,
-		SessionMessages: app.NewSessionMessages(deps, func() string { return "m1" }, time.Now),
-		OfficeDocuments: app.NewOfficeDocuments(fakeOfficeEngine{}, fakeOfficeStore{}),
+		SessionMessages: sessionio.NewSessionMessages(deps, func() string { return "m1" }, time.Now),
+		OfficeDocuments: sessionio.NewOfficeDocuments(fakeOfficeEngine{}, fakeOfficeStore{}),
 	}
 	if err := f.RegisterProviders(registry); err != nil {
 		t.Fatal(err)

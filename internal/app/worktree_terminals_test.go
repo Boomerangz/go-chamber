@@ -130,3 +130,33 @@ func TestDeleteSessionUnbindsItsShells(t *testing.T) {
 		t.Fatalf("unbound after %d removals were announced", announced)
 	}
 }
+
+// Changes of a session whose folder is gone say so with the folder named,
+// not with git's own error.
+func TestChangesOfAMissingFolderSayItIsGone(t *testing.T) {
+	m, _, _, _ := newArchiveManager(t)
+	git := &fakeGit{top: "/src/app", chErr: errors.New("git rev-parse: chdir: no such file or directory")}
+	probe := &folderProbe{existing: map[string]bool{"/src/app": true}}
+	w := NewWorktrees(WorktreesConfig{Sessions: m, Git: git, Root: "/data/worktrees", Folders: probe})
+	ctx := context.Background()
+	s, err := m.CreateSession(ctx, domain.AgentClaude, "/src/app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	probe.remove("/src/app")
+	if _, err := w.Changes(ctx, s.ID); !errors.Is(err, domain.ErrFolderGone) || err.Error() != "Folder /src/app no longer exists" {
+		t.Fatalf("changes: err = %v", err)
+	}
+	if _, err := w.FileDiff(ctx, s.ID, "a.go"); !errors.Is(err, domain.ErrFolderGone) {
+		t.Fatalf("diff: err = %v", err)
+	}
+	if git.gotDir != "" {
+		t.Fatal("asked git about a folder that is gone")
+	}
+	probe.mu.Lock()
+	probe.err = errors.New("stat: permission denied")
+	probe.mu.Unlock()
+	if _, err := w.Changes(ctx, s.ID); err == nil || errors.Is(err, domain.ErrFolderGone) {
+		t.Fatalf("unreadable: err = %v", err)
+	}
+}

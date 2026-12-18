@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/sessionio"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -14,7 +14,7 @@ func (s *server) referenceRoutes() {
 
 func (s *server) completeSessions(w http.ResponseWriter, r *http.Request) {
 	if s.cfg.References == nil {
-		writeJSON(w, http.StatusOK, []app.SessionCandidate{})
+		writeJSON(w, http.StatusOK, []sessionio.SessionCandidate{})
 		return
 	}
 	id := domain.SessionID(r.PathValue("id"))
@@ -26,7 +26,7 @@ func (s *server) completeSessions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if cands == nil {
-		cands = []app.SessionCandidate{}
+		cands = []sessionio.SessionCandidate{}
 	}
 	writeJSON(w, http.StatusOK, cands)
 }

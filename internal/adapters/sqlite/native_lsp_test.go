@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -19,7 +19,7 @@ func TestNativeLSPRepoCRUDReopenAndMigrationUpgrade(t *testing.T) {
 	}
 
 	repo := store.NativeLSP()
-	srv := app.LSPServer{
+	srv := nativecore.LSPServer{
 		Name:       "gopls",
 		Enabled:    true,
 		Scope:      "personal",

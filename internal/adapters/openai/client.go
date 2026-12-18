@@ -133,9 +133,9 @@ func (c *Client) stream(ctx context.Context, in domain.ModelRequest, emit func(d
 	}
 
 	const (
-		retryBaseDelay  = 500 * time.Millisecond
-		retryMaxDelay   = 8 * time.Second
-		retryMaxTotal   = 30 * time.Second
+		retryBaseDelay = 500 * time.Millisecond
+		retryMaxDelay  = 8 * time.Second
+		retryMaxTotal  = 30 * time.Second
 	)
 	var totalSlept time.Duration
 

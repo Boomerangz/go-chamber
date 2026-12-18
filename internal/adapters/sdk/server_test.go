@@ -372,7 +372,6 @@ func TestSDKSessionLifecycleWaitSubscribeAndRequests(t *testing.T) {
 	}
 }
 
-
 func TestSDKErrorCodesListGetSteerAndShutdown(t *testing.T) {
 	dir := t.TempDir()
 	var shutCalled bool
@@ -442,7 +441,6 @@ func TestSDKErrorCodesListGetSteerAndShutdown(t *testing.T) {
 	}
 }
 
-
 func TestSDKStatelessAndValidationPaths(t *testing.T) {
 	h := startSDKTest(t, sdk.Options{Version: "vtest", Stateless: true})
 
@@ -478,7 +476,6 @@ func TestSDKStatelessAndValidationPaths(t *testing.T) {
 		}
 	}
 }
-
 
 func TestSDKSubscribeReplayAndReplace(t *testing.T) {
 	// session.subscribe with sinceSeq replay and replacement + request.list without sessionId

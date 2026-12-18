@@ -14,17 +14,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/extensions"
 	"github.com/igorzygin/go-chamber/internal/domain"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type memOAuthRepo struct {
 	mu     sync.Mutex
-	tokens map[string]app.MCPOAuthToken
+	tokens map[string]extensions.MCPOAuthToken
 }
 
-func (m *memOAuthRepo) GetMCPOAuthToken(_ context.Context, key string) (*app.MCPOAuthToken, error) {
+func (m *memOAuthRepo) GetMCPOAuthToken(_ context.Context, key string) (*extensions.MCPOAuthToken, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	t, ok := m.tokens[key]
@@ -34,11 +34,11 @@ func (m *memOAuthRepo) GetMCPOAuthToken(_ context.Context, key string) (*app.MCP
 	cp := t
 	return &cp, nil
 }
-func (m *memOAuthRepo) SaveMCPOAuthToken(_ context.Context, tok app.MCPOAuthToken) error {
+func (m *memOAuthRepo) SaveMCPOAuthToken(_ context.Context, tok extensions.MCPOAuthToken) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.tokens == nil {
-		m.tokens = map[string]app.MCPOAuthToken{}
+		m.tokens = map[string]extensions.MCPOAuthToken{}
 	}
 	m.tokens[tok.ServerKey] = tok
 	return nil
@@ -227,7 +227,7 @@ func TestMCPOAuthDiscoveryPKCEDCRRefreshAndSSRF(t *testing.T) {
 	}
 
 	// 3. Test 401 retry refresh in headerTransport and manual client_id flow + error cases
-	_ = repo.SaveMCPOAuthToken(ctx, app.MCPOAuthToken{
+	_ = repo.SaveMCPOAuthToken(ctx, extensions.MCPOAuthToken{
 		ServerKey:     ServerKey(mcpURL),
 		ServerURL:     mcpURL,
 		ClientID:      "dcr-client-1",
@@ -284,7 +284,7 @@ func TestMCPOAuthDiscoveryPKCEDCRRefreshAndSSRF(t *testing.T) {
 	if k, err := nilMgr.ConnectedKeys(ctx); err != nil || len(k) != 0 {
 		t.Fatalf("nil repo ConnectedKeys = (%+v, %v)", k, err)
 	}
-	_ = repo.SaveMCPOAuthToken(ctx, app.MCPOAuthToken{ServerKey: ServerKey(mcpURL), AccessToken: "only-acc"})
+	_ = repo.SaveMCPOAuthToken(ctx, extensions.MCPOAuthToken{ServerKey: ServerKey(mcpURL), AccessToken: "only-acc"})
 	if _, err := mgr.EnsureAccessToken(ctx, mcpURL, true); !errors.Is(err, ErrMCPOAuth) {
 		t.Fatalf("expected error on forceRefresh without refresh_token, got %v", err)
 	}

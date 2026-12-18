@@ -11,11 +11,12 @@ import (
 
 	"github.com/igorzygin/go-chamber/internal/adapters/hub"
 	"github.com/igorzygin/go-chamber/internal/app"
+	appscheduler "github.com/igorzygin/go-chamber/internal/app/scheduler"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
 type watchedTaskRepo struct {
-	app.ScheduledTaskRepo
+	appscheduler.ScheduledTaskRepo
 	firstList sync.Once
 	ready     chan struct{}
 }
@@ -30,7 +31,7 @@ func TestScheduledTaskWatchWakesForNewDeadlinesWithoutWaitingForPoll(t *testing.
 	ctx, cancel := context.WithCancel(t.Context())
 	repo := &watchedTaskRepo{ScheduledTaskRepo: openTest(t).ScheduledTasks(), ready: make(chan struct{})}
 	launched := make(chan time.Time, 1)
-	scheduler := app.NewScheduledTasks(repo, func(_ context.Context, task app.ScheduledTask) (domain.SessionID, error) {
+	scheduler := appscheduler.NewScheduledTasks(repo, func(_ context.Context, task app.ScheduledTask) (domain.SessionID, error) {
 		launched <- task.NextAt
 		return "started-session", nil
 	}, nil, time.Now)
@@ -73,7 +74,7 @@ func TestScheduledTaskDispatchDoesNotRepeatAfterRestart(t *testing.T) {
 		launched = append(launched, task.Prompt)
 		return "started-session", nil
 	}
-	scheduler := app.NewScheduledTasks(store.ScheduledTasks(), launcher, nil, func() time.Time { return now })
+	scheduler := appscheduler.NewScheduledTasks(store.ScheduledTasks(), launcher, nil, func() time.Time { return now })
 	task, err := scheduler.Save(ctx, "", app.ScheduledTaskInput{Name: "Morning update", Prompt: "Write an update", Enabled: true, Schedule: domain.TaskSchedule{Kind: "once", At: now.Add(time.Minute)}})
 	if err != nil {
 		t.Fatal(err)
@@ -93,7 +94,7 @@ func TestScheduledTaskDispatchDoesNotRepeatAfterRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	scheduler = app.NewScheduledTasks(store.ScheduledTasks(), launcher, nil, func() time.Time { return now })
+	scheduler = appscheduler.NewScheduledTasks(store.ScheduledTasks(), launcher, nil, func() time.Time { return now })
 	if err := scheduler.Tick(ctx); err != nil || len(launched) != 1 {
 		t.Fatalf("restart launched %v, %v", launched, err)
 	}
@@ -108,7 +109,7 @@ func TestAbandonedScheduledDispatchRemainsInHistoryWithoutRedelivery(t *testing.
 	store := openTest(t)
 	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
 	repo := store.ScheduledTasks()
-	scheduler := app.NewScheduledTasks(repo, func(context.Context, app.ScheduledTask) (domain.SessionID, error) {
+	scheduler := appscheduler.NewScheduledTasks(repo, func(context.Context, app.ScheduledTask) (domain.SessionID, error) {
 		t.Fatal("an already claimed occurrence was launched again")
 		return "", nil
 	}, nil, func() time.Time { return now })
@@ -248,7 +249,7 @@ func TestCronScheduledTaskDispatchesAndPersistsTheNextOccurrence(t *testing.T) {
 	now := time.Date(2026, 12, 4, 7, 59, 0, 0, time.UTC)
 	schedule := domain.TaskSchedule{Kind: "cron", Cron: "17 0 9 * * MON-FRI", Timezone: "Europe/Paris"}
 	var launches int
-	scheduler := app.NewScheduledTasks(repo, func(context.Context, app.ScheduledTask) (domain.SessionID, error) {
+	scheduler := appscheduler.NewScheduledTasks(repo, func(context.Context, app.ScheduledTask) (domain.SessionID, error) {
 		launches++
 		return "cron-session", nil
 	}, nil, func() time.Time { return now })
@@ -278,7 +279,7 @@ func TestScheduledTaskEditsKeepTheLastValidSchedule(t *testing.T) {
 	ctx := t.Context()
 	repo := openTest(t).ScheduledTasks()
 	now := time.Date(2026, 12, 4, 8, 0, 0, 0, time.UTC)
-	service := app.NewScheduledTasks(repo, nil, nil, func() time.Time { return now })
+	service := appscheduler.NewScheduledTasks(repo, nil, nil, func() time.Time { return now })
 	input := app.ScheduledTaskInput{
 		Name: "Report", Prompt: "Review the latest report", Enabled: true,
 		Schedule: domain.TaskSchedule{Kind: "once", At: now.Add(time.Hour)},
@@ -341,7 +342,7 @@ func TestScheduledTaskNeverQueuesWorkInAMovedSession(t *testing.T) {
 	queue := app.NewMessageQueue(ctx, manager, store.MessageQueue())
 	now := time.Date(2026, 12, 4, 8, 0, 0, 0, time.UTC)
 	repo := store.ScheduledTasks()
-	service := app.NewScheduledTasks(repo, nil, nil, func() time.Time { return now }).WithMessageQueue(queue)
+	service := appscheduler.NewScheduledTasks(repo, nil, nil, func() time.Time { return now }).WithMessageQueue(queue)
 	task := app.ScheduledTask{ID: "pinned-prompt", ScheduledTaskInput: app.ScheduledTaskInput{
 		Name: "Report", Prompt: "Review files from this project", Cwd: t.TempDir(), TargetSessionID: target.ID(),
 		Schedule: domain.TaskSchedule{Kind: "once", At: now.Add(time.Hour)},
@@ -362,7 +363,7 @@ func TestScheduledTaskNeverQueuesWorkInAMovedSession(t *testing.T) {
 	if err := service.Delete(ctx, task.ID); err != nil {
 		t.Fatal(err)
 	}
-	withoutQueue := app.NewScheduledTasks(repo, nil, nil, func() time.Time { return now })
+	withoutQueue := appscheduler.NewScheduledTasks(repo, nil, nil, func() time.Time { return now })
 	if _, err := withoutQueue.Save(ctx, "", task.ScheduledTaskInput); !errors.Is(err, app.ErrInvalidScheduledTask) {
 		t.Fatalf("target schedule accepted without a queue: %v", err)
 	}
@@ -372,7 +373,7 @@ func TestHashedCronPreviewMatchesTheSavedScheduleAndItsNextRun(t *testing.T) {
 	ctx := t.Context()
 	repo := openTest(t).ScheduledTasks()
 	now := time.Date(2026, 12, 3, 8, 59, 0, 0, time.UTC)
-	scheduler := app.NewScheduledTasks(repo, func(context.Context, app.ScheduledTask) (domain.SessionID, error) {
+	scheduler := appscheduler.NewScheduledTasks(repo, func(context.Context, app.ScheduledTask) (domain.SessionID, error) {
 		return "hash-session", nil
 	}, nil, func() time.Time { return now })
 	schedule := domain.TaskSchedule{Kind: "cron", Cron: "H 0 9 * * *", Timezone: "UTC"}
@@ -399,7 +400,7 @@ func TestScheduledCronRestoreMigratesLegacyDeadlinesOnce(t *testing.T) {
 	ctx := t.Context()
 	repo := openTest(t).ScheduledTasks()
 	now := time.Date(2026, 3, 7, 12, 0, 0, 0, time.UTC)
-	scheduler := app.NewScheduledTasks(repo, nil, nil, func() time.Time { return now })
+	scheduler := appscheduler.NewScheduledTasks(repo, nil, nil, func() time.Time { return now })
 	input := app.ScheduledTaskInput{Name: "Shift report", Prompt: "Write a report", Enabled: true,
 		Schedule: domain.TaskSchedule{Kind: "cron", Cron: "30 2 * * *", Timezone: "America/New_York"}}
 	stale := app.ScheduledTask{ScheduledTaskInput: input, ID: "legacy-gap", NextAt: time.Date(2026, 3, 9, 6, 30, 0, 0, time.UTC)}

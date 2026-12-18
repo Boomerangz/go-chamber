@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/extensions"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -181,14 +183,14 @@ func TestHelperLSPProcess(t *testing.T) {
 	}
 }
 
-func helperServerConfig(t *testing.T, mode string, extraEnv map[string]string) app.LSPServer {
+func helperServerConfig(t *testing.T, mode string, extraEnv map[string]string) nativecore.LSPServer {
 	t.Helper()
 	t.Setenv("GO_CHAMBER_TEST_LSP_MODE", mode)
 	env := map[string]string{"GO_CHAMBER_TEST_LSP_MODE": "GO_CHAMBER_TEST_LSP_MODE"}
 	for k, v := range extraEnv {
 		env[k] = v
 	}
-	return app.LSPServer{
+	return nativecore.LSPServer{
 		Name:       "fake-go",
 		Enabled:    true,
 		Command:    os.Args[0],
@@ -210,7 +212,7 @@ func TestLSPServiceEndToEndOperationsRetryAndContainment(t *testing.T) {
 	_ = os.Symlink(outsideFile, filepath.Join(ws, "escape.go"))
 
 	srv := helperServerConfig(t, "normal", nil)
-	svc := NewService(func(context.Context) ([]app.LSPServer, error) { return []app.LSPServer{srv}, nil })
+	svc := NewService(func(context.Context) ([]nativecore.LSPServer, error) { return []nativecore.LSPServer{srv}, nil })
 	defer func() { _ = svc.Close() }()
 
 	changed, err := svc.Prepare(ctx)
@@ -270,7 +272,7 @@ func TestLSPTransportRetryAndUnsupportedEncoding(t *testing.T) {
 		"GO_CHAMBER_TEST_LSP_MARKER": "GO_CHAMBER_TEST_LSP_MARKER",
 		"CHILD_SECRET":               "HOST_SECRET",
 	})
-	svc := NewService(func(context.Context) ([]app.LSPServer, error) { return []app.LSPServer{srv}, nil })
+	svc := NewService(func(context.Context) ([]nativecore.LSPServer, error) { return []nativecore.LSPServer{srv}, nil })
 	defer func() { _ = svc.Close() }()
 	_, _ = svc.Prepare(ctx)
 
@@ -281,7 +283,7 @@ func TestLSPTransportRetryAndUnsupportedEncoding(t *testing.T) {
 
 	// UTF-8 server fails initialize with LSP_UNSUPPORTED_ENCODING (no retry)
 	utf8Srv := helperServerConfig(t, "utf8", nil)
-	svc2 := NewService(func(context.Context) ([]app.LSPServer, error) { return []app.LSPServer{utf8Srv}, nil })
+	svc2 := NewService(func(context.Context) ([]nativecore.LSPServer, error) { return []nativecore.LSPServer{utf8Srv}, nil })
 	defer func() { _ = svc2.Close() }()
 	_, _ = svc2.Prepare(ctx)
 	_, err = svc2.Query(ctx, app.LspQuery{Operation: app.LspHover, FilePath: "a.go", WorkspaceRoot: ws})
@@ -299,21 +301,21 @@ func TestLSPTransportRetryAndUnsupportedEncoding(t *testing.T) {
 }
 
 type fakeLSPRepo struct {
-	servers []app.LSPServer
+	servers []nativecore.LSPServer
 }
 
-func (r *fakeLSPRepo) ListNativeLSP(_ context.Context, project string) ([]app.LSPServer, error) {
+func (r *fakeLSPRepo) ListNativeLSP(_ context.Context, project string) ([]nativecore.LSPServer, error) {
 	if project != "" {
 		return nil, nil
 	}
-	return append([]app.LSPServer(nil), r.servers...), nil
+	return append([]nativecore.LSPServer(nil), r.servers...), nil
 }
-func (r *fakeLSPRepo) SaveNativeLSP(_ context.Context, _ string, entry app.LSPServer) error {
+func (r *fakeLSPRepo) SaveNativeLSP(_ context.Context, _ string, entry nativecore.LSPServer) error {
 	r.servers = append(r.servers, entry)
 	return nil
 }
 func (r *fakeLSPRepo) DeleteNativeLSP(_ context.Context, _, name string) error {
-	var out []app.LSPServer
+	var out []nativecore.LSPServer
 	for _, s := range r.servers {
 		if s.Name != name {
 			out = append(out, s)
@@ -331,16 +333,16 @@ func TestLSPProviderPrepareConflictsAndEdgeCases(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(ws, "ok.go"), []byte("package ok\n"), 0o600)
 
 	repo := &fakeLSPRepo{}
-	settings := app.NewNativeLSPSettings(repo, nil, nil)
+	settings := nativecore.NewNativeLSPSettings(repo, nil, nil)
 	p := Provider{Settings: settings}
 	if p.Name() != "lsp" {
 		t.Fatalf("Name() = %q", p.Name())
 	}
 
 	// Empty config -> tool hidden
-	b, err := p.Build(ctx, app.ToolBuild{
+	b, err := p.Build(ctx, extensions.ToolBuild{
 		Request:  app.StartRequest{Cwd: ws},
-		Selected: app.ResolvedToolSelection{Resolved: true, AllGroups: true},
+		Selected: extensions.ResolvedToolSelection{Resolved: true, AllGroups: true},
 	})
 	if err != nil || len(b.Tools()) != 0 {
 		t.Fatalf("empty build tools = %d, err=%v", len(b.Tools()), err)
@@ -349,7 +351,7 @@ func TestLSPProviderPrepareConflictsAndEdgeCases(t *testing.T) {
 
 	// Add server -> Prepare advertises lsp tool
 	srv := helperServerConfig(t, "normal", nil)
-	repo.servers = []app.LSPServer{srv}
+	repo.servers = []nativecore.LSPServer{srv}
 	changed, err := b.(interface {
 		Prepare(context.Context) ([]string, error)
 	}).Prepare(ctx)
@@ -371,7 +373,7 @@ func TestLSPProviderPrepareConflictsAndEdgeCases(t *testing.T) {
 	}
 	// Missing host env var -> LSP_SPAWN_FAILED
 	srvMissingEnv := helperServerConfig(t, "normal", map[string]string{"MISSING_CHILD": "DEFINITELY_UNSET_LSP_HOST_VAR_12345"})
-	repo.servers = []app.LSPServer{srvMissingEnv}
+	repo.servers = []nativecore.LSPServer{srvMissingEnv}
 	_, _ = b.(interface {
 		Prepare(context.Context) ([]string, error)
 	}).Prepare(ctx)
@@ -385,7 +387,7 @@ func TestLSPProviderPrepareConflictsAndEdgeCases(t *testing.T) {
 	srvA := helperServerConfig(t, "normal", nil)
 	srvB := helperServerConfig(t, "normal", nil)
 	srvB.Name = "fake-go-2"
-	repo.servers = []app.LSPServer{srvA, srvB}
+	repo.servers = []nativecore.LSPServer{srvA, srvB}
 	changed, err = b.(interface {
 		Prepare(context.Context) ([]string, error)
 	}).Prepare(ctx)
@@ -394,9 +396,9 @@ func TestLSPProviderPrepareConflictsAndEdgeCases(t *testing.T) {
 	}
 
 	// Group disallowed -> empty binding
-	disallowed, err := p.Build(ctx, app.ToolBuild{
+	disallowed, err := p.Build(ctx, extensions.ToolBuild{
 		Request:  app.StartRequest{Cwd: ws},
-		Selected: app.ResolvedToolSelection{Resolved: true, Groups: map[string]bool{"files": true}},
+		Selected: extensions.ResolvedToolSelection{Resolved: true, Groups: map[string]bool{"files": true}},
 	})
 	if err != nil || len(disallowed.Tools()) != 0 {
 		t.Fatalf("disallowed tools = %d, err=%v", len(disallowed.Tools()), err)
@@ -404,7 +406,7 @@ func TestLSPProviderPrepareConflictsAndEdgeCases(t *testing.T) {
 
 	// Server error (-32000) surfaces as LSP_SERVER_ERROR without retry
 	errSrv := helperServerConfig(t, "error", nil)
-	svcErr := NewService(func(context.Context) ([]app.LSPServer, error) { return []app.LSPServer{errSrv}, nil })
+	svcErr := NewService(func(context.Context) ([]nativecore.LSPServer, error) { return []nativecore.LSPServer{errSrv}, nil })
 	defer func() { _ = svcErr.Close() }()
 	_, _ = svcErr.Prepare(ctx)
 	_, err = svcErr.Query(ctx, app.LspQuery{Operation: app.LspHover, FilePath: filepath.Join(ws, "ok.go"), WorkspaceRoot: ws})
@@ -414,7 +416,7 @@ func TestLSPProviderPrepareConflictsAndEdgeCases(t *testing.T) {
 
 	// Context cancellation sends $/cancelRequest cleanly
 	hangSrv := helperServerConfig(t, "hang", nil)
-	svcHang := NewService(func(context.Context) ([]app.LSPServer, error) { return []app.LSPServer{hangSrv}, nil })
+	svcHang := NewService(func(context.Context) ([]nativecore.LSPServer, error) { return []nativecore.LSPServer{hangSrv}, nil })
 	defer func() { _ = svcHang.Close() }()
 	_, _ = svcHang.Prepare(ctx)
 	cCtx, cancel := context.WithTimeout(ctx, 150*1e6)
@@ -424,7 +426,7 @@ func TestLSPProviderPrepareConflictsAndEdgeCases(t *testing.T) {
 	}
 
 	// Load error in Prepare disables tool and tears down pool
-	svcLoadErr := NewService(func(context.Context) ([]app.LSPServer, error) { return nil, errors.New("load boom") })
+	svcLoadErr := NewService(func(context.Context) ([]nativecore.LSPServer, error) { return nil, errors.New("load boom") })
 	defer func() { _ = svcLoadErr.Close() }()
 	if _, err := svcLoadErr.Prepare(ctx); err == nil {
 		t.Fatal("expected load error from Prepare")
@@ -443,11 +445,11 @@ func TestLSPConcurrencyPrepareReloadAndGrandchildTeardown(t *testing.T) {
 
 	srv := helperServerConfig(t, "normal", nil)
 	var mu sync.Mutex
-	curServers := []app.LSPServer{srv}
-	svc := NewService(func(context.Context) ([]app.LSPServer, error) {
+	curServers := []nativecore.LSPServer{srv}
+	svc := NewService(func(context.Context) ([]nativecore.LSPServer, error) {
 		mu.Lock()
 		defer mu.Unlock()
-		return append([]app.LSPServer(nil), curServers...), nil
+		return append([]nativecore.LSPServer(nil), curServers...), nil
 	})
 	defer func() { _ = svc.Close() }()
 	_, _ = svc.Prepare(ctx)
@@ -486,7 +488,7 @@ func TestLSPConcurrencyPrepareReloadAndGrandchildTeardown(t *testing.T) {
 		srvChanged.Env[k] = v
 	}
 	mu.Lock()
-	curServers = []app.LSPServer{srvChanged}
+	curServers = []nativecore.LSPServer{srvChanged}
 	mu.Unlock()
 	if _, err := svc.Prepare(ctx); err != nil {
 		t.Fatalf("Prepare reload: %v", err)
@@ -497,7 +499,7 @@ func TestLSPConcurrencyPrepareReloadAndGrandchildTeardown(t *testing.T) {
 
 	// Grandchild holding stdout/stderr open must NOT hang Close()
 	grandSrv := helperServerConfig(t, "grandchild", nil)
-	svcGrand := NewService(func(context.Context) ([]app.LSPServer, error) { return []app.LSPServer{grandSrv}, nil })
+	svcGrand := NewService(func(context.Context) ([]nativecore.LSPServer, error) { return []nativecore.LSPServer{grandSrv}, nil })
 	_, _ = svcGrand.Prepare(ctx)
 	if _, err := svcGrand.Query(ctx, app.LspQuery{Operation: app.LspHover, FilePath: "a.go", WorkspaceRoot: ws1}); err != nil {
 		t.Fatalf("grandchild query: %v", err)
@@ -515,7 +517,7 @@ func TestLSPConcurrencyPrepareReloadAndGrandchildTeardown(t *testing.T) {
 
 	// Close racing with active hung query completes cleanly
 	hangSrv := helperServerConfig(t, "hang", nil)
-	svcRace := NewService(func(context.Context) ([]app.LSPServer, error) { return []app.LSPServer{hangSrv}, nil })
+	svcRace := NewService(func(context.Context) ([]nativecore.LSPServer, error) { return []nativecore.LSPServer{hangSrv}, nil })
 	_, _ = svcRace.Prepare(ctx)
 	var rwg sync.WaitGroup
 	rwg.Add(1)

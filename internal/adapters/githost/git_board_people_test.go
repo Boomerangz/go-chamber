@@ -9,27 +9,27 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	appgithost "github.com/igorzygin/go-chamber/internal/app/githost"
 )
 
 func TestGitBoardPeopleUseHostSpecificAddAndRemoveOperations(t *testing.T) {
 	for _, tc := range []struct {
 		name, host, item, catalog, update, before, after string
-		kind                                             app.GitBoardKind
-		role                                             app.GitBoardPeopleRole
+		kind                                             appgithost.GitBoardKind
+		role                                             appgithost.GitBoardPeopleRole
 	}{
 		{"GitHub issue", "github.com", "repos/acme/repo/issues/17", "repos/acme/repo/assignees", "repos/acme/repo/issues/17/assignees",
 			`{"number":17,"state":"open","assignees":[{"login":"old"},{"login":"concurrent"}]}`,
-			`{"number":17,"state":"open","assignees":[{"login":"concurrent"},{"login":"new"}]}`, app.GitBoardIssues, app.GitBoardAssignees},
+			`{"number":17,"state":"open","assignees":[{"login":"concurrent"},{"login":"new"}]}`, appgithost.GitBoardIssues, appgithost.GitBoardAssignees},
 		{"GitHub pull", "github.com", "repos/acme/repo/pulls/17", "repos/acme/repo/collaborators", "repos/acme/repo/pulls/17/requested_reviewers",
 			`{"number":17,"state":"open","user":{"login":"author"},"requested_reviewers":[{"login":"old"},{"login":"concurrent"}]}`,
-			`{"number":17,"state":"open","requested_reviewers":[{"login":"concurrent"},{"login":"new"}]}`, app.GitBoardPullRequests, app.GitBoardReviewers},
+			`{"number":17,"state":"open","requested_reviewers":[{"login":"concurrent"},{"login":"new"}]}`, appgithost.GitBoardPullRequests, appgithost.GitBoardReviewers},
 		{"GitLab issue", "gitlab.com", "projects/acme%2Frepo/issues/17", "projects/acme%2Frepo/users", "issueSetAssignees",
 			`{"iid":17,"state":"opened","assignees":[{"username":"old"},{"username":"concurrent"}]}`,
-			`{"iid":17,"state":"opened","assignees":[{"username":"concurrent"},{"username":"new"}]}`, app.GitBoardIssues, app.GitBoardAssignees},
+			`{"iid":17,"state":"opened","assignees":[{"username":"concurrent"},{"username":"new"}]}`, appgithost.GitBoardIssues, appgithost.GitBoardAssignees},
 		{"GitLab merge", "gitlab.com", "projects/acme%2Frepo/merge_requests/17", "projects/acme%2Frepo/users", "mergeRequestSetReviewers",
 			`{"iid":17,"state":"opened","reviewers":[{"username":"old"},{"username":"concurrent"}]}`,
-			`{"iid":17,"state":"opened","reviewers":[{"username":"concurrent"},{"username":"new"}]}`, app.GitBoardPullRequests, app.GitBoardReviewers},
+			`{"iid":17,"state":"opened","reviewers":[{"username":"concurrent"},{"username":"new"}]}`, appgithost.GitBoardPullRequests, appgithost.GitBoardReviewers},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			writes := false
@@ -68,7 +68,7 @@ func TestGitBoardPeopleUseHostSpecificAddAndRemoveOperations(t *testing.T) {
 					methods = append(methods, method)
 					var body map[string][]string
 					key := "assignees"
-					if tc.role == app.GitBoardReviewers {
+					if tc.role == appgithost.GitBoardReviewers {
 						key = "reviewers"
 					}
 					want := "new"
@@ -81,11 +81,11 @@ func TestGitBoardPeopleUseHostSpecificAddAndRemoveOperations(t *testing.T) {
 					return 200, `{}`, nil
 				},
 			}
-			repo := app.HostedRepository{Host: tc.host, Repository: "acme/repo"}
+			repo := appgithost.HostedRepository{Host: tc.host, Repository: "acme/repo"}
 			result, err := cli.ChangeGitBoardPeople(t.Context(), "/repo", repo, tc.kind, 17, tc.role,
-				app.GitBoardSelectionChange{Add: []string{"new"}, Remove: []string{"old"}})
+				appgithost.GitBoardSelectionChange{Add: []string{"new"}, Remove: []string{"old"}})
 			selected := result.Item.Assignees
-			if tc.role == app.GitBoardReviewers {
+			if tc.role == appgithost.GitBoardReviewers {
 				selected = result.Item.Reviewers
 			}
 			wantMethods := []string{"DELETE", "POST"}
@@ -105,11 +105,11 @@ func TestGitBoardReviewersExcludeTheGitHubAuthorAndClosedPulls(t *testing.T) {
 		archived          bool
 		want              error
 	}{
-		{"open", "WRITE", "AUTHOR", false, app.ErrInvalidGitBoard},
-		{"closed", "WRITE", "new", false, app.ErrGitBoardChanged},
-		{"open", "READ", "new", false, app.ErrGitBoardDenied},
-		{"open", "WRITE", "new", true, app.ErrGitBoardDenied},
-		{"open", "WRITE", "unrelated", false, app.ErrInvalidGitBoard},
+		{"open", "WRITE", "AUTHOR", false, appgithost.ErrInvalidGitBoard},
+		{"closed", "WRITE", "new", false, appgithost.ErrGitBoardChanged},
+		{"open", "READ", "new", false, appgithost.ErrGitBoardDenied},
+		{"open", "WRITE", "new", true, appgithost.ErrGitBoardDenied},
+		{"open", "WRITE", "unrelated", false, appgithost.ErrInvalidGitBoard},
 	} {
 		t.Run(tc.state+tc.role+tc.name, func(t *testing.T) {
 			cli := CLI{
@@ -134,9 +134,9 @@ func TestGitBoardReviewersExcludeTheGitHubAuthorAndClosedPulls(t *testing.T) {
 					return 0, "", nil
 				},
 			}
-			repo := app.HostedRepository{Host: "github.com", Repository: "acme/repo"}
-			_, err := cli.ChangeGitBoardPeople(t.Context(), "/repo", repo, app.GitBoardPullRequests, 17, app.GitBoardReviewers,
-				app.GitBoardSelectionChange{Add: []string{tc.name}})
+			repo := appgithost.HostedRepository{Host: "github.com", Repository: "acme/repo"}
+			_, err := cli.ChangeGitBoardPeople(t.Context(), "/repo", repo, appgithost.GitBoardPullRequests, 17, appgithost.GitBoardReviewers,
+				appgithost.GitBoardSelectionChange{Add: []string{tc.name}})
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("error %v, want %v", err, tc.want)
 			}

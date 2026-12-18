@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -37,7 +38,7 @@ func (s *server) nativePermissionProjectFile(w http.ResponseWriter, r *http.Requ
 	var err error
 	switch r.Method {
 	case http.MethodGet:
-		var file app.NativePermissionFile
+		var file nativecore.NativePermissionFile
 		file, err = permissions.PreviewProjectFile(ctx, session)
 		if err == nil {
 			writeJSON(w, http.StatusOK, file)
@@ -57,9 +58,9 @@ func (s *server) nativePermissionProjectFile(w http.ResponseWriter, r *http.Requ
 	switch {
 	case err == nil:
 		s.listNativePermissionRules(w, r)
-	case errors.Is(err, app.ErrNativePermissionFileChanged):
+	case errors.Is(err, nativecore.ErrNativePermissionFileChanged):
 		writeJSON(w, http.StatusConflict, errorBody{Error: err.Error()})
-	case errors.Is(err, app.ErrNativePermissionRule):
+	case errors.Is(err, nativecore.ErrNativePermissionRule):
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
 	case errors.Is(err, app.ErrFileNotFound):
 		writeJSON(w, http.StatusNotFound, errorBody{Error: "No repository permission file found"})
@@ -96,9 +97,9 @@ func (s *server) changeNativePermissionRule(w http.ResponseWriter, r *http.Reque
 	switch {
 	case err == nil:
 		s.listNativePermissionRules(w, r)
-	case errors.Is(err, app.ErrNativePermissionRule):
+	case errors.Is(err, nativecore.ErrNativePermissionRule):
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
-	case errors.Is(err, app.ErrNativePermissionRuleMissing):
+	case errors.Is(err, nativecore.ErrNativePermissionRuleMissing):
 		writeJSON(w, http.StatusNotFound, errorBody{Error: err.Error()})
 	default:
 		s.fail(w, err)

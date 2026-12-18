@@ -6,18 +6,19 @@ import (
 	"testing"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/extensions"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
 func TestProviderBuildsWorkspaceToolsWithGroups(t *testing.T) {
-	registry := app.NewToolRegistry()
+	registry := extensions.NewToolRegistry()
 	provider := Provider{NewTools: func(req app.StartRequest) *Tools {
 		return &Tools{Cwd: req.Cwd, StandaloneChat: req.ChatWorkspace != ""}
 	}}
 	if err := registry.RegisterProvider(provider); err != nil {
 		t.Fatal(err)
 	}
-	tools, err := registry.Build(context.Background(), app.ToolBuild{Request: app.StartRequest{Cwd: t.TempDir()}}, app.ToolSelection{})
+	tools, err := registry.Build(context.Background(), extensions.ToolBuild{Request: app.StartRequest{Cwd: t.TempDir()}}, extensions.ToolSelection{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +37,7 @@ func TestProviderBuildsWorkspaceToolsWithGroups(t *testing.T) {
 		t.Fatal("workspace read-only shell capability lost")
 	}
 
-	readOnly, err := registry.Build(context.Background(), app.ToolBuild{Request: app.StartRequest{Cwd: t.TempDir()}}, app.ToolSelection{ToolSets: []string{"read-only"}})
+	readOnly, err := registry.Build(context.Background(), extensions.ToolBuild{Request: app.StartRequest{Cwd: t.TempDir()}}, extensions.ToolSelection{ToolSets: []string{"read-only"}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -6,13 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
 type nativePermissionRuleRepo struct{ db *sql.DB }
 
-func (s *Store) NativePermissionRules() app.NativePermissionRuleRepo {
+func (s *Store) NativePermissionRules() nativecore.NativePermissionRuleRepo {
 	return nativePermissionRuleRepo{s.db}
 }
 
@@ -48,7 +48,7 @@ func (r nativePermissionRuleRepo) DeleteNativePermissionRule(ctx context.Context
 	return nativeRuleChanged(r.db.ExecContext(ctx, `DELETE FROM native_permission_rules WHERE project=? AND id=?`, project, id))
 }
 
-func (r nativePermissionRuleRepo) AppliedNativePermissionFile(ctx context.Context, project string) (*app.NativePermissionFile, error) {
+func (r nativePermissionRuleRepo) AppliedNativePermissionFile(ctx context.Context, project string) (*nativecore.NativePermissionFile, error) {
 	var encoded []byte
 	err := r.db.QueryRowContext(ctx, `SELECT document FROM native_permission_files WHERE project=?`, project).Scan(&encoded)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -57,14 +57,14 @@ func (r nativePermissionRuleRepo) AppliedNativePermissionFile(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	var file app.NativePermissionFile
+	var file nativecore.NativePermissionFile
 	if err := json.Unmarshal(encoded, &file); err != nil {
 		return nil, err
 	}
 	return &file, nil
 }
 
-func (r nativePermissionRuleRepo) SaveNativePermissionFile(ctx context.Context, project string, file *app.NativePermissionFile) error {
+func (r nativePermissionRuleRepo) SaveNativePermissionFile(ctx context.Context, project string, file *nativecore.NativePermissionFile) error {
 	if file == nil {
 		_, err := r.db.ExecContext(ctx, `DELETE FROM native_permission_files WHERE project=?`, project)
 		return err
@@ -84,7 +84,7 @@ func nativeRuleChanged(result sql.Result, err error) error {
 	}
 	count, err := result.RowsAffected()
 	if err == nil && count == 0 {
-		return app.ErrNativePermissionRuleMissing
+		return nativecore.ErrNativePermissionRuleMissing
 	}
 	return err
 }

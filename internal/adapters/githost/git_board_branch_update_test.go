@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	appgithost "github.com/igorzygin/go-chamber/internal/app/githost"
 )
 
 func TestBoardStartsBranchUpdateWithTheHostSpecificPreconditions(t *testing.T) {
@@ -24,16 +25,16 @@ func TestBoardStartsBranchUpdateWithTheHostSpecificPreconditions(t *testing.T) {
 		{name: "github rebases head", host: "github.com", method: "rebase", status: 200},
 		{name: "gitlab enqueues rebase", host: "gitlab.com", method: "rebase", status: 202},
 		{name: "gitlab rebase already queued", host: "gitlab.com", method: "rebase", alreadyRebasing: true},
-		{name: "draft cannot be updated", host: "github.com", method: "update", draft: true, want: app.ErrGitBoardChanged},
-		{name: "stale preview never writes", host: "gitlab.com", method: "rebase", requestedHead: strings.Repeat("b", 40), want: app.ErrGitBoardChanged},
-		{name: "source push refused", host: "gitlab.com", method: "rebase", denied: true, want: app.ErrGitBoardDenied},
-		{name: "gitlab queue refused", host: "gitlab.com", method: "rebase", status: 409, want: app.ErrGitBoardBranchUpdateBlocked},
-		{name: "github mutation rejected", host: "github.com", method: "update", status: 422, want: app.ErrGitBoardBranchUpdateBlocked},
+		{name: "draft cannot be updated", host: "github.com", method: "update", draft: true, want: appgithost.ErrGitBoardChanged},
+		{name: "stale preview never writes", host: "gitlab.com", method: "rebase", requestedHead: strings.Repeat("b", 40), want: appgithost.ErrGitBoardChanged},
+		{name: "source push refused", host: "gitlab.com", method: "rebase", denied: true, want: appgithost.ErrGitBoardDenied},
+		{name: "gitlab queue refused", host: "gitlab.com", method: "rebase", status: 409, want: appgithost.ErrGitBoardBranchUpdateBlocked},
+		{name: "github mutation rejected", host: "github.com", method: "update", status: 422, want: appgithost.ErrGitBoardBranchUpdateBlocked},
 		{name: "github mutation could not be confirmed", host: "github.com", method: "update", status: 503, want: app.ErrPullRequestUnavailable},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			github := tc.host == "github.com"
-			repo := app.HostedRepository{Host: tc.host, Repository: "acme/service"}
+			repo := appgithost.HostedRepository{Host: tc.host, Repository: "acme/service"}
 			endpoint := "projects/acme%2Fservice/merge_requests/17?include_rebase_in_progress=true"
 			if github {
 				endpoint = "repos/acme/service/pulls/17"
@@ -89,7 +90,7 @@ func TestBoardStartsBranchUpdateWithTheHostSpecificPreconditions(t *testing.T) {
 			if requestHead == "" {
 				requestHead = head
 			}
-			err := cli.UpdateGitBoardBranch(t.Context(), "/repo", repo, 17, app.GitBoardBranchUpdate{Method: tc.method, Head: requestHead, BaseBranch: "main"})
+			err := cli.UpdateGitBoardBranch(t.Context(), "/repo", repo, 17, appgithost.GitBoardBranchUpdate{Method: tc.method, Head: requestHead, BaseBranch: "main"})
 			expectedWrites := 0
 			if tc.status != 0 {
 				expectedWrites = 1

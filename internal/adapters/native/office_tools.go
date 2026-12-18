@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/sessionio"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -17,7 +18,7 @@ type officeTools struct {
 	base    app.NativeTools
 	session domain.SessionID
 	roots   []string
-	office  *app.OfficeDocuments
+	office  *sessionio.OfficeDocuments
 }
 
 func (t *officeTools) Definitions() []domain.ModelTool {
@@ -71,7 +72,7 @@ func (t *officeTools) Execute(ctx context.Context, call domain.ModelToolCall) (s
 	switch call.Name {
 	case "document_convert", "document_recalculate":
 		if t.office == nil || !t.office.Available() {
-			return "", app.ErrOfficeUnavailable
+			return "", sessionio.ErrOfficeUnavailable
 		}
 		var in struct {
 			Path   string `json:"path"`
@@ -91,8 +92,8 @@ func (t *officeTools) Execute(ctx context.Context, call domain.ModelToolCall) (s
 		if !info.Mode().IsRegular() {
 			return "", errors.New("path is not a regular file")
 		}
-		if info.Size() > app.MaxOfficeInputBytes {
-			return "", app.ErrOfficeTooLarge
+		if info.Size() > sessionio.MaxOfficeInputBytes {
+			return "", sessionio.ErrOfficeTooLarge
 		}
 		data, err := os.ReadFile(resolved)
 		if err != nil {
@@ -150,5 +151,5 @@ func (t *officeTools) resolveReadable(p string) (string, error) {
 			return realPath, nil
 		}
 	}
-	return "", app.ErrWorkspaceOutside
+	return "", sessionio.ErrWorkspaceOutside
 }

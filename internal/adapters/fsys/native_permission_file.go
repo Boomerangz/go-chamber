@@ -10,21 +10,22 @@ import (
 	"strings"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
 const nativePermissionPath = ".agents/native-permissions.json"
 
-func ReadNativePermissionFile(ctx context.Context, project string) (app.NativePermissionFile, error) {
+func ReadNativePermissionFile(ctx context.Context, project string) (nativecore.NativePermissionFile, error) {
 	for _, path := range []string{nativePermissionPath, "opencode.jsonc", "opencode.json"} {
 		raw, err := ReadWorkspaceFile(ctx, project, path, 256<<10)
 		if errors.Is(err, app.ErrFileNotFound) {
 			continue
 		}
 		if err != nil {
-			return app.NativePermissionFile{}, fmt.Errorf("%w: %s: %w", app.ErrNativePermissionRule, path, err)
+			return nativecore.NativePermissionFile{}, fmt.Errorf("%w: %s: %w", nativecore.ErrNativePermissionRule, path, err)
 		}
-		file := app.NativePermissionFile{Source: path, Version: fmt.Sprintf("%x", sha256.Sum256(append([]byte(path+"\x00"), raw...)))}
+		file := nativecore.NativePermissionFile{Source: path, Version: fmt.Sprintf("%x", sha256.Sum256(append([]byte(path+"\x00"), raw...)))}
 		if path == nativePermissionPath {
 			err = readNativeRuleDocument(raw, &file)
 		} else {
@@ -34,17 +35,17 @@ func ReadNativePermissionFile(ctx context.Context, project string) (app.NativePe
 			continue
 		}
 		if err != nil {
-			return app.NativePermissionFile{}, fmt.Errorf("%w: %s: %w", app.ErrNativePermissionRule, path, err)
+			return nativecore.NativePermissionFile{}, fmt.Errorf("%w: %s: %w", nativecore.ErrNativePermissionRule, path, err)
 		}
 		if file.Rules == nil {
 			file.Rules = []domain.NativePermissionRule{}
 		}
 		return file, nil
 	}
-	return app.NativePermissionFile{}, fmt.Errorf("%w: no repository permission file found", app.ErrFileNotFound)
+	return nativecore.NativePermissionFile{}, fmt.Errorf("%w: no repository permission file found", app.ErrFileNotFound)
 }
 
-func readNativeRuleDocument(raw []byte, file *app.NativePermissionFile) error {
+func readNativeRuleDocument(raw []byte, file *nativecore.NativePermissionFile) error {
 	var document struct {
 		Rules []domain.NativePermissionRule `json:"rules"`
 	}
@@ -68,7 +69,7 @@ type openCodeRule struct {
 	Effect   domain.NativePermissionEffect `json:"effect"`
 }
 
-func readOpenCodeRuleDocument(raw []byte, file *app.NativePermissionFile) error {
+func readOpenCodeRuleDocument(raw []byte, file *nativecore.NativePermissionFile) error {
 	raw, err := permissionJSONC(raw)
 	if err != nil {
 		return err

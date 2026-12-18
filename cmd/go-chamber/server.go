@@ -26,6 +26,14 @@ import (
 	"github.com/igorzygin/go-chamber/internal/adapters/terminalscreen"
 	"github.com/igorzygin/go-chamber/internal/adapters/webpush"
 	"github.com/igorzygin/go-chamber/internal/app"
+	appgithost "github.com/igorzygin/go-chamber/internal/app/githost"
+	"github.com/igorzygin/go-chamber/internal/app/knowledge"
+	"github.com/igorzygin/go-chamber/internal/app/multirun"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
+	"github.com/igorzygin/go-chamber/internal/app/review"
+	"github.com/igorzygin/go-chamber/internal/app/scheduler"
+	"github.com/igorzygin/go-chamber/internal/app/sessionio"
+	"github.com/igorzygin/go-chamber/internal/app/terminal"
 	"github.com/igorzygin/go-chamber/internal/domain"
 	"github.com/igorzygin/go-chamber/web"
 )
@@ -56,12 +64,12 @@ func serve(ctx context.Context, args []string, out io.Writer) error {
 	if err := os.MkdirAll(absData, 0o700); err != nil {
 		return err
 	}
-	var screens app.TerminalScreenFactory
+	var screens terminal.TerminalScreenFactory
 	if *terminalV2 {
 		screens = terminalscreen.Factory{}
 	}
-	c, err := buildCore(ctx, opts, func(dataDir, home string, sessions app.SessionRepo) *app.Terminals {
-		return app.NewTerminals(app.TerminalsConfig{
+	c, err := buildCore(ctx, opts, func(dataDir, home string, sessions app.SessionRepo) *terminal.Terminals {
+		return terminal.NewTerminals(terminal.TerminalsConfig{
 			Screens:  screens,
 			PTYs:     shellFactory(*useTmux, dataDir),
 			Sessions: sessions,
@@ -121,11 +129,11 @@ func serve(ctx context.Context, args []string, out io.Writer) error {
 	}
 	go messageQueue.Watch(queueSub.Events())
 	launchScheduled := func(ctx context.Context, task app.ScheduledTask) (domain.SessionID, error) {
-		return c.Manager.LaunchScheduledTask(ctx, task, c.Worktrees)
+		return scheduler.LaunchTask(ctx, c.Manager, task, c.Worktrees)
 	}
-	scheduledTasks := app.NewScheduledTasks(c.Store.ScheduledTasks(), launchScheduled, c.Events, time.Now).
+	scheduledTasks := scheduler.NewScheduledTasks(c.Store.ScheduledTasks(), launchScheduled, c.Events, time.Now).
 		WithLoopFiles(fsys.ScheduledLoops{Home: c.Home, Toplevel: (git.Repo{}).Toplevel}).
-		WithMessageQueue(messageQueue).WithWorktreeCleanup(c.Worktrees)
+		WithMessageQueue(messageQueue).WithWorktreeCleanup(scheduler.NewWorktreeCleanupDriver(c.Worktrees))
 	c.NativeFactory.Schedules = scheduledTasks
 	if err := scheduledTasks.Restore(ctx); err != nil {
 		return err
@@ -141,9 +149,9 @@ func serve(ctx context.Context, args []string, out io.Writer) error {
 	defer func() { stopSchedule(); <-scheduleDone }()
 
 	gitHost := githost.CLI{}
-	pullRequests := app.NewPullRequests(c.Manager, git.Repo{}, gitHost)
-	pullRequestActivity := app.NewPullRequestActivity(pullRequests, gitHost)
-	mergeWatcher := app.NewGitBoardMergeWatcher(c.Store.GitBoardMergeWatches(), gitHost, push)
+	pullRequests := appgithost.NewPullRequests(c.Manager, git.Repo{}, gitHost)
+	pullRequestActivity := appgithost.NewPullRequestActivity(pullRequests, gitHost)
+	mergeWatcher := appgithost.NewGitBoardMergeWatcher(c.Store.GitBoardMergeWatches(), gitHost, push)
 	mergeWatchCtx, stopMergeWatcher := context.WithCancel(ctx)
 	mergeWatchDone := make(chan struct{})
 	go func() {
@@ -156,88 +164,125 @@ func serve(ctx context.Context, args []string, out io.Writer) error {
 		stopMergeWatcher()
 		<-mergeWatchDone
 	}()
-	gitBoard := app.NewGitBoard(git.Repo{}, gitHost).WithCheckout(c.Worktrees, git.Repo{}, c.Manager).
+	gitBoard := appgithost.NewGitBoard(git.Repo{}, gitHost).WithCheckout(c.Worktrees, git.Repo{}, c.Manager).
 		WithDiscussions(gitHost, c.Store.GitBoardPublications(), pullRequestActivity).WithMergeWatcher(mergeWatcher)
 
 	ln, err := net.Listen("tcp", *addr)
 	if err != nil {
 		return err
 	}
+	imagesDir := filepath.Join(c.DataDir, "images")
+	multiRuns := multirun.NewMultiRuns(ctx, c.Store.MultiRuns(), c.Manager, c.Worktrees, git.Repo{}, c.Events, fsys.SessionFiles{Root: c.DataDir}).
+		WithOfficeAttachments(c.SessionFiles)
+	terminalsGroup := httpapi.NewTerminalsGroup(httpapi.TerminalsConfig{
+		Terminals:   terminals,
+		RTCSettings: c.Store.RTCSettings(),
+		Lifecycle:   ctx,
+	})
 	srv := &http.Server{
-		Handler: httpapi.Bounded(httpapi.NewServer(httpapi.Config{
-			Version:                 c.Version,
-			Lifecycle:               ctx,
-			Monitor:                 hostmonitor.New(),
-			RTCSettings:             c.Store.RTCSettings(),
-			Token:                   token,
-			Static:                  web.Dist(),
-			Sessions:                c.Manager,
-			Events:                  c.Events,
-			Terminals:               terminals,
-			Folders:                 app.NewFolders(app.FoldersConfig{Reader: fsys.Reader{}, Home: c.Home}),
-			Search:                  c.EventLog,
-			SessionSearch:           c.SessionSearch,
-			Export:                  c.SessionExport,
-			References:              c.SessionRefs,
-			Workspace:               c.Workspace,
-			DevPreview:              app.NewDevPreviewRegistry(c.Store.Sessions()),
-			Office:                  c.OfficeDocs,
-			Trajectory:              c.Trajectory,
-			Feedback:                c.Feedback,
-			TeamBoards:              c.TeamBoards,
-			AgentPages:              c.AgentPages,
-			ImagesDir:               filepath.Join(c.DataDir, "images"),
-			OfficeDir:               c.OfficeDir,
-			ReadWorkspaceAttachment: fsys.ReadWorkspaceFile,
-			Complete: app.NewCompleter(app.CompleterConfig{
-				Sessions:   c.Store.Sessions(),
-				Files:      &fsys.Files{},
-				Commands:   c.Runtimes,
-				Extensions: c.Extensions,
+		Handler: httpapi.Bounded(httpapi.NewServerWithGroups(
+			httpapi.AuthConfig{
+				Token:      token,
+				Static:     web.Dist(),
+				OAuth:      auth,
+				RequestLog: os.Stderr,
+			},
+			httpapi.NewSessionsGroup(httpapi.SessionsConfig{
+				Sessions:          c.Manager,
+				Events:            c.Events,
+				Worktrees:         c.Worktrees,
+				MultiRuns:         multiRuns,
+				GitContextSources: c.Store.GitContextSources(),
+				MessageQueue:      messageQueue,
+				History: app.NewHistory(app.HistoryConfig{
+					Repo: c.Store.Sessions(),
+					Bus:  c.Events,
+					Sources: map[domain.AgentKind]app.TranscriptSource{
+						domain.AgentClaude: claude.NewHistory(claudeProjects(c.Home)),
+						domain.AgentCodex:  c.CodexFactory,
+					},
+				}),
+				Search:        c.EventLog,
+				SessionSearch: c.SessionSearch,
+				Complete: app.NewCompleter(app.CompleterConfig{
+					Sessions:   c.Store.Sessions(),
+					Files:      &fsys.Files{},
+					Commands:   c.Runtimes,
+					Extensions: c.Extensions,
+				}),
+				Export:     c.SessionExport,
+				References: c.SessionRefs,
+				Trajectory: c.Trajectory,
+				Feedback:   c.Feedback,
+				ImagesDir:  imagesDir,
 			}),
-			Worktrees:             c.Worktrees,
-			NativeMCP:             c.NativeMCP,
-			NativeMCPOAuth:        c.NativeMCPOAuth,
-			NativeLSP:             c.NativeLSP,
-			NativePermissionRules: c.NativePermissionRules,
-			Extensions:            c.Extensions,
-			NativeUsage:           c.NativeUsage,
-			NativeRuntimeSettings: c.NativeRuntimeSettings,
-			NativeModelSettings:   c.NativeModelSettings,
-			NativeCredentials:     c.NativeCredentials,
-			NativeWebSettings:     c.NativeWebSettings,
-			NativeSkills:          c.SkillService,
-			ProjectKnowledge:      c.ProjectKnowledge,
-			ProjectKnowledgeRuns:  app.NewProjectKnowledgeRuns(c.ProjectKnowledge, c.Manager, c.Worktrees, messageQueue),
-			MultiRuns: app.NewMultiRuns(ctx, c.Store.MultiRuns(), c.Manager, c.Worktrees, git.Repo{}, c.Events, fsys.SessionFiles{Root: c.DataDir}).
-				WithOfficeAttachments(c.SessionFiles),
-			NativeHandoffs: app.NewNativeHandoffs(c.Manager, c.Worktrees, git.Repo{}, c.Store.HandoffSources()).
-				WithOfficeAttachments(c.OfficeDir, c.SessionFiles.CopyAvailableOfficeAttachments),
-			NativeReviews:           app.NewNativeReviews(ctx, c.Manager, c.Worktrees, c.NativeFactory, c.Store.NativeReviews()).WithPullRequests(pullRequests),
-			PullRequests:            pullRequests,
-			PullRequestPublications: app.NewPullRequestPublications(pullRequests, c.Store.NativeReviews(), gitHost, c.Store.PullRequestPublications()),
-			PullRequestActivity:     pullRequestActivity,
-			GitBoard:                gitBoard,
-			GitContextSources:       c.Store.GitContextSources(),
-			MessageQueue:            messageQueue,
-			ScheduledTasks:          scheduledTasks,
-			Walkthroughs:            app.NewWalkthroughs(ctx, c.Worktrees, c.NativeFactory.ModelClient(), c.NativeFactory, c.Store.Walkthroughs()).WithPullRequests(pullRequests),
-			Push:                    push,
-			Presence:                presence,
-			RPC:                     httpapi.NewRPCHandler(sdk.NewServer(c.Manager, c.Events, sdk.Options{Version: c.Version, Stateless: true})),
-			RequestLog:              os.Stderr,
-			Files:                   app.NewSessionFiles(c.Store.Sessions(), fsys.Resolver{}),
-			History: app.NewHistory(app.HistoryConfig{
-				Repo: c.Store.Sessions(),
-				Bus:  c.Events,
-				Sources: map[domain.AgentKind]app.TranscriptSource{
-					domain.AgentClaude: claude.NewHistory(claudeProjects(c.Home)),
-					domain.AgentCodex:  c.CodexFactory,
-				},
+			httpapi.NewNativeGroup(httpapi.NativeConfig{
+				Sessions:              c.Manager,
+				ImagesDir:             imagesDir,
+				NativeMCP:             c.NativeMCP,
+				NativeMCPOAuth:        c.NativeMCPOAuth,
+				NativeLSP:             c.NativeLSP,
+				NativePermissionRules: c.NativePermissionRules,
+				Extensions:            c.Extensions,
+				NativeUsage:           c.NativeUsage,
+				NativeRuntimeSettings: c.NativeRuntimeSettings,
+				NativeModelSettings:   c.NativeModelSettings,
+				NativeCredentials:     c.NativeCredentials,
+				NativeWebSettings:     c.NativeWebSettings,
+				NativeSkills:          c.SkillService,
+				NativeHandoffs: nativecore.NewNativeHandoffs(c.Manager, c.Worktrees, git.Repo{}, c.Store.HandoffSources()).
+					WithOfficeAttachments(c.OfficeDir, c.SessionFiles.CopyAvailableOfficeAttachments),
+				TeamBoards: c.TeamBoards,
+				AgentPages: c.AgentPages,
 			}),
-			MCP:   mcp.Handler(),
-			OAuth: auth,
-		})),
+			httpapi.NewGitBoardGroup(httpapi.GitBoardConfig{
+				Sessions:                c.Manager,
+				Extensions:              c.Extensions,
+				Worktrees:               c.Worktrees,
+				Walkthroughs:            review.NewWalkthroughs(ctx, c.Worktrees, c.NativeFactory.ModelClient(), c.NativeFactory, c.Store.Walkthroughs()).WithPullRequests(pullRequests),
+				NativeReviews:           review.NewNativeReviews(ctx, c.Manager, c.Worktrees, c.NativeFactory, c.Store.NativeReviews()).WithPullRequests(pullRequests),
+				PullRequests:            pullRequests,
+				PullRequestPublications: appgithost.NewPullRequestPublications(pullRequests, c.Store.NativeReviews(), gitHost, c.Store.PullRequestPublications()),
+				PullRequestActivity:     pullRequestActivity,
+				GitBoard:                gitBoard,
+				GitContextSources:       c.Store.GitContextSources(),
+			}),
+			httpapi.NewKnowledgeGroup(httpapi.KnowledgeConfig{
+				ProjectKnowledge:     c.ProjectKnowledge,
+				ProjectKnowledgeRuns: knowledge.NewProjectKnowledgeRuns(c.ProjectKnowledge, c.Manager, c.Worktrees, messageQueue),
+			}),
+			httpapi.NewMultiRunGroup(httpapi.MultiRunConfig{
+				MultiRuns: multiRuns,
+			}),
+			httpapi.NewSchedulerGroup(httpapi.SchedulerConfig{
+				ScheduledTasks: scheduledTasks,
+			}),
+			terminalsGroup,
+			httpapi.NewWorkspaceGroup(httpapi.WorkspaceConfig{
+				Sessions:                c.Manager,
+				Folders:                 app.NewFolders(app.FoldersConfig{Reader: fsys.Reader{}, Home: c.Home}),
+				Files:                   sessionio.NewSessionFiles(c.Store.Sessions(), fsys.Resolver{}),
+				Workspace:               c.Workspace,
+				Office:                  c.OfficeDocs,
+				DevPreview:              app.NewDevPreviewRegistry(c.Store.Sessions()),
+				ImagesDir:               imagesDir,
+				OfficeDir:               c.OfficeDir,
+				ReadWorkspaceAttachment: fsys.ReadWorkspaceFile,
+			}),
+			httpapi.NewSystemGroup(httpapi.SystemConfig{
+				Version:   c.Version,
+				Monitor:   hostmonitor.New(),
+				Events:    c.Events,
+				Sessions:  c.Manager,
+				Terminals: terminals,
+				Push:      push,
+				Presence:  presence,
+				MCP:       mcp.Handler(),
+				RPC:       httpapi.NewRPCHandler(sdk.NewServer(c.Manager, c.Events, sdk.Options{Version: c.Version, Stateless: true})),
+				OAuth:     auth,
+				RTCStats:  terminalsGroup.RTCDiagnostics,
+			}),
+		)),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 	}

@@ -6,13 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/terminal"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
 type rtcSettingsRepo struct{ db, read *sql.DB }
 
-func (s *Store) RTCSettings() app.RTCSettingsRepo { return rtcSettingsRepo{s.db, s.read} }
+func (s *Store) RTCSettings() terminal.RTCSettingsRepo { return rtcSettingsRepo{s.db, s.read} }
 
 func (r rtcSettingsRepo) LoadRTCSettings(ctx context.Context) (domain.RTCSettings, error) {
 	var settings domain.RTCSettings

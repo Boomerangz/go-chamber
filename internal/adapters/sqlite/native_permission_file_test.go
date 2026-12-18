@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -37,19 +38,19 @@ func TestNativePermissionFileAppliesReviewedVersionAndSurvivesRestart(t *testing
 			t.Fatal(err)
 		}
 	}
-	file := app.NativePermissionFile{
+	file := nativecore.NativePermissionFile{
 		Source: "opencode.jsonc", Version: "1",
 		Rules: []domain.NativePermissionRule{{Tool: "write", Resource: "pkg/result.txt", Effect: "deny"}},
 	}
-	settings := func(store *Store) *app.NativePermissionRules {
+	settings := func(store *Store) *nativecore.NativePermissionRules {
 		rootFor := func(_ context.Context, _ string) (string, error) { return root, nil }
-		read := func(_ context.Context, dir string) (app.NativePermissionFile, error) {
+		read := func(_ context.Context, dir string) (nativecore.NativePermissionFile, error) {
 			if dir != canonicalRoot {
 				t.Fatalf("repository file was read from %q, want %q", dir, canonicalRoot)
 			}
 			return file, nil
 		}
-		return app.NewNativePermissionRules(store.NativePermissionRules(), store.Sessions(), rootFor, filepath.EvalSymlinks).
+		return nativecore.NewNativePermissionRules(store.NativePermissionRules(), store.Sessions(), rootFor, filepath.EvalSymlinks).
 			WithProjectFile(read, func(context.Context, string) (string, error) { return checkout, nil })
 	}
 	rules := settings(store)
@@ -58,7 +59,7 @@ func TestNativePermissionFileAppliesReviewedVersionAndSurvivesRestart(t *testing
 		t.Fatalf("preview = %+v, %v", preview, err)
 	}
 	call := domain.ModelToolCall{Name: "write", Arguments: json.RawMessage(`{"path":"result.txt","content":"fixture"}`)}
-	check := func(rules *app.NativePermissionRules, want domain.NativePermissionEffect) {
+	check := func(rules *nativecore.NativePermissionRules, want domain.NativePermissionEffect) {
 		bound := rules.Bind(ctx, app.StartRequest{Cwd: pkg, WorktreeRepo: root})
 		if effect, err := bound(ctx, call); err != nil || effect != want {
 			t.Fatalf("effect = %q, %v; want %q", effect, err, want)
@@ -66,7 +67,7 @@ func TestNativePermissionFileAppliesReviewedVersionAndSurvivesRestart(t *testing
 	}
 	check(rules, "")
 	file.Version = "2"
-	if err := rules.ApplyProjectFile(ctx, "linked", preview.Version); !errors.Is(err, app.ErrNativePermissionFileChanged) {
+	if err := rules.ApplyProjectFile(ctx, "linked", preview.Version); !errors.Is(err, nativecore.ErrNativePermissionFileChanged) {
 		t.Fatalf("stale apply = %v", err)
 	}
 	check(rules, "")

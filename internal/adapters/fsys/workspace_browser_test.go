@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/sessionio"
 )
 
 func TestWorkspaceBrowserFSListAndOpen(t *testing.T) {
@@ -31,7 +31,7 @@ func TestWorkspaceBrowserFSListAndOpen(t *testing.T) {
 	}
 
 	fs := WorkspaceBrowserFS{}
-	list, err := fs.List(context.Background(), dir, "", app.WorkspaceListOptions{Limit: 10})
+	list, err := fs.List(context.Background(), dir, "", sessionio.WorkspaceListOptions{Limit: 10})
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
@@ -50,7 +50,7 @@ func TestWorkspaceBrowserFSListAndOpen(t *testing.T) {
 	}
 
 	// Hidden=true includes .hidden
-	listHidden, err := fs.List(context.Background(), dir, "", app.WorkspaceListOptions{Hidden: true, Limit: 2})
+	listHidden, err := fs.List(context.Background(), dir, "", sessionio.WorkspaceListOptions{Hidden: true, Limit: 2})
 	if err != nil || !listHidden.Truncated || len(listHidden.Entries) != 2 {
 		t.Fatalf("hidden/limit: %+v err=%v", listHidden, err)
 	}
@@ -67,7 +67,7 @@ func TestWorkspaceBrowserFSListAndOpen(t *testing.T) {
 	}
 
 	// Symlink escape rejected
-	if _, _, err := fs.Open(context.Background(), dir, "escape.txt"); !errors.Is(err, app.ErrWorkspaceOutside) {
+	if _, _, err := fs.Open(context.Background(), dir, "escape.txt"); !errors.Is(err, sessionio.ErrWorkspaceOutside) {
 		t.Fatalf("expected ErrWorkspaceOutside for escape symlink, got %v", err)
 	}
 }

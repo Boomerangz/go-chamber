@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/knowledge"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -80,9 +80,9 @@ func (r *FeedbackRepo) Delete(ctx context.Context, session domain.SessionID, tar
 	return err
 }
 
-// LatestItem implements app.FeedbackTargetReader.
+// LatestItem implements knowledge.FeedbackTargetReader.
 func (s *Store) LatestItem(ctx context.Context, session domain.SessionID, itemID domain.ItemID) (*domain.Item, error) {
 	return (eventLog{db: s.db, read: s.read}).HandoffItem(ctx, session, itemID)
 }
 
-var _ app.FeedbackRepo = (*FeedbackRepo)(nil)
+var _ knowledge.FeedbackRepo = (*FeedbackRepo)(nil)

@@ -11,7 +11,7 @@ import (
 
 	"github.com/igorzygin/go-chamber/internal/adapters/fsys"
 	httpapi "github.com/igorzygin/go-chamber/internal/adapters/http"
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/sessionio"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -28,7 +28,7 @@ func TestHTTPWorkspaceFilesAndPreview(t *testing.T) {
 			"s1": {ID: "s1", Agent: domain.AgentNative, Cwd: dir},
 		},
 	}
-	wb := app.NewWorkspaceBrowser(repo, fsys.WorkspaceBrowserFS{})
+	wb := sessionio.NewWorkspaceBrowser(repo, fsys.WorkspaceBrowserFS{})
 	srv := httpapi.NewServer(httpapi.Config{
 		Token:     "tok",
 		Workspace: wb,
@@ -42,7 +42,7 @@ func TestHTTPWorkspaceFilesAndPreview(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("files status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	var list app.WorkspaceList
+	var list sessionio.WorkspaceList
 	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || len(list.Entries) != 2 {
 		t.Fatalf("unexpected list: %+v err=%v", list, err)
 	}

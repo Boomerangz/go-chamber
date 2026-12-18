@@ -5,7 +5,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -27,14 +27,14 @@ func (s *server) getNativeModelSettings(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if profiles == nil {
-		profiles = []app.NativeModelProfile{}
+		profiles = []nativecore.NativeModelProfile{}
 	}
 	personal, err := s.cfg.NativeModelSettings.GetDefault(r.Context(), "")
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	var project *app.NativeModelDefault
+	var project *nativecore.NativeModelDefault
 	var projectRoot string
 	if sid := r.URL.Query().Get("session"); sid != "" && s.cfg.Sessions != nil {
 		if snap, serr := s.cfg.Sessions.GetSession(r.Context(), domain.SessionID(sid)); serr == nil {
@@ -59,14 +59,14 @@ func (s *server) getNativeModelSettings(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *server) putNativeModelProfile(w http.ResponseWriter, r *http.Request) {
-	var body app.NativeModelProfile
+	var body nativecore.NativeModelProfile
 	if !decode(w, r, &body) {
 		return
 	}
 	body.ID = r.PathValue("id")
 	saved, err := s.cfg.NativeModelSettings.SaveProfile(r.Context(), body)
 	if err != nil {
-		if errors.Is(err, app.ErrInvalidModelProfile) || errors.Is(err, domain.ErrInvalidModel) {
+		if errors.Is(err, nativecore.ErrInvalidModelProfile) || errors.Is(err, domain.ErrInvalidModel) {
 			writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
 			return
 		}
@@ -78,7 +78,7 @@ func (s *server) putNativeModelProfile(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) deleteNativeModelProfile(w http.ResponseWriter, r *http.Request) {
 	if err := s.cfg.NativeModelSettings.DeleteProfile(r.Context(), r.PathValue("id")); err != nil {
-		if errors.Is(err, app.ErrInvalidModelProfile) {
+		if errors.Is(err, nativecore.ErrInvalidModelProfile) {
 			writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
 			return
 		}
@@ -104,13 +104,13 @@ func (s *server) putNativeModelDefault(w http.ResponseWriter, r *http.Request) {
 		}
 		cwd = snap.Cwd
 	}
-	var body app.NativeModelDefault
+	var body nativecore.NativeModelDefault
 	if !decode(w, r, &body) {
 		return
 	}
 	saved, err := s.cfg.NativeModelSettings.SetDefault(r.Context(), scope, cwd, body)
 	if err != nil {
-		if errors.Is(err, app.ErrInvalidModelProfile) || errors.Is(err, domain.ErrInvalidModel) {
+		if errors.Is(err, nativecore.ErrInvalidModelProfile) || errors.Is(err, domain.ErrInvalidModel) {
 			writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
 			return
 		}
@@ -149,7 +149,7 @@ func (s *server) applyNativeSessionProfile(w http.ResponseWriter, r *http.Reques
 	if body.ProfileID != "" {
 		prof, perr := s.cfg.NativeModelSettings.ProfileByID(r.Context(), body.ProfileID)
 		if perr != nil {
-			if errors.Is(perr, app.ErrModelProfileNotFound) {
+			if errors.Is(perr, nativecore.ErrModelProfileNotFound) {
 				writeJSON(w, http.StatusNotFound, errorBody{Error: perr.Error()})
 				return
 			}

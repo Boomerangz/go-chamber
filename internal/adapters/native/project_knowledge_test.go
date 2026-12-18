@@ -13,6 +13,7 @@ import (
 	"github.com/igorzygin/go-chamber/internal/adapters/fsys"
 	"github.com/igorzygin/go-chamber/internal/adapters/sqlite"
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/knowledge"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -35,7 +36,7 @@ func TestProjectKnowledgeToolLinksOnlyAnExistingSessionInTheProject(t *testing.T
 	args := func(extra string) string {
 		return fmt.Sprintf(`{"action":"link_session","id":%q,"revision":%d%s}`, plan.ID, plan.Revision, extra)
 	}
-	if _, err := tools.Execute(t.Context(), knowledgeCall(args(`,"sessionId":"outside"`))); !errors.Is(err, app.ErrProjectPlanSession) {
+	if _, err := tools.Execute(t.Context(), knowledgeCall(args(`,"sessionId":"outside"`))); !errors.Is(err, knowledge.ErrProjectPlanSession) {
 		t.Fatalf("foreign session should be refused, got %v", err)
 	}
 	if _, err := tools.Execute(t.Context(), knowledgeCall(args(`,"title":"smuggled edit"`))); err == nil {
@@ -45,7 +46,7 @@ func TestProjectKnowledgeToolLinksOnlyAnExistingSessionInTheProject(t *testing.T
 	if linked.SessionID != tools.session || linked.Revision != 2 || linked.Title != plan.Title {
 		t.Fatalf("unexpected linked plan: %+v", linked)
 	}
-	if _, err := tools.Execute(t.Context(), knowledgeCall(args(`,"sessionId":""`))); !errors.Is(err, app.ErrProjectEntryChanged) {
+	if _, err := tools.Execute(t.Context(), knowledgeCall(args(`,"sessionId":""`))); !errors.Is(err, knowledge.ErrProjectEntryChanged) {
 		t.Fatalf("stale unlink should fail, got %v", err)
 	}
 	edited := read(fmt.Sprintf(`{"action":"update","id":%q,"revision":%d,"body":"Edited"}`, linked.ID, linked.Revision))
@@ -104,7 +105,7 @@ func TestProjectKnowledgeToolFiltersReadyTodosAndLimitsSummaries(t *testing.T) {
 	}
 }
 
-func projectKnowledgeFixture(t *testing.T) (knowledgeTools, app.ProjectKnowledgeScope) {
+func projectKnowledgeFixture(t *testing.T) (knowledgeTools, knowledge.ProjectKnowledgeScope) {
 	t.Helper()
 	store, err := sqlite.Open(filepath.Join(t.TempDir(), "knowledge.db"))
 	if err != nil {
@@ -121,7 +122,7 @@ func projectKnowledgeFixture(t *testing.T) (knowledgeTools, app.ProjectKnowledge
 			t.Fatal(err)
 		}
 	}
-	knowledge := app.NewProjectKnowledge(store.ProjectKnowledge(), func(context.Context, string) (string, error) {
+	knowledge := knowledge.NewProjectKnowledge(store.ProjectKnowledge(), func(context.Context, string) (string, error) {
 		return "", app.ErrNotRepository
 	}, fsys.Reader{}, time.Now).WithSessions(store.Sessions())
 	scope, err := knowledge.Resolve(t.Context(), root)

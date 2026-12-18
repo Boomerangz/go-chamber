@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -61,7 +61,7 @@ func TestAgentPagesRepoCRUDAndEraseSession(t *testing.T) {
 	if err := store.EraseSession(ctx, "s1"); err != nil {
 		t.Fatalf("EraseSession: %v", err)
 	}
-	if _, err := repo.GetAgentPage(ctx, "pg1"); !errors.Is(err, app.ErrAgentPageNotFound) {
+	if _, err := repo.GetAgentPage(ctx, "pg1"); !errors.Is(err, nativecore.ErrAgentPageNotFound) {
 		t.Fatalf("after EraseSession err = %v", err)
 	}
 }

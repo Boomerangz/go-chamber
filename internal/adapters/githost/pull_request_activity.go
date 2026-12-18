@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	appgithost "github.com/igorzygin/go-chamber/internal/app/githost"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -62,9 +63,9 @@ func commentVersion(updated, text string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func (n hostedComment) activity(ref app.PullRequestRef, kind string, viewer int64) app.PullRequestActivityItem {
+func (n hostedComment) activity(ref app.PullRequestRef, kind string, viewer int64) appgithost.PullRequestActivityItem {
 	suffix := strconv.FormatInt(n.ID, 10)
-	item := app.PullRequestActivityItem{Kind: "comment", ID: kind + "-" + suffix, Author: n.actor().display(), Body: n.Body,
+	item := appgithost.PullRequestActivityItem{Kind: "comment", ID: kind + "-" + suffix, Author: n.actor().display(), Body: n.Body,
 		Date: n.Created, Path: n.Path, Line: n.Line}
 	switch kind {
 	case "comment":
@@ -117,16 +118,16 @@ func (c CLI) activityReader(dir, cli, host string) activityReader {
 	}
 }
 
-func (c CLI) ReadPullRequestActivity(ctx context.Context, root string, ref app.PullRequestRef, page int) (app.PullRequestActivityPage, error) {
+func (c CLI) ReadPullRequestActivity(ctx context.Context, root string, ref app.PullRequestRef, page int) (appgithost.PullRequestActivityPage, error) {
 	cli, endpoint := pullRequestEndpoint(ref)
 	if cli == "" {
-		return app.PullRequestActivityPage{}, app.ErrInvalidPullRequest
+		return appgithost.PullRequestActivityPage{}, app.ErrInvalidPullRequest
 	}
 	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
 	query := fmt.Sprintf("?per_page=%d&page=%d", activityPageSize, page)
 	read := c.activityReader(root, cli, ref.Host)
-	var result app.PullRequestActivityPage
+	var result appgithost.PullRequestActivityPage
 	var err error
 	if cli == "gh" {
 		result, err = readGitHubActivity(ctx, read, ref, endpoint, query)
@@ -134,9 +135,9 @@ func (c CLI) ReadPullRequestActivity(ctx context.Context, root string, ref app.P
 		result, err = readGitLabActivity(ctx, read, ref, endpoint, query)
 	}
 	if err != nil {
-		return app.PullRequestActivityPage{}, err
+		return appgithost.PullRequestActivityPage{}, err
 	}
-	slices.SortStableFunc(result.Items, func(left, right app.PullRequestActivityItem) int { return left.Date.Compare(right.Date) })
+	slices.SortStableFunc(result.Items, func(left, right appgithost.PullRequestActivityItem) int { return left.Date.Compare(right.Date) })
 	return result, nil
 }
 
@@ -157,22 +158,22 @@ type githubTimelineEvent struct {
 	Source    githubReferenceSource `json:"source"`
 }
 
-func readGitHubActivity(ctx context.Context, read activityReader, ref app.PullRequestRef, endpoint, query string) (app.PullRequestActivityPage, error) {
+func readGitHubActivity(ctx context.Context, read activityReader, ref app.PullRequestRef, endpoint, query string) (appgithost.PullRequestActivityPage, error) {
 	var timeline []githubTimelineEvent
 	var inline []hostedComment
 	viewer, err := loadActivityPage(ctx, read, githubIssue(ref)+"/timeline"+query, &timeline, endpoint+"/comments"+query, &inline)
 	if err != nil {
-		return app.PullRequestActivityPage{}, err
+		return appgithost.PullRequestActivityPage{}, err
 	}
-	items := githubTimelineActivity(ref, app.GitBoardPullRequests, timeline, viewer)
+	items := githubTimelineActivity(ref, appgithost.GitBoardPullRequests, timeline, viewer)
 	for _, note := range inline {
 		items = append(items, note.activity(ref, "inline", viewer))
 	}
-	return app.PullRequestActivityPage{Items: items, More: len(timeline) == activityPageSize || len(inline) == activityPageSize, CanComment: viewer > 0}, nil
+	return appgithost.PullRequestActivityPage{Items: items, More: len(timeline) == activityPageSize || len(inline) == activityPageSize, CanComment: viewer > 0}, nil
 }
 
-func githubTimelineActivity(ref app.PullRequestRef, kind app.GitBoardKind, timeline []githubTimelineEvent, viewer int64) []app.PullRequestActivityItem {
-	items := make([]app.PullRequestActivityItem, 0, len(timeline))
+func githubTimelineActivity(ref app.PullRequestRef, kind appgithost.GitBoardKind, timeline []githubTimelineEvent, viewer int64) []appgithost.PullRequestActivityItem {
+	items := make([]appgithost.PullRequestActivityItem, 0, len(timeline))
 	for _, event := range timeline {
 		suffix := strconv.FormatInt(event.ID, 10)
 		switch event.Event {
@@ -192,28 +193,28 @@ func githubTimelineActivity(ref app.PullRequestRef, kind app.GitBoardKind, timel
 			}
 		case "reviewed":
 			if !event.Submitted.IsZero() {
-				items = append(items, app.PullRequestActivityItem{ID: "review-" + suffix, Kind: "review", Date: event.Submitted,
+				items = append(items, appgithost.PullRequestActivityItem{ID: "review-" + suffix, Kind: "review", Date: event.Submitted,
 					Author: event.User.display(), Body: event.Body, Commit: event.Commit, Verdict: strings.ToLower(event.State), URL: ref.URL + "#pullrequestreview-" + suffix})
 			}
 		case "closed", "reopened", "merged", "head_ref_force_pushed":
-			items = append(items, app.PullRequestActivityItem{ID: "event-" + suffix, Kind: "event", Date: event.Created, Author: event.Actor.display(),
+			items = append(items, appgithost.PullRequestActivityItem{ID: "event-" + suffix, Kind: "event", Date: event.Created, Author: event.Actor.display(),
 				Body: githubActivityLabel(event.Event, kind), URL: ref.URL + "#event-" + suffix})
 		}
 	}
 	return items
 }
 
-func githubActivityLabel(event string, kind app.GitBoardKind) string {
+func githubActivityLabel(event string, kind appgithost.GitBoardKind) string {
 	if event == "head_ref_force_pushed" {
 		return "force-pushed the source branch"
 	}
-	if kind == app.GitBoardIssues {
+	if kind == appgithost.GitBoardIssues {
 		return event + " this issue"
 	}
 	return event + " this pull request"
 }
 
-func readGitLabActivity(ctx context.Context, read activityReader, ref app.PullRequestRef, endpoint, query string) (app.PullRequestActivityPage, error) {
+func readGitLabActivity(ctx context.Context, read activityReader, ref app.PullRequestRef, endpoint, query string) (appgithost.PullRequestActivityPage, error) {
 	var discussions []gitLabDiscussion
 	var commits []struct {
 		ID     string    `json:"id"`
@@ -223,9 +224,9 @@ func readGitLabActivity(ctx context.Context, read activityReader, ref app.PullRe
 	}
 	viewer, err := loadActivityPage(ctx, read, endpoint+"/discussions"+query, &discussions, endpoint+"/commits"+query, &commits)
 	if err != nil {
-		return app.PullRequestActivityPage{}, err
+		return appgithost.PullRequestActivityPage{}, err
 	}
-	items := make([]app.PullRequestActivityItem, 0, len(commits)+len(discussions))
+	items := make([]appgithost.PullRequestActivityItem, 0, len(commits)+len(discussions))
 	for _, commit := range commits {
 		if isCommit(commit.ID) {
 			items = append(items, commitActivity(commit.ID, commit.Author, commit.Title, commit.Date,
@@ -233,11 +234,11 @@ func readGitLabActivity(ctx context.Context, read activityReader, ref app.PullRe
 		}
 	}
 	items = append(items, gitLabDiscussionActivity(ref, discussions, viewer)...)
-	return app.PullRequestActivityPage{Items: items, More: len(discussions) == activityPageSize || len(commits) == activityPageSize, CanComment: viewer > 0}, nil
+	return appgithost.PullRequestActivityPage{Items: items, More: len(discussions) == activityPageSize || len(commits) == activityPageSize, CanComment: viewer > 0}, nil
 }
 
-func gitLabDiscussionActivity(ref app.PullRequestRef, discussions []gitLabDiscussion, viewer int64) []app.PullRequestActivityItem {
-	var items []app.PullRequestActivityItem
+func gitLabDiscussionActivity(ref app.PullRequestRef, discussions []gitLabDiscussion, viewer int64) []appgithost.PullRequestActivityItem {
+	var items []appgithost.PullRequestActivityItem
 	for _, discussion := range discussions {
 		for i, note := range discussion.Notes {
 			item := note.activity(ref, "note", viewer)
@@ -270,17 +271,17 @@ func loadActivityPage(ctx context.Context, read activityReader, first string, pr
 	return viewer.ID, err
 }
 
-func commitActivity(sha, author, message string, date time.Time, url string) app.PullRequestActivityItem {
+func commitActivity(sha, author, message string, date time.Time, url string) appgithost.PullRequestActivityItem {
 	title, _, _ := strings.Cut(message, "\n")
-	return app.PullRequestActivityItem{ID: "commit-" + sha, Kind: "commit", Author: author, Body: title, Date: date, URL: url, Commit: sha}
+	return appgithost.PullRequestActivityItem{ID: "commit-" + sha, Kind: "commit", Author: author, Body: title, Date: date, URL: url, Commit: sha}
 }
 
-func (c CLI) ChangePullRequestComment(ctx context.Context, root string, ref app.PullRequestRef, change app.PullRequestCommentChange) (*app.PullRequestActivityItem, error) {
+func (c CLI) ChangePullRequestComment(ctx context.Context, root string, ref app.PullRequestRef, change appgithost.PullRequestCommentChange) (*appgithost.PullRequestActivityItem, error) {
 	cli, endpoint := pullRequestEndpoint(ref)
 	return c.changeHostedComment(ctx, root, cli, endpoint, ref, change)
 }
 
-func (c CLI) changeHostedComment(ctx context.Context, root, cli, endpoint string, ref app.PullRequestRef, change app.PullRequestCommentChange) (*app.PullRequestActivityItem, error) {
+func (c CLI) changeHostedComment(ctx context.Context, root, cli, endpoint string, ref app.PullRequestRef, change appgithost.PullRequestCommentChange) (*appgithost.PullRequestActivityItem, error) {
 	kind, number := parseActivityCommentID(change.ID)
 	if number == 0 {
 		return nil, app.ErrInvalidPullRequest
@@ -295,17 +296,17 @@ func (c CLI) changeHostedComment(ctx context.Context, root, cli, endpoint string
 	read := c.activityReader(root, cli, ref.Host)
 	var viewer activityActor
 	if err := read(ctx, "user", &viewer); err != nil {
-		return nil, app.ErrPullRequestCommentForbidden
+		return nil, appgithost.ErrPullRequestCommentForbidden
 	}
 	var current hostedComment
 	if err := read(ctx, commentPath, &current); err != nil {
 		return nil, err
 	}
 	if current.ID != number || current.System || current.Internal || viewer.ID < 1 || current.actor().ID != viewer.ID || !belongsTo(current) {
-		return nil, app.ErrPullRequestCommentForbidden
+		return nil, appgithost.ErrPullRequestCommentForbidden
 	}
 	if commentVersion(current.Updated, current.Body) != change.Version {
-		return nil, app.ErrPullRequestCommentChanged
+		return nil, appgithost.ErrPullRequestCommentChanged
 	}
 	var payload []byte
 	if change.Body == nil {
@@ -328,9 +329,9 @@ func (c CLI) changeHostedComment(ctx context.Context, root, cli, endpoint string
 	status, raw, err := send(ctx, root, cli, ref.Host, method, commentPath, payload)
 	switch {
 	case status == 409 || status == 412:
-		return nil, app.ErrPullRequestCommentChanged
+		return nil, appgithost.ErrPullRequestCommentChanged
 	case status == 401 || status == 403:
-		return nil, app.ErrPullRequestCommentForbidden
+		return nil, appgithost.ErrPullRequestCommentForbidden
 	case err != nil || status < 200 || status >= 300:
 		return nil, fmt.Errorf("%w: the host change could not be confirmed. Refresh the activity", app.ErrPullRequestUnavailable)
 	}

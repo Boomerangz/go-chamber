@@ -27,7 +27,6 @@ func TestTranscriptFoldFinalActivityAndRender(t *testing.T) {
 	}
 }
 
-
 func TestTranscriptLinesAndEmptyCases(t *testing.T) {
 	empty := Fold(nil)
 	if len(empty.Items()) != 0 || empty.Final() != "" || empty.Render(0) != "" {

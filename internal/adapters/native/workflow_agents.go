@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -20,7 +20,7 @@ type factoryWorkflowAgents struct {
 	convIDs map[domain.SessionID]string
 }
 
-func (w *factoryWorkflowAgents) StartWorkflowChild(ctx context.Context, spec app.WorkflowAgentSpec) (domain.SessionID, error) {
+func (w *factoryWorkflowAgents) StartWorkflowChild(ctx context.Context, spec nativecore.WorkflowAgentSpec) (domain.SessionID, error) {
 	t := &taskTools{
 		base:    noBaseTools{},
 		factory: w.factory,
@@ -52,7 +52,7 @@ func (w *factoryWorkflowAgents) StartWorkflowChild(ctx context.Context, spec app
 	return sid, nil
 }
 
-func (w *factoryWorkflowAgents) WaitWorkflowChild(ctx context.Context, id domain.SessionID, limit time.Duration) (app.WorkflowOutcome, error) {
+func (w *factoryWorkflowAgents) WaitWorkflowChild(ctx context.Context, id domain.SessionID, limit time.Duration) (nativecore.WorkflowOutcome, error) {
 	w.mu.Lock()
 	convID := w.convIDs[id]
 	w.mu.Unlock()
@@ -68,11 +68,11 @@ func (w *factoryWorkflowAgents) WaitWorkflowChild(ctx context.Context, id domain
 	}
 	raw, err := t.wait(ctx, taskResult{ID: convID, SessionID: id}, limit)
 	if err != nil {
-		return app.WorkflowOutcome{}, err
+		return nativecore.WorkflowOutcome{}, err
 	}
 	var parsed taskResult
 	if err := json.Unmarshal([]byte(raw), &parsed); err != nil {
-		return app.WorkflowOutcome{SessionID: id, Status: "completed", Result: raw}, nil
+		return nativecore.WorkflowOutcome{SessionID: id, Status: "completed", Result: raw}, nil
 	}
 	status := parsed.Status
 	if status == "" {
@@ -81,7 +81,7 @@ func (w *factoryWorkflowAgents) WaitWorkflowChild(ctx context.Context, id domain
 	if parsed.Error != "" && status == "completed" {
 		status = "failed"
 	}
-	return app.WorkflowOutcome{
+	return nativecore.WorkflowOutcome{
 		SessionID: id,
 		Status:    status,
 		Result:    parsed.Result,
@@ -100,4 +100,4 @@ func (w *factoryWorkflowAgents) InterruptWorkflowChild(_ context.Context, id dom
 	return nil
 }
 
-var _ app.WorkflowAgents = (*factoryWorkflowAgents)(nil)
+var _ nativecore.WorkflowAgents = (*factoryWorkflowAgents)(nil)

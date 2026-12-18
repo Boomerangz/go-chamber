@@ -17,6 +17,7 @@ import (
 	"github.com/igorzygin/go-chamber/internal/adapters/hub"
 	"github.com/igorzygin/go-chamber/internal/adapters/sqlite"
 	"github.com/igorzygin/go-chamber/internal/app"
+	appknowledge "github.com/igorzygin/go-chamber/internal/app/knowledge"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -80,7 +81,7 @@ func TestProjectPlanHTTPKeepsTheCreatedSessionWhenTheProviderCannotStart(t *test
 	knowledge := projectTestKnowledge(store)
 	handler := NewServer(Config{
 		Token: testToken, Static: fstest.MapFS{}, ProjectKnowledge: knowledge,
-		ProjectKnowledgeRuns: app.NewProjectKnowledgeRuns(knowledge, manager, nil, nil),
+		ProjectKnowledgeRuns: appknowledge.NewProjectKnowledgeRuns(knowledge, manager, nil, nil),
 	})
 	path := "/api/project-knowledge"
 	scope := "?folder=" + url.QueryEscape(root)
@@ -102,7 +103,7 @@ func TestProjectPlanHTTPKeepsTheCreatedSessionWhenTheProviderCannotStart(t *test
 	if sessions, err := store.Sessions().List(t.Context()); err != nil || len(sessions) != 0 {
 		t.Fatalf("a rejected run created sessions: %+v, %v", sessions, err)
 	}
-	var result app.ProjectEntryRunResult
+	var result appknowledge.ProjectEntryRunResult
 	requestJSONForTest(t, handler, http.MethodPost, run, `{"target":"new","revision":1}`, http.StatusOK, &result)
 	if result.Session == "" || result.Queued || !strings.Contains(result.Error, "provider offline") {
 		t.Fatalf("unexpected recovery result %+v", result)
@@ -178,8 +179,8 @@ func projectTestStore(t *testing.T) *sqlite.Store {
 	return store
 }
 
-func projectTestKnowledge(store *sqlite.Store) *app.ProjectKnowledge {
-	return app.NewProjectKnowledge(store.ProjectKnowledge(), func(context.Context, string) (string, error) {
+func projectTestKnowledge(store *sqlite.Store) *appknowledge.ProjectKnowledge {
+	return appknowledge.NewProjectKnowledge(store.ProjectKnowledge(), func(context.Context, string) (string, error) {
 		return "", app.ErrNotRepository
 	}, fsys.Reader{}, time.Now).WithSessions(store.Sessions()).WithMessageSources(store.HandoffSources())
 }

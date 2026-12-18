@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -16,7 +16,7 @@ func TestNativeMCPStoresScopeAndDisabledStateAcrossRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := app.NativeMCPEntry{MCPConnection: domain.MCPConnection{Name: "tools", URL: "https://example.test/mcp", HeaderEnv: map[string]string{"Authorization": "MCP_AUTH"}}, Enabled: true}
+	server := nativecore.NativeMCPEntry{MCPConnection: domain.MCPConnection{Name: "tools", URL: "https://example.test/mcp", HeaderEnv: map[string]string{"Authorization": "MCP_AUTH"}}, Enabled: true}
 	if err := store.NativeMCP().SaveNativeMCP(ctx, "", server); err != nil {
 		t.Fatal(err)
 	}

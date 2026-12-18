@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/extensions"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -139,7 +141,7 @@ func TestPerTreeSubagentLimitIsIndependentAcrossRoots(t *testing.T) {
 			t.Fatalf("root-1 child %d failed: %v", i, err)
 		}
 	}
-	if _, err := t1.spawn(ctx, spawnInput{Task: "overflow", Background: true}); !errors.Is(err, app.ErrSubagentSlotBusy) {
+	if _, err := t1.spawn(ctx, spawnInput{Task: "overflow", Background: true}); !errors.Is(err, nativecore.ErrSubagentSlotBusy) {
 		t.Fatalf("root-1 5th child err = %v, want ErrSubagentSlotBusy", err)
 	}
 	// Root-2 has its own independent 4 slots!
@@ -206,7 +208,7 @@ func TestExternalChildDelegationApprovalAndBackgroundDelivery(t *testing.T) {
 		t.Fatal(err)
 	}
 	parentConv, _ := f.Repo.LoadConversation(ctx, parentRT.NativeID())
-	tools := &taskTools{base: noTools{}, factory: f, parent: parentConv, session: "s-root", emit: parentRT.(*app.NativeRuntime).Emit}
+	tools := &taskTools{base: noTools{}, factory: f, parent: parentConv, session: "s-root", emit: parentRT.(*nativecore.NativeRuntime).Emit}
 
 	// Codex auto under auto parent requires approval
 	if !tools.NeedsApproval(domain.ModelToolCall{Name: "spawn_agent", Arguments: []byte(`{"agent":"codex","task":"fix"}`)}) {
@@ -283,7 +285,7 @@ func (r *fakeTeamRepo) UpdateTask(_ context.Context, _ domain.SessionID, id doma
 	for i := range r.tasks {
 		if r.tasks[i].ID == id {
 			if r.tasks[i].Revision != rev {
-				return domain.TeamTask{}, app.ErrTeamTaskStale
+				return domain.TeamTask{}, nativecore.ErrTeamTaskStale
 			}
 			next, err := mutate(r.tasks[i], append([]domain.TeamTask(nil), r.tasks...))
 			if err != nil {
@@ -293,7 +295,7 @@ func (r *fakeTeamRepo) UpdateTask(_ context.Context, _ domain.SessionID, id doma
 			return next, nil
 		}
 	}
-	return domain.TeamTask{}, app.ErrTeamTaskNotFound
+	return domain.TeamTask{}, nativecore.ErrTeamTaskNotFound
 }
 
 type fakeSessionLookup map[domain.SessionID]domain.SessionSnapshot
@@ -308,12 +310,12 @@ func (f fakeSessionLookup) Get(_ context.Context, id domain.SessionID) (domain.S
 
 func TestTeamToolsAndProviderCoverage(t *testing.T) {
 	f, _ := testFactory(t)
-	boards := app.NewTeamBoards(&fakeTeamRepo{}, fakeSessionLookup{
+	boards := nativecore.NewTeamBoards(&fakeTeamRepo{}, fakeSessionLookup{
 		"s-root": {ID: "s-root", Agent: domain.AgentNative, Cwd: "/w"},
 	}, nil, nil)
 	f.TeamBoards = boards
 
-	binding, err := (TeamProvider{Factory: f}).Build(context.Background(), app.ToolBuild{
+	binding, err := (TeamProvider{Factory: f}).Build(context.Background(), extensions.ToolBuild{
 		Request: app.StartRequest{SessionID: "s-root"},
 	})
 	if err != nil || len(binding.Tools()) != 4 {
@@ -365,7 +367,7 @@ func TestWorkflowAgentsExternalForegroundStopAndStandaloneList(t *testing.T) {
 
 	// 1. factoryWorkflowAgents Start, Wait, Interrupt
 	wf := &factoryWorkflowAgents{factory: f, parent: root, session: "s-root", emit: func(domain.Event) {}}
-	childID, err := wf.StartWorkflowChild(ctx, app.WorkflowAgentSpec{Prompt: "run check", Title: "wf-step"})
+	childID, err := wf.StartWorkflowChild(ctx, nativecore.WorkflowAgentSpec{Prompt: "run check", Title: "wf-step"})
 	if err != nil {
 		t.Fatalf("StartWorkflowChild: %v", err)
 	}

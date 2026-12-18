@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -14,7 +14,7 @@ func TestNativeConversationJournalKeepsReplayAndPendingOutcomes(t *testing.T) {
 	store := openTest(t)
 	repo := store.Conversations()
 	ctx := context.Background()
-	if _, err := repo.LoadConversation(ctx, "missing"); !errors.Is(err, app.ErrConversationNotFound) {
+	if _, err := repo.LoadConversation(ctx, "missing"); !errors.Is(err, nativecore.ErrConversationNotFound) {
 		t.Fatal(err)
 	}
 	conv := domain.Conversation{ID: "native", Model: "codex:model", Messages: []domain.ModelMessage{{Role: "assistant", Replay: domain.ModelReplay{Format: "responses-v1", Data: json.RawMessage(`[{"encrypted_content":"opaque"}]`)}, ToolCalls: []domain.ModelToolCall{{ID: "call", Name: "write", Arguments: json.RawMessage(`{}`)}}}, {Role: "tool", CallID: "call", Text: "outcome unknown"}}, Busy: true}
@@ -36,7 +36,7 @@ func TestNativeConversationJournalKeepsReplayAndPendingOutcomes(t *testing.T) {
 	if err = store.EraseSession(ctx, "session"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = repo.LoadConversation(ctx, "native"); !errors.Is(err, app.ErrConversationNotFound) {
+	if _, err = repo.LoadConversation(ctx, "native"); !errors.Is(err, nativecore.ErrConversationNotFound) {
 		t.Fatal("conversation survived deletion", err)
 	}
 }

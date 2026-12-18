@@ -8,17 +8,18 @@ import (
 	"testing"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	appgithost "github.com/igorzygin/go-chamber/internal/app/githost"
 )
 
 func TestGitBoardPublishesScopedCommentsAndEscapesGitLabQuickActions(t *testing.T) {
 	for _, tc := range []struct {
 		host, item, endpoint, kind, body, saved string
-		boardKind                               app.GitBoardKind
+		boardKind                               appgithost.GitBoardKind
 	}{
 		{"github.com", "repos/acme/repo/pulls/17", "repos/acme/repo/issues/17/comments", "comment-11", "hello\n/close",
-			`{"id":11,"body":"hello\n/close","issue_url":"https://api.github.com/repos/acme/repo/issues/17","user":{"id":7}}`, app.GitBoardPullRequests},
+			`{"id":11,"body":"hello\n/close","issue_url":"https://api.github.com/repos/acme/repo/issues/17","user":{"id":7}}`, appgithost.GitBoardPullRequests},
 		{"gitlab.com", "projects/acme%2Frepo/issues/17", "projects/acme%2Frepo/issues/17/notes", "note-11", "hello\n\\/close",
-			`{"id":11,"body":"hello\n\\/close","author":{"id":7}}`, app.GitBoardIssues},
+			`{"id":11,"body":"hello\n\\/close","author":{"id":7}}`, appgithost.GitBoardIssues},
 	} {
 		t.Run(tc.host, func(t *testing.T) {
 			cli := CLI{
@@ -39,9 +40,9 @@ func TestGitBoardPublishesScopedCommentsAndEscapesGitLabQuickActions(t *testing.
 					return 201, tc.saved, nil
 				},
 			}
-			repo := app.HostedRepository{Host: tc.host, Repository: "acme/repo", URL: "https://" + tc.host + "/acme/repo"}
+			repo := appgithost.HostedRepository{Host: tc.host, Repository: "acme/repo", URL: "https://" + tc.host + "/acme/repo"}
 			result, err := cli.PublishGitBoardDiscussion(t.Context(), "/repo", repo, tc.boardKind, 17,
-				app.GitBoardDiscussionInput{Action: app.PullRequestComment, Body: "hello\n/close"})
+				appgithost.GitBoardDiscussionInput{Action: appgithost.PullRequestComment, Body: "hello\n/close"})
 			if err != nil || result.Status != "published" || result.Activity == nil || result.Activity.ID != tc.kind || result.Activity.Version == "" {
 				t.Fatalf("receipt %+v, %v", result, err)
 			}
@@ -75,14 +76,14 @@ func TestGitBoardRejectsCommentFromAnotherIssueAndVerdictForStaleHead(t *testing
 			return 0, "", nil
 		},
 	}
-	repo := app.HostedRepository{Host: "github.com", Repository: "acme/repo", URL: "https://github.com/acme/repo"}
-	_, err := cli.ChangeGitBoardComment(t.Context(), "/repo", repo, app.GitBoardIssues, 17,
-		app.PullRequestCommentChange{ID: "comment-11", Version: commentVersion("then", "original")})
-	if !errors.Is(err, app.ErrPullRequestCommentForbidden) {
+	repo := appgithost.HostedRepository{Host: "github.com", Repository: "acme/repo", URL: "https://github.com/acme/repo"}
+	_, err := cli.ChangeGitBoardComment(t.Context(), "/repo", repo, appgithost.GitBoardIssues, 17,
+		appgithost.PullRequestCommentChange{ID: "comment-11", Version: commentVersion("then", "original")})
+	if !errors.Is(err, appgithost.ErrPullRequestCommentForbidden) {
 		t.Fatalf("foreign comment error %v", err)
 	}
-	_, err = cli.PublishGitBoardDiscussion(t.Context(), "/repo", repo, app.GitBoardPullRequests, 17,
-		app.GitBoardDiscussionInput{Action: app.PullRequestApprove, Head: strings.Repeat("b", 40)})
+	_, err = cli.PublishGitBoardDiscussion(t.Context(), "/repo", repo, appgithost.GitBoardPullRequests, 17,
+		appgithost.GitBoardDiscussionInput{Action: appgithost.PullRequestApprove, Head: strings.Repeat("b", 40)})
 	if !errors.Is(err, app.ErrPullRequestChanged) {
 		t.Fatalf("stale verdict error %v", err)
 	}

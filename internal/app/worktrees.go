@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"strings"
 
@@ -578,4 +579,86 @@ func (m *Manager) sharingWorktree(ctx context.Context, s *domain.Session, path s
 		out = append(out, o)
 	}
 	return out, nil
+}
+
+// MultiRunGit resolves a branch base commit and adds a worktree rooted at that base.
+type MultiRunGit interface {
+	ResolveWorktreeBase(ctx context.Context, cwd, branch string) (string, error)
+	AddWorktreeAt(ctx context.Context, repo, path, branch, base string) (domain.Worktree, error)
+}
+
+// Root returns the configured directory under which managed worktrees are created.
+func (w *Worktrees) Root() string { return w.cfg.Root }
+
+// Git returns the configured git adapter.
+func (w *Worktrees) Git() GitRepo { return w.cfg.Git }
+
+// Folders returns the configured folder existence probe, if any.
+func (w *Worktrees) Folders() FolderProbe { return w.cfg.Folders }
+
+// Sessions returns the configured worktree session service.
+func (w *Worktrees) Sessions() WorktreeSessions { return w.cfg.Sessions }
+
+// Terminals returns the configured shell closer, if any.
+func (w *Worktrees) Terminals() ShellCloser { return w.cfg.Terminals }
+
+// Session returns the snapshot for id via the worktree manager's configured session store.
+func (w *Worktrees) Session(ctx context.Context, id domain.SessionID) (domain.SessionSnapshot, error) {
+	return w.cfg.Sessions.GetSession(ctx, id)
+}
+
+// StartCustom creates a worktree session using a caller-supplied git worktree creator.
+func (w *Worktrees) StartCustom(ctx context.Context, agent domain.AgentKind, dir, name string, create func(ctx context.Context, repo, path, branch string) (domain.Worktree, error), deleteBranchOnError bool) (domain.SessionSnapshot, error) {
+	return w.start(ctx, agent, dir, name, create, deleteBranchOnError)
+}
+
+// RemoveWithHook removes a session's worktree after running an optional pre-removal callback.
+func (w *Worktrees) RemoveWithHook(ctx context.Context, id domain.SessionID, force bool, before func(domain.Worktree) error) (domain.SessionSnapshot, error) {
+	return w.remove(ctx, id, force, before)
+}
+
+// AddCustom creates a managed worktree using a caller-supplied git checkout callback.
+func (w *Worktrees) AddCustom(ctx context.Context, repo, branch string, create func(ctx context.Context, repo, path, branch string) (domain.Worktree, error)) (domain.Worktree, error) {
+	return w.add(ctx, repo, branch, create)
+}
+
+// Discard removes a managed worktree folder and deletes its branch when requested.
+func (w *Worktrees) Discard(ctx context.Context, wt domain.Worktree, force bool) error {
+	return w.discard(ctx, wt, force)
+}
+
+// SafeCleanupWorktree reports whether wt is a managed worktree inside root
+// that can safely be removed without touching project or wt.Repo.
+func SafeCleanupWorktree(project, root, cwd string, wt domain.Worktree) bool {
+	path := CanonicalWorktreePath(wt.Path)
+	return root != "" && path != CanonicalWorktreePath(root) &&
+		path == CanonicalWorktreePath(cwd) &&
+		PathWithin(CanonicalWorktreePath(root), path) &&
+		!PathWithin(path, CanonicalWorktreePath(wt.Repo)) &&
+		!PathWithin(path, CanonicalWorktreePath(project)) &&
+		strings.HasPrefix(wt.Branch, BranchPrefix)
+}
+
+// CanonicalWorktreePath resolves symlinks where possible, falling back cleanly
+// when the leaf directory has already been removed.
+func CanonicalWorktreePath(path string) string {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err == nil {
+		return resolved
+	}
+	// Recovery can check the same location after Git removed its directory.
+	if errors.Is(err, fs.ErrNotExist) {
+		clean := filepath.Clean(path)
+		parent, err := filepath.EvalSymlinks(filepath.Dir(clean))
+		if err == nil {
+			return filepath.Join(parent, filepath.Base(clean))
+		}
+	}
+	return filepath.Clean(path)
+}
+
+// PathWithin reports whether path is inside (or equal to) parent.
+func PathWithin(parent, path string) bool {
+	relative, err := filepath.Rel(parent, path)
+	return err == nil && filepath.IsLocal(relative)
 }

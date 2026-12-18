@@ -6,10 +6,11 @@ import (
 	"testing"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	appgithost "github.com/igorzygin/go-chamber/internal/app/githost"
 )
 
 func TestGitHubIssueAndPullActivityReturnTypedCrossReferences(t *testing.T) {
-	for _, kind := range []app.GitBoardKind{app.GitBoardIssues, app.GitBoardPullRequests} {
+	for _, kind := range []appgithost.GitBoardKind{appgithost.GitBoardIssues, appgithost.GitBoardPullRequests} {
 		t.Run(string(kind), func(t *testing.T) {
 			const timeline = `[
 			  {"event":"commented","id":43,"user":{"id":7,"login":"owner"},"body":"Existing comment","created_at":"2025-03-03T11:00:00Z"},
@@ -31,17 +32,17 @@ func TestGitHubIssueAndPullActivityReturnTypedCrossReferences(t *testing.T) {
 					return "", errors.New("unexpected read: " + path)
 				}
 			}}
-			repo := app.HostedRepository{Host: "github.com", Repository: "acme/service", URL: "https://github.com/acme/service"}
+			repo := appgithost.HostedRepository{Host: "github.com", Repository: "acme/service", URL: "https://github.com/acme/service"}
 			result, err := cli.ReadGitBoardActivity(t.Context(), "/repo", repo, kind, 17, 1)
 			if err != nil || len(result.Items) != 3 || result.Items[0].Version == "" {
 				t.Fatalf("activity %+v, %v", result, err)
 			}
 			pull, issue := result.Items[1], result.Items[2]
-			if pull.Reference == nil || pull.Reference.Kind != app.GitBoardPullRequests || pull.Reference.URL != "https://github.com/acme/other/pull/42" ||
+			if pull.Reference == nil || pull.Reference.Kind != appgithost.GitBoardPullRequests || pull.Reference.URL != "https://github.com/acme/other/pull/42" ||
 				pull.Reference.Title != "Related pull request" || pull.Author != "contributor" || pull.Date.Hour() != 12 || pull.ID == issue.ID {
 				t.Fatalf("pull reference %+v / %+v", pull, pull.Reference)
 			}
-			if issue.Reference == nil || issue.Reference.URL != "https://github.com/acme/other/issues/43" || issue.Reference.Kind != app.GitBoardIssues {
+			if issue.Reference == nil || issue.Reference.URL != "https://github.com/acme/other/issues/43" || issue.Reference.Kind != appgithost.GitBoardIssues {
 				t.Fatalf("issue reference %+v", issue.Reference)
 			}
 		})

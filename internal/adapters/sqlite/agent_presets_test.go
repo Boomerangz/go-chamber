@@ -8,13 +8,13 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/igorzygin/go-chamber/internal/app"
 	"github.com/igorzygin/go-chamber/internal/app/apptest"
+	"github.com/igorzygin/go-chamber/internal/app/extensions"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
 func TestAgentPresetRepoContract(t *testing.T) {
-	apptest.AgentPresetRepoContract(t, func(t *testing.T) app.AgentPresetRepo {
+	apptest.AgentPresetRepoContract(t, func(t *testing.T) extensions.AgentPresetRepo {
 		return openTest(t).AgentPresets()
 	})
 }

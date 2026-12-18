@@ -10,21 +10,21 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/sessionio"
 )
 
 type WorkspaceBrowserFS struct{}
 
-func (WorkspaceBrowserFS) List(ctx context.Context, rootDir, rel string, opts app.WorkspaceListOptions) (app.WorkspaceList, error) {
+func (WorkspaceBrowserFS) List(ctx context.Context, rootDir, rel string, opts sessionio.WorkspaceListOptions) (sessionio.WorkspaceList, error) {
 	if err := ctx.Err(); err != nil {
-		return app.WorkspaceList{}, err
+		return sessionio.WorkspaceList{}, err
 	}
 	root, err := os.OpenRoot(rootDir)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return app.WorkspaceList{}, app.ErrWorkspaceNotFound
+			return sessionio.WorkspaceList{}, sessionio.ErrWorkspaceNotFound
 		}
-		return app.WorkspaceList{}, err
+		return sessionio.WorkspaceList{}, err
 	}
 	defer func() { _ = root.Close() }()
 
@@ -34,27 +34,27 @@ func (WorkspaceBrowserFS) List(ctx context.Context, rootDir, rel string, opts ap
 	}
 	info, err := root.Stat(target)
 	if err != nil {
-		return app.WorkspaceList{}, mapRootErr(err)
+		return sessionio.WorkspaceList{}, mapRootErr(err)
 	}
 	if !info.IsDir() {
-		return app.WorkspaceList{}, app.ErrWorkspaceNotDir
+		return sessionio.WorkspaceList{}, sessionio.ErrWorkspaceNotDir
 	}
 
 	dirFile, err := root.Open(target)
 	if err != nil {
-		return app.WorkspaceList{}, mapRootErr(err)
+		return sessionio.WorkspaceList{}, mapRootErr(err)
 	}
 	defer func() { _ = dirFile.Close() }()
 
 	dirEntries, err := dirFile.ReadDir(-1)
 	if err != nil {
-		return app.WorkspaceList{}, err
+		return sessionio.WorkspaceList{}, err
 	}
 
-	entries := make([]app.WorkspaceEntry, 0, len(dirEntries))
+	entries := make([]sessionio.WorkspaceEntry, 0, len(dirEntries))
 	for _, de := range dirEntries {
 		if err := ctx.Err(); err != nil {
-			return app.WorkspaceList{}, err
+			return sessionio.WorkspaceList{}, err
 		}
 		name := de.Name()
 		if !opts.Hidden && strings.HasPrefix(name, ".") {
@@ -64,7 +64,7 @@ func (WorkspaceBrowserFS) List(ctx context.Context, rootDir, rel string, opts ap
 		if rel != "" {
 			entryPath = path.Join(rel, name)
 		}
-		entry := app.WorkspaceEntry{
+		entry := sessionio.WorkspaceEntry{
 			Name: name,
 			Path: entryPath,
 		}
@@ -82,7 +82,7 @@ func (WorkspaceBrowserFS) List(ctx context.Context, rootDir, rel string, opts ap
 				entry.Kind = "file"
 				entry.Size = st.Size()
 				entry.ModifiedAt = st.ModTime().UTC()
-				entry.Preview = app.ClassifyWorkspacePreview(entryPath)
+				entry.Preview = sessionio.ClassifyWorkspacePreview(entryPath)
 			} else {
 				entry.Kind = "other"
 			}
@@ -98,14 +98,14 @@ func (WorkspaceBrowserFS) List(ctx context.Context, rootDir, rel string, opts ap
 				entry.Size = st.Size()
 				entry.ModifiedAt = st.ModTime().UTC()
 			}
-			entry.Preview = app.ClassifyWorkspacePreview(entryPath)
+			entry.Preview = sessionio.ClassifyWorkspacePreview(entryPath)
 		} else {
 			entry.Kind = "other"
 		}
 		entries = append(entries, entry)
 	}
 
-	slices.SortFunc(entries, func(a, b app.WorkspaceEntry) int {
+	slices.SortFunc(entries, func(a, b sessionio.WorkspaceEntry) int {
 		if (a.Kind == "dir") != (b.Kind == "dir") {
 			if a.Kind == "dir" {
 				return -1
@@ -125,7 +125,7 @@ func (WorkspaceBrowserFS) List(ctx context.Context, rootDir, rel string, opts ap
 		truncated = true
 	}
 
-	return app.WorkspaceList{
+	return sessionio.WorkspaceList{
 		Path:      rel,
 		Entries:   entries,
 		Truncated: truncated,
@@ -153,7 +153,7 @@ func (WorkspaceBrowserFS) Open(ctx context.Context, rootDir, rel string) (io.Rea
 	}
 	if !info.Mode().IsRegular() {
 		_ = f.Close()
-		return nil, 0, app.ErrWorkspaceNotRegular
+		return nil, 0, sessionio.ErrWorkspaceNotRegular
 	}
 	return f, info.Size(), nil
 }
@@ -161,11 +161,11 @@ func (WorkspaceBrowserFS) Open(ctx context.Context, rootDir, rel string) (io.Rea
 func mapRootErr(err error) error {
 	switch {
 	case errors.Is(err, os.ErrNotExist):
-		return app.ErrWorkspaceNotFound
+		return sessionio.ErrWorkspaceNotFound
 	case errors.Is(err, os.ErrPermission):
-		return app.ErrWorkspaceOutside
+		return sessionio.ErrWorkspaceOutside
 	case strings.Contains(err.Error(), "escapes from parent"):
-		return app.ErrWorkspaceOutside
+		return sessionio.ErrWorkspaceOutside
 	default:
 		return err
 	}

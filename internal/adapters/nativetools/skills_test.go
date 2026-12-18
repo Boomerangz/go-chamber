@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/extensions"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -68,7 +69,7 @@ func TestDiscoverSkillsFrontmatterPriorityAndLimits(t *testing.T) {
 		t.Fatalf("DiscoverSkills failed: %v", err)
 	}
 
-	byName := map[string]app.Skill{}
+	byName := map[string]extensions.Skill{}
 	for _, s := range skills {
 		byName[s.Name] = s
 	}
@@ -102,13 +103,13 @@ func TestSkillToolLoadsContentAndRejectsTraversal(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	reg := app.NewToolRegistry()
+	reg := extensions.NewToolRegistry()
 	if err := reg.RegisterProvider(SkillsProvider{}); err != nil {
 		t.Fatal(err)
 	}
-	tools, err := reg.Build(context.Background(), app.ToolBuild{
+	tools, err := reg.Build(context.Background(), extensions.ToolBuild{
 		Request: app.StartRequest{Cwd: cwd},
-	}, app.ToolSelection{})
+	}, extensions.ToolSelection{})
 	if err != nil {
 		t.Fatalf("Build failed: %v", err)
 	}

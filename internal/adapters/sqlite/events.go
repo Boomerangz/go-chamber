@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/sessionio"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -50,13 +51,17 @@ func (s *Store) Events() interface {
 	return eventLog{db: s.db, read: s.read}
 }
 
-func (s *Store) LogPages() app.SessionLogPageReader { return eventLog{db: s.db, read: s.read} }
+func (s *Store) LogPages() sessionio.SessionLogPageReader { return eventLog{db: s.db, read: s.read} }
 
-func (s *Store) SessionSearch() app.SessionSearch { return eventLog{db: s.db, read: s.read} }
+func (s *Store) SessionSearch() sessionio.SessionSearch { return eventLog{db: s.db, read: s.read} }
 
-func (s *Store) TrajectoryReader() app.TrajectoryReader { return eventLog{db: s.db, read: s.read} }
+func (s *Store) TrajectoryReader() sessionio.TrajectoryReader {
+	return eventLog{db: s.db, read: s.read}
+}
 
-func (s *Store) HandoffSources() app.HandoffSourceReader { return eventLog{db: s.db, read: s.read} }
+func (s *Store) HandoffSources() app.HandoffSourceReader {
+	return eventLog{db: s.db, read: s.read}
+}
 
 func (l eventLog) HandoffItem(ctx context.Context, session domain.SessionID, id domain.ItemID) (*domain.Item, error) {
 	events, err := l.query(ctx, `SELECT body FROM events INDEXED BY events_updates
@@ -328,7 +333,7 @@ const snippetRunes = 100
 // Search returns sessions whose messages contain every query word (as a
 // prefix), best match first.
 func (l eventLog) Search(ctx context.Context, query string, limit int) ([]app.SearchHit, error) {
-	return l.SearchSessions(ctx, app.SearchRequest{
+	return l.SearchSessions(ctx, sessionio.SearchRequest{
 		Query:           query,
 		Kinds:           []domain.ItemKind{domain.ItemUserMessage, domain.ItemAssistantMessage},
 		IncludeArchived: true,
@@ -336,7 +341,7 @@ func (l eventLog) Search(ctx context.Context, query string, limit int) ([]app.Se
 	})
 }
 
-func (l eventLog) SearchSessions(ctx context.Context, req app.SearchRequest) ([]app.SearchHit, error) {
+func (l eventLog) SearchSessions(ctx context.Context, req sessionio.SearchRequest) ([]app.SearchHit, error) {
 	hits, err := l.searchRaw(ctx, req)
 	if err != nil || len(hits) == 0 {
 		return hits, err
@@ -364,7 +369,7 @@ func (l eventLog) SearchSessions(ctx context.Context, req app.SearchRequest) ([]
 	return out, nil
 }
 
-func (l eventLog) SearchSession(ctx context.Context, req app.SearchRequest) ([]app.SearchHit, error) {
+func (l eventLog) SearchSession(ctx context.Context, req sessionio.SearchRequest) ([]app.SearchHit, error) {
 	if req.SessionID == "" {
 		return []app.SearchHit{}, nil
 	}
@@ -389,7 +394,7 @@ func clampSearchLimit(limit int) int {
 	return limit
 }
 
-func (l eventLog) searchRaw(ctx context.Context, req app.SearchRequest) ([]app.SearchHit, error) {
+func (l eventLog) searchRaw(ctx context.Context, req sessionio.SearchRequest) ([]app.SearchHit, error) {
 	match := ftsQuery(req.Query)
 	if match == "" {
 		return []app.SearchHit{}, nil

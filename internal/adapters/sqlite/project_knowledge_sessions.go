@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/knowledge"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -23,7 +23,7 @@ func (r projectKnowledgeRepo) LinkProjectPlanSession(ctx context.Context, projec
 		return domain.ProjectEntry{}, fmt.Errorf("%w: only plans have linked sessions", domain.ErrInvalidProjectEntry)
 	}
 	if entry.Revision != revision {
-		return domain.ProjectEntry{}, app.ErrProjectEntryChanged
+		return domain.ProjectEntry{}, knowledge.ErrProjectEntryChanged
 	}
 	if session == entry.SessionID {
 		return entry, nil
@@ -38,7 +38,7 @@ func (r projectKnowledgeRepo) LinkProjectPlanSession(ctx context.Context, projec
 		return domain.ProjectEntry{}, err
 	}
 	if count == 0 {
-		return domain.ProjectEntry{}, app.ErrProjectPlanSession
+		return domain.ProjectEntry{}, knowledge.ErrProjectPlanSession
 	}
 	entry.SessionID = session
 	entry.Revision++

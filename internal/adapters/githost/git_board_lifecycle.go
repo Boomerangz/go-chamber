@@ -10,27 +10,28 @@ import (
 	"time"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	appgithost "github.com/igorzygin/go-chamber/internal/app/githost"
 )
 
-func (c CLI) ListGitBoardBranches(ctx context.Context, dir string, repo app.HostedRepository, number int64, page int) (app.GitBoardBranchPage, error) {
+func (c CLI) ListGitBoardBranches(ctx context.Context, dir string, repo appgithost.HostedRepository, number int64, page int) (appgithost.GitBoardBranchPage, error) {
 	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
-	const kind = app.GitBoardPullRequests
+	const kind = appgithost.GitBoardPullRequests
 	cli, endpoint := boardItemEndpoint(repo, kind, number)
 	if cli == "" {
-		return app.GitBoardBranchPage{}, app.ErrInvalidGitBoard
+		return appgithost.GitBoardBranchPage{}, appgithost.ErrInvalidGitBoard
 	}
 	read := c.activityReader(dir, cli, repo.Host)
 	record, err := readBoardRecord(ctx, read, cli, endpoint, kind, number)
 	if err != nil {
-		return app.GitBoardBranchPage{}, err
+		return appgithost.GitBoardBranchPage{}, err
 	}
 	item := record.item(repo, kind)
 	if item.State != "open" {
-		return app.GitBoardBranchPage{}, app.ErrGitBoardChanged
+		return appgithost.GitBoardBranchPage{}, appgithost.ErrGitBoardChanged
 	}
 	if !c.boardPermissions(ctx, dir, repo, kind, number).Edit {
-		return app.GitBoardBranchPage{}, app.ErrGitBoardDenied
+		return appgithost.GitBoardBranchPage{}, appgithost.ErrGitBoardDenied
 	}
 	path := "repos/" + repo.Repository + "/branches"
 	if cli == "glab" {
@@ -38,9 +39,9 @@ func (c CLI) ListGitBoardBranches(ctx context.Context, dir string, repo app.Host
 	}
 	var branches []struct{ Name string }
 	if err := read(ctx, path+"?"+boardPageParams(page).Encode(), &branches); err != nil {
-		return app.GitBoardBranchPage{}, err
+		return appgithost.GitBoardBranchPage{}, err
 	}
-	result := app.GitBoardBranchPage{Branches: make([]string, 0, len(branches)), More: len(branches) == boardPageSize}
+	result := appgithost.GitBoardBranchPage{Branches: make([]string, 0, len(branches)), More: len(branches) == boardPageSize}
 	for _, branch := range branches {
 		if branch.Name != "" && branch.Name != item.BaseBranch {
 			result.Branches = append(result.Branches, branch.Name)
@@ -49,9 +50,9 @@ func (c CLI) ListGitBoardBranches(ctx context.Context, dir string, repo app.Host
 	return result, nil
 }
 
-func (c CLI) setBoardDraft(ctx context.Context, dir, cli string, repo app.HostedRepository, endpoint, nodeID string, item app.GitBoardItem,
+func (c CLI) setBoardDraft(ctx context.Context, dir, cli string, repo appgithost.HostedRepository, endpoint, nodeID string, item appgithost.GitBoardItem,
 	draft bool,
-) (app.GitBoardItem, error) {
+) (appgithost.GitBoardItem, error) {
 	if item.Draft == draft {
 		return item, nil
 	}
@@ -64,7 +65,7 @@ func (c CLI) setBoardDraft(ctx context.Context, dir, cli string, repo app.Hosted
 		input = map[string]any{"projectPath": repo.Repository, "iid": strconv.FormatInt(item.Number, 10), "draft": draft}
 	} else {
 		if nodeID == "" {
-			return app.GitBoardItem{}, fmt.Errorf("%w: GitHub did not include the pull request ID", app.ErrPullRequestUnavailable)
+			return appgithost.GitBoardItem{}, fmt.Errorf("%w: GitHub did not include the pull request ID", app.ErrPullRequestUnavailable)
 		}
 		query = `mutation BoardDraft($input: MarkPullRequestReadyForReviewInput!) {
 			result: markPullRequestReadyForReview(input: $input) { pullRequest { isDraft } }
@@ -79,7 +80,7 @@ func (c CLI) setBoardDraft(ctx context.Context, dir, cli string, repo app.Hosted
 	post := c.postReview(ctx, dir, cli, repo.Host)
 	status, raw, writeErr := post("graphql", map[string]any{"query": query, "variables": map[string]any{"input": input}})
 	if status == http.StatusUnauthorized || status == http.StatusForbidden || status == http.StatusNotFound {
-		return app.GitBoardItem{}, app.ErrGitBoardDenied
+		return appgithost.GitBoardItem{}, appgithost.ErrGitBoardDenied
 	}
 	var response struct {
 		Errors []json.RawMessage
@@ -93,17 +94,17 @@ func (c CLI) setBoardDraft(ctx context.Context, dir, cli string, repo app.Hosted
 	if readErr == nil {
 		updated := saved.item(repo, item.Kind)
 		if updated.State != "open" {
-			return app.GitBoardItem{}, app.ErrGitBoardChanged
+			return appgithost.GitBoardItem{}, appgithost.ErrGitBoardChanged
 		}
 		if updated.Draft == draft {
 			return updated, nil
 		}
 		if parsed == nil && (len(response.Errors) > 0 || len(response.Data.Result.Errors) > 0) {
-			return app.GitBoardItem{}, app.ErrGitBoardDenied
+			return appgithost.GitBoardItem{}, appgithost.ErrGitBoardDenied
 		}
 	}
 	if writeErr == nil && status == http.StatusConflict {
-		return app.GitBoardItem{}, app.ErrGitBoardChanged
+		return appgithost.GitBoardItem{}, appgithost.ErrGitBoardChanged
 	}
-	return app.GitBoardItem{}, fmt.Errorf("%w: the Git host could not confirm the draft change. Refresh the preview before retrying", app.ErrPullRequestUnavailable)
+	return appgithost.GitBoardItem{}, fmt.Errorf("%w: the Git host could not confirm the draft change. Refresh the preview before retrying", app.ErrPullRequestUnavailable)
 }

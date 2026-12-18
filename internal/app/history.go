@@ -153,6 +153,9 @@ func historyKey(agent domain.AgentKind, nativeID string) string {
 }
 
 // forkItems folds an event log to the item snapshots inherited by a fork.
+// ForkItems reconstructs the ordered items slice from a session's event stream.
+func ForkItems(events []domain.Event) []domain.Item { return forkItems(events) }
+
 func forkItems(events []domain.Event) []domain.Item {
 	var items []domain.Item
 	positions := map[domain.ItemID]int{}

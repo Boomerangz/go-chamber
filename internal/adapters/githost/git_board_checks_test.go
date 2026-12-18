@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	appgithost "github.com/igorzygin/go-chamber/internal/app/githost"
 )
 
 func TestGitHubBoardChecksFollowThePreviewedHead(t *testing.T) {
@@ -54,8 +54,8 @@ func TestGitHubBoardChecksFollowThePreviewedHead(t *testing.T) {
 					return 200, fmt.Sprintf(`{"data":{"repository":{"pullRequest":{"commits":{"nodes":[{"commit":{"oid":%q,"statusCheckRollup":%s}}]}}}}}`, tc.oid, tc.rollup), nil
 				},
 			}
-			repo := app.HostedRepository{Host: "github.com", Repository: "acme/service", URL: "https://github.com/acme/service"}
-			detail, err := cli.ReadGitBoardItem(t.Context(), "/repo", repo, app.GitBoardPullRequests, 17)
+			repo := appgithost.HostedRepository{Host: "github.com", Repository: "acme/service", URL: "https://github.com/acme/service"}
+			detail, err := cli.ReadGitBoardItem(t.Context(), "/repo", repo, appgithost.GitBoardPullRequests, 17)
 			checks := detail.Checks
 			if err != nil || !detail.Permissions.Edit || checks == nil || checks.Unavailable != tc.unavailable || len(checks.Items) != tc.count {
 				t.Fatalf("detail %+v, checks %+v, error %v", detail, checks, err)
@@ -96,8 +96,8 @@ func TestGitHubBoardChecksReadsAllPagesAndDiscardsResultsAfterAPush(t *testing.T
 					return 0, "", errors.New("too many pages")
 				}
 			}}
-			repo := app.HostedRepository{Host: "github.com", Repository: "acme/service"}
-			checks := cli.boardChecks(t.Context(), "/repo", repo, app.GitBoardItem{Number: 17, Head: head}, nil)
+			repo := appgithost.HostedRepository{Host: "github.com", Repository: "acme/service"}
+			checks := cli.boardChecks(t.Context(), "/repo", repo, appgithost.GitBoardItem{Number: 17, Head: head}, nil)
 			if calls != 2 || checks.Unavailable != moved || checks.Incomplete {
 				t.Fatalf("calls %d, checks %+v", calls, checks)
 			}
@@ -142,8 +142,8 @@ func TestGitLabBoardChecksUseTheMRHeadPipelineAndItsProject(t *testing.T) {
 					return 200, `{"data":{"project":{"item":{"userPermissions":{"edit":true}}}}}`, nil
 				},
 			}
-			repo := app.HostedRepository{Host: "gitlab.com", Repository: "acme/group/service", URL: "https://gitlab.com/acme/group/service"}
-			detail, err := cli.ReadGitBoardItem(t.Context(), "/repo", repo, app.GitBoardPullRequests, 17)
+			repo := appgithost.HostedRepository{Host: "gitlab.com", Repository: "acme/group/service", URL: "https://gitlab.com/acme/group/service"}
+			detail, err := cli.ReadGitBoardItem(t.Context(), "/repo", repo, appgithost.GitBoardPullRequests, 17)
 			checks := detail.Checks
 			if err != nil || !detail.Permissions.Edit || checks == nil || checks.Unavailable != tc.stale {
 				t.Fatalf("detail %+v, checks %+v, error %v", detail, checks, err)
@@ -181,8 +181,8 @@ func TestGitLabBoardCheckPagesDoNotReuseMissingFields(t *testing.T) {
 			return fmt.Errorf("unexpected endpoint %s", path)
 		}
 	}
-	var result app.GitBoardChecks
-	readGitLabBoardChecks(t.Context(), read, app.GitBoardItem{Head: head}, &gitLabBoardPipeline{ID: 37, ProjectID: 92, SHA: head}, &result)
+	var result appgithost.GitBoardChecks
+	readGitLabBoardChecks(t.Context(), read, appgithost.GitBoardItem{Head: head}, &gitLabBoardPipeline{ID: 37, ProjectID: 92, SHA: head}, &result)
 	if calls != 2 || result.Incomplete || len(result.Items) != 101 {
 		t.Fatalf("expected two complete pages, got %d calls and %d items", calls, len(result.Items))
 	}

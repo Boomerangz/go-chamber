@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 )
 
 const (
@@ -23,7 +24,7 @@ const (
 )
 
 type instance struct {
-	server    app.LSPServer
+	server    nativecore.LSPServer
 	workspace string
 	wsURI     string
 
@@ -41,7 +42,7 @@ type instance struct {
 	closed    chan struct{}
 }
 
-func startInstance(ctx context.Context, srv app.LSPServer, workspace string) (*instance, error) {
+func startInstance(ctx context.Context, srv nativecore.LSPServer, workspace string) (*instance, error) {
 	env := os.Environ()
 	secrets := make([]string, 0, len(srv.Env))
 	for childVar, hostVar := range srv.Env {

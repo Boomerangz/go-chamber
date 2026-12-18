@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -87,7 +88,7 @@ func TestNativeTasksSpawnAttachWaitAndOwnership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tasks := &taskTools{base: noTools{}, factory: f, parent: domain.Conversation{ID: parent.NativeID(), Model: "codex:fresh", PermissionMode: "read-only"}, emit: parent.(*app.NativeRuntime).Emit}
+	tasks := &taskTools{base: noTools{}, factory: f, parent: domain.Conversation{ID: parent.NativeID(), Model: "codex:fresh", PermissionMode: "read-only"}, emit: parent.(*nativecore.NativeRuntime).Emit}
 	raw, err := tasks.Execute(ctx, domain.ModelToolCall{Name: "spawn_agent", Arguments: json.RawMessage(`{"task":"inspect code","title":"Review","background":true}`)})
 	if err != nil {
 		t.Fatal(err)
@@ -140,7 +141,7 @@ func TestNativeTaskCancellationLimitsAndGuidance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tasks := &taskTools{base: noTools{}, factory: f, parent: domain.Conversation{ID: parent.NativeID(), Model: "codex:fresh"}, emit: parent.(*app.NativeRuntime).Emit}
+	tasks := &taskTools{base: noTools{}, factory: f, parent: domain.Conversation{ID: parent.NativeID(), Model: "codex:fresh"}, emit: parent.(*nativecore.NativeRuntime).Emit}
 	for _, name := range []string{"spawn_agent", "wait_agent", "stop_agent", "send_agent"} {
 		if tasks.NeedsApproval(domain.ModelToolCall{Name: name}) {
 			t.Fatal("child management unexpectedly needs approval")
@@ -175,7 +176,7 @@ func TestNativeTaskCancellationLimitsAndGuidance(t *testing.T) {
 	f.tasks = map[string]string{"child": parent.NativeID(), "sibling": "another-parent"}
 	started := make(chan struct{}, 2)
 	for _, id := range []string{"child", "sibling"} {
-		r := app.NewNativeRuntime(app.NativeRuntimeConfig{SessionID: domain.SessionID(id), Conversation: domain.Conversation{ID: id, Parent: f.tasks[id]}, Model: blockModel{started}, Tools: noTools{}, Repo: f.Repo})
+		r := nativecore.NewNativeRuntime(nativecore.NativeRuntimeConfig{SessionID: domain.SessionID(id), Conversation: domain.Conversation{ID: id, Parent: f.tasks[id]}, Model: blockModel{started}, Tools: noTools{}, Repo: f.Repo})
 		f.runtimes[id] = r
 		if err = r.Send(ctx, "turn", "work"); err != nil {
 			t.Fatal(err)
@@ -224,7 +225,7 @@ func TestNativeInterruptCancelsPendingChildrenBeforeAttachment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tasks := &taskTools{base: noTools{}, factory: f, parent: domain.Conversation{ID: parent.NativeID(), Model: "codex:fresh"}, emit: parent.(*app.NativeRuntime).Emit}
+	tasks := &taskTools{base: noTools{}, factory: f, parent: domain.Conversation{ID: parent.NativeID(), Model: "codex:fresh"}, emit: parent.(*nativecore.NativeRuntime).Emit}
 	result, err := tasks.spawn(ctx, spawnInput{Task: "pending task"})
 	if err != nil {
 		t.Fatal(err)
@@ -362,7 +363,7 @@ func TestSpawnReturnsChildResultUnlessBackground(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tasks := &taskTools{base: noTools{}, factory: f, parent: domain.Conversation{ID: parent.NativeID(), Model: "codex:fresh"}, emit: parent.(*app.NativeRuntime).Emit}
+	tasks := &taskTools{base: noTools{}, factory: f, parent: domain.Conversation{ID: parent.NativeID(), Model: "codex:fresh"}, emit: parent.(*nativecore.NativeRuntime).Emit}
 	type outcome struct {
 		output string
 		err    error
@@ -483,7 +484,7 @@ func TestGoalDoesNotOutliveItsRunAcrossRestartOrFork(t *testing.T) {
 func backgroundChild(t *testing.T, f *Factory, parent app.AgentRuntime) (*taskTools, string) {
 	t.Helper()
 	ctx := context.Background()
-	tasks := &taskTools{base: noTools{}, factory: f, parent: domain.Conversation{ID: parent.NativeID(), Model: "codex:fresh"}, emit: parent.(*app.NativeRuntime).Emit}
+	tasks := &taskTools{base: noTools{}, factory: f, parent: domain.Conversation{ID: parent.NativeID(), Model: "codex:fresh"}, emit: parent.(*nativecore.NativeRuntime).Emit}
 	raw, err := tasks.Execute(ctx, domain.ModelToolCall{Name: "spawn_agent", Arguments: []byte(`{"task":"inspect code","title":"Review","background":true}`)})
 	if err != nil || !strings.Contains(raw, "notified") {
 		t.Fatalf("%s %v", raw, err)
@@ -594,7 +595,7 @@ func TestForegroundChildDoesNotWakeItsParent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tasks := &taskTools{base: noTools{}, factory: f, parent: domain.Conversation{ID: parent.NativeID(), Model: "codex:fresh"}, emit: parent.(*app.NativeRuntime).Emit}
+	tasks := &taskTools{base: noTools{}, factory: f, parent: domain.Conversation{ID: parent.NativeID(), Model: "codex:fresh"}, emit: parent.(*nativecore.NativeRuntime).Emit}
 	spawned, err := tasks.spawn(ctx, spawnInput{Task: "inspect code"})
 	if err != nil {
 		t.Fatal(err)

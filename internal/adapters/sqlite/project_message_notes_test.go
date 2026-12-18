@@ -9,6 +9,7 @@ import (
 
 	"github.com/igorzygin/go-chamber/internal/adapters/fsys"
 	"github.com/igorzygin/go-chamber/internal/app"
+	appknowledge "github.com/igorzygin/go-chamber/internal/app/knowledge"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -31,14 +32,14 @@ func TestProjectNoteSourceSurvivesEditsAndClearsWhenTheSessionIsDeleted(t *testi
 	if err := store.Events().Append(ctx, domain.Event{Type: domain.EventItemUpdated, SessionID: "source", Seq: 1, Item: item}); err != nil {
 		t.Fatal(err)
 	}
-	service := func(db *Store) *app.ProjectKnowledge {
-		return app.NewProjectKnowledge(db.ProjectKnowledge(), func(context.Context, string) (string, error) {
+	service := func(db *Store) *appknowledge.ProjectKnowledge {
+		return appknowledge.NewProjectKnowledge(db.ProjectKnowledge(), func(context.Context, string) (string, error) {
 			return "", app.ErrNotRepository
 		}, fsys.Reader{}, time.Now).
 			WithSessions(db.Sessions()).WithMessageSources(db.HandoffSources())
 	}
 	knowledge := service(store)
-	if _, _, err := knowledge.SaveMessageNote(ctx, "source", "missing"); !errors.Is(err, app.ErrProjectNoteMessage) {
+	if _, _, err := knowledge.SaveMessageNote(ctx, "source", "missing"); !errors.Is(err, appknowledge.ErrProjectNoteMessage) {
 		t.Fatalf("missing source message = %v", err)
 	}
 	note, scope, err := knowledge.SaveMessageNote(ctx, "source", "reply")

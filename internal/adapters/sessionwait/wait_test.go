@@ -42,7 +42,6 @@ func TestWaiterReturnsIdleAndNeedsAnswer(t *testing.T) {
 	}
 }
 
-
 func TestWaiterStreamingTimeoutAndStatuses(t *testing.T) {
 	bus := hub.New()
 	sessions := &fakeSessions{snap: domain.SessionSnapshot{

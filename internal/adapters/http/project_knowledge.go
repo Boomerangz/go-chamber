@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	appknowledge "github.com/igorzygin/go-chamber/internal/app/knowledge"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -121,7 +122,7 @@ func (s *server) projectKnowledge(w http.ResponseWriter, r *http.Request) {
 	s.failProjectKnowledge(w, err)
 }
 
-func (s *server) listProjectKnowledge(w http.ResponseWriter, r *http.Request, scope app.ProjectKnowledgeScope) {
+func (s *server) listProjectKnowledge(w http.ResponseWriter, r *http.Request, scope appknowledge.ProjectKnowledgeScope) {
 	ctx, knowledge := r.Context(), s.cfg.ProjectKnowledge
 	entries, err := knowledge.List(ctx, scope)
 	if err != nil {
@@ -146,7 +147,7 @@ func (s *server) listProjectKnowledge(w http.ResponseWriter, r *http.Request, sc
 		}
 	}
 	writeJSON(w, http.StatusOK, struct {
-		app.ProjectKnowledgeScope
+		appknowledge.ProjectKnowledgeScope
 		Entries []domain.ProjectEntry `json:"entries"`
 		CanPin  bool                  `json:"canPin"`
 		Pinned  []string              `json:"pinned"`
@@ -168,7 +169,7 @@ func (s *server) setProjectPin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) runProjectEntry(w http.ResponseWriter, r *http.Request) {
-	var input app.ProjectEntryRun
+	var input appknowledge.ProjectEntryRun
 	if !decode(w, r, &input) {
 		return
 	}
@@ -188,12 +189,12 @@ func (s *server) runProjectEntry(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) failProjectKnowledge(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, domain.ErrInvalidProjectEntry), errors.Is(err, app.ErrProjectKnowledgeFolder),
-		errors.Is(err, app.ErrProjectPinSession), errors.Is(err, app.ErrProjectPlanSession), errors.Is(err, app.ErrProjectNoteMessage):
+	case errors.Is(err, domain.ErrInvalidProjectEntry), errors.Is(err, appknowledge.ErrProjectKnowledgeFolder),
+		errors.Is(err, appknowledge.ErrProjectPinSession), errors.Is(err, appknowledge.ErrProjectPlanSession), errors.Is(err, appknowledge.ErrProjectNoteMessage):
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
-	case errors.Is(err, app.ErrProjectEntryMissing), errors.Is(err, app.ErrSessionNotFound):
+	case errors.Is(err, appknowledge.ErrProjectEntryMissing), errors.Is(err, app.ErrSessionNotFound):
 		writeJSON(w, http.StatusNotFound, errorBody{Error: err.Error()})
-	case errors.Is(err, app.ErrProjectEntryChanged):
+	case errors.Is(err, appknowledge.ErrProjectEntryChanged):
 		writeJSON(w, http.StatusConflict, errorBody{Error: err.Error()})
 	default:
 		s.fail(w, err)

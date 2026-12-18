@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	appgithost "github.com/igorzygin/go-chamber/internal/app/githost"
 )
 
 func TestPublishGitHubReviewIncludesTheViewedCommit(t *testing.T) {
@@ -24,7 +25,7 @@ func TestPublishGitHubReviewIncludesTheViewedCommit(t *testing.T) {
 		}
 		return 200, `{"id":21,"state":"CHANGES_REQUESTED","commit_id":"` + head + `"}`, nil
 	}}
-	if receipt := cli.PublishPullRequest(context.Background(), "/repo", subject, app.PullRequestRequestChanges, "Needs a test"); receipt.Status != "published" || receipt.URL != ref.URL+"#pullrequestreview-21" {
+	if receipt := cli.PublishPullRequest(context.Background(), "/repo", subject, appgithost.PullRequestRequestChanges, "Needs a test"); receipt.Status != "published" || receipt.URL != ref.URL+"#pullrequestreview-21" {
 		t.Fatalf("publication %+v", receipt)
 	}
 }
@@ -33,14 +34,14 @@ func TestGitLabVerdictAndCommentHaveSeparateOutcomes(t *testing.T) {
 	ref, _ := app.ParsePullRequestURL("https://gitlab.com/acme/team/service/-/merge_requests/17")
 	head := strings.Repeat("b", 40)
 	subject := app.PullRequestSubject{PullRequestRef: ref, PullRequestMetadata: app.PullRequestMetadata{Head: head}}
-	for _, action := range []app.PullRequestPublicationAction{app.PullRequestApprove, app.PullRequestRequestChanges} {
+	for _, action := range []appgithost.PullRequestPublicationAction{appgithost.PullRequestApprove, appgithost.PullRequestRequestChanges} {
 		t.Run(string(action), func(t *testing.T) {
 			calls := 0
 			cli := CLI{write: func(_ context.Context, _, _, _, endpoint string, raw []byte) (int, string, error) {
 				calls++
 				switch calls {
 				case 1:
-					if action == app.PullRequestApprove {
+					if action == appgithost.PullRequestApprove {
 						if !strings.HasSuffix(endpoint, "/approve") || !strings.Contains(string(raw), head) {
 							t.Fatalf("approval %s %s", endpoint, raw)
 						}
@@ -78,7 +79,7 @@ func TestGitLabGraphQLRejectionIsDefinitiveEvenWhenCLIExitsNonzero(t *testing.T)
 		return 200, `{"errors":[{"message":"not a reviewer"}],"data":{"mergeRequestRequestChanges":null}}`, errors.New("exit status 1")
 	}}
 	if receipt := cli.PublishPullRequest(context.Background(), "/repo", app.PullRequestSubject{PullRequestRef: ref},
-		app.PullRequestRequestChanges, "Needs a test"); receipt.Status != "rejected" {
+		appgithost.PullRequestRequestChanges, "Needs a test"); receipt.Status != "rejected" {
 		t.Fatalf("publication %+v", receipt)
 	}
 }

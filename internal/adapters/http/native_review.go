@@ -5,6 +5,8 @@ import (
 	"net/http"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/githost"
+	"github.com/igorzygin/go-chamber/internal/app/review"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -34,7 +36,7 @@ func (s *server) nativePullRequestPublicationStatus(w http.ResponseWriter, r *ht
 }
 
 func (s *server) publishNativePullRequest(w http.ResponseWriter, r *http.Request) {
-	var input app.PullRequestPublicationInput
+	var input githost.PullRequestPublicationInput
 	if !decode(w, r, &input) {
 		return
 	}
@@ -42,11 +44,11 @@ func (s *server) publishNativePullRequest(w http.ResponseWriter, r *http.Request
 	s.writePullRequestReceipt(w, receipt, err)
 }
 
-func (s *server) writePullRequestReceipt(w http.ResponseWriter, receipt app.PullRequestPublicationReceipt, err error) {
+func (s *server) writePullRequestReceipt(w http.ResponseWriter, receipt githost.PullRequestPublicationReceipt, err error) {
 	switch {
 	case err == nil:
 		writeJSON(w, http.StatusOK, receipt)
-	case errors.Is(err, app.ErrPullRequestPublicationConflict):
+	case errors.Is(err, githost.ErrPullRequestPublicationConflict):
 		writeJSON(w, http.StatusConflict, errorBody{Error: err.Error(), Code: "publication_conflict"})
 	default:
 		s.failNativeReview(w, err)
@@ -67,7 +69,7 @@ func (s *server) stopNativeAutoReview(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 		w.WriteHeader(http.StatusNoContent)
-	case errors.Is(err, app.ErrAutoReviewNotFound):
+	case errors.Is(err, review.ErrAutoReviewNotFound):
 		writeJSON(w, http.StatusNotFound, errorBody{Error: err.Error()})
 	default:
 		s.failWorktree(w, err)
@@ -84,7 +86,7 @@ func (s *server) nativeReviewLinks(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) startNativeReview(w http.ResponseWriter, r *http.Request) {
-	var input app.NativeReviewInput
+	var input review.NativeReviewInput
 	if !decode(w, r, &input) {
 		return
 	}

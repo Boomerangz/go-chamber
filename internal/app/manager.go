@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
@@ -40,7 +41,7 @@ type ManagerConfig struct {
 	History EventHistory
 	// NativeGoals restores the durable goal from a Native conversation.
 	NativeGoals NativeGoalReader
-	NativeJobs  *NativeJobs
+	NativeJobs  NativeJobKiller
 	// IdleTimeout closes a Claude process idle this long; the session becomes
 	// detached and resumes on the next message. Zero keeps processes alive.
 	IdleTimeout time.Duration
@@ -61,7 +62,7 @@ type ManagerConfig struct {
 	// Logf optionally receives failures nobody waits on, like a name that could not be generated.
 	Logf func(format string, args ...any)
 	// Presets resolves and validates Native agent presets when configured.
-	Presets *AgentPresets
+	Presets PresetResolver
 }
 
 // ShellUnbinder forgets the sessions shells were opened for.
@@ -133,8 +134,8 @@ var ErrManagerClosed = errors.New("server is shutting down")
 type Manager struct {
 	chatMu        sync.Mutex // Serializes chat folder ownership changes.
 	cfg           ManagerConfig
-	refs          *SessionReferences
-	modelSettings *NativeModelSettings
+	refs          SessionReferenceResolver
+	modelSettings NativeModelResolver
 
 	mu sync.Mutex
 	// saveMu orders session saves (see save); it is never taken under mu.
@@ -199,16 +200,58 @@ func NewManager(cfg ManagerConfig) *Manager {
 	}
 }
 
-func randomID() string {
+// RandomID returns a 128-bit random hex identifier.
+func RandomID() string {
 	b := make([]byte, 16)
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
 }
 
+func randomID() string { return RandomID() }
+
 // WithNativeModelSettings attaches the Native model profile/defaults resolver.
-func (m *Manager) WithNativeModelSettings(s *NativeModelSettings) *Manager {
+func (m *Manager) WithNativeModelSettings(s NativeModelResolver) *Manager {
 	m.modelSettings = s
 	return m
+}
+
+// NewSessionID generates a new session identifier using the manager's configured generator.
+func (m *Manager) NewSessionID() domain.SessionID { return domain.SessionID(m.cfg.NewID()) }
+
+// RegisterSession persists and announces a newly constructed domain session.
+func (m *Manager) RegisterSession(ctx context.Context, s *domain.Session) (domain.SessionSnapshot, error) {
+	return m.registerSession(ctx, s)
+}
+
+// PublishEvent forwards an event to the manager's configured event bus when present.
+func (m *Manager) PublishEvent(ev domain.Event) {
+	if m.cfg.Bus != nil {
+		m.cfg.Bus.Publish(ev)
+	}
+}
+
+// EventHistory returns the manager's configured event history reader, if any.
+func (m *Manager) EventHistory() EventHistory { return m.cfg.History }
+
+// LoadChatDefaults returns the saved chat defaults when a defaults repo is configured.
+func (m *Manager) LoadChatDefaults(ctx context.Context) (ChatDefaults, bool, error) {
+	if m.cfg.ChatDefaults == nil {
+		return ChatDefaults{}, false, nil
+	}
+	defaults, err := m.cfg.ChatDefaults.LoadChatDefaults(ctx)
+	return defaults, err == nil, err
+}
+
+// MultiRunMembershipChanged notifies subscribers that a session's multi-run membership changed.
+func (m *Manager) MultiRunMembershipChanged(id domain.SessionID) {
+	m.PublishEvent(domain.Event{SessionID: id, Type: domain.EventMultiRunMembership})
+}
+
+// Logf writes a diagnostic message to the manager's configured logger when present.
+func (m *Manager) Logf(format string, args ...any) {
+	if m.cfg.Logf != nil {
+		m.cfg.Logf(format, args...)
+	}
 }
 
 // CreateSession registers a new detached session and persists it.
@@ -495,7 +538,7 @@ type inputOptions struct {
 }
 
 // WithSessionReferences enables resolving @[Title](chamber-session:...) mentions.
-func (m *Manager) WithSessionReferences(r *SessionReferences) *Manager {
+func (m *Manager) WithSessionReferences(r SessionReferenceResolver) *Manager {
 	m.refs = r
 	return m
 }
@@ -1804,13 +1847,27 @@ func (m *Manager) PendingRequests(context.Context) []domain.Request {
 }
 
 // clipTitle makes an agent's name one line of at most maxTitle characters.
-func clipTitle(title string) string {
+// ClipUTF8Bytes truncates text to at most limit UTF-8 bytes, adding an ellipsis when truncated.
+func ClipUTF8Bytes(text string, limit int) string {
+	if len(text) <= limit {
+		return text
+	}
+	for limit > 0 && !utf8.RuneStart(text[limit]) {
+		limit--
+	}
+	return text[:limit] + "…"
+}
+
+// ClipTitle normalizes whitespace and trims a session title to maxTitle runes.
+func ClipTitle(title string) string {
 	title = strings.Join(strings.Fields(title), " ")
 	if r := []rune(title); len(r) > maxTitle {
 		title = string(r[:maxTitle])
 	}
 	return title
 }
+
+func clipTitle(title string) string { return ClipTitle(title) }
 
 // nameFromTurn asks the agent's titler, once per session, for a name after
 // its first successful turn; until then the first message names it.

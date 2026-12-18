@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	appgithost "github.com/igorzygin/go-chamber/internal/app/githost"
 )
 
 type boardMergeAccess struct {
@@ -15,10 +16,10 @@ type boardMergeAccess struct {
 	head    string
 	base    string
 	status  string
-	state   *app.GitBoardMergeState
+	state   *appgithost.GitBoardMergeState
 }
 
-func (a boardMergeAccess) matches(item app.GitBoardItem) bool {
+func (a boardMergeAccess) matches(item appgithost.GitBoardItem) bool {
 	return a.head != "" && a.base == item.BaseBranch && strings.EqualFold(a.head, item.Head)
 }
 
@@ -33,11 +34,11 @@ type githubMergeState struct {
 	AutoMergeRequest *struct{ EnabledAt string }
 }
 
-func (s githubMergeState) boardState(required bool) *app.GitBoardMergeState {
+func (s githubMergeState) boardState(required bool) *appgithost.GitBoardMergeState {
 	if !required && !s.IsInMergeQueue && s.MergeQueueEntry == nil && s.AutoMergeRequest == nil {
 		return nil
 	}
-	state := &app.GitBoardMergeState{QueueRequired: required, Queued: s.IsInMergeQueue || s.MergeQueueEntry != nil}
+	state := &appgithost.GitBoardMergeState{QueueRequired: required, Queued: s.IsInMergeQueue || s.MergeQueueEntry != nil}
 	if s.MergeQueueEntry != nil {
 		state.QueueEntry = s.MergeQueueEntry.ID
 		state.QueuePosition = s.MergeQueueEntry.Position
@@ -48,17 +49,17 @@ func (s githubMergeState) boardState(required bool) *app.GitBoardMergeState {
 	return state
 }
 
-func (c CLI) changeGitHubBoardMergeState(ctx context.Context, dir string, repo app.HostedRepository, nodeID string, item app.GitBoardItem,
-	permissions app.GitBoardPermissions, merge boardMergeAccess, change app.GitBoardUpdate,
-) (app.GitBoardItem, error) {
+func (c CLI) changeGitHubBoardMergeState(ctx context.Context, dir string, repo appgithost.HostedRepository, nodeID string, item appgithost.GitBoardItem,
+	permissions appgithost.GitBoardPermissions, merge boardMergeAccess, change appgithost.GitBoardUpdate,
+) (appgithost.GitBoardItem, error) {
 	if !merge.matches(item) || (merge.status != "" && merge.status != "OPEN") {
-		return app.GitBoardItem{}, app.ErrGitBoardChanged
+		return appgithost.GitBoardItem{}, appgithost.ErrGitBoardChanged
 	}
 	if nodeID == "" {
-		return app.GitBoardItem{}, fmt.Errorf("%w: GitHub did not include the pull request ID", app.ErrPullRequestUnavailable)
+		return appgithost.GitBoardItem{}, fmt.Errorf("%w: GitHub did not include the pull request ID", app.ErrPullRequestUnavailable)
 	}
 	item.MergeState = merge.state
-	var state app.GitBoardMergeState
+	var state appgithost.GitBoardMergeState
 	if merge.state != nil {
 		state = *merge.state
 	}
@@ -70,7 +71,7 @@ func (c CLI) changeGitHubBoardMergeState(ctx context.Context, dir string, repo a
 			return item, nil
 		}
 		if state.AutoMergeAt != "" {
-			return app.GitBoardItem{}, app.ErrGitBoardChanged
+			return appgithost.GitBoardItem{}, appgithost.ErrGitBoardChanged
 		}
 		query = `mutation BoardEnqueue($input: EnqueuePullRequestInput!) {
 			result: enqueuePullRequest(input: $input) { mergeQueueEntry { id position } }
@@ -80,7 +81,7 @@ func (c CLI) changeGitHubBoardMergeState(ctx context.Context, dir string, repo a
 			return item, nil
 		}
 		if state.QueueEntry == "" || state.QueueEntry != change.QueueEntry {
-			return app.GitBoardItem{}, app.ErrGitBoardChanged
+			return appgithost.GitBoardItem{}, appgithost.ErrGitBoardChanged
 		}
 		query = `mutation BoardDequeue($input: DequeuePullRequestInput!) {
 			result: dequeuePullRequest(input: $input) { mergeQueueEntry { id } }
@@ -88,10 +89,10 @@ func (c CLI) changeGitHubBoardMergeState(ctx context.Context, dir string, repo a
 		input = map[string]string{"id": nodeID}
 	case "auto-merge":
 		if state.Queued || state.AutoMergeAt != "" {
-			return app.GitBoardItem{}, app.ErrGitBoardChanged
+			return appgithost.GitBoardItem{}, appgithost.ErrGitBoardChanged
 		}
 		if !permissions.AutoMerge {
-			return app.GitBoardItem{}, app.ErrGitBoardDenied
+			return appgithost.GitBoardItem{}, appgithost.ErrGitBoardDenied
 		}
 		query = `mutation BoardEnableAutoMerge($input: EnablePullRequestAutoMergeInput!) {
 			result: enablePullRequestAutoMerge(input: $input) {
@@ -103,7 +104,7 @@ func (c CLI) changeGitHubBoardMergeState(ctx context.Context, dir string, repo a
 		}
 	case "cancel-auto-merge":
 		if state.Queued || state.AutoMergeAt != change.AutoMergeAt {
-			return app.GitBoardItem{}, app.ErrGitBoardChanged
+			return appgithost.GitBoardItem{}, appgithost.ErrGitBoardChanged
 		}
 		query = `mutation BoardDisableAutoMerge($input: DisablePullRequestAutoMergeInput!) {
 			result: disablePullRequestAutoMerge(input: $input) {
@@ -112,15 +113,15 @@ func (c CLI) changeGitHubBoardMergeState(ctx context.Context, dir string, repo a
 		}`
 		input = map[string]string{"pullRequestId": nodeID}
 	default:
-		return app.GitBoardItem{}, app.ErrInvalidGitBoard
+		return appgithost.GitBoardItem{}, appgithost.ErrInvalidGitBoard
 	}
 	post := c.postReview(ctx, dir, "gh", repo.Host)
 	status, raw, writeErr := post("graphql", map[string]any{"query": query, "variables": map[string]any{"input": input}})
 	switch status {
 	case http.StatusConflict, http.StatusPreconditionFailed:
-		return app.GitBoardItem{}, app.ErrGitBoardChanged
+		return appgithost.GitBoardItem{}, appgithost.ErrGitBoardChanged
 	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
-		return app.GitBoardItem{}, app.ErrGitBoardDenied
+		return appgithost.GitBoardItem{}, appgithost.ErrGitBoardDenied
 	}
 	candidate := item
 	changed, rejected := githubMergeChangeResult(raw, nodeID, change, &candidate, &state)
@@ -128,9 +129,9 @@ func (c CLI) changeGitHubBoardMergeState(ctx context.Context, dir string, repo a
 		candidate.MergeState = &state
 		return candidate, nil
 	}
-	_, observed := c.boardAccess(ctx, dir, repo, app.GitBoardPullRequests, item.Number)
+	_, observed := c.boardAccess(ctx, dir, repo, appgithost.GitBoardPullRequests, item.Number)
 	if observed.matches(item) {
-		var current app.GitBoardMergeState
+		var current appgithost.GitBoardMergeState
 		if observed.state != nil {
 			current = *observed.state
 		}
@@ -144,12 +145,12 @@ func (c CLI) changeGitHubBoardMergeState(ctx context.Context, dir string, repo a
 		}
 	}
 	if rejected || status == http.StatusBadRequest || status == http.StatusUnprocessableEntity {
-		return app.GitBoardItem{}, fmt.Errorf("%w: GitHub rejected the merge request. Check its merge requirements and refresh the preview", app.ErrGitBoardMergeBlocked)
+		return appgithost.GitBoardItem{}, fmt.Errorf("%w: GitHub rejected the merge request. Check its merge requirements and refresh the preview", appgithost.ErrGitBoardMergeBlocked)
 	}
-	return app.GitBoardItem{}, fmt.Errorf("%w: GitHub could not confirm the change. Refresh the preview before retrying", app.ErrPullRequestUnavailable)
+	return appgithost.GitBoardItem{}, fmt.Errorf("%w: GitHub could not confirm the change. Refresh the preview before retrying", app.ErrPullRequestUnavailable)
 }
 
-func githubMergeChangeResult(raw, nodeID string, change app.GitBoardUpdate, item *app.GitBoardItem, state *app.GitBoardMergeState) (changed, rejected bool) {
+func githubMergeChangeResult(raw, nodeID string, change appgithost.GitBoardUpdate, item *appgithost.GitBoardItem, state *appgithost.GitBoardMergeState) (changed, rejected bool) {
 	var response struct {
 		Errors []json.RawMessage
 		Data   struct {
@@ -187,7 +188,7 @@ func githubMergeChangeResult(raw, nodeID string, change app.GitBoardUpdate, item
 			if updated := pr.boardState(state.QueueRequired); updated != nil {
 				*state = *updated
 			} else {
-				*state = app.GitBoardMergeState{}
+				*state = appgithost.GitBoardMergeState{}
 			}
 			if pr.State == "MERGED" && change.Action == "auto-merge" {
 				item.State = "merged"
@@ -199,7 +200,7 @@ func githubMergeChangeResult(raw, nodeID string, change app.GitBoardUpdate, item
 	return false, false
 }
 
-func mergeChangeObserved(action string, state app.GitBoardMergeState) bool {
+func mergeChangeObserved(action string, state appgithost.GitBoardMergeState) bool {
 	switch action {
 	case "merge":
 		return state.Queued

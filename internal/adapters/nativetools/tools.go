@@ -19,7 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/igorzygin/go-chamber/internal/adapters/office"
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 	"golang.org/x/sys/unix"
 )
@@ -34,7 +34,7 @@ type Tools struct {
 	// it, write cannot.
 	OutputDir          string
 	DisableReadImage   bool
-	Jobs               app.NativeJobStarter
+	Jobs               nativecore.NativeJobStarter
 	SessionID          domain.SessionID
 	UsePersistentShell func(context.Context) (bool, error)
 	shellMu            sync.Mutex
@@ -310,7 +310,7 @@ func (t *Tools) executeShell(ctx context.Context, call domain.ModelToolCall, rea
 }
 
 type jobSinkWriter struct {
-	sink *app.JobSink
+	sink *nativecore.JobSink
 	out  *shellOutput
 }
 
@@ -343,11 +343,11 @@ func (t *Tools) startBackgroundShell(ctx context.Context, command string, second
 		}
 		label = label[:cut] + "…"
 	}
-	job, err := t.Jobs.StartJob(ctx, app.JobSpec{
+	job, err := t.Jobs.StartJob(ctx, nativecore.JobSpec{
 		Owner: t.SessionID,
 		Kind:  "bash",
 		Label: label,
-		Run: func(jobCtx context.Context, sink *app.JobSink) app.JobOutcome {
+		Run: func(jobCtx context.Context, sink *nativecore.JobSink) nativecore.JobOutcome {
 			runCtx, cancel := context.WithTimeout(jobCtx, time.Duration(seconds)*time.Second)
 			defer cancel()
 			cmd := exec.CommandContext(runCtx, "/bin/bash", "-c", command)
@@ -376,21 +376,21 @@ func (t *Tools) startBackgroundShell(ctx context.Context, command string, second
 				sink.SetOutputPath(out.path)
 			}
 			if jobCtx.Err() != nil {
-				return app.JobOutcome{Status: domain.JobKilled, Detail: "cancelled"}
+				return nativecore.JobOutcome{Status: domain.JobKilled, Detail: "cancelled"}
 			}
 			if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
-				return app.JobOutcome{Status: domain.JobFailed, Detail: fmt.Sprintf("timeout after %ds", seconds)}
+				return nativecore.JobOutcome{Status: domain.JobFailed, Detail: fmt.Sprintf("timeout after %ds", seconds)}
 			}
 			var exitErr interface{ ExitCode() int }
 			if errors.As(runErr, &exitErr) {
 				code := exitErr.ExitCode()
-				return app.JobOutcome{Status: domain.JobFailed, Detail: fmt.Sprintf("exit status %d", code), ExitCode: &code}
+				return nativecore.JobOutcome{Status: domain.JobFailed, Detail: fmt.Sprintf("exit status %d", code), ExitCode: &code}
 			}
 			if runErr != nil {
-				return app.JobOutcome{Status: domain.JobFailed, Detail: runErr.Error()}
+				return nativecore.JobOutcome{Status: domain.JobFailed, Detail: runErr.Error()}
 			}
 			code := 0
-			return app.JobOutcome{Status: domain.JobCompleted, ExitCode: &code}
+			return nativecore.JobOutcome{Status: domain.JobCompleted, ExitCode: &code}
 		},
 	})
 	if err != nil {

@@ -10,7 +10,7 @@ import (
 	"testing/fstest"
 
 	"github.com/igorzygin/go-chamber/internal/adapters/fsys"
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -21,7 +21,7 @@ func TestNativePermissionHTTPKeepsRuleChangesInTheSelectedProject(t *testing.T) 
 	const exact = `{"scope":"project","tool":"bash","resource":"git status","effect":"allow","literal":true}`
 	requestJSONForTest(t, handler, http.MethodPost, path+"?session=project", broad, http.StatusBadRequest, nil)
 	requestJSONForTest(t, handler, http.MethodPost, path, exact, http.StatusBadRequest, nil)
-	var list app.NativePermissionRuleList
+	var list nativecore.NativePermissionRuleList
 	requestJSONForTest(t, handler, http.MethodPost, path+"?session=project", exact, http.StatusOK, &list)
 	if len(list.Rules) != 1 || list.Rules[0].Scope != "project" || !list.Rules[0].Literal {
 		t.Fatalf("unexpected project rule list %+v", list)
@@ -58,11 +58,11 @@ func TestNativePermissionHTTPRequiresApprovalOfTheCurrentRepositoryFile(t *testi
 		}
 	}
 	writeRules("original.txt")
-	var preview app.NativePermissionFile
+	var preview nativecore.NativePermissionFile
 	requestJSONForTest(t, handler, http.MethodGet, path, "", http.StatusOK, &preview)
 	writeRules("updated.txt")
 	requestJSONForTest(t, handler, http.MethodPut, path, fmt.Sprintf(`{"version":%q}`, preview.Version), http.StatusConflict, nil)
-	var list app.NativePermissionRuleList
+	var list nativecore.NativePermissionRuleList
 	requestJSONForTest(t, handler, http.MethodGet, "/api/native/permissions?session=project", "", http.StatusOK, &list)
 	if list.AppliedFile != nil {
 		t.Fatalf("stale approval applied repository rules: %+v", list.AppliedFile)
@@ -73,7 +73,7 @@ func TestNativePermissionHTTPRequiresApprovalOfTheCurrentRepositoryFile(t *testi
 		len(list.AppliedFile.Rules) != 1 || list.AppliedFile.Rules[0].Resource != "updated.txt" {
 		t.Fatalf("approved rules were not applied: %+v", list.AppliedFile)
 	}
-	var cleared app.NativePermissionRuleList
+	var cleared nativecore.NativePermissionRuleList
 	requestJSONForTest(t, handler, http.MethodDelete, path, "", http.StatusOK, &cleared)
 	if cleared.AppliedFile != nil {
 		t.Fatalf("repository rules remain after removal: %+v", cleared.AppliedFile)
@@ -94,7 +94,7 @@ func nativePermissionTestServer(t *testing.T) (http.Handler, string) {
 		}
 	}
 	rootFor := func(_ context.Context, dir string) (string, error) { return dir, nil }
-	service := app.NewNativePermissionRules(store.NativePermissionRules(), store.Sessions(), rootFor, filepath.EvalSymlinks).
+	service := nativecore.NewNativePermissionRules(store.NativePermissionRules(), store.Sessions(), rootFor, filepath.EvalSymlinks).
 		WithProjectFile(fsys.ReadNativePermissionFile, rootFor)
 	return NewServer(Config{Token: testToken, Static: fstest.MapFS{}, NativePermissionRules: service}), root
 }

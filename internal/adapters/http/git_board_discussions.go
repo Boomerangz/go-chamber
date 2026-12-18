@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/githost"
 )
 
 func (s *server) gitBoardDiscussionRoutes() {
@@ -19,8 +19,8 @@ func (s *server) gitBoardDiscussionRoutes() {
 
 type boardItemRequest struct {
 	cwd        string
-	repository app.HostedRepository
-	kind       app.GitBoardKind
+	repository githost.HostedRepository
+	kind       githost.GitBoardKind
 	number     int64
 }
 
@@ -30,7 +30,7 @@ func boardItemFrom(r *http.Request) boardItemRequest {
 	if err != nil {
 		number = 0
 	}
-	return boardItemRequest{cwd: q.Get("cwd"), repository: gitBoardRepository(q), kind: app.GitBoardKind(q.Get("kind")), number: number}
+	return boardItemRequest{cwd: q.Get("cwd"), repository: gitBoardRepository(q), kind: githost.GitBoardKind(q.Get("kind")), number: number}
 }
 
 func (s *server) gitBoardActivity(w http.ResponseWriter, r *http.Request) {
@@ -39,7 +39,7 @@ func (s *server) gitBoardActivity(w http.ResponseWriter, r *http.Request) {
 	if value := r.URL.Query().Get("page"); value != "" {
 		parsed, err := strconv.Atoi(value)
 		if err != nil {
-			s.writeGitBoard(w, nil, app.ErrInvalidGitBoard)
+			s.writeGitBoard(w, nil, githost.ErrInvalidGitBoard)
 			return
 		}
 		page = parsed
@@ -49,13 +49,13 @@ func (s *server) gitBoardActivity(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) gitBoardPublishDiscussion(w http.ResponseWriter, r *http.Request) {
-	var input app.GitBoardDiscussionInput
+	var input githost.GitBoardDiscussionInput
 	if !decode(w, r, &input) {
 		return
 	}
 	item := boardItemFrom(r)
 	receipt, err := s.cfg.GitBoard.PublishDiscussion(r.Context(), item.cwd, item.repository, item.kind, item.number, input)
-	if errors.Is(err, app.ErrPullRequestPublicationConflict) {
+	if errors.Is(err, githost.ErrPullRequestPublicationConflict) {
 		s.writePullRequestReceipt(w, receipt, err)
 		return
 	}
@@ -69,18 +69,18 @@ func (s *server) gitBoardDiscussionStatus(w http.ResponseWriter, r *http.Request
 }
 
 func (s *server) gitBoardChangeComment(w http.ResponseWriter, r *http.Request) {
-	var change app.PullRequestCommentChange
+	var change githost.PullRequestCommentChange
 	if !decode(w, r, &change) {
 		return
 	}
 	if (r.Method == http.MethodPatch) != (change.Body != nil) {
-		s.writeGitBoard(w, nil, app.ErrInvalidGitBoard)
+		s.writeGitBoard(w, nil, githost.ErrInvalidGitBoard)
 		return
 	}
 	item := boardItemFrom(r)
 	change.ID = r.PathValue("comment")
 	updated, err := s.cfg.GitBoard.ChangeComment(r.Context(), item.cwd, item.repository, item.kind, item.number, change)
-	if errors.Is(err, app.ErrPullRequestCommentForbidden) {
+	if errors.Is(err, githost.ErrPullRequestCommentForbidden) {
 		writeJSON(w, http.StatusForbidden, errorBody{Error: "You can only change your own comments on this item."})
 		return
 	}

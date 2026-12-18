@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/igorzygin/go-chamber/internal/adapters/fsys"
-	"github.com/igorzygin/go-chamber/internal/app"
+	appknowledge "github.com/igorzygin/go-chamber/internal/app/knowledge"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -29,8 +29,8 @@ func TestProjectKnowledgePinsAreScopedAndSurviveRestart(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	service := func(db *Store) *app.ProjectKnowledge {
-		return app.NewProjectKnowledge(db.ProjectKnowledge(), func(_ context.Context, folder string) (string, error) {
+	service := func(db *Store) *appknowledge.ProjectKnowledge {
+		return appknowledge.NewProjectKnowledge(db.ProjectKnowledge(), func(_ context.Context, folder string) (string, error) {
 			if folder == worktree {
 				return root, nil
 			}
@@ -46,7 +46,7 @@ func TestProjectKnowledgePinsAreScopedAndSurviveRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := knowledge.SetPin(ctx, scope, "foreign", plan.ID, true); !errors.Is(err, app.ErrProjectPinSession) {
+	if err := knowledge.SetPin(ctx, scope, "foreign", plan.ID, true); !errors.Is(err, appknowledge.ErrProjectPinSession) {
 		t.Fatalf("cross-project pin = %v", err)
 	}
 	todo, err := knowledge.Save(ctx, scope, domain.ProjectEntry{Kind: "todo", Title: "Verify"}, false)

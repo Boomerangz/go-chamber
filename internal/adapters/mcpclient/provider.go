@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/extensions"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -18,7 +19,7 @@ type Provider struct {
 
 func (Provider) Name() string { return "mcp" }
 
-func (p Provider) Build(_ context.Context, build app.ToolBuild) (app.ToolBinding, error) {
+func (p Provider) Build(_ context.Context, build extensions.ToolBuild) (extensions.ToolBinding, error) {
 	if !build.Selected.GroupAllowed("mcp") {
 		return emptyBinding{}, nil
 	}
@@ -35,7 +36,7 @@ func (p Provider) Build(_ context.Context, build app.ToolBuild) (app.ToolBinding
 
 type emptyBinding struct{}
 
-func (emptyBinding) Tools() []app.Tool { return nil }
+func (emptyBinding) Tools() []extensions.Tool { return nil }
 
 type providerBaseTools struct{}
 
@@ -47,11 +48,11 @@ func (providerBaseTools) Execute(context.Context, domain.ModelToolCall) (string,
 
 type dynamicBinding struct{ dynamic *Dynamic }
 
-func (b *dynamicBinding) Tools() []app.Tool {
+func (b *dynamicBinding) Tools() []extensions.Tool {
 	definitions := b.dynamic.Definitions()
-	out := make([]app.Tool, 0, len(definitions))
+	out := make([]extensions.Tool, 0, len(definitions))
 	for _, spec := range definitions {
-		out = append(out, app.Tool{
+		out = append(out, extensions.Tool{
 			Spec:          spec,
 			Group:         "mcp",
 			NeedsApproval: func(domain.ModelToolCall) bool { return true },

@@ -5,12 +5,12 @@ import (
 	"database/sql"
 	"errors"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 )
 
 type nativeRuntimeSettingsRepo struct{ db, read *sql.DB }
 
-func (s *Store) NativeRuntimeSettings() app.NativeRuntimeSettingsRepo {
+func (s *Store) NativeRuntimeSettings() nativecore.NativeRuntimeSettingsRepo {
 	return nativeRuntimeSettingsRepo{s.db, s.read}
 }
 

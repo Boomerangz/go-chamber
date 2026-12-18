@@ -11,15 +11,15 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/terminal"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
 type terminalV2Service interface {
-	AttachClient(domain.TerminalID, string) (*app.TerminalClientAttachment, error)
-	WriteInput(domain.TerminalID, string, uint64, uint64, []byte) (app.TerminalClientState, error)
+	AttachClient(domain.TerminalID, string) (*terminal.TerminalClientAttachment, error)
+	WriteInput(domain.TerminalID, string, uint64, uint64, []byte) (terminal.TerminalClientState, error)
 	ResizeClient(domain.TerminalID, string, uint64, uint16, uint16) error
-	TakeControl(domain.TerminalID, string) (app.TerminalClientState, error)
+	TakeControl(domain.TerminalID, string) (terminal.TerminalClientState, error)
 }
 
 type terminalV2Control struct {
@@ -28,7 +28,7 @@ type terminalV2Control struct {
 	CommandID     uint64 `json:"commandId,omitempty"`
 	Prompt        bool   `json:"prompt,omitempty"`
 	Type          string `json:"type"`
-	app.TerminalClientState
+	terminal.TerminalClientState
 	Run      string `json:"run,omitempty"`
 	Position uint64 `json:"position,omitempty"`
 	Bytes    uint64 `json:"bytes,omitempty"`
@@ -53,7 +53,7 @@ type v2Link struct {
 	service     terminalV2Service
 	id          domain.TerminalID
 	client      string
-	att         *app.TerminalClientAttachment
+	att         *terminal.TerminalClientAttachment
 	ctx         context.Context
 	cancel      context.CancelFunc
 	control     func(terminalV2Control) error
@@ -185,7 +185,7 @@ func (l *v2Link) send(kind byte, position uint64, data []byte, discardable bool)
 	return nil
 }
 
-func (l *v2Link) snapshot(s app.TerminalScreenSnapshot) error {
+func (l *v2Link) snapshot(s terminal.TerminalScreenSnapshot) error {
 	if err := l.control(terminalV2Control{Type: "snapshot", Position: s.Position, Cols: s.Cols, Rows: s.Rows, Bytes: uint64(len(s.Data)), PromptID: s.PromptID, CommandID: s.CommandID, Prompt: s.Prompt}); err != nil {
 		return err
 	}
@@ -243,7 +243,7 @@ func (l *v2Link) run() {
 				return
 			}
 			if out.Resync {
-				if l.snapshot(app.TerminalScreenSnapshot{Data: out.Data, Position: out.Position, Cols: out.Cols, Rows: out.Rows, PromptID: out.PromptID, CommandID: out.CommandID, Prompt: out.Prompt}) != nil {
+				if l.snapshot(terminal.TerminalScreenSnapshot{Data: out.Data, Position: out.Position, Cols: out.Cols, Rows: out.Rows, PromptID: out.PromptID, CommandID: out.CommandID, Prompt: out.Prompt}) != nil {
 					return
 				}
 			} else if l.send(1, out.Position, out.Data, true) != nil {

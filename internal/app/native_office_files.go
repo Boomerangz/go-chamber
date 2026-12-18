@@ -18,6 +18,9 @@ var officeAttachmentMarker = regexp.MustCompile(`@office\(([a-f0-9]{32}` + offic
 func OfficeExtension(name string) string     { return officeExtension.FindString(strings.ToLower(name)) }
 func ValidOfficeAttachmentID(id string) bool { return officeAttachmentID.MatchString(id) }
 
+// OfficeAttachmentIDs extracts unique office attachment IDs from a user message text.
+func OfficeAttachmentIDs(text string) []string { return officeAttachmentIDs(text) }
+
 func officeAttachmentIDs(text string) []string {
 	markers := officePromptMarkers(text)
 	ids := make([]string, 0, len(markers))
@@ -26,6 +29,9 @@ func officeAttachmentIDs(text string) []string {
 	}
 	return ids
 }
+
+// OfficeIDsInUserItems returns deduplicated office attachment IDs referenced by user messages.
+func OfficeIDsInUserItems(items []domain.Item) []string { return officeIDsInUserItems(items) }
 
 func officeIDsInUserItems(items []domain.Item) []string {
 	var ids []string
@@ -57,12 +63,28 @@ func officePromptMarkers(text string) []string {
 	return markers
 }
 
-func (r *NativeRuntime) officeFileReference(marker string) string {
+// formatOfficeFileReference expands an @office(...) marker into a model-readable file reference.
+func formatOfficeFileReference(officeDir, marker string) string {
 	fields := officeAttachmentMarker.FindStringSubmatch(marker)
 	name := localTextFilename(fields[2])
-	if r.cfg.OfficeDir == "" {
+	if officeDir == "" {
 		return "[Office document unavailable: " + name + "]"
 	}
-	p := filepath.Join(r.cfg.OfficeDir, fields[1])
+	p := filepath.Join(officeDir, fields[1])
 	return fmt.Sprintf("[Office document: %s. Use read on %q.]", name, p)
+}
+
+// HasOfficeAttachmentMarker reports whether text contains an inline @office(...) marker.
+func HasOfficeAttachmentMarker(text string) bool { return officeAttachmentMarker.MatchString(text) }
+
+// OfficePromptMarkers returns deduplicated @office(...) markers in text.
+func OfficePromptMarkers(text string) []string { return officePromptMarkers(text) }
+
+// ParseOfficeAttachmentMarker extracts attachment id and decoded filename from an @office(...) marker.
+func ParseOfficeAttachmentMarker(marker string) (id, name string, ok bool) {
+	fields := officeAttachmentMarker.FindStringSubmatch(marker)
+	if len(fields) < 3 {
+		return "", "", false
+	}
+	return fields[1], localTextFilename(fields[2]), true
 }

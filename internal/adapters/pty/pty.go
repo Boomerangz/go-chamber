@@ -1,4 +1,4 @@
-// Package pty implements app.PTYFactory with login shells in
+// Package pty implements terminal.PTYFactory with login shells in
 // pseudo-terminals (creack/pty).
 package pty
 
@@ -13,7 +13,7 @@ import (
 	"github.com/creack/pty"
 	"golang.org/x/sys/unix"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/terminal"
 )
 
 type Factory struct {
@@ -22,7 +22,7 @@ type Factory struct {
 	KillAfter time.Duration
 }
 
-func (fa Factory) Start(spec app.PTYSpec) (app.PTY, error) {
+func (fa Factory) Start(spec terminal.PTYSpec) (terminal.PTY, error) {
 	args, env, cleanup, err := shellHooks(spec)
 	if err != nil {
 		return nil, err

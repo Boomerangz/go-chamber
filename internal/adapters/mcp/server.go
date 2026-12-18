@@ -18,6 +18,7 @@ import (
 
 	"github.com/igorzygin/go-chamber/internal/adapters/hub"
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/sessionio"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -48,7 +49,7 @@ type Config struct {
 	// Worktrees enables sessions in new worktrees and diffs when non-nil.
 	Worktrees Worktrees
 	// Search enables search_sessions and search_session tools when non-nil.
-	Search app.SessionSearch
+	Search sessionio.SessionSearch
 	// Commands is exposed only when AllowCommands is true. It executes on the server host.
 	Commands      app.CommandRunner
 	AllowCommands bool

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/extensions"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -28,7 +28,7 @@ var (
 
 type emptyBinding struct{}
 
-func (emptyBinding) Tools() []app.Tool { return nil }
+func (emptyBinding) Tools() []extensions.Tool { return nil }
 
 type noBaseTools struct{}
 
@@ -45,7 +45,7 @@ type TasksProvider struct {
 
 func (TasksProvider) Name() string { return "agents" }
 
-func (p TasksProvider) Build(_ context.Context, build app.ToolBuild) (app.ToolBinding, error) {
+func (p TasksProvider) Build(_ context.Context, build extensions.ToolBuild) (extensions.ToolBinding, error) {
 	meta := build.Conversation
 	parent := domain.Conversation{
 		ID: meta.ID, Parent: meta.Parent, Depth: meta.Depth, Background: meta.Background,
@@ -55,7 +55,7 @@ func (p TasksProvider) Build(_ context.Context, build app.ToolBuild) (app.ToolBi
 		base: noBaseTools{}, factory: p.Factory, parent: parent,
 		session: build.Request.SessionID, emit: build.Emit,
 	}
-	return app.LegacyBinding(tasks, agentToolGroups, nil), nil
+	return extensions.LegacyBinding(tasks, agentToolGroups, nil), nil
 }
 
 // KnowledgeProvider supplies project_knowledge (knowledge group) when a
@@ -66,7 +66,7 @@ type KnowledgeProvider struct {
 
 func (KnowledgeProvider) Name() string { return "knowledge" }
 
-func (p KnowledgeProvider) Build(_ context.Context, build app.ToolBuild) (app.ToolBinding, error) {
+func (p KnowledgeProvider) Build(_ context.Context, build extensions.ToolBuild) (extensions.ToolBinding, error) {
 	if p.Factory == nil || p.Factory.ProjectKnowledge == nil || build.Request.ChatWorkspace != "" {
 		return emptyBinding{}, nil
 	}
@@ -78,7 +78,7 @@ func (p KnowledgeProvider) Build(_ context.Context, build app.ToolBuild) (app.To
 		NativeTools: noBaseTools{}, knowledge: p.Factory.ProjectKnowledge,
 		folder: folder, session: build.Request.SessionID,
 	}
-	return app.LegacyBinding(tools, knowledgeToolGroups, nil), nil
+	return extensions.LegacyBinding(tools, knowledgeToolGroups, nil), nil
 }
 
 // SessionsProvider supplies cross-session search, read, and messaging tools.
@@ -88,7 +88,7 @@ type SessionsProvider struct {
 
 func (SessionsProvider) Name() string { return "sessions" }
 
-func (p SessionsProvider) Build(_ context.Context, build app.ToolBuild) (app.ToolBinding, error) {
+func (p SessionsProvider) Build(_ context.Context, build extensions.ToolBuild) (extensions.ToolBinding, error) {
 	if p.Factory == nil || (p.Factory.SessionSearch == nil && (p.Factory.SessionPages == nil || p.Factory.SessionLastSeq == nil) && p.Factory.SessionMessages == nil) {
 		return emptyBinding{}, nil
 	}
@@ -101,7 +101,7 @@ func (p SessionsProvider) Build(_ context.Context, build app.ToolBuild) (app.Too
 		lastSeq:  p.Factory.SessionLastSeq,
 		messages: p.Factory.SessionMessages,
 	}
-	return app.LegacyBinding(tools, sessionToolGroups, nil), nil
+	return extensions.LegacyBinding(tools, sessionToolGroups, nil), nil
 }
 
 // OfficeProvider supplies LibreOffice document conversion/recalculation tools.
@@ -111,7 +111,7 @@ type OfficeProvider struct {
 
 func (OfficeProvider) Name() string { return "office" }
 
-func (p OfficeProvider) Build(_ context.Context, build app.ToolBuild) (app.ToolBinding, error) {
+func (p OfficeProvider) Build(_ context.Context, build extensions.ToolBuild) (extensions.ToolBinding, error) {
 	if p.Factory == nil || p.Factory.OfficeDocuments == nil || !p.Factory.OfficeDocuments.Available() {
 		return emptyBinding{}, nil
 	}
@@ -125,13 +125,13 @@ func (p OfficeProvider) Build(_ context.Context, build app.ToolBuild) (app.ToolB
 		roots:   roots,
 		office:  p.Factory.OfficeDocuments,
 	}
-	return app.LegacyBinding(tools, officeToolGroups, nil), nil
+	return extensions.LegacyBinding(tools, officeToolGroups, nil), nil
 }
 
 // RegisterProviders registers knowledge, agents, sessions, and office providers
 // so tool order matches the legacy wrapping order and preserves registry
 // capabilities (image results, timeouts, preset filtering).
-func (f *Factory) RegisterProviders(registry *app.ToolRegistry) error {
+func (f *Factory) RegisterProviders(registry *extensions.ToolRegistry) error {
 	if registry == nil {
 		return errors.New("tool registry is nil")
 	}

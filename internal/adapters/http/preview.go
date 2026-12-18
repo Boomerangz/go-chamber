@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/sessionio"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -27,7 +28,7 @@ func (s *server) listWorkspaceFiles(w http.ResponseWriter, r *http.Request) {
 	hidden := q.Get("hidden") == "1" || q.Get("hidden") == "true"
 	limit, _ := strconv.Atoi(q.Get("limit"))
 
-	list, err := s.cfg.Workspace.List(r.Context(), id, rel, app.WorkspaceListOptions{
+	list, err := s.cfg.Workspace.List(r.Context(), id, rel, sessionio.WorkspaceListOptions{
 		Hidden: hidden,
 		Limit:  limit,
 	})
@@ -61,11 +62,11 @@ func (s *server) previewWorkspaceFile(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusUnsupportedMediaType, map[string]string{"error": "text fallback is only supported for OOXML/ODF office files"})
 			return
 		}
-		if size > app.MaxOfficeInputBytes {
+		if size > sessionio.MaxOfficeInputBytes {
 			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "office document exceeds 10 MiB limit"})
 			return
 		}
-		data, rerr := io.ReadAll(io.LimitReader(rc, app.MaxOfficeInputBytes+1))
+		data, rerr := io.ReadAll(io.LimitReader(rc, sessionio.MaxOfficeInputBytes+1))
 		if rerr != nil {
 			s.fail(w, rerr)
 			return
@@ -84,7 +85,7 @@ func (s *server) previewWorkspaceFile(w http.ResponseWriter, r *http.Request) {
 
 	switch kind {
 	case "html":
-		if size > app.MaxHTMLPreviewBytes {
+		if size > sessionio.MaxHTMLPreviewBytes {
 			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "HTML file exceeds 2 MiB preview limit"})
 			return
 		}
@@ -93,9 +94,9 @@ func (s *server) previewWorkspaceFile(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
-		_, _ = io.Copy(w, io.LimitReader(rc, app.MaxHTMLPreviewBytes))
+		_, _ = io.Copy(w, io.LimitReader(rc, sessionio.MaxHTMLPreviewBytes))
 	case "pdf":
-		if size > app.MaxPDFPreviewBytes {
+		if size > sessionio.MaxPDFPreviewBytes {
 			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "PDF file exceeds 25 MiB preview limit"})
 			return
 		}
@@ -103,7 +104,7 @@ func (s *server) previewWorkspaceFile(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Disposition", "inline")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
-		_, _ = io.Copy(w, io.LimitReader(rc, app.MaxPDFPreviewBytes))
+		_, _ = io.Copy(w, io.LimitReader(rc, sessionio.MaxPDFPreviewBytes))
 	case "office":
 		if s.cfg.Office == nil || !s.cfg.Office.Available() {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{
@@ -112,11 +113,11 @@ func (s *server) previewWorkspaceFile(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
-		if size > app.MaxOfficeInputBytes {
+		if size > sessionio.MaxOfficeInputBytes {
 			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "office document exceeds 10 MiB limit"})
 			return
 		}
-		data, rerr := io.ReadAll(io.LimitReader(rc, app.MaxOfficeInputBytes+1))
+		data, rerr := io.ReadAll(io.LimitReader(rc, sessionio.MaxOfficeInputBytes+1))
 		if rerr != nil {
 			s.fail(w, rerr)
 			return
@@ -138,11 +139,11 @@ func (s *server) previewWorkspaceFile(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) failOffice(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, app.ErrOfficeUnavailable):
+	case errors.Is(err, sessionio.ErrOfficeUnavailable):
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"code": "office_unavailable", "error": err.Error()})
-	case errors.Is(err, app.ErrOfficeTooLarge):
+	case errors.Is(err, sessionio.ErrOfficeTooLarge):
 		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"code": "office_too_large", "error": err.Error()})
-	case errors.Is(err, app.ErrOfficeUnsupported):
+	case errors.Is(err, sessionio.ErrOfficeUnsupported):
 		writeJSON(w, http.StatusUnsupportedMediaType, map[string]string{"code": "office_unsupported", "error": err.Error()})
 	default:
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"code": "office_failed", "error": err.Error()})
@@ -151,16 +152,16 @@ func (s *server) failOffice(w http.ResponseWriter, err error) {
 
 func (s *server) failWorkspace(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, app.ErrWorkspaceOutside):
+	case errors.Is(err, sessionio.ErrWorkspaceOutside):
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})
-	case errors.Is(err, app.ErrWorkspaceNotFound),
+	case errors.Is(err, sessionio.ErrWorkspaceNotFound),
 		errors.Is(err, app.ErrSessionNotFound),
 		errors.Is(err, domain.ErrFolderGone):
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
-	case errors.Is(err, app.ErrWorkspaceNotDir),
-		errors.Is(err, app.ErrWorkspaceNotRegular):
+	case errors.Is(err, sessionio.ErrWorkspaceNotDir),
+		errors.Is(err, sessionio.ErrWorkspaceNotRegular):
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
-	case errors.Is(err, app.ErrWorkspaceTooLarge):
+	case errors.Is(err, sessionio.ErrWorkspaceTooLarge):
 		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": err.Error()})
 	default:
 		s.fail(w, err)

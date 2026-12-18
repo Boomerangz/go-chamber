@@ -32,15 +32,20 @@ type workspaceAttachment struct {
 	Error string  `json:"error,omitempty"`
 }
 
-func (r *NativeRuntime) messageWithAttachments(ctx context.Context, text string, images []Image) string {
+// HasLocalTextMarker reports whether text contains an inline @text(...) snapshot marker.
+func HasLocalTextMarker(text string) bool { return localTextMarker.MatchString(text) }
+
+// ExpandMessageAttachments replaces image/office/text/workspace markers in text.
+func ExpandMessageAttachments(ctx context.Context, officeDir string, loadWorkspaceFile func(context.Context, string, int) (string, error), text string, images []Image) string {
 	if strings.HasPrefix(strings.TrimSpace(text), "/") {
 		return nativeLocalFileNames(nativeImageReferences(text, images))
 	}
-	prompt, context := r.splitMessageAttachments(ctx, text, images)
+	prompt, context := SplitExpandedMessageAttachments(ctx, officeDir, loadWorkspaceFile, text, images)
 	return prompt + context
 }
 
-func (r *NativeRuntime) splitMessageAttachments(ctx context.Context, text string, images []Image) (string, string) {
+// SplitExpandedMessageAttachments splits displayed prompt text and trailing attachment context.
+func SplitExpandedMessageAttachments(ctx context.Context, officeDir string, loadWorkspaceFile func(context.Context, string, int) (string, error), text string, images []Image) (string, string) {
 	if !strings.Contains(text, "@") {
 		return text, ""
 	}
@@ -80,7 +85,7 @@ func (r *NativeRuntime) splitMessageAttachments(ctx context.Context, text string
 		case strings.HasPrefix(marker, "@image("):
 			displayed.WriteString(nativeImageReferences(marker, images))
 		case strings.HasPrefix(marker, "@office("):
-			displayed.WriteString(r.officeFileReference(marker))
+			displayed.WriteString(formatOfficeFileReference(officeDir, marker))
 		case strings.HasPrefix(marker, "@text("):
 			parts := localTextMarker.FindStringSubmatch(marker)
 			name := localTextFilename(parts[2])
@@ -90,13 +95,13 @@ func (r *NativeRuntime) splitMessageAttachments(ctx context.Context, text string
 			})
 		default:
 			displayed.WriteString(marker)
-			if r.cfg.LoadWorkspaceFile == nil || (start > 0 && !strings.ContainsRune(" \t\r\n([{", rune(prompt[start-1]))) {
+			if loadWorkspaceFile == nil || (start > 0 && !strings.ContainsRune(" \t\r\n([{", rune(prompt[start-1]))) {
 				continue
 			}
 			var path string
 			if json.Unmarshal([]byte(marker[1:]), &path) == nil && path != "" && OfficeExtension(path) == "" {
 				add("workspace:"+path, path, func(limit int) (string, error) {
-					return r.cfg.LoadWorkspaceFile(ctx, path, limit)
+					return loadWorkspaceFile(ctx, path, limit)
 				})
 			}
 		}
@@ -112,12 +117,15 @@ func (r *NativeRuntime) splitMessageAttachments(ctx context.Context, text string
 	return displayed.String(), gitContext
 }
 
-func splitAttachmentPrompt(text string) (string, string) {
+// SplitAttachmentPrompt separates a user prompt from a trailing git-reference metadata block.
+func SplitAttachmentPrompt(text string) (string, string) {
 	if at := strings.LastIndex(text, gitReferenceContext); at >= 0 && json.Valid([]byte(text[at+len(gitReferenceContext):])) {
 		return text[:at], text[at:]
 	}
 	return text, ""
 }
+
+func splitAttachmentPrompt(text string) (string, string) { return SplitAttachmentPrompt(text) }
 
 func localTextFilename(encoded string) string {
 	name, err := decodeLocalText(encoded, maxLocalFilenameBytes)
@@ -141,7 +149,8 @@ func decodeLocalText(encoded string, limit int) (string, error) {
 	return string(data), nil
 }
 
-func nativeLocalFileNames(text string) string {
+// NativeLocalFileNames replaces inline local-file and office-attachment markers with readable labels.
+func NativeLocalFileNames(text string) string {
 	text = localTextMarker.ReplaceAllStringFunc(text, func(marker string) string {
 		return "[File: " + localTextFilename(localTextMarker.FindStringSubmatch(marker)[2]) + "]"
 	})
@@ -149,3 +158,5 @@ func nativeLocalFileNames(text string) string {
 		return "[Office document: " + localTextFilename(officeAttachmentMarker.FindStringSubmatch(marker)[2]) + "]"
 	})
 }
+
+func nativeLocalFileNames(text string) string { return NativeLocalFileNames(text) }

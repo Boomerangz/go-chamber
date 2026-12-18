@@ -9,10 +9,11 @@ import (
 	"sync"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 )
 
 type routeTarget struct {
-	server      app.LSPServer
+	server      nativecore.LSPServer
 	fingerprint string
 	languageID  string
 }
@@ -32,7 +33,7 @@ type poolEntry struct {
 // Service manages lazy per-(server, config, workspace) stdio LSP instances for
 // one Native runtime session.
 type Service struct {
-	load func(context.Context) ([]app.LSPServer, error)
+	load func(context.Context) ([]nativecore.LSPServer, error)
 
 	mu        sync.Mutex
 	closed    bool
@@ -41,7 +42,7 @@ type Service struct {
 	pool      map[poolKey]*poolEntry
 }
 
-func NewService(load func(context.Context) ([]app.LSPServer, error)) *Service {
+func NewService(load func(context.Context) ([]nativecore.LSPServer, error)) *Service {
 	return &Service{
 		load:   load,
 		routes: map[string]routeTarget{},
@@ -49,7 +50,7 @@ func NewService(load func(context.Context) ([]app.LSPServer, error)) *Service {
 	}
 }
 
-func serverFingerprint(s app.LSPServer) string {
+func serverFingerprint(s nativecore.LSPServer) string {
 	b, _ := json.Marshal(struct {
 		Command    string            `json:"command"`
 		Args       []string          `json:"args,omitempty"`
@@ -108,7 +109,7 @@ func (s *Service) Prepare(ctx context.Context) ([]string, error) {
 				for _, inst := range toClose {
 					inst.Close()
 				}
-				conflictErr := fmt.Errorf("%w: extension %q claimed by both %q and %q", app.ErrNativeLSP, ext, prev.server.Name, srv.Name)
+				conflictErr := fmt.Errorf("%w: extension %q claimed by both %q and %q", nativecore.ErrNativeLSP, ext, prev.server.Name, srv.Name)
 				if wasAvailable {
 					return []string{"lsp"}, conflictErr
 				}
@@ -219,7 +220,7 @@ func (s *Service) Query(ctx context.Context, q app.LspQuery) (app.LspResult, err
 	return app.LspResult{}, &app.LspError{Code: app.LspErrServerExited, Message: "LSP request failed after retry"}
 }
 
-func (s *Service) getOrStart(ctx context.Context, key poolKey, srv app.LSPServer) (*instance, error) {
+func (s *Service) getOrStart(ctx context.Context, key poolKey, srv nativecore.LSPServer) (*instance, error) {
 	for {
 		s.mu.Lock()
 		if s.closed {

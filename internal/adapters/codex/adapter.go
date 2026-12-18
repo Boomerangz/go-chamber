@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -1043,7 +1044,7 @@ func (r *Runtime) pump() {
 
 // Send starts a new turn on the thread.
 func (r *Runtime) Send(ctx context.Context, turn domain.TurnID, text string) error {
-	if command, ok := app.ParseGoalCommand(text); ok {
+	if command, ok := nativecore.ParseGoalCommand(text); ok {
 		return r.goal(ctx, turn, command)
 	}
 	return r.startTurn(ctx, []map[string]any{{"type": "text", "text": text}})

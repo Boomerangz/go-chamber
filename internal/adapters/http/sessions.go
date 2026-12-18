@@ -8,6 +8,9 @@ import (
 	"strconv"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/extensions"
+	"github.com/igorzygin/go-chamber/internal/app/multirun"
+	"github.com/igorzygin/go-chamber/internal/app/terminal"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -37,63 +40,48 @@ type Sessions interface {
 	Models(ctx context.Context, agent domain.AgentKind) ([]app.ModelInfo, error)
 }
 
-func (s *server) routes() {
+func (s *server) sessionCoreRoutes() {
 	mux := s.mux
-	mux.HandleFunc("GET /api/health", s.health)
-	if s.cfg.Sessions != nil {
-		mux.HandleFunc("GET /api/sessions", s.listSessions)
-		mux.HandleFunc("POST /api/sessions", s.createSession)
-		mux.HandleFunc("POST /api/chats", s.createChat)
-		if chats, ok := s.cfg.Sessions.(chatSettings); ok {
-			mux.HandleFunc("GET /api/settings/chats", s.getChatDefaults(chats))
-			mux.HandleFunc("PUT /api/settings/chats", s.setChatDefaults(chats))
-		}
-		mux.HandleFunc("GET /api/sessions/{id}", s.getSession)
-		mux.HandleFunc("POST /api/sessions/{id}/messages", s.sendMessage)
-		if goals, ok := s.cfg.Sessions.(nativeGoalSessions); ok {
-			mux.HandleFunc("POST /api/sessions/{id}/goal", s.changeNativeGoal(goals))
-		}
-		if tasks, ok := s.cfg.Sessions.(nativeDelegationSessions); ok {
-			mux.HandleFunc("POST /api/sessions/{id}/delegate", s.delegateNative(tasks))
-		}
-		mux.HandleFunc("POST /api/sessions/{id}/steer", s.steer)
-		mux.HandleFunc("POST /api/sessions/{id}/tasks/{taskId}/stop", s.stopTask)
-		mux.HandleFunc("POST /api/sessions/{id}/interrupt", s.interrupt)
-		mux.HandleFunc("POST /api/sessions/{id}/continue", s.continueSession)
-		mux.HandleFunc("POST /api/sessions/{id}/auto-continue", s.setAutoContinue)
-		mux.HandleFunc("POST /api/sessions/{id}/fork", s.fork)
-		mux.HandleFunc("POST /api/sessions/{id}/approval-reviewer", s.setApprovalReviewer)
-		mux.HandleFunc("POST /api/sessions/{id}/model", s.setModel)
-		mux.HandleFunc("POST /api/sessions/{id}/permission-mode", s.setPermissionMode)
-		mux.HandleFunc("GET /api/agents/{agent}/models", s.listModels)
-		mux.HandleFunc("GET /api/sessions/{id}/events", s.sessionEvents)
-		if s.cfg.GitContextSources != nil {
-			mux.HandleFunc("GET /api/sessions/{id}/context-sources", s.sessionGitContextSources)
-		}
-		mux.HandleFunc("POST /api/sessions/{id}/requests/{requestId}", s.respondRequest)
-		mux.HandleFunc("GET /api/requests", s.listRequests)
-		mux.HandleFunc("GET /api/account", s.getAccount)
-		mux.HandleFunc("POST /api/agents/{agent}/login", s.startLogin)
-		mux.HandleFunc("GET /api/quotas", s.listQuotas)
-		mux.HandleFunc("POST /api/quotas/{agent}/refresh", s.refreshQuota)
+	if s.cfg.Sessions == nil {
+		return
 	}
-	if s.cfg.Events != nil {
-		mux.HandleFunc("GET /api/ws", s.websocket)
+	mux.HandleFunc("GET /api/sessions", s.listSessions)
+	mux.HandleFunc("POST /api/sessions", s.createSession)
+	mux.HandleFunc("POST /api/chats", s.createChat)
+	if chats, ok := s.cfg.Sessions.(chatSettings); ok {
+		mux.HandleFunc("GET /api/settings/chats", s.getChatDefaults(chats))
+		mux.HandleFunc("PUT /api/settings/chats", s.setChatDefaults(chats))
 	}
-	if s.cfg.Terminals != nil {
-		mux.HandleFunc("GET /api/terminals", s.listTerminals)
-		mux.HandleFunc("POST /api/terminals", s.openTerminal)
-		mux.HandleFunc("DELETE /api/terminals/{id}", s.closeTerminal)
-		mux.HandleFunc("GET /api/terminals/{id}/pty", s.terminalPTY)
+	mux.HandleFunc("GET /api/sessions/{id}", s.getSession)
+	mux.HandleFunc("POST /api/sessions/{id}/messages", s.sendMessage)
+	mux.HandleFunc("POST /api/sessions/{id}/steer", s.steer)
+	mux.HandleFunc("POST /api/sessions/{id}/tasks/{taskId}/stop", s.stopTask)
+	mux.HandleFunc("POST /api/sessions/{id}/interrupt", s.interrupt)
+	mux.HandleFunc("POST /api/sessions/{id}/continue", s.continueSession)
+	mux.HandleFunc("POST /api/sessions/{id}/auto-continue", s.setAutoContinue)
+	mux.HandleFunc("POST /api/sessions/{id}/fork", s.fork)
+	mux.HandleFunc("POST /api/sessions/{id}/approval-reviewer", s.setApprovalReviewer)
+	mux.HandleFunc("POST /api/sessions/{id}/model", s.setModel)
+	mux.HandleFunc("POST /api/sessions/{id}/permission-mode", s.setPermissionMode)
+	mux.HandleFunc("GET /api/agents/{agent}/models", s.listModels)
+	mux.HandleFunc("GET /api/sessions/{id}/events", s.sessionEvents)
+	mux.HandleFunc("POST /api/sessions/{id}/requests/{requestId}", s.respondRequest)
+	mux.HandleFunc("GET /api/requests", s.listRequests)
+	mux.HandleFunc("GET /api/account", s.getAccount)
+	mux.HandleFunc("POST /api/agents/{agent}/login", s.startLogin)
+	mux.HandleFunc("GET /api/quotas", s.listQuotas)
+	mux.HandleFunc("POST /api/quotas/{agent}/refresh", s.refreshQuota)
+}
+
+func (s *server) terminalCoreRoutes() {
+	if s.cfg.Terminals == nil {
+		return
 	}
-	if s.cfg.Search != nil {
-		mux.HandleFunc("GET /api/search", s.searchMessages)
-	}
-	if s.cfg.Folders != nil {
-		mux.HandleFunc("GET /api/folders", s.listFolders)
-	}
-	mux.HandleFunc("/api/", http.NotFound)
-	mux.Handle("/", spaHandler(s.cfg.Static))
+	mux := s.mux
+	mux.HandleFunc("GET /api/terminals", s.listTerminals)
+	mux.HandleFunc("POST /api/terminals", s.openTerminal)
+	mux.HandleFunc("DELETE /api/terminals/{id}", s.closeTerminal)
+	mux.HandleFunc("GET /api/terminals/{id}/pty", s.terminalPTY)
 }
 
 func (s *server) health(w http.ResponseWriter, _ *http.Request) {
@@ -110,7 +98,7 @@ func (s *server) listSessions(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, sessions)
 		return
 	}
-	var members map[domain.SessionID]app.MultiRunMembership
+	var members map[domain.SessionID]multirun.MultiRunMembership
 	if s.cfg.MultiRuns != nil {
 		members, err = s.cfg.MultiRuns.Membership(r.Context())
 		if err != nil {
@@ -128,8 +116,8 @@ func (s *server) listSessions(w http.ResponseWriter, r *http.Request) {
 	}
 	type entry struct {
 		domain.SessionSnapshot
-		MultiRun             *app.MultiRunMembership `json:"multiRun,omitempty"`
-		HasGitContextSources bool                    `json:"hasGitContextSources,omitempty"`
+		MultiRun             *multirun.MultiRunMembership `json:"multiRun,omitempty"`
+		HasGitContextSources bool                         `json:"hasGitContextSources,omitempty"`
 	}
 	list := make([]entry, 0, len(sessions))
 	for _, session := range sessions {
@@ -530,15 +518,15 @@ func (s *server) fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, app.ErrAutoReviewOwnsSession):
 		writeJSON(w, http.StatusConflict, errorBody{Error: err.Error(), Code: "review_active"})
 	case errors.Is(err, app.ErrSessionNotFound), errors.Is(err, app.ErrRequestNotFound),
-		errors.Is(err, app.ErrTerminalNotFound), errors.Is(err, app.ErrScheduledTaskMissing):
+		errors.Is(err, terminal.ErrTerminalNotFound), errors.Is(err, app.ErrScheduledTaskMissing):
 		writeJSON(w, http.StatusNotFound, errorBody{Error: err.Error()})
 	case errors.Is(err, domain.ErrInvalidSession), errors.Is(err, domain.ErrInvalidTerminal),
 		errors.Is(err, domain.ErrInvalidTaskSchedule), errors.Is(err, app.ErrInvalidScheduledTask),
 		errors.Is(err, domain.ErrInvalidReviewer), errors.Is(err, domain.ErrInvalidModel),
 		errors.Is(err, domain.ErrInvalidPermissionMode),
-		errors.Is(err, app.ErrInvalidAgentPreset), errors.Is(err, app.ErrInvalidPreset),
+		errors.Is(err, extensions.ErrInvalidAgentPreset), errors.Is(err, extensions.ErrInvalidPreset),
 		errors.Is(err, app.ErrPresetNotFound), errors.Is(err, app.ErrPresetUnsupported),
-		errors.Is(err, app.ErrInvalidTerminalSize), errors.Is(err, app.ErrTitleTooLong):
+		errors.Is(err, terminal.ErrInvalidTerminalSize), errors.Is(err, app.ErrTitleTooLong):
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
 	case errors.Is(err, app.ErrFolderNotFound):
 		writeJSON(w, http.StatusNotFound, errorBody{Error: err.Error()})

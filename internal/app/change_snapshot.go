@@ -11,60 +11,74 @@ import (
 )
 
 const (
-	maxChangeSnapshotFiles = 64
-	maxChangeSnapshotBytes = 96 << 10
+	MaxChangeSnapshotFiles = 64
+	MaxChangeSnapshotBytes = 96 << 10
 )
 
 var (
-	errEmptyChangeSnapshot = errors.New("there are no changes in this scope")
-	errLargeChangeSnapshot = errors.New("the diff is too large to include in full")
+	ErrEmptyChangeSnapshot = errors.New("there are no changes in this scope")
+	ErrLargeChangeSnapshot = errors.New("the diff is too large to include in full")
 )
 
-type changeSnapshotFile struct {
+type ChangeSnapshotFile struct {
 	Path string `json:"path"`
 	Diff string `json:"diff"`
 }
 
-type changeSnapshot struct {
-	files    []changeSnapshotFile
-	input    json.RawMessage
-	location *ChangeLocation
-	root     string
+type ChangeSnapshot struct {
+	Files    []ChangeSnapshotFile
+	Input    json.RawMessage
+	Location *ChangeLocation
+	Root     string
 }
 
-func (w *Worktrees) changeSnapshot(ctx context.Context, id domain.SessionID, scope ChangeScope) (changeSnapshot, error) {
+func (w *Worktrees) ChangeSnapshot(ctx context.Context, id domain.SessionID, scope ChangeScope) (ChangeSnapshot, error) {
 	changes, err := w.ChangesInScope(ctx, id, scope)
 	if err != nil {
-		return changeSnapshot{}, err
+		return ChangeSnapshot{}, err
 	}
 	if len(changes.Files) == 0 {
-		return changeSnapshot{root: changes.Root, location: changes.Location}, errEmptyChangeSnapshot
+		return ChangeSnapshot{Root: changes.Root, Location: changes.Location}, ErrEmptyChangeSnapshot
 	}
-	if len(changes.Files) > maxChangeSnapshotFiles {
-		return changeSnapshot{}, errLargeChangeSnapshot
+	if len(changes.Files) > MaxChangeSnapshotFiles {
+		return ChangeSnapshot{}, ErrLargeChangeSnapshot
 	}
-	files := make([]changeSnapshotFile, 0, len(changes.Files))
+	files := make([]ChangeSnapshotFile, 0, len(changes.Files))
 	size := 0
 	for _, change := range changes.Files {
 		diff, err := w.FileDiffInScope(ctx, id, change.Path, scope)
 		if err != nil {
-			return changeSnapshot{}, err
+			return ChangeSnapshot{}, err
 		}
 		if diff == "" {
-			return changeSnapshot{}, fmt.Errorf("changes moved while reading %s; refresh and try again", change.Path)
+			return ChangeSnapshot{}, fmt.Errorf("changes moved while reading %s; refresh and try again", change.Path)
 		}
 		if strings.HasPrefix(diff, "\\ diff truncated:") || strings.Contains(diff, "\n\\ diff truncated:") {
-			return changeSnapshot{}, errLargeChangeSnapshot
+			return ChangeSnapshot{}, ErrLargeChangeSnapshot
 		}
 		size += len(diff)
-		if size > maxChangeSnapshotBytes {
-			return changeSnapshot{}, errLargeChangeSnapshot
+		if size > MaxChangeSnapshotBytes {
+			return ChangeSnapshot{}, ErrLargeChangeSnapshot
 		}
-		files = append(files, changeSnapshotFile{Path: change.Path, Diff: diff})
+		files = append(files, ChangeSnapshotFile{Path: change.Path, Diff: diff})
 	}
 	input, err := json.Marshal(files)
-	if len(input) > maxChangeSnapshotBytes {
-		return changeSnapshot{}, errLargeChangeSnapshot
+	if len(input) > MaxChangeSnapshotBytes {
+		return ChangeSnapshot{}, ErrLargeChangeSnapshot
 	}
-	return changeSnapshot{files: files, input: input, location: changes.Location, root: changes.Root}, err
+	return ChangeSnapshot{Files: files, Input: input, Location: changes.Location, Root: changes.Root}, err
+}
+
+func (preview PullRequestPreview) ChangeSnapshot() (ChangeSnapshot, error) {
+	snapshot := ChangeSnapshot{Root: preview.Root, Location: &ChangeLocation{Branch: preview.HeadBranch, Commit: preview.Head}}
+	if len(preview.Files) == 0 {
+		return snapshot, ErrEmptyChangeSnapshot
+	}
+	snapshot.Files = make([]ChangeSnapshotFile, 0, len(preview.Files))
+	for _, file := range preview.Files {
+		snapshot.Files = append(snapshot.Files, ChangeSnapshotFile(file))
+	}
+	encoded, err := json.Marshal(snapshot.Files)
+	snapshot.Input = encoded
+	return snapshot, err
 }

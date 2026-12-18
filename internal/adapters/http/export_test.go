@@ -14,6 +14,7 @@ import (
 
 	httpapi "github.com/igorzygin/go-chamber/internal/adapters/http"
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/sessionio"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -71,7 +72,7 @@ func TestHTTPExportSession(t *testing.T) {
 			},
 		},
 	}
-	exp := app.NewSessionExport(repo, repo, repo, repo, time.Now)
+	exp := sessionio.NewSessionExport(repo, repo, repo, repo, time.Now)
 	srv := httpapi.NewServer(httpapi.Config{Token: "tok", Export: exp})
 
 	// 404 before streaming

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	appgithost "github.com/igorzygin/go-chamber/internal/app/githost"
 )
 
 func TestBoardMergesOnlyTheConfirmedRevision(t *testing.T) {
@@ -23,21 +24,21 @@ func TestBoardMergesOnlyTheConfirmedRevision(t *testing.T) {
 	}{
 		{name: "github squash", host: "github.com", method: "squash", mergeStatus: 200},
 		{name: "gitlab project policy", host: "gitlab.com", method: "project", mergeStatus: 200},
-		{name: "head already changed", host: "github.com", method: "squash", changeHead: strings.Repeat("b", 40), err: app.ErrGitBoardChanged},
-		{name: "target branch moved", host: "gitlab.com", method: "project", changeBase: "other", err: app.ErrGitBoardChanged},
-		{name: "push races the request", host: "gitlab.com", method: "project", mergeStatus: 409, err: app.ErrGitBoardChanged},
-		{name: "github method disabled", host: "github.com", method: "rebase", err: app.ErrGitBoardMergeBlocked},
-		{name: "gitlab merge permission denied", host: "gitlab.com", method: "project", noPermission: true, err: app.ErrGitBoardDenied},
-		{name: "github merge permission denied", host: "github.com", method: "squash", noPermission: true, err: app.ErrGitBoardDenied},
-		{name: "draft", host: "github.com", method: "squash", draft: true, err: app.ErrGitBoardMergeBlocked},
-		{name: "merge rules block", host: "github.com", method: "squash", mergeStatus: 405, err: app.ErrGitBoardMergeBlocked},
+		{name: "head already changed", host: "github.com", method: "squash", changeHead: strings.Repeat("b", 40), err: appgithost.ErrGitBoardChanged},
+		{name: "target branch moved", host: "gitlab.com", method: "project", changeBase: "other", err: appgithost.ErrGitBoardChanged},
+		{name: "push races the request", host: "gitlab.com", method: "project", mergeStatus: 409, err: appgithost.ErrGitBoardChanged},
+		{name: "github method disabled", host: "github.com", method: "rebase", err: appgithost.ErrGitBoardMergeBlocked},
+		{name: "gitlab merge permission denied", host: "gitlab.com", method: "project", noPermission: true, err: appgithost.ErrGitBoardDenied},
+		{name: "github merge permission denied", host: "github.com", method: "squash", noPermission: true, err: appgithost.ErrGitBoardDenied},
+		{name: "draft", host: "github.com", method: "squash", draft: true, err: appgithost.ErrGitBoardMergeBlocked},
+		{name: "merge rules block", host: "github.com", method: "squash", mergeStatus: 405, err: appgithost.ErrGitBoardMergeBlocked},
 		{name: "successful request lost its response", host: "github.com", method: "squash", mergeStatus: 503, confirmedAfterWrite: true},
 		{name: "outcome still unknown", host: "gitlab.com", method: "project", mergeStatus: 503, err: app.ErrPullRequestUnavailable},
 		{name: "already merged", host: "github.com", method: "squash", alreadyMerged: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			github := tc.host == "github.com"
-			repo := app.HostedRepository{Host: tc.host, Repository: "acme/service"}
+			repo := appgithost.HostedRepository{Host: tc.host, Repository: "acme/service"}
 			endpoint := "projects/acme%2Fservice/merge_requests/17"
 			if github {
 				endpoint = "repos/acme/service/pulls/17"
@@ -94,14 +95,14 @@ func TestBoardMergesOnlyTheConfirmedRevision(t *testing.T) {
 					return 200, record(true), nil
 				},
 			}
-			change := app.GitBoardUpdate{Action: "merge", Head: head, BaseBranch: "main", MergeMethod: tc.method}
+			change := appgithost.GitBoardUpdate{Action: "merge", Head: head, BaseBranch: "main", MergeMethod: tc.method}
 			if tc.changeHead != "" {
 				change.Head = tc.changeHead
 			}
 			if tc.changeBase != "" {
 				change.BaseBranch = tc.changeBase
 			}
-			item, err := cli.UpdateGitBoardItem(t.Context(), "/repo", repo, app.GitBoardPullRequests, 17, change)
+			item, err := cli.UpdateGitBoardItem(t.Context(), "/repo", repo, appgithost.GitBoardPullRequests, 17, change)
 			if !errors.Is(err, tc.err) || (err == nil && (item.State != "merged" || item.Head != head || item.BaseBranch != "main")) {
 				t.Fatalf("merge returned %+v, %v, want %v", item, err, tc.err)
 			}

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -139,7 +140,7 @@ func (t *taskTools) Execute(ctx context.Context, call domain.ModelToolCall) (str
 		return "", errors.New("invalid agent arguments")
 	}
 	child, err := t.factory.Repo.LoadConversation(ctx, input.ID)
-	if errors.Is(err, app.ErrConversationNotFound) && t.factory.ChildAgents != nil && t.session != "" {
+	if errors.Is(err, nativecore.ErrConversationNotFound) && t.factory.ChildAgents != nil && t.session != "" {
 		return t.executeExternal(ctx, call.Name, domain.SessionID(input.ID), input.Message)
 	}
 	if err != nil {
@@ -375,7 +376,7 @@ func (f *Factory) rootConvIDLocked(ctx context.Context, convID string) (string, 
 			return "", true, nil
 		}
 		c, err := f.Repo.LoadConversation(ctx, id)
-		if errors.Is(err, app.ErrConversationNotFound) {
+		if errors.Is(err, nativecore.ErrConversationNotFound) {
 			return "", true, nil
 		}
 		if err != nil {
@@ -389,7 +390,7 @@ func (f *Factory) activeInTreeLocked(ctx context.Context, rootConv string) (int,
 	active := 0
 	for id := range f.tasks {
 		c, err := f.Repo.LoadConversation(ctx, id)
-		if errors.Is(err, app.ErrConversationNotFound) {
+		if errors.Is(err, nativecore.ErrConversationNotFound) {
 			delete(f.tasks, id)
 			continue
 		}
@@ -502,7 +503,7 @@ func (t *taskTools) spawnExternal(ctx context.Context, target domain.AgentKind, 
 	}
 	if active >= domain.NativeSubagentMaxActive {
 		f.taskMu.Unlock()
-		return taskResult{}, fmt.Errorf("%w: %d child agents are already active in this tree; wait for one", app.ErrSubagentSlotBusy, domain.NativeSubagentMaxActive)
+		return taskResult{}, fmt.Errorf("%w: %d child agents are already active in this tree; wait for one", nativecore.ErrSubagentSlotBusy, domain.NativeSubagentMaxActive)
 	}
 	// Reserve slot with a temporary key until session ID is known.
 	tempID := domain.SessionID("pending-" + rand.Text())
@@ -637,7 +638,7 @@ func (f *Factory) reserveChild(ctx context.Context, child domain.Conversation) e
 		return err
 	}
 	if active >= domain.NativeSubagentMaxActive {
-		return fmt.Errorf("%w: four native child agents are already active; wait for one", app.ErrSubagentSlotBusy)
+		return fmt.Errorf("%w: four native child agents are already active; wait for one", nativecore.ErrSubagentSlotBusy)
 	}
 	if err := f.Repo.SaveConversation(ctx, child); err != nil {
 		return err

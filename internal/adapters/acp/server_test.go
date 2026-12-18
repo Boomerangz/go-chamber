@@ -454,7 +454,6 @@ var (
 	_ = os.DevNull
 )
 
-
 func TestACPToolUpdatesFileChangePlanAndQuestionRejection(t *testing.T) {
 	dir := t.TempDir()
 	h := startACPTest(t, acp.Options{
@@ -509,7 +508,6 @@ func TestACPToolUpdatesFileChangePlanAndQuestionRejection(t *testing.T) {
 		t.Fatalf("expected -32602 for relative cwd, got %v", err)
 	}
 }
-
 
 func TestACPErrorPathsAndCancelAll(t *testing.T) {
 	dir := t.TempDir()

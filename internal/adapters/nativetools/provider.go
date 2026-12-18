@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/extensions"
 )
 
 var toolGroups = map[string]string{
@@ -20,7 +21,7 @@ type Provider struct {
 
 func (Provider) Name() string { return "workspace" }
 
-func (p Provider) Build(_ context.Context, build app.ToolBuild) (app.ToolBinding, error) {
+func (p Provider) Build(_ context.Context, build extensions.ToolBuild) (extensions.ToolBinding, error) {
 	if p.NewTools == nil {
 		return nil, errors.New("workspace tools provider is not configured")
 	}
@@ -32,14 +33,14 @@ func (p Provider) Build(_ context.Context, build app.ToolBuild) (app.ToolBinding
 	if tools.SessionID == "" {
 		tools.SessionID = build.Request.SessionID
 	}
-	return workspaceBinding{inner: app.LegacyBinding(tools, toolGroups, nil)}, nil
+	return workspaceBinding{inner: extensions.LegacyBinding(tools, toolGroups, nil)}, nil
 }
 
 type workspaceBinding struct {
-	inner app.ToolBinding
+	inner extensions.ToolBinding
 }
 
-func (b workspaceBinding) Tools() []app.Tool {
+func (b workspaceBinding) Tools() []extensions.Tool {
 	tools := b.inner.Tools()
 	for i := range tools {
 		if tools[i].Spec.Name != "bash" {
@@ -57,7 +58,9 @@ func (b workspaceBinding) Close() error {
 }
 
 func (b workspaceBinding) ReadOnlyShell() app.NativeReadOnlyShell {
-	if shell, ok := b.inner.(interface{ ReadOnlyShell() app.NativeReadOnlyShell }); ok {
+	if shell, ok := b.inner.(interface {
+		ReadOnlyShell() app.NativeReadOnlyShell
+	}); ok {
 		return shell.ReadOnlyShell()
 	}
 	return nil

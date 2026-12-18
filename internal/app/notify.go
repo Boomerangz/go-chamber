@@ -222,10 +222,13 @@ func agentName(a domain.AgentKind) string {
 	return "Claude"
 }
 
-func clip(s string) string {
+// Clip trims a notification body to notificationBodyLimit bytes on valid UTF-8 boundaries.
+func Clip(s string) string {
 	s = strings.TrimSpace(s)
 	if len(s) <= notificationBodyLimit {
 		return s
 	}
 	return strings.ToValidUTF8(s[:notificationBodyLimit], "") + "…"
 }
+
+func clip(s string) string { return Clip(s) }

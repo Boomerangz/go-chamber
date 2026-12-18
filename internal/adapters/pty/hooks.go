@@ -4,12 +4,12 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/terminal"
 )
 
 // Startup wrappers are private temporary files. User dotfiles are only sourced,
 // never edited. Unsupported shells retain their normal login invocation.
-func shellHooks(spec app.PTYSpec) ([]string, []string, func(), error) {
+func shellHooks(spec terminal.PTYSpec) ([]string, []string, func(), error) {
 	noop := func() {}
 	name := filepath.Base(spec.Shell)
 	if !spec.PromptHooks || name != "bash" && name != "zsh" {

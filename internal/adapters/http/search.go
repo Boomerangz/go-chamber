@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/sessionio"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -32,7 +33,7 @@ func (s *server) searchMessages(w http.ResponseWriter, r *http.Request) {
 		if archParam != "" {
 			includeArchived = archParam == "1" || archParam == "true"
 		}
-		req := app.SearchRequest{
+		req := sessionio.SearchRequest{
 			Query:           q.Get("q"),
 			SessionID:       domain.SessionID(sessionParam),
 			Agent:           domain.AgentKind(agentParam),
@@ -80,7 +81,7 @@ func (s *server) searchSession(w http.ResponseWriter, r *http.Request) {
 	if err != nil || limit <= 0 || limit > 200 {
 		limit = defaultSearchLimit
 	}
-	hits, err := s.cfg.SessionSearch.SearchSession(r.Context(), app.SearchRequest{
+	hits, err := s.cfg.SessionSearch.SearchSession(r.Context(), sessionio.SearchRequest{
 		Query:           q.Get("q"),
 		SessionID:       id,
 		Kinds:           parseSearchKinds(q.Get("kind")),

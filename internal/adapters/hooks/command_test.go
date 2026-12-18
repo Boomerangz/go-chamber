@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/extensions"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -49,7 +49,7 @@ func TestCommandHookDecisionsAndJSONProtocol(t *testing.T) {
 		capture := filepath.Join(t.TempDir(), "input.json")
 		script := writeScript(t, "cat > "+shellQuote(capture)+"\nprintf '%s' '{\"decision\":\"deny\",\"reason\":\"stop\"}'")
 		hook := New(domain.PresetHook{Name: "guard", Event: domain.HookTurnBefore, Command: script})
-		decision, err := hook.TurnBefore(ctx, app.TurnBeforeEvent{SessionID: "s", TurnID: "t", Text: "hello", Preset: preset, Cwd: cwd})
+		decision, err := hook.TurnBefore(ctx, extensions.TurnBeforeEvent{SessionID: "s", TurnID: "t", Text: "hello", Preset: preset, Cwd: cwd})
 		if err != nil || !decision.Deny || decision.Reason != "stop" {
 			t.Fatalf("decision = %+v, %v", decision, err)
 		}
@@ -64,7 +64,7 @@ func TestCommandHookDecisionsAndJSONProtocol(t *testing.T) {
 		capture := filepath.Join(t.TempDir(), "input.json")
 		script := writeScript(t, "cat > "+shellQuote(capture)+"\nprintf '%s' '{\"instructions\":\"be brief\"}'")
 		hook := New(domain.PresetHook{Event: domain.HookStepBefore, Command: script})
-		decision, err := hook.StepBefore(ctx, app.StepBeforeEvent{
+		decision, err := hook.StepBefore(ctx, extensions.StepBeforeEvent{
 			SessionID: "s", TurnID: "t", Step: 2, Model: "codex:model", Effort: "high",
 			Tools: []string{"read", "write"}, Preset: preset, Cwd: cwd,
 		})
@@ -84,7 +84,7 @@ func TestCommandHookDecisionsAndJSONProtocol(t *testing.T) {
 		capture := filepath.Join(t.TempDir(), "input.json")
 		script := writeScript(t, "cat > "+shellQuote(capture)+"\nprintf '%s' '{\"arguments\":{\"path\":\"b\"}}'")
 		hook := New(domain.PresetHook{Event: domain.HookToolBefore, Command: script})
-		event := &app.ToolBeforeEvent{
+		event := &extensions.ToolBeforeEvent{
 			SessionID: "s", TurnID: "t", Step: 1, Preset: preset, Cwd: cwd,
 			Call: domain.ModelToolCall{ID: "call-1", Name: "write", Arguments: json.RawMessage(`{"path":"a"}`)},
 		}
@@ -103,7 +103,7 @@ func TestCommandHookDecisionsAndJSONProtocol(t *testing.T) {
 
 		denyScript := writeScript(t, "cat >/dev/null\nprintf '%s' '{\"decision\":\"deny\",\"reason\":\"no writes\"}'")
 		denyHook := New(domain.PresetHook{Event: domain.HookToolBefore, Command: denyScript})
-		decision, err = denyHook.ToolBefore(ctx, &app.ToolBeforeEvent{Call: domain.ModelToolCall{Name: "write"}})
+		decision, err = denyHook.ToolBefore(ctx, &extensions.ToolBeforeEvent{Call: domain.ModelToolCall{Name: "write"}})
 		if err != nil || !decision.Deny || decision.Reason != "no writes" {
 			t.Fatalf("deny = %+v, %v", decision, err)
 		}
@@ -114,7 +114,7 @@ func TestCommandHookDecisionsAndJSONProtocol(t *testing.T) {
 		script := writeScript(t, "cat > "+shellQuote(capture)+"\nprintf '%s' '{\"output\":\"clean\",\"feedback\":\"note\"}'")
 		hook := New(domain.PresetHook{Event: domain.HookToolAfter, Command: script})
 		code := 2
-		decision, err := hook.ToolAfter(ctx, &app.ToolAfterEvent{
+		decision, err := hook.ToolAfter(ctx, &extensions.ToolAfterEvent{
 			SessionID: "s", TurnID: "t", Preset: preset, Cwd: cwd, Output: "raw", Error: "failed", ExitCode: &code,
 			Call: domain.ModelToolCall{ID: "c", Name: "bash", Arguments: json.RawMessage(`{"command":"x"}`)},
 		})
@@ -130,27 +130,27 @@ func TestCommandHookDecisionsAndJSONProtocol(t *testing.T) {
 	t.Run("turn.after and step.after ignore stdout", func(t *testing.T) {
 		script := writeScript(t, "cat >/dev/null\nprintf 'not json'")
 		hook := New(domain.PresetHook{Event: domain.HookTurnAfter, Command: script})
-		if err := hook.TurnAfter(ctx, app.TurnAfterEvent{SessionID: "s", TurnID: "t", Preset: preset, Cwd: cwd, Result: domain.TurnResult{Text: "done"}}); err != nil {
+		if err := hook.TurnAfter(ctx, extensions.TurnAfterEvent{SessionID: "s", TurnID: "t", Preset: preset, Cwd: cwd, Result: domain.TurnResult{Text: "done"}}); err != nil {
 			t.Fatalf("turn.after error = %v", err)
 		}
 		stepHook := New(domain.PresetHook{Event: domain.HookStepAfter, Command: script})
-		if err := stepHook.StepAfter(ctx, app.StepAfterEvent{SessionID: "s", TurnID: "t", Preset: preset, Cwd: cwd, Text: "done"}); err != nil {
+		if err := stepHook.StepAfter(ctx, extensions.StepAfterEvent{SessionID: "s", TurnID: "t", Preset: preset, Cwd: cwd, Text: "done"}); err != nil {
 			t.Fatalf("step.after error = %v", err)
 		}
 	})
 
 	t.Run("empty stdout allows and invalid output errors", func(t *testing.T) {
 		empty := New(domain.PresetHook{Event: domain.HookToolBefore, Command: writeScript(t, "cat >/dev/null")})
-		decision, err := empty.ToolBefore(ctx, &app.ToolBeforeEvent{Call: domain.ModelToolCall{Name: "read"}})
+		decision, err := empty.ToolBefore(ctx, &extensions.ToolBeforeEvent{Call: domain.ModelToolCall{Name: "read"}})
 		if err != nil || decision.Deny || decision.Arguments != nil {
 			t.Fatalf("empty decision = %+v, %v", decision, err)
 		}
 		bad := New(domain.PresetHook{Event: domain.HookToolBefore, Command: writeScript(t, "cat >/dev/null\nprintf '{bad'")})
-		if _, err := bad.ToolBefore(ctx, &app.ToolBeforeEvent{Call: domain.ModelToolCall{Name: "read"}}); err == nil {
+		if _, err := bad.ToolBefore(ctx, &extensions.ToolBeforeEvent{Call: domain.ModelToolCall{Name: "read"}}); err == nil {
 			t.Fatal("invalid JSON accepted")
 		}
 		fail := New(domain.PresetHook{Event: domain.HookToolBefore, Command: writeScript(t, "cat >/dev/null\necho boom >&2\nexit 3")})
-		if _, err := fail.ToolBefore(ctx, &app.ToolBeforeEvent{Call: domain.ModelToolCall{Name: "read"}}); err == nil || !strings.Contains(err.Error(), "code 3") || !strings.Contains(err.Error(), "boom") {
+		if _, err := fail.ToolBefore(ctx, &extensions.ToolBeforeEvent{Call: domain.ModelToolCall{Name: "read"}}); err == nil || !strings.Contains(err.Error(), "code 3") || !strings.Contains(err.Error(), "boom") {
 			t.Fatalf("nonzero exit err = %v", err)
 		}
 	})
@@ -164,7 +164,7 @@ func TestCommandHookTimeoutKillsProcessGroup(t *testing.T) {
 		Name: "slow", Event: domain.HookTurnBefore, Command: script, TimeoutSeconds: 1,
 	})
 	start := time.Now()
-	_, err := hook.TurnBefore(context.Background(), app.TurnBeforeEvent{Cwd: dir})
+	_, err := hook.TurnBefore(context.Background(), extensions.TurnBeforeEvent{Cwd: dir})
 	elapsed := time.Since(start)
 	if err == nil || !strings.Contains(err.Error(), "timed out") {
 		t.Fatalf("timeout err = %v", err)
@@ -201,7 +201,7 @@ func TestCommandHookContextCancelOutputLimitCwdAndArgs(t *testing.T) {
 		canceled, cancel := context.WithCancel(ctx)
 		cancel()
 		start := time.Now()
-		_, err := hook.ToolBefore(canceled, &app.ToolBeforeEvent{Cwd: dir})
+		_, err := hook.ToolBefore(canceled, &extensions.ToolBeforeEvent{Cwd: dir})
 		if !errors.Is(err, context.Canceled) || time.Since(start) > time.Second {
 			t.Fatalf("canceled err = %v after %s", err, time.Since(start))
 		}
@@ -210,7 +210,7 @@ func TestCommandHookContextCancelOutputLimitCwdAndArgs(t *testing.T) {
 	t.Run("output limit", func(t *testing.T) {
 		script := writeScript(t, "head -c 70000 /dev/zero | tr '\\0' 'a'")
 		hook := New(domain.PresetHook{Event: domain.HookToolBefore, Command: script})
-		if _, err := hook.ToolBefore(ctx, &app.ToolBeforeEvent{Cwd: dir}); err == nil || !strings.Contains(err.Error(), "64 KiB") {
+		if _, err := hook.ToolBefore(ctx, &extensions.ToolBeforeEvent{Cwd: dir}); err == nil || !strings.Contains(err.Error(), "64 KiB") {
 			t.Fatalf("limit err = %v", err)
 		}
 	})
@@ -221,7 +221,7 @@ func TestCommandHookContextCancelOutputLimitCwdAndArgs(t *testing.T) {
 		marker := filepath.Join(dir, "injected")
 		arg := "; touch " + marker
 		hook := New(domain.PresetHook{Event: domain.HookToolBefore, Command: script, Args: []string{arg}})
-		if _, err := hook.ToolBefore(ctx, &app.ToolBeforeEvent{Cwd: dir}); err != nil {
+		if _, err := hook.ToolBefore(ctx, &extensions.ToolBeforeEvent{Cwd: dir}); err != nil {
 			t.Fatal(err)
 		}
 		raw, err := os.ReadFile(capture)
@@ -241,15 +241,15 @@ func TestCommandHookFailClosedAndFailOpenThroughRunner(t *testing.T) {
 	ctx := context.Background()
 	failing := writeScript(t, "cat >/dev/null\necho fail >&2\nexit 1")
 	before := New(domain.PresetHook{Event: domain.HookToolBefore, Command: failing})
-	runner := app.NewHookRunner(before)
-	ev := &app.ToolBeforeEvent{Call: domain.ModelToolCall{Name: "write"}}
+	runner := extensions.NewHookRunner(before)
+	ev := &extensions.ToolBeforeEvent{Call: domain.ModelToolCall{Name: "write"}}
 	decision, failures := runner.RunToolBefore(ctx, ev)
 	if !decision.Deny || len(failures) != 1 {
 		t.Fatalf("before = %+v failures=%v", decision, failures)
 	}
 	after := New(domain.PresetHook{Event: domain.HookToolAfter, Command: failing})
-	afterRunner := app.NewHookRunner(after)
-	decisionAfter, failures := afterRunner.RunToolAfter(ctx, &app.ToolAfterEvent{Output: "kept"})
+	afterRunner := extensions.NewHookRunner(after)
+	decisionAfter, failures := afterRunner.RunToolAfter(ctx, &extensions.ToolAfterEvent{Output: "kept"})
 	if len(failures) != 1 {
 		t.Fatalf("after failures = %v", failures)
 	}

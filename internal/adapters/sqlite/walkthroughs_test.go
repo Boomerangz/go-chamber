@@ -8,6 +8,7 @@ import (
 	"testing/fstest"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/review"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -52,11 +53,11 @@ func TestWalkthroughScopeMigrationKeepsTheLatestLegacyResult(t *testing.T) {
 		t.Fatal(err)
 	}
 	cache := walkthroughRepo{db}
-	got, err := cache.LoadWalkthrough(ctx, id, app.WalkthroughLookup{})
+	got, err := cache.LoadWalkthrough(ctx, id, review.WalkthroughLookup{})
 	if err != nil || got == nil || got.Digest != "two" || got.State.Language != "en" {
 		t.Fatalf("latest migrated record = %+v, %v", got, err)
 	}
-	got, err = cache.LoadWalkthrough(ctx, id, app.WalkthroughLookup{Scope: app.ChangeStaged})
+	got, err = cache.LoadWalkthrough(ctx, id, review.WalkthroughLookup{Scope: app.ChangeStaged})
 	if err != nil || got != nil {
 		t.Fatalf("legacy record appeared in staged scope: %+v, %v", got, err)
 	}
@@ -70,52 +71,52 @@ func TestWalkthroughCacheKeepsDiffVersionsAndFollowsSessionDeletion(t *testing.T
 	if err := store.Sessions().Save(ctx, domain.SessionSnapshot{ID: id, Agent: domain.AgentNative, Cwd: "/tmp"}); err != nil {
 		t.Fatal(err)
 	}
-	choice := app.WalkthroughChoice{Model: "provider:model", Language: "en"}
+	choice := review.WalkthroughChoice{Model: "provider:model", Language: "en"}
 	for _, url := range []string{"https://github.com/acme/service/pull/17", "https://github.com/acme/service/pull/18"} {
-		state := app.WalkthroughState{Status: "ready", Scope: app.ChangePullRequest, WalkthroughChoice: choice,
+		state := review.WalkthroughState{Status: "ready", Scope: app.ChangePullRequest, WalkthroughChoice: choice,
 			PullRequest: &app.PullRequestSubject{PullRequestRef: app.PullRequestRef{URL: url}}}
-		if err := cache.SaveWalkthrough(ctx, id, app.WalkthroughRecord{Digest: "same-diff", State: state}); err != nil {
+		if err := cache.SaveWalkthrough(ctx, id, review.WalkthroughRecord{Digest: "same-diff", State: state}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for _, url := range []string{"https://github.com/acme/service/pull/17", "https://github.com/acme/service/pull/18"} {
-		got, err := cache.LoadWalkthrough(ctx, id, app.WalkthroughLookup{Scope: app.ChangePullRequest, PullRequestURL: url, Digest: "same-diff"})
+		got, err := cache.LoadWalkthrough(ctx, id, review.WalkthroughLookup{Scope: app.ChangePullRequest, PullRequestURL: url, Digest: "same-diff"})
 		if err != nil || got == nil || got.State.PullRequest == nil || got.State.PullRequest.URL != url {
 			t.Fatalf("pull request %s returned %+v, %v", url, got, err)
 		}
 	}
 	for _, digest := range []string{"first", "second"} {
-		if err := cache.SaveWalkthrough(ctx, id, app.WalkthroughRecord{Digest: digest, State: app.WalkthroughState{Status: "ready", WalkthroughChoice: choice}}); err != nil {
+		if err := cache.SaveWalkthrough(ctx, id, review.WalkthroughRecord{Digest: digest, State: review.WalkthroughState{Status: "ready", WalkthroughChoice: choice}}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for _, scope := range []app.ChangeScope{app.ChangeStaged, app.ChangeBranch} {
-		record := app.WalkthroughRecord{Digest: "first", State: app.WalkthroughState{Scope: scope, Status: "ready", WalkthroughChoice: choice}}
+		record := review.WalkthroughRecord{Digest: "first", State: review.WalkthroughState{Scope: scope, Status: "ready", WalkthroughChoice: choice}}
 		if err := cache.SaveWalkthrough(ctx, id, record); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for _, scope := range []app.ChangeScope{app.ChangeStaged, app.ChangeBranch} {
-		got, err := cache.LoadWalkthrough(ctx, id, app.WalkthroughLookup{Scope: scope, WalkthroughChoice: choice, Digest: "first"})
+		got, err := cache.LoadWalkthrough(ctx, id, review.WalkthroughLookup{Scope: scope, WalkthroughChoice: choice, Digest: "first"})
 		if err != nil || got == nil || got.State.Scope != scope {
 			t.Fatalf("scope %q: %+v, %v", scope, got, err)
 		}
 	}
-	translated := app.WalkthroughChoice{Model: choice.Model, Language: "ru"}
-	record := app.WalkthroughRecord{Digest: "first", State: app.WalkthroughState{
+	translated := review.WalkthroughChoice{Model: choice.Model, Language: "ru"}
+	record := review.WalkthroughRecord{Digest: "first", State: review.WalkthroughState{
 		Status: "ready", Scope: app.ChangeStaged, WalkthroughChoice: translated,
 	}}
 	if err := cache.SaveWalkthrough(ctx, id, record); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []app.WalkthroughChoice{choice, translated} {
-		got, err := cache.LoadWalkthrough(ctx, id, app.WalkthroughLookup{Scope: app.ChangeStaged, WalkthroughChoice: want, Digest: "first"})
+	for _, want := range []review.WalkthroughChoice{choice, translated} {
+		got, err := cache.LoadWalkthrough(ctx, id, review.WalkthroughLookup{Scope: app.ChangeStaged, WalkthroughChoice: want, Digest: "first"})
 		if err != nil || got == nil || got.State.WalkthroughChoice != want {
 			t.Fatalf("lookup for %+v returned %+v, %v", want, got, err)
 		}
 	}
 	for _, c := range []struct{ model, digest, want string }{{"", "", "second"}, {"provider:model", "first", "first"}} {
-		got, err := cache.LoadWalkthrough(ctx, id, app.WalkthroughLookup{WalkthroughChoice: app.WalkthroughChoice{Model: c.model}, Digest: c.digest})
+		got, err := cache.LoadWalkthrough(ctx, id, review.WalkthroughLookup{WalkthroughChoice: review.WalkthroughChoice{Model: c.model}, Digest: c.digest})
 		if err != nil || got == nil || got.Digest != c.want || got.State.Status != "ready" {
 			t.Fatalf("got %+v, want %s, err %v", got, c.want, err)
 		}
@@ -123,7 +124,7 @@ func TestWalkthroughCacheKeepsDiffVersionsAndFollowsSessionDeletion(t *testing.T
 	if err := store.EraseSession(ctx, id); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := cache.LoadWalkthrough(ctx, id, app.WalkthroughLookup{}); err != nil || got != nil {
+	if got, err := cache.LoadWalkthrough(ctx, id, review.WalkthroughLookup{}); err != nil || got != nil {
 		t.Fatalf("deleted session kept walkthrough %+v, %v", got, err)
 	}
 }

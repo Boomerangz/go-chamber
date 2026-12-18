@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/scheduler"
 )
 
 func (s *server) scheduledTaskRoutes() {
@@ -76,7 +77,7 @@ func (s *server) scheduledTaskRoutes() {
 	s.scheduledLoopRoutes(tasks)
 }
 
-func (s *server) scheduledLoopRoutes(tasks *app.ScheduledTasks) {
+func (s *server) scheduledLoopRoutes(tasks *scheduler.ScheduledTasks) {
 	s.mux.HandleFunc("POST /api/scheduled-tasks/sync-loops", func(w http.ResponseWriter, r *http.Request) {
 		var input struct {
 			Cwd string `json:"cwd"`
@@ -100,7 +101,7 @@ func (s *server) scheduledLoopRoutes(tasks *app.ScheduledTasks) {
 		writeJSON(w, http.StatusOK, doc)
 	})
 	s.mux.HandleFunc("PUT /api/scheduled-tasks/{task}/loop", func(w http.ResponseWriter, r *http.Request) {
-		var doc app.LoopDocument
+		var doc scheduler.LoopDocument
 		if !decode(w, r, &doc) {
 			return
 		}

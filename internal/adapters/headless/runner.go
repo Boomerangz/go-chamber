@@ -59,11 +59,11 @@ type Options struct {
 }
 
 type JSONResult struct {
-	SessionID domain.SessionID        `json:"sessionId"`
-	Status    string                  `json:"status"`
-	Final     string                  `json:"final,omitempty"`
-	Error     string                  `json:"error,omitempty"`
-	Result    *domain.TurnResult      `json:"result,omitempty"`
+	SessionID domain.SessionID          `json:"sessionId"`
+	Status    string                    `json:"status"`
+	Final     string                    `json:"final,omitempty"`
+	Error     string                    `json:"error,omitempty"`
+	Result    *domain.TurnResult        `json:"result,omitempty"`
 	Requests  []sessionwait.RequestView `json:"requests,omitempty"`
 }
 

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -70,12 +70,12 @@ func TestTeamRepoCRUDCASAndEraseSession(t *testing.T) {
 	}
 	if _, err := repo.UpdateTask(ctx, "root-1", t1.ID, 1, func(cur domain.TeamTask, _ []domain.TeamTask) (domain.TeamTask, error) {
 		return cur, nil
-	}); !errors.Is(err, app.ErrTeamTaskStale) {
+	}); !errors.Is(err, nativecore.ErrTeamTaskStale) {
 		t.Fatalf("want ErrTeamTaskStale, got %v", err)
 	}
 	if _, err := repo.UpdateTask(ctx, "root-1", "task-99", 1, func(cur domain.TeamTask, _ []domain.TeamTask) (domain.TeamTask, error) {
 		return cur, nil
-	}); !errors.Is(err, app.ErrTeamTaskNotFound) {
+	}); !errors.Is(err, nativecore.ErrTeamTaskNotFound) {
 		t.Fatalf("want ErrTeamTaskNotFound, got %v", err)
 	}
 

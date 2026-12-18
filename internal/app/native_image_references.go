@@ -11,6 +11,11 @@ var nativeImageMarker = regexp.MustCompile(`@image\(([0-9a-f]{32}\.(?:png|jpg|gi
 
 // Images travel through the provider's multimodal input. The text names
 // their positions so the model can relate each part to the words around it.
+// NativeImageReferences replaces @image(...) markers in text with readable labels.
+func NativeImageReferences(text string, images []Image) string {
+	return nativeImageReferences(text, images)
+}
+
 func nativeImageReferences(text string, images []Image) string {
 	if !strings.Contains(text, "@image(") {
 		return text

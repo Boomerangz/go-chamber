@@ -12,7 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/extensions"
 	"github.com/igorzygin/go-chamber/internal/domain"
 	"go.yaml.in/yaml/v3"
 	"golang.org/x/sys/unix"
@@ -41,7 +41,7 @@ type skillRootSpec struct {
 
 // DiscoverSkills scans project (.agents/.claude/.codex) and user extraRoots
 // for SKILL.md files, parsing YAML frontmatter and deduplicating by priority.
-func DiscoverSkills(cwd string, extraRoots []string) ([]app.Skill, error) {
+func DiscoverSkills(cwd string, extraRoots []string) ([]extensions.Skill, error) {
 	var roots []skillRootSpec
 	if cwd != "" {
 		roots = append(roots,
@@ -58,7 +58,7 @@ func DiscoverSkills(cwd string, extraRoots []string) ([]app.Skill, error) {
 	}
 
 	seen := map[string]bool{}
-	var out []app.Skill
+	var out []extensions.Skill
 	for _, r := range roots {
 		entries, err := os.ReadDir(r.dir)
 		if err != nil {
@@ -95,37 +95,37 @@ func inferSkillSource(dir string) string {
 	}
 }
 
-func readSkillFromDir(skillDir, fallbackName, scope, source string) (app.Skill, string, bool) {
+func readSkillFromDir(skillDir, fallbackName, scope, source string) (extensions.Skill, string, bool) {
 	root, err := os.OpenRoot(skillDir)
 	if err != nil {
-		return app.Skill{}, "", false
+		return extensions.Skill{}, "", false
 	}
 	defer root.Close() //nolint:errcheck // Read-only root handle.
 
 	f, err := root.OpenFile("SKILL.md", os.O_RDONLY|unix.O_NONBLOCK, 0)
 	if err != nil {
-		return app.Skill{}, "", false
+		return extensions.Skill{}, "", false
 	}
 	defer f.Close() //nolint:errcheck // Read-only handle.
 
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() {
-		return app.Skill{}, "", false
+		return extensions.Skill{}, "", false
 	}
 	data, err := io.ReadAll(io.LimitReader(f, maxSkillFileBytes+1))
 	if err != nil || len(data) > maxSkillFileBytes {
-		return app.Skill{}, "", false
+		return extensions.Skill{}, "", false
 	}
 	raw := string(data)
 	if !utf8.ValidString(raw) || strings.ContainsRune(raw, 0) {
-		return app.Skill{}, "", false
+		return extensions.Skill{}, "", false
 	}
 
 	name, desc, body, ok := parseSkillContent(raw, fallbackName)
 	if !ok {
-		return app.Skill{}, "", false
+		return extensions.Skill{}, "", false
 	}
-	return app.Skill{
+	return extensions.Skill{
 		Name:        name,
 		Description: desc,
 		Path:        filepath.Join(skillDir, "SKILL.md"),
@@ -211,12 +211,12 @@ func truncateRunes(s string, limit int) string {
 // SkillsProvider supplies the `skill` tool (skills group).
 type SkillsProvider struct {
 	ExtraRoots []string
-	Prefs      app.SkillPrefRepo
+	Prefs      extensions.SkillPrefRepo
 }
 
 func (SkillsProvider) Name() string { return "skills" }
 
-func (p SkillsProvider) Build(_ context.Context, build app.ToolBuild) (app.ToolBinding, error) {
+func (p SkillsProvider) Build(_ context.Context, build extensions.ToolBuild) (extensions.ToolBinding, error) {
 	cwd := build.Request.Cwd
 	roots := append([]string(nil), p.ExtraRoots...)
 	return skillBinding{cwd: cwd, extraRoots: roots, prefs: p.Prefs}, nil
@@ -225,11 +225,11 @@ func (p SkillsProvider) Build(_ context.Context, build app.ToolBuild) (app.ToolB
 type skillBinding struct {
 	cwd        string
 	extraRoots []string
-	prefs      app.SkillPrefRepo
+	prefs      extensions.SkillPrefRepo
 }
 
-func (b skillBinding) Tools() []app.Tool {
-	return []app.Tool{{
+func (b skillBinding) Tools() []extensions.Tool {
+	return []extensions.Tool{{
 		Spec: domain.ModelTool{
 			Name:        "skill",
 			Description: "Load the full instructions of a skill by name. Use when a task matches a listed skill.",
@@ -266,7 +266,7 @@ func (b skillBinding) execute(ctx context.Context, call domain.ModelToolCall) (s
 	if b.prefs != nil {
 		disabled, _ = b.prefs.DisabledSkills(ctx)
 	}
-	var matched *app.Skill
+	var matched *extensions.Skill
 	available := make([]string, 0, min(len(skills), 20))
 	for i := range skills {
 		if disabled[skills[i].Name] {

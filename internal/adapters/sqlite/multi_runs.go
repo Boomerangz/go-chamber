@@ -6,15 +6,15 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/multirun"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
 type multiRunRepo struct{ db *sql.DB }
 
-func (s *Store) MultiRuns() app.MultiRunRepo { return multiRunRepo{s.db} }
+func (s *Store) MultiRuns() multirun.MultiRunRepo { return multiRunRepo{s.db} }
 
-func (r multiRunRepo) SaveMultiRun(ctx context.Context, group app.MultiRun) error {
+func (r multiRunRepo) SaveMultiRun(ctx context.Context, group multirun.MultiRun) error {
 	body, err := json.Marshal(group)
 	if err != nil {
 		return err
@@ -23,16 +23,16 @@ func (r multiRunRepo) SaveMultiRun(ctx context.Context, group app.MultiRun) erro
 	return err
 }
 
-func (r multiRunRepo) GetMultiRun(ctx context.Context, id string) (app.MultiRun, error) {
+func (r multiRunRepo) GetMultiRun(ctx context.Context, id string) (multirun.MultiRun, error) {
 	var body []byte
 	err := r.db.QueryRowContext(ctx, `SELECT body FROM multi_runs WHERE id = ?`, id).Scan(&body)
 	if errors.Is(err, sql.ErrNoRows) {
-		return app.MultiRun{}, app.ErrMultiRunNotFound
+		return multirun.MultiRun{}, multirun.ErrMultiRunNotFound
 	}
 	if err != nil {
-		return app.MultiRun{}, err
+		return multirun.MultiRun{}, err
 	}
-	var group app.MultiRun
+	var group multirun.MultiRun
 	err = json.Unmarshal(body, &group)
 	return group, err
 }
@@ -53,7 +53,7 @@ func (r multiRunRepo) ActiveMultiRunForSession(ctx context.Context, session doma
 	return id, err
 }
 
-func (r multiRunRepo) MultiRunMembership(ctx context.Context) (map[domain.SessionID]app.MultiRunMembership, error) {
+func (r multiRunRepo) MultiRunMembership(ctx context.Context) (map[domain.SessionID]multirun.MultiRunMembership, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT json_extract(member.value, '$.sessionId'), groups.id,
 		       json_extract(groups.body, '$.name'), json_extract(groups.body, '$.cwd')
@@ -67,10 +67,10 @@ func (r multiRunRepo) MultiRunMembership(ctx context.Context) (map[domain.Sessio
 		return nil, err
 	}
 	defer rows.Close()
-	members := make(map[domain.SessionID]app.MultiRunMembership)
+	members := make(map[domain.SessionID]multirun.MultiRunMembership)
 	for rows.Next() {
 		var id domain.SessionID
-		var group app.MultiRunMembership
+		var group multirun.MultiRunMembership
 		if err := rows.Scan(&id, &group.ID, &group.Name, &group.Cwd); err != nil {
 			return nil, err
 		}
@@ -81,19 +81,19 @@ func (r multiRunRepo) MultiRunMembership(ctx context.Context) (map[domain.Sessio
 	return members, rows.Err()
 }
 
-func (r multiRunRepo) ListMultiRuns(ctx context.Context) ([]app.MultiRun, error) {
+func (r multiRunRepo) ListMultiRuns(ctx context.Context) ([]multirun.MultiRun, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT body FROM multi_runs ORDER BY rowid DESC LIMIT 60`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	groups := []app.MultiRun{}
+	groups := []multirun.MultiRun{}
 	for rows.Next() {
 		var body []byte
 		if err := rows.Scan(&body); err != nil {
 			return nil, err
 		}
-		var group app.MultiRun
+		var group multirun.MultiRun
 		if err := json.Unmarshal(body, &group); err != nil {
 			return nil, err
 		}

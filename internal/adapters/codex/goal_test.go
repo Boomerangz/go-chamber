@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -135,7 +135,7 @@ func TestGoalCommandsThatStartNoTurnAnswerAndEndIt(t *testing.T) {
 	if err := <-sent; err != nil {
 		t.Fatal(err)
 	}
-	if item := next(t, seen, domain.EventItemUpdated).Item; !strings.Contains(item.Text, "No goal is set") || !strings.Contains(item.Text, app.GoalUsage) {
+	if item := next(t, seen, domain.EventItemUpdated).Item; !strings.Contains(item.Text, "No goal is set") || !strings.Contains(item.Text, nativecore.GoalUsage) {
 		t.Fatalf("answer %+v", item)
 	}
 }

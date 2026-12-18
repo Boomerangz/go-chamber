@@ -21,7 +21,7 @@ type titleBody struct {
 	Title string `json:"title"`
 }
 
-func (s *server) renameRoutes() {
+func (s *server) renameSessionRoutes() {
 	if r, ok := s.cfg.Sessions.(SessionRenamer); ok {
 		s.mux.HandleFunc("POST /api/sessions/{id}/title", func(w http.ResponseWriter, req *http.Request) {
 			var body titleBody
@@ -36,6 +36,9 @@ func (s *server) renameRoutes() {
 			writeJSON(w, http.StatusOK, snap)
 		})
 	}
+}
+
+func (s *server) renameTerminalRoutes() {
 	if r, ok := s.cfg.Terminals.(TerminalRenamer); ok {
 		s.mux.HandleFunc("POST /api/terminals/{id}/title", func(w http.ResponseWriter, req *http.Request) {
 			var body titleBody

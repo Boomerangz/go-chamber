@@ -8,6 +8,7 @@ import (
 	"net/http"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/extensions"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -76,7 +77,7 @@ func (s *server) changeAgentPreset(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 		s.listAgentPresets(w, r)
-	case errors.Is(err, app.ErrInvalidAgentPreset), errors.Is(err, app.ErrInvalidPreset), errors.Is(err, app.ErrPresetUnsupported):
+	case errors.Is(err, extensions.ErrInvalidAgentPreset), errors.Is(err, extensions.ErrInvalidPreset), errors.Is(err, app.ErrPresetUnsupported):
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
 	default:
 		s.fail(w, err)

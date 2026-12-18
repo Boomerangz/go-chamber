@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/extensions"
 )
 
 type memSkillPrefs struct {
@@ -44,20 +44,20 @@ func TestSkillServiceCRUDToggleAndOpenRootSafety(t *testing.T) {
 	svc := &SkillService{ExtraRoots: []string{userRoot}, UserRoot: userRoot, Prefs: prefs}
 
 	// Reject invalid names / reserved names / path traversal
-	for _, bad := range []app.SkillWriteInput{
+	for _, bad := range []extensions.SkillWriteInput{
 		{Scope: "project", Name: "../escape", Body: "x"},
 		{Scope: "project", Name: "goal", Body: "x"},
 		{Scope: "project", Name: "Bad_Name", Body: "x"},
 		{Scope: "other", Name: "good-skill", Body: "x"},
 		{Scope: "project", Name: "good-skill", Body: "   "},
 	} {
-		if _, err := svc.SaveSkill(ctx, cwd, bad); !errors.Is(err, app.ErrInvalidSkill) {
+		if _, err := svc.SaveSkill(ctx, cwd, bad); !errors.Is(err, extensions.ErrInvalidSkill) {
 			t.Errorf("SaveSkill(%+v) err = %v, want ErrInvalidSkill", bad, err)
 		}
 	}
 
 	// Save project skill
-	detail, err := svc.SaveSkill(ctx, cwd, app.SkillWriteInput{
+	detail, err := svc.SaveSkill(ctx, cwd, extensions.SkillWriteInput{
 		Scope:       "project",
 		Name:        "deploy-check",
 		Description: "Verify deployment readiness",
@@ -105,7 +105,7 @@ func TestSkillServiceCRUDToggleAndOpenRootSafety(t *testing.T) {
 	}
 
 	// User skill creation and deletion
-	if _, err := svc.SaveSkill(ctx, cwd, app.SkillWriteInput{
+	if _, err := svc.SaveSkill(ctx, cwd, extensions.SkillWriteInput{
 		Scope: "user", Name: "personal-note", Description: "Mine", Body: "Keep notes crisp.\n",
 	}); err != nil {
 		t.Fatalf("SaveSkill user: %v", err)
@@ -113,10 +113,10 @@ func TestSkillServiceCRUDToggleAndOpenRootSafety(t *testing.T) {
 	if err := svc.DeleteSkill(ctx, cwd, "project", "deploy-check"); err != nil {
 		t.Fatalf("DeleteSkill: %v", err)
 	}
-	if _, err := svc.GetSkill(ctx, cwd, "deploy-check"); !errors.Is(err, app.ErrSkillNotFound) {
+	if _, err := svc.GetSkill(ctx, cwd, "deploy-check"); !errors.Is(err, extensions.ErrSkillNotFound) {
 		t.Fatalf("GetSkill after delete err = %v", err)
 	}
-	if err := svc.DeleteSkill(ctx, cwd, "project", "deploy-check"); !errors.Is(err, app.ErrSkillNotFound) {
+	if err := svc.DeleteSkill(ctx, cwd, "project", "deploy-check"); !errors.Is(err, extensions.ErrSkillNotFound) {
 		t.Fatalf("second DeleteSkill err = %v", err)
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/terminal"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -43,7 +44,7 @@ func TestRenameSessionEndpoint(t *testing.T) {
 
 func TestRenameTerminalEndpoint(t *testing.T) {
 	e := newTermEnv(t)
-	term, err := e.terms.Open(context.Background(), app.OpenTerminal{Cwd: "/srv/app"})
+	term, err := e.terms.Open(context.Background(), terminal.OpenTerminal{Cwd: "/srv/app"})
 	if err != nil {
 		t.Fatal(err)
 	}

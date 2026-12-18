@@ -44,7 +44,7 @@ type CompleterConfig struct {
 	Sessions   SessionLookup
 	Files      FileLister
 	Commands   CommandCatalog
-	Extensions *Extensions
+	Extensions ExtensionCommandProvider
 }
 
 // Completer suggests @file mentions and /commands for a session's composer.
@@ -83,21 +83,9 @@ func (c *Completer) Commands(ctx context.Context, id domain.SessionID) ([]Comman
 	if err != nil || s.Agent != domain.AgentNative || c.cfg.Extensions == nil {
 		return cmds, err
 	}
-	var extras []Command
-	if c.cfg.Extensions.Commands != nil {
-		extras = append(extras, c.cfg.Extensions.Commands.Commands()...)
-	}
-	if c.cfg.Extensions.Presets != nil && s.Preset != "" {
-		if preset, resolveErr := c.cfg.Extensions.Presets.ResolveFor(ctx, s, s.Preset); resolveErr == nil {
-			extras = append(extras, PresetCommandsMetadata(preset.Commands)...)
-		}
-	}
+	extras, logf := c.cfg.Extensions.CommandsForSession(ctx, s)
 	if len(extras) == 0 {
 		return cmds, nil
-	}
-	var logf func(string, ...any)
-	if c.cfg.Extensions.Presets != nil {
-		logf = c.cfg.Extensions.Presets.logf
 	}
 	return mergeCommands(cmds, extras, logf), nil
 }

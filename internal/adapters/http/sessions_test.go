@@ -13,16 +13,17 @@ import (
 
 	"github.com/igorzygin/go-chamber/internal/adapters/hub"
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/multirun"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
 type sessionMembershipRepo struct {
-	app.MultiRunRepo
-	members map[domain.SessionID]app.MultiRunMembership
+	multirun.MultiRunRepo
+	members map[domain.SessionID]multirun.MultiRunMembership
 	err     error
 }
 
-func (r sessionMembershipRepo) MultiRunMembership(context.Context) (map[domain.SessionID]app.MultiRunMembership, error) {
+func (r sessionMembershipRepo) MultiRunMembership(context.Context) (map[domain.SessionID]multirun.MultiRunMembership, error) {
 	return r.members, r.err
 }
 
@@ -36,14 +37,14 @@ func TestSessionListProjectsMultiRunMembership(t *testing.T) {
 		{name: "failed", err: errors.New("membership read failed"), code: http.StatusInternalServerError},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			membership := app.MultiRunMembership{ID: "comparison", Name: "Compare", Cwd: "/repo"}
-			repo := sessionMembershipRepo{members: map[domain.SessionID]app.MultiRunMembership{"native": membership}, err: tc.err}
+			membership := multirun.MultiRunMembership{ID: "comparison", Name: "Compare", Cwd: "/repo"}
+			repo := sessionMembershipRepo{members: map[domain.SessionID]multirun.MultiRunMembership{"native": membership}, err: tc.err}
 			h := NewServer(Config{
 				Token: testToken, Static: fstest.MapFS{},
 				Sessions: &fakeSessions{sessions: []domain.SessionSnapshot{
 					{ID: "native", Agent: domain.AgentNative}, {ID: "plain", Agent: domain.AgentCodex},
 				}},
-				MultiRuns: app.NewMultiRuns(context.Background(), repo, nil, nil, nil, nil, nil),
+				MultiRuns: multirun.NewMultiRuns(context.Background(), repo, nil, nil, nil, nil, nil),
 			})
 			req := httptest.NewRequest(http.MethodGet, "/api/sessions", nil)
 			req.Header.Set("Authorization", "Bearer "+testToken)
@@ -57,7 +58,7 @@ func TestSessionListProjectsMultiRunMembership(t *testing.T) {
 			}
 			var entries []struct {
 				domain.SessionSnapshot
-				MultiRun *app.MultiRunMembership
+				MultiRun *multirun.MultiRunMembership
 			}
 			if err := json.Unmarshal(res.Body.Bytes(), &entries); err != nil || len(entries) != 2 ||
 				entries[0].ID != "native" || entries[0].MultiRun == nil || *entries[0].MultiRun != membership ||

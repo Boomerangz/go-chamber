@@ -11,6 +11,7 @@ import (
 	"testing/fstest"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/sessionio"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -21,7 +22,7 @@ func (d dirFiles) Resolve(_ context.Context, id domain.SessionID, p string) (str
 		return "", app.ErrSessionNotFound
 	}
 	if strings.Contains(p, "secret") {
-		return "", app.ErrFileOutsideSession
+		return "", sessionio.ErrFileOutsideSession
 	}
 	full := filepath.Join(d.dir, p)
 	if _, err := os.Stat(full); err != nil {

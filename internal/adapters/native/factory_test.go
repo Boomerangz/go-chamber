@@ -12,6 +12,7 @@ import (
 
 	"github.com/igorzygin/go-chamber/internal/app"
 	"github.com/igorzygin/go-chamber/internal/app/apptest"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -25,7 +26,7 @@ func (m *memory) LoadConversation(_ context.Context, id string) (domain.Conversa
 	defer m.mu.Unlock()
 	v, ok := m.values[id]
 	if !ok {
-		return v, app.ErrConversationNotFound
+		return v, nativecore.ErrConversationNotFound
 	}
 	raw, _ := json.Marshal(v)
 	var out domain.Conversation

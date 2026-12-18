@@ -12,6 +12,7 @@ import (
 
 	"github.com/igorzygin/go-chamber/internal/adapters/fsys"
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/terminal"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -159,7 +160,7 @@ func (p *stubPTY) Close() error {
 
 type stubPTYFactory struct{}
 
-func (stubPTYFactory) Start(app.PTYSpec) (app.PTY, error) {
+func (stubPTYFactory) Start(terminal.PTYSpec) (terminal.PTY, error) {
 	return &stubPTY{closed: make(chan struct{})}, nil
 }
 
@@ -167,8 +168,8 @@ func TestBuildCoreWiresTerminalsIntoManager(t *testing.T) {
 	ctx := context.Background()
 	dataDir := t.TempDir()
 	workDir := t.TempDir()
-	c, err := buildCore(ctx, runtimeOptions{DataDir: dataDir, NoClaude: true, NoOpenCode: true}, func(dataDir, home string, sessions app.SessionRepo) *app.Terminals {
-		return app.NewTerminals(app.TerminalsConfig{
+	c, err := buildCore(ctx, runtimeOptions{DataDir: dataDir, NoClaude: true, NoOpenCode: true}, func(dataDir, home string, sessions app.SessionRepo) *terminal.Terminals {
+		return terminal.NewTerminals(terminal.TerminalsConfig{
 			PTYs:     stubPTYFactory{},
 			Sessions: sessions,
 			Home:     home,
@@ -190,7 +191,7 @@ func TestBuildCoreWiresTerminalsIntoManager(t *testing.T) {
 	if err := c.Store.Sessions().Save(ctx, sess.Snapshot()); err != nil {
 		t.Fatal(err)
 	}
-	term, err := c.Terminals.Open(ctx, app.OpenTerminal{SessionID: sess.ID(), Cols: 80, Rows: 24})
+	term, err := c.Terminals.Open(ctx, terminal.OpenTerminal{SessionID: sess.ID(), Cols: 80, Rows: 24})
 	if err != nil {
 		t.Fatalf("Terminals.Open: %v", err)
 	}

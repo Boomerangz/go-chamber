@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	appgithost "github.com/igorzygin/go-chamber/internal/app/githost"
 )
 
 type githubBoardGroupRepository struct {
@@ -24,8 +25,8 @@ type githubBoardGroupRepository struct {
 	}
 }
 
-func (c CLI) ListGitBoardGroup(ctx context.Context, dir string, repositories []app.HostedRepository, q app.GitBoardQuery, number int64) (app.GitBoardPage, error) {
-	result := app.GitBoardPage{Items: []app.GitBoardItem{}, Exact: number > 0}
+func (c CLI) ListGitBoardGroup(ctx context.Context, dir string, repositories []appgithost.HostedRepository, q appgithost.GitBoardQuery, number int64) (appgithost.GitBoardPage, error) {
+	result := appgithost.GitBoardPage{Items: []appgithost.GitBoardItem{}, Exact: number > 0}
 	if len(repositories) == 0 || number > math.MaxInt32 {
 		return result, nil
 	}
@@ -38,26 +39,26 @@ func (c CLI) ListGitBoardGroup(ctx context.Context, dir string, repositories []a
 		Data map[string]githubBoardGroupRepository
 	}
 	if ctx.Err() != nil || status != http.StatusOK || json.Unmarshal([]byte(body), &response) != nil || len(response.Data) == 0 {
-		return app.GitBoardPage{}, fmt.Errorf("%w: could not read the project's GitHub repositories", app.ErrPullRequestUnavailable)
+		return appgithost.GitBoardPage{}, fmt.Errorf("%w: could not read the project's GitHub repositories", app.ErrPullRequestUnavailable)
 	}
-	var readable []app.HostedRepository
+	var readable []appgithost.HostedRepository
 	for i, repo := range repositories {
 		record := response.Data[fmt.Sprintf("r%d", i)]
 		if !strings.EqualFold(record.NameWithOwner, repo.Repository) {
-			result.Excluded = append(result.Excluded, app.GitBoardExclusion{Repository: repo, Reason: app.GitBoardUnavailableRepo})
+			result.Excluded = append(result.Excluded, appgithost.GitBoardExclusion{Repository: repo, Reason: appgithost.GitBoardUnavailableRepo})
 			continue
 		}
 		if number == 0 {
 			readable = append(readable, repo)
 		} else if record.Item.Number == number {
-			result.Items = append(result.Items, app.GitBoardItem{
+			result.Items = append(result.Items, appgithost.GitBoardItem{
 				Repository: &repo, Kind: q.Kind, Number: number, Title: record.Item.Title, State: strings.ToLower(record.Item.State),
-				URL: app.GitBoardItemURL(repo, q.Kind, number), Updated: record.Item.UpdatedAt, Author: record.Item.Author.Login,
+				URL: appgithost.GitBoardItemURL(repo, q.Kind, number), Updated: record.Item.UpdatedAt, Author: record.Item.Author.Login,
 			})
 		}
 	}
 	if result.Exact {
-		slices.SortStableFunc(result.Items, func(a, b app.GitBoardItem) int { return b.Updated.Compare(a.Updated) })
+		slices.SortStableFunc(result.Items, func(a, b appgithost.GitBoardItem) int { return b.Updated.Compare(a.Updated) })
 	}
 	if len(readable) == 0 {
 		return result, nil
@@ -68,14 +69,14 @@ func (c CLI) ListGitBoardGroup(ctx context.Context, dir string, repositories []a
 	return page, err
 }
 
-func githubBoardGroupQuery(repositories []app.HostedRepository, q app.GitBoardQuery, number int64) map[string]any {
+func githubBoardGroupQuery(repositories []appgithost.HostedRepository, q appgithost.GitBoardQuery, number int64) map[string]any {
 	var definitions []string
 	var fields strings.Builder
 	variables := make(map[string]any)
 	item := ""
 	if number > 0 {
 		itemField := "issue"
-		if q.Kind == app.GitBoardPullRequests {
+		if q.Kind == appgithost.GitBoardPullRequests {
 			itemField = "pullRequest"
 		}
 		item = " item: " + itemField + "(number: $number) { number title state updatedAt author { login } }"

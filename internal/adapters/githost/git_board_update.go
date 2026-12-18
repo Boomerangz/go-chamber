@@ -10,19 +10,20 @@ import (
 	"time"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	appgithost "github.com/igorzygin/go-chamber/internal/app/githost"
 )
 
-func (c CLI) boardPermissions(ctx context.Context, dir string, repo app.HostedRepository, kind app.GitBoardKind, number int64) app.GitBoardPermissions {
+func (c CLI) boardPermissions(ctx context.Context, dir string, repo appgithost.HostedRepository, kind appgithost.GitBoardKind, number int64) appgithost.GitBoardPermissions {
 	permissions, _ := c.boardAccess(ctx, dir, repo, kind, number)
 	return permissions
 }
 
-func (c CLI) boardAccess(ctx context.Context, dir string, repo app.HostedRepository, kind app.GitBoardKind, number int64) (app.GitBoardPermissions, boardMergeAccess) {
+func (c CLI) boardAccess(ctx context.Context, dir string, repo appgithost.HostedRepository, kind appgithost.GitBoardKind, number int64) (appgithost.GitBoardPermissions, boardMergeAccess) {
 	cli := "gh"
 	selector := "issue"
 	mergeFields := ""
 	itemFields := ""
-	if kind == app.GitBoardPullRequests {
+	if kind == appgithost.GitBoardPullRequests {
 		selector = "pullRequest"
 		mergeFields = "mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed autoMergeAllowed"
 		itemFields = `updateBranch: viewerCanUpdateBranch headRefOid baseRefName state
@@ -40,7 +41,7 @@ func (c CLI) boardAccess(ctx context.Context, dir string, repo app.HostedReposit
 	if repo.Host == "gitlab.com" {
 		cli = "glab"
 		permissionFields := "edit: updateIssue close: updateIssue reopen: reopenIssue labels: adminIssue assignees: adminIssue"
-		if kind == app.GitBoardPullRequests {
+		if kind == appgithost.GitBoardPullRequests {
 			selector = "mergeRequest"
 			permissionFields = "edit: updateMergeRequest close: updateMergeRequest reopen: updateMergeRequest labels: adminMergeRequest reviewers: updateMergeRequest updateBranch: pushToSourceBranch"
 		}
@@ -59,7 +60,7 @@ func (c CLI) boardAccess(ctx context.Context, dir string, repo app.HostedReposit
 	payload, _ := json.Marshal(map[string]any{"query": query, "variables": variables})
 	status, response, err := post(ctx, dir, cli, repo.Host, "graphql", payload)
 	if err != nil || status != http.StatusOK {
-		return app.GitBoardPermissions{}, boardMergeAccess{}
+		return appgithost.GitBoardPermissions{}, boardMergeAccess{}
 	}
 	var result struct {
 		Errors []json.RawMessage
@@ -72,8 +73,8 @@ func (c CLI) boardAccess(ctx context.Context, dir string, repo app.HostedReposit
 				RebaseMergeAllowed bool
 				AutoMergeAllowed   bool
 				Item               struct {
-					app.GitBoardPermissions
-					UserPermissions     *app.GitBoardPermissions
+					appgithost.GitBoardPermissions
+					UserPermissions     *appgithost.GitBoardPermissions
 					HeadRefOID          string
 					BaseRefName         string
 					State               string
@@ -84,7 +85,7 @@ func (c CLI) boardAccess(ctx context.Context, dir string, repo app.HostedReposit
 		}
 	}
 	if json.Unmarshal([]byte(response), &result) != nil || len(result.Errors) > 0 || result.Data.Project.IsArchived {
-		return app.GitBoardPermissions{}, boardMergeAccess{}
+		return appgithost.GitBoardPermissions{}, boardMergeAccess{}
 	}
 	project := result.Data.Project
 	item := project.Item
@@ -93,7 +94,7 @@ func (c CLI) boardAccess(ctx context.Context, dir string, repo app.HostedReposit
 	}
 	permissions := item.GitBoardPermissions
 	var merge boardMergeAccess
-	if cli == "gh" && kind == app.GitBoardPullRequests {
+	if cli == "gh" && kind == appgithost.GitBoardPullRequests {
 		merge.head, merge.base, merge.status = item.HeadRefOID, item.BaseRefName, item.State
 		merge.state = item.boardState(item.IsMergeQueueEnabled)
 		switch project.ViewerPermission {
@@ -124,33 +125,33 @@ func (c CLI) boardAccess(ctx context.Context, dir string, repo app.HostedReposit
 	return permissions, merge
 }
 
-func (c CLI) UpdateGitBoardItem(ctx context.Context, dir string, repo app.HostedRepository, kind app.GitBoardKind, number int64, change app.GitBoardUpdate) (app.GitBoardItem, error) {
+func (c CLI) UpdateGitBoardItem(ctx context.Context, dir string, repo appgithost.HostedRepository, kind appgithost.GitBoardKind, number int64, change appgithost.GitBoardUpdate) (appgithost.GitBoardItem, error) {
 	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
 	cli, endpoint := boardItemEndpoint(repo, kind, number)
 	if cli == "" {
-		return app.GitBoardItem{}, app.ErrInvalidGitBoard
+		return appgithost.GitBoardItem{}, appgithost.ErrInvalidGitBoard
 	}
 	read := c.activityReader(dir, cli, repo.Host)
 	record, err := readBoardRecord(ctx, read, cli, endpoint, kind, number)
 	if err != nil {
-		return app.GitBoardItem{}, err
+		return appgithost.GitBoardItem{}, err
 	}
 	item := record.item(repo, kind)
 	switch change.Action {
 	case "merge", "dequeue", "auto-merge", "cancel-auto-merge":
-		if kind != app.GitBoardPullRequests {
-			return app.GitBoardItem{}, app.ErrInvalidGitBoard
+		if kind != appgithost.GitBoardPullRequests {
+			return appgithost.GitBoardItem{}, appgithost.ErrInvalidGitBoard
 		}
 		return c.mergeBoardItem(ctx, dir, cli, repo, endpoint, record, item, change)
 	}
 	switch change.Action {
 	case "draft", "ready", "retarget":
-		if kind != app.GitBoardPullRequests || item.State != "open" {
-			return app.GitBoardItem{}, app.ErrGitBoardChanged
+		if kind != appgithost.GitBoardPullRequests || item.State != "open" {
+			return appgithost.GitBoardItem{}, appgithost.ErrGitBoardChanged
 		}
 		if !c.boardPermissions(ctx, dir, repo, kind, number).Edit {
-			return app.GitBoardItem{}, app.ErrGitBoardDenied
+			return appgithost.GitBoardItem{}, appgithost.ErrGitBoardDenied
 		}
 	}
 	payload := make(map[string]any)
@@ -167,7 +168,7 @@ func (c CLI) UpdateGitBoardItem(ctx context.Context, dir string, repo app.Hosted
 			return item, nil
 		}
 		if item.BaseBranch != change.BaseBranch {
-			return app.GitBoardItem{}, app.ErrGitBoardChanged
+			return appgithost.GitBoardItem{}, appgithost.ErrGitBoardChanged
 		}
 		if cli == "gh" {
 			payload["base"] = change.TargetBranch
@@ -176,7 +177,7 @@ func (c CLI) UpdateGitBoardItem(ctx context.Context, dir string, repo app.Hosted
 		}
 	case "edit":
 		if change.Revision != item.TextRevision() {
-			return app.GitBoardItem{}, app.ErrGitBoardChanged
+			return appgithost.GitBoardItem{}, appgithost.ErrGitBoardChanged
 		}
 		if change.Title != item.Title {
 			payload["title"] = change.Title
@@ -200,7 +201,7 @@ func (c CLI) UpdateGitBoardItem(ctx context.Context, dir string, repo app.Hosted
 			stateBefore, stateAfter = stateAfter, stateBefore
 		}
 		if item.State != stateBefore {
-			return app.GitBoardItem{}, app.ErrGitBoardChanged
+			return appgithost.GitBoardItem{}, appgithost.ErrGitBoardChanged
 		}
 		targetState = stateAfter
 		if cli == "glab" {
@@ -212,7 +213,7 @@ func (c CLI) UpdateGitBoardItem(ctx context.Context, dir string, repo app.Hosted
 			}
 		}
 	default:
-		return app.GitBoardItem{}, app.ErrInvalidGitBoard
+		return appgithost.GitBoardItem{}, appgithost.ErrInvalidGitBoard
 	}
 	body, _ := json.Marshal(payload)
 	send := c.activityWrite
@@ -222,25 +223,25 @@ func (c CLI) UpdateGitBoardItem(ctx context.Context, dir string, repo app.Hosted
 	status, response, err := send(ctx, dir, cli, repo.Host, method, endpoint, body)
 	switch status {
 	case http.StatusConflict, http.StatusPreconditionFailed:
-		return app.GitBoardItem{}, app.ErrGitBoardChanged
+		return appgithost.GitBoardItem{}, appgithost.ErrGitBoardChanged
 	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
-		return app.GitBoardItem{}, app.ErrGitBoardDenied
+		return appgithost.GitBoardItem{}, appgithost.ErrGitBoardDenied
 	case http.StatusBadRequest, http.StatusUnprocessableEntity, http.StatusMethodNotAllowed:
-		return app.GitBoardItem{}, fmt.Errorf("%w: the host rejected this update", app.ErrInvalidGitBoard)
+		return appgithost.GitBoardItem{}, fmt.Errorf("%w: the host rejected this update", appgithost.ErrInvalidGitBoard)
 	}
 	var saved hostBoardItem
 	if err != nil || status != http.StatusOK || json.Unmarshal([]byte(response), &saved) != nil {
-		return app.GitBoardItem{}, fmt.Errorf("%w: the host could not confirm the update. Refresh the preview before retrying", app.ErrPullRequestUnavailable)
+		return appgithost.GitBoardItem{}, fmt.Errorf("%w: the host could not confirm the update. Refresh the preview before retrying", app.ErrPullRequestUnavailable)
 	}
 	updated := saved.item(repo, kind)
 	if updated.Number != number {
-		return app.GitBoardItem{}, fmt.Errorf("%w: the host returned a different item", app.ErrPullRequestUnavailable)
+		return appgithost.GitBoardItem{}, fmt.Errorf("%w: the host returned a different item", app.ErrPullRequestUnavailable)
 	}
 	if targetState != "" && updated.State != targetState {
-		return app.GitBoardItem{}, app.ErrGitBoardDenied
+		return appgithost.GitBoardItem{}, appgithost.ErrGitBoardDenied
 	}
 	if change.Action == "retarget" && updated.BaseBranch != change.TargetBranch {
-		return app.GitBoardItem{}, fmt.Errorf("%w: the host did not confirm the new target branch", app.ErrPullRequestUnavailable)
+		return appgithost.GitBoardItem{}, fmt.Errorf("%w: the host did not confirm the new target branch", app.ErrPullRequestUnavailable)
 	}
 	return updated, nil
 }

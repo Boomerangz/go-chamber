@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/terminal"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -15,19 +15,19 @@ type shortV2Input struct {
 	takeover bool
 }
 
-func (s *shortV2Input) WriteInput(_ domain.TerminalID, _ string, epoch, offset uint64, data []byte) (app.TerminalClientState, error) {
+func (s *shortV2Input) WriteInput(_ domain.TerminalID, _ string, epoch, offset uint64, data []byte) (terminal.TerminalClientState, error) {
 	if s.takeover && len(s.data) > 0 {
-		return app.TerminalClientState{Owner: false, Epoch: epoch + 1, Written: uint64(len(s.data))}, app.ErrTerminalObserver
+		return terminal.TerminalClientState{Owner: false, Epoch: epoch + 1, Written: uint64(len(s.data))}, terminal.ErrTerminalObserver
 	}
 	if offset != uint64(len(s.data)) {
 		panic("input offset skipped a short-written prefix")
 	}
 	n := min(3, len(data))
 	s.data = append(s.data, data[:n]...)
-	state := app.TerminalClientState{Owner: true, Epoch: epoch, Written: uint64(len(s.data))}
+	state := terminal.TerminalClientState{Owner: true, Epoch: epoch, Written: uint64(len(s.data))}
 	if s.fail {
 		state.Uncertain = true
-		return state, app.ErrTerminalInputUncertain
+		return state, terminal.ErrTerminalInputUncertain
 	}
 	return state, nil
 }
@@ -66,7 +66,7 @@ func TestV2CompletesShortInputWritesBeforeReadingAnotherFrame(t *testing.T) {
 		link := &v2Link{service: s, cancel: cancel, control: func(c terminalV2Control) error { acknowledgments = append(acknowledgments, c); return nil }}
 		link.receive(inputV2(1, 0, "abcdefghi"), false)
 		if fail {
-			if string(s.data) != "abc" || len(acknowledgments) != 1 || !acknowledgments[0].Uncertain || acknowledgments[0].Problem != app.ErrTerminalInputUncertain.Error() {
+			if string(s.data) != "abc" || len(acknowledgments) != 1 || !acknowledgments[0].Uncertain || acknowledgments[0].Problem != terminal.ErrTerminalInputUncertain.Error() {
 				t.Fatalf("uncertain write retried: %q %+v", s.data, acknowledgments)
 			}
 		} else {

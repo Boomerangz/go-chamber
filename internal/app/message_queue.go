@@ -280,6 +280,23 @@ func (m *Manager) readyForQueuedMessage(ctx context.Context, id domain.SessionID
 		(snap.Status == domain.StatusIdle || snap.Status == domain.StatusDetached) && snap.BackgroundTasks == 0 && m.reviewOwners[id] == "", nil
 }
 
+// ResolveTurnModel validates a model/effort override for a queued Native turn.
+func (q *MessageQueue) ResolveTurnModel(ctx context.Context, id domain.SessionID, model, effort string) error {
+	_, err := q.sessions.resolveNativeTurnModel(ctx, id, model, effort)
+	return err
+}
+
+// NotifyScheduled refreshes queue listeners and wakes the dispatcher for id.
+func (q *MessageQueue) NotifyScheduled(id domain.SessionID) {
+	q.changed(id)
+	q.wake(id, true)
+}
+
+// ScheduledTarget validates and returns a session eligible for scheduled dispatch.
+func (q *MessageQueue) ScheduledTarget(ctx context.Context, id domain.SessionID) (domain.SessionSnapshot, error) {
+	return q.scheduledTarget(ctx, id)
+}
+
 func (q *MessageQueue) changed(id domain.SessionID) {
 	q.sessions.cfg.Bus.Publish(domain.Event{SessionID: id, Type: domain.EventMessageQueueChanged})
 }

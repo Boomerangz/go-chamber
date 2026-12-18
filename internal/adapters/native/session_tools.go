@@ -8,17 +8,18 @@ import (
 	"strings"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/sessionio"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
 type sessionTools struct {
 	base     app.NativeTools
 	session  domain.SessionID
-	search   app.SessionSearch
-	sessions app.SessionSnapshotReader
-	pages    app.SessionLogPageReader
-	lastSeq  app.SessionLastSeqReader
-	messages *app.SessionMessages
+	search   sessionio.SessionSearch
+	sessions sessionio.SessionSnapshotReader
+	pages    sessionio.SessionLogPageReader
+	lastSeq  sessionio.SessionLastSeqReader
+	messages *sessionio.SessionMessages
 }
 
 func (t *sessionTools) Definitions() []domain.ModelTool {
@@ -134,7 +135,7 @@ func (t *sessionTools) execSearch(ctx context.Context, raw json.RawMessage) (str
 	case "tools":
 		kinds = []domain.ItemKind{domain.ItemToolCall, domain.ItemCommand, domain.ItemFileChange}
 	}
-	req := app.SearchRequest{
+	req := sessionio.SearchRequest{
 		Query:     in.Query,
 		SessionID: domain.SessionID(in.SessionID),
 		Agent:     domain.AgentKind(in.Agent),

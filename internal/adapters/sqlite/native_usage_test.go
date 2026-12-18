@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -36,8 +36,8 @@ func TestNativeUsagePersistsProviderModelAndUTCDateOfEachRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 12, 4, 0, 10, 0, 0, time.FixedZone("UTC+3", 3*60*60))
-	settings := func(db *Store) *app.NativeUsage {
-		return app.NewNativeUsage(db.NativeUsage(), func() time.Time { return now }, nil)
+	settings := func(db *Store) *nativecore.NativeUsage {
+		return nativecore.NewNativeUsage(db.NativeUsage(), func() time.Time { return now }, nil)
 	}
 	usage := settings(store)
 	cost, zero := 0.0025, 0.0

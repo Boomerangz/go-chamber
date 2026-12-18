@@ -10,16 +10,16 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/terminal"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
 // Terminals is the subset of the terminal use cases the HTTP API needs.
 type Terminals interface {
-	Open(ctx context.Context, req app.OpenTerminal) (domain.Terminal, error)
+	Open(ctx context.Context, req terminal.OpenTerminal) (domain.Terminal, error)
 	List() []domain.Terminal
 	Get(id domain.TerminalID) (domain.Terminal, error)
-	Attach(id domain.TerminalID) (*app.TerminalAttachment, error)
+	Attach(id domain.TerminalID) (*terminal.TerminalAttachment, error)
 	Write(id domain.TerminalID, p []byte) error
 	Resize(id domain.TerminalID, cols, rows uint16) error
 	Close(id domain.TerminalID) error
@@ -43,7 +43,7 @@ func (s *server) openTerminal(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	term, err := s.cfg.Terminals.Open(r.Context(), app.OpenTerminal{
+	term, err := s.cfg.Terminals.Open(r.Context(), terminal.OpenTerminal{
 		Cwd: body.Cwd, SessionID: body.SessionID, Cols: body.Cols, Rows: body.Rows,
 	})
 	if err != nil {
@@ -147,7 +147,7 @@ func (s *server) terminalPTY(w http.ResponseWriter, r *http.Request) {
 func (s *server) terminalEnded(ctx context.Context, c *websocket.Conn, id domain.TerminalID) {
 	term, err := s.cfg.Terminals.Get(id)
 	switch {
-	case errors.Is(err, app.ErrTerminalNotFound):
+	case errors.Is(err, terminal.ErrTerminalNotFound):
 		_ = c.Close(websocket.StatusNormalClosure, "closed")
 	case err == nil && term.Status == domain.TerminalExited:
 		if wsjson.Write(ctx, c, terminalExit{Type: "exit", Code: term.ExitCode}) == nil {

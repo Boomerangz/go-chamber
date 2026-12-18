@@ -3,11 +3,11 @@ package sqlite
 import (
 	"context"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/githost"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
-func (s *Store) GitContextSources() app.GitContextSourceReader {
+func (s *Store) GitContextSources() githost.GitContextSourceReader {
 	return eventLog{db: s.db, read: s.read}
 }
 
@@ -22,21 +22,21 @@ const gitContextEvents = `
 			WHERE newer.session_id = e.session_id AND newer.item_id = e.item_id
 				AND newer.type = 'item.updated' AND newer.seq > e.seq)`
 
-func (l eventLog) GitContextSources(ctx context.Context, session domain.SessionID) ([]app.GitContextSource, error) {
+func (l eventLog) GitContextSources(ctx context.Context, session domain.SessionID) ([]githost.GitContextSource, error) {
 	rows, err := l.reader().QueryContext(ctx, `SELECT json_extract(e.body, '$.item.text')`+gitContextEvents+
 		` AND e.session_id = ? ORDER BY e.seq DESC`, session)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := []app.GitContextSource{}
+	out := []githost.GitContextSource{}
 	seen := make(map[string]bool)
 	for rows.Next() {
 		var text string
 		if err := rows.Scan(&text); err != nil {
 			return nil, err
 		}
-		for _, source := range app.GitContextSourcesFromMessage(text) {
+		for _, source := range githost.GitContextSourcesFromMessage(text) {
 			if !seen[source.URL] {
 				seen[source.URL] = true
 				out = append(out, source)
@@ -65,7 +65,7 @@ func (l eventLog) GitContextSourceSessions(ctx context.Context) (map[domain.Sess
 		if err := rows.Scan(&id, &text); err != nil {
 			return nil, err
 		}
-		if len(app.GitContextSourcesFromMessage(text)) == 0 {
+		if len(githost.GitContextSourcesFromMessage(text)) == 0 {
 			uncertain = append(uncertain, id)
 		} else {
 			sessions[id] = true

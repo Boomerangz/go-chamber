@@ -1,5 +1,5 @@
 // Package hooks adapts preset command hooks (external processes with a JSON
-// stdin/stdout protocol) to the app.Hook API.
+// stdin/stdout protocol) to the extensions.Hook API.
 package hooks
 
 import (
@@ -15,7 +15,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/extensions"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -49,29 +49,29 @@ func timeoutFor(seconds int) time.Duration {
 	return time.Duration(seconds) * time.Second
 }
 
-// New builds an app.Hook that runs the preset's command for its event.
-func New(preset domain.PresetHook) app.Hook {
+// New builds an extensions.Hook that runs the preset's command for its event.
+func New(preset domain.PresetHook) extensions.Hook {
 	runner := commandRunner{
 		event: preset.Event, command: preset.Command, args: append([]string(nil), preset.Args...),
 		timeout: timeoutFor(preset.TimeoutSeconds),
 	}
-	hook := app.Hook{Name: hookName(preset)}
+	hook := extensions.Hook{Name: hookName(preset)}
 	switch preset.Event {
 	case domain.HookTurnBefore:
-		hook.TurnBefore = func(ctx context.Context, ev app.TurnBeforeEvent) (app.TurnDecision, error) {
+		hook.TurnBefore = func(ctx context.Context, ev extensions.TurnBeforeEvent) (extensions.TurnDecision, error) {
 			payload := runner.base(ev.SessionID, ev.TurnID, 0, ev.Preset, ev.Cwd)
 			payload["text"] = ev.Text
 			response, err := runner.decide(ctx, payload)
 			if err != nil {
-				return app.TurnDecision{}, err
+				return extensions.TurnDecision{}, err
 			}
 			if response.Decision == "deny" {
-				return app.TurnDecision{Deny: true, Reason: response.Reason}, nil
+				return extensions.TurnDecision{Deny: true, Reason: response.Reason}, nil
 			}
-			return app.TurnDecision{Feedback: response.Feedback, Instructions: response.Instructions}, nil
+			return extensions.TurnDecision{Feedback: response.Feedback, Instructions: response.Instructions}, nil
 		}
 	case domain.HookTurnAfter:
-		hook.TurnAfter = func(ctx context.Context, ev app.TurnAfterEvent) error {
+		hook.TurnAfter = func(ctx context.Context, ev extensions.TurnAfterEvent) error {
 			payload := runner.base(ev.SessionID, ev.TurnID, 0, ev.Preset, ev.Cwd)
 			payload["text"] = ev.Text
 			payload["result"] = ev.Result
@@ -79,22 +79,22 @@ func New(preset domain.PresetHook) app.Hook {
 			return err
 		}
 	case domain.HookStepBefore:
-		hook.StepBefore = func(ctx context.Context, ev app.StepBeforeEvent) (app.StepDecision, error) {
+		hook.StepBefore = func(ctx context.Context, ev extensions.StepBeforeEvent) (extensions.StepDecision, error) {
 			payload := runner.base(ev.SessionID, ev.TurnID, ev.Step, ev.Preset, ev.Cwd)
 			payload["tools"] = ev.Tools
 			payload["model"] = ev.Model
 			payload["effort"] = ev.Effort
 			response, err := runner.decide(ctx, payload)
 			if err != nil {
-				return app.StepDecision{}, err
+				return extensions.StepDecision{}, err
 			}
 			if response.Decision == "deny" {
-				return app.StepDecision{Deny: true, Reason: response.Reason}, nil
+				return extensions.StepDecision{Deny: true, Reason: response.Reason}, nil
 			}
-			return app.StepDecision{Instructions: response.Instructions}, nil
+			return extensions.StepDecision{Instructions: response.Instructions}, nil
 		}
 	case domain.HookStepAfter:
-		hook.StepAfter = func(ctx context.Context, ev app.StepAfterEvent) error {
+		hook.StepAfter = func(ctx context.Context, ev extensions.StepAfterEvent) error {
 			payload := runner.base(ev.SessionID, ev.TurnID, ev.Step, ev.Preset, ev.Cwd)
 			payload["text"] = ev.Text
 			payload["usage"] = ev.Usage
@@ -105,26 +105,26 @@ func New(preset domain.PresetHook) app.Hook {
 			return err
 		}
 	case domain.HookToolBefore:
-		hook.ToolBefore = func(ctx context.Context, ev *app.ToolBeforeEvent) (app.ToolDecision, error) {
+		hook.ToolBefore = func(ctx context.Context, ev *extensions.ToolBeforeEvent) (extensions.ToolDecision, error) {
 			payload := runner.base(ev.SessionID, ev.TurnID, ev.Step, ev.Preset, ev.Cwd)
 			payload["tool"] = toolPayload(ev.Call)
 			response, err := runner.decide(ctx, payload)
 			if err != nil {
-				return app.ToolDecision{}, err
+				return extensions.ToolDecision{}, err
 			}
 			if response.Decision == "deny" {
-				return app.ToolDecision{Deny: true, Reason: response.Reason}, nil
+				return extensions.ToolDecision{Deny: true, Reason: response.Reason}, nil
 			}
 			if len(response.Arguments) > 0 && string(bytes.TrimSpace(response.Arguments)) != "null" {
 				if !json.Valid(response.Arguments) {
-					return app.ToolDecision{}, errors.New("hook returned invalid arguments JSON")
+					return extensions.ToolDecision{}, errors.New("hook returned invalid arguments JSON")
 				}
-				return app.ToolDecision{Arguments: append(json.RawMessage(nil), response.Arguments...)}, nil
+				return extensions.ToolDecision{Arguments: append(json.RawMessage(nil), response.Arguments...)}, nil
 			}
-			return app.ToolDecision{}, nil
+			return extensions.ToolDecision{}, nil
 		}
 	case domain.HookToolAfter:
-		hook.ToolAfter = func(ctx context.Context, ev *app.ToolAfterEvent) (app.ToolResultDecision, error) {
+		hook.ToolAfter = func(ctx context.Context, ev *extensions.ToolAfterEvent) (extensions.ToolResultDecision, error) {
 			payload := runner.base(ev.SessionID, ev.TurnID, ev.Step, ev.Preset, ev.Cwd)
 			payload["tool"] = toolPayload(ev.Call)
 			payload["output"] = ev.Output
@@ -136,9 +136,9 @@ func New(preset domain.PresetHook) app.Hook {
 			}
 			response, err := runner.decide(ctx, payload)
 			if err != nil {
-				return app.ToolResultDecision{}, err
+				return extensions.ToolResultDecision{}, err
 			}
-			decision := app.ToolResultDecision{Feedback: response.Feedback}
+			decision := extensions.ToolResultDecision{Feedback: response.Feedback}
 			if response.Output != nil {
 				value := *response.Output
 				decision.Output = &value

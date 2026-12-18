@@ -11,10 +11,11 @@ import (
 	"time"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/githost"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
-func (r Repo) AddPullRequestWorktree(ctx context.Context, repo, path, branch string, target app.PullRequestCheckoutTarget) (domain.Worktree, error) {
+func (r Repo) AddPullRequestWorktree(ctx context.Context, repo, path, branch string, target githost.PullRequestCheckoutTarget) (domain.Worktree, error) {
 	ref, err := pullRequestRef(target)
 	if err != nil {
 		return domain.Worktree{}, err
@@ -60,12 +61,12 @@ func (r Repo) AddPullRequestWorktree(ctx context.Context, repo, path, branch str
 	return r.AddWorktreeAt(context.WithoutCancel(ctx), repo, path, branch, target.Head)
 }
 
-func pullRequestRef(target app.PullRequestCheckoutTarget) (string, error) {
+func pullRequestRef(target githost.PullRequestCheckoutTarget) (string, error) {
 	if target.Number < 1 || (len(target.Head) != 40 && len(target.Head) != 64) {
-		return "", app.ErrInvalidGitBoard
+		return "", githost.ErrInvalidGitBoard
 	}
 	if _, err := hex.DecodeString(target.Head); err != nil {
-		return "", app.ErrInvalidGitBoard
+		return "", githost.ErrInvalidGitBoard
 	}
 	number := strconv.FormatInt(target.Number, 10)
 	switch target.Repository.Host {
@@ -74,11 +75,11 @@ func pullRequestRef(target app.PullRequestCheckoutTarget) (string, error) {
 	case "gitlab.com":
 		return "refs/merge-requests/" + number + "/head", nil
 	default:
-		return "", app.ErrInvalidGitBoard
+		return "", githost.ErrInvalidGitBoard
 	}
 }
 
-func findCheckoutRemote(ctx context.Context, repo string, target app.HostedRepository) (string, error) {
+func findCheckoutRemote(ctx context.Context, repo string, target githost.HostedRepository) (string, error) {
 	remotes, err := configuredRemotes(ctx, repo)
 	if err != nil {
 		return "", fmt.Errorf("%w: could not read the configured Git remotes", app.ErrPullRequestUnavailable)
@@ -91,5 +92,5 @@ func findCheckoutRemote(ctx context.Context, repo string, target app.HostedRepos
 		}
 		seen[remote.name] = true
 	}
-	return "", fmt.Errorf("%w: the selected repository is no longer a fetch remote", app.ErrInvalidGitBoard)
+	return "", fmt.Errorf("%w: the selected repository is no longer a fetch remote", githost.ErrInvalidGitBoard)
 }

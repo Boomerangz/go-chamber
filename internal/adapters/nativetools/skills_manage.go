@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/extensions"
 	"go.yaml.in/yaml/v3"
 	"golang.org/x/sys/unix"
 )
@@ -21,10 +22,10 @@ import (
 type SkillService struct {
 	ExtraRoots []string
 	UserRoot   string // ~/.agents/skills
-	Prefs      app.SkillPrefRepo
+	Prefs      extensions.SkillPrefRepo
 }
 
-func (s *SkillService) ListSkills(ctx context.Context, cwd string) ([]app.Skill, error) {
+func (s *SkillService) ListSkills(ctx context.Context, cwd string) ([]extensions.Skill, error) {
 	skills, err := DiscoverSkills(cwd, s.ExtraRoots)
 	if err != nil {
 		return nil, err
@@ -37,7 +38,7 @@ func (s *SkillService) ListSkills(ctx context.Context, cwd string) ([]app.Skill,
 		}
 	}
 	if skills == nil {
-		skills = []app.Skill{}
+		skills = []extensions.Skill{}
 	}
 	for i := range skills {
 		skills[i].Enabled = !disabled[skills[i].Name]
@@ -46,12 +47,12 @@ func (s *SkillService) ListSkills(ctx context.Context, cwd string) ([]app.Skill,
 }
 
 // ListEnabledSkills returns only enabled skills for slash-command indexing and runtime prompts.
-func (s *SkillService) ListEnabledSkills(ctx context.Context, cwd string) ([]app.Skill, error) {
+func (s *SkillService) ListEnabledSkills(ctx context.Context, cwd string) ([]extensions.Skill, error) {
 	all, err := s.ListSkills(ctx, cwd)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]app.Skill, 0, len(all))
+	out := make([]extensions.Skill, 0, len(all))
 	for _, sk := range all {
 		if sk.Enabled {
 			out = append(out, sk)
@@ -103,13 +104,13 @@ func (s *SkillService) ChatInstructionsWithSkills(ctx context.Context, cwd strin
 	return workspaceInstructions(cwd, []string{cwd}, s.ExtraRoots, disabled)
 }
 
-func (s *SkillService) GetSkill(ctx context.Context, cwd, name string) (app.SkillDetail, error) {
+func (s *SkillService) GetSkill(ctx context.Context, cwd, name string) (extensions.SkillDetail, error) {
 	if err := validateSkillName(name); err != nil {
-		return app.SkillDetail{}, err
+		return extensions.SkillDetail{}, err
 	}
 	skills, err := s.ListSkills(ctx, cwd)
 	if err != nil {
-		return app.SkillDetail{}, err
+		return extensions.SkillDetail{}, err
 	}
 	for _, sk := range skills {
 		if sk.Name != name {
@@ -117,70 +118,70 @@ func (s *SkillService) GetSkill(ctx context.Context, cwd, name string) (app.Skil
 		}
 		raw, err := readRawSkillFile(sk.Dir)
 		if err != nil {
-			return app.SkillDetail{}, err
+			return extensions.SkillDetail{}, err
 		}
 		_, _, body, ok := parseSkillContent(raw, filepath.Base(sk.Dir))
 		if !ok {
-			return app.SkillDetail{}, fmt.Errorf("%w: could not parse SKILL.md", app.ErrInvalidSkill)
+			return extensions.SkillDetail{}, fmt.Errorf("%w: could not parse SKILL.md", extensions.ErrInvalidSkill)
 		}
-		return app.SkillDetail{Skill: sk, Content: raw, Body: body}, nil
+		return extensions.SkillDetail{Skill: sk, Content: raw, Body: body}, nil
 	}
-	return app.SkillDetail{}, app.ErrSkillNotFound
+	return extensions.SkillDetail{}, extensions.ErrSkillNotFound
 }
 
-func (s *SkillService) SaveSkill(ctx context.Context, cwd string, in app.SkillWriteInput) (app.SkillDetail, error) {
+func (s *SkillService) SaveSkill(ctx context.Context, cwd string, in extensions.SkillWriteInput) (extensions.SkillDetail, error) {
 	name := strings.TrimSpace(in.Name)
 	if err := validateSkillName(name); err != nil {
-		return app.SkillDetail{}, err
+		return extensions.SkillDetail{}, err
 	}
 	baseDir, err := s.writableRoot(cwd, in.Scope)
 	if err != nil {
-		return app.SkillDetail{}, err
+		return extensions.SkillDetail{}, err
 	}
 	desc := strings.TrimSpace(in.Description)
 	if strings.ContainsRune(desc, 0) || !utf8.ValidString(desc) || len([]rune(desc)) > maxSkillDescriptionRunes {
-		return app.SkillDetail{}, fmt.Errorf("%w: description must be valid UTF-8 up to %d characters", app.ErrInvalidSkill, maxSkillDescriptionRunes)
+		return extensions.SkillDetail{}, fmt.Errorf("%w: description must be valid UTF-8 up to %d characters", extensions.ErrInvalidSkill, maxSkillDescriptionRunes)
 	}
 	body := strings.ReplaceAll(in.Body, "\r\n", "\n")
 	if strings.TrimSpace(body) == "" || strings.ContainsRune(body, 0) || !utf8.ValidString(body) {
-		return app.SkillDetail{}, fmt.Errorf("%w: skill body must be non-empty valid UTF-8", app.ErrInvalidSkill)
+		return extensions.SkillDetail{}, fmt.Errorf("%w: skill body must be non-empty valid UTF-8", extensions.ErrInvalidSkill)
 	}
 	content, err := renderSkillMarkdown(name, desc, body)
 	if err != nil {
-		return app.SkillDetail{}, err
+		return extensions.SkillDetail{}, err
 	}
 	if len(content) > maxSkillFileBytes {
-		return app.SkillDetail{}, fmt.Errorf("%w: SKILL.md exceeds %d bytes", app.ErrInvalidSkill, maxSkillFileBytes)
+		return extensions.SkillDetail{}, fmt.Errorf("%w: SKILL.md exceeds %d bytes", extensions.ErrInvalidSkill, maxSkillFileBytes)
 	}
 	// Round-trip verify frontmatter parses cleanly.
 	if parsedName, _, _, ok := parseSkillContent(content, name); !ok || parsedName != name {
-		return app.SkillDetail{}, fmt.Errorf("%w: generated SKILL.md failed frontmatter validation", app.ErrInvalidSkill)
+		return extensions.SkillDetail{}, fmt.Errorf("%w: generated SKILL.md failed frontmatter validation", extensions.ErrInvalidSkill)
 	}
 
 	if err := os.MkdirAll(baseDir, 0o755); err != nil {
-		return app.SkillDetail{}, fmt.Errorf("create skills directory: %w", err)
+		return extensions.SkillDetail{}, fmt.Errorf("create skills directory: %w", err)
 	}
 	root, err := os.OpenRoot(baseDir)
 	if err != nil {
-		return app.SkillDetail{}, fmt.Errorf("open skills root: %w", err)
+		return extensions.SkillDetail{}, fmt.Errorf("open skills root: %w", err)
 	}
 	defer func() { _ = root.Close() }()
 
 	if err := root.Mkdir(name, 0o755); err != nil && !errors.Is(err, os.ErrExist) {
-		return app.SkillDetail{}, fmt.Errorf("create skill directory: %w", err)
+		return extensions.SkillDetail{}, fmt.Errorf("create skill directory: %w", err)
 	}
 	relPath := filepath.Join(name, "SKILL.md")
 	f, err := root.OpenFile(relPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
-		return app.SkillDetail{}, fmt.Errorf("write SKILL.md: %w", err)
+		return extensions.SkillDetail{}, fmt.Errorf("write SKILL.md: %w", err)
 	}
 	_, werr := io.WriteString(f, content)
 	cerr := f.Close()
 	if werr != nil {
-		return app.SkillDetail{}, werr
+		return extensions.SkillDetail{}, werr
 	}
 	if cerr != nil {
-		return app.SkillDetail{}, cerr
+		return extensions.SkillDetail{}, cerr
 	}
 	return s.GetSkill(ctx, cwd, name)
 }
@@ -196,7 +197,7 @@ func (s *SkillService) DeleteSkill(_ context.Context, cwd, scope, name string) e
 	root, err := os.OpenRoot(baseDir)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return app.ErrSkillNotFound
+			return extensions.ErrSkillNotFound
 		}
 		return err
 	}
@@ -205,7 +206,7 @@ func (s *SkillService) DeleteSkill(_ context.Context, cwd, scope, name string) e
 	relPath := filepath.Join(name, "SKILL.md")
 	if err := root.Remove(relPath); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return app.ErrSkillNotFound
+			return extensions.ErrSkillNotFound
 		}
 		return err
 	}
@@ -218,7 +219,7 @@ func (s *SkillService) SetSkillEnabled(ctx context.Context, name string, enabled
 		return err
 	}
 	if s.Prefs == nil {
-		return fmt.Errorf("%w: skill preferences store is unavailable", app.ErrInvalidSkill)
+		return fmt.Errorf("%w: skill preferences store is unavailable", extensions.ErrInvalidSkill)
 	}
 	return s.Prefs.SetSkillDisabled(ctx, name, !enabled)
 }
@@ -227,7 +228,7 @@ func (s *SkillService) writableRoot(cwd, scope string) (string, error) {
 	switch strings.TrimSpace(scope) {
 	case "project":
 		if strings.TrimSpace(cwd) == "" {
-			return "", fmt.Errorf("%w: open a project session to manage project skills", app.ErrInvalidSkill)
+			return "", fmt.Errorf("%w: open a project session to manage project skills", extensions.ErrInvalidSkill)
 		}
 		return filepath.Join(cwd, ".agents", "skills"), nil
 	case "user", "personal":
@@ -236,20 +237,20 @@ func (s *SkillService) writableRoot(cwd, scope string) (string, error) {
 			root = s.ExtraRoots[0]
 		}
 		if root == "" {
-			return "", fmt.Errorf("%w: user skills root is not configured", app.ErrInvalidSkill)
+			return "", fmt.Errorf("%w: user skills root is not configured", extensions.ErrInvalidSkill)
 		}
 		return root, nil
 	default:
-		return "", fmt.Errorf("%w: scope must be project or user", app.ErrInvalidSkill)
+		return "", fmt.Errorf("%w: scope must be project or user", extensions.ErrInvalidSkill)
 	}
 }
 
 func validateSkillName(name string) error {
 	if len(name) == 0 || len(name) > 64 || !skillNamePattern.MatchString(name) {
-		return fmt.Errorf("%w: skill name must match ^[a-z0-9]+(-[a-z0-9]+)*$ (1..64 chars)", app.ErrInvalidSkill)
+		return fmt.Errorf("%w: skill name must match ^[a-z0-9]+(-[a-z0-9]+)*$ (1..64 chars)", extensions.ErrInvalidSkill)
 	}
 	if reservedSkillNames[name] {
-		return fmt.Errorf("%w: %q is a reserved command name", app.ErrInvalidSkill, name)
+		return fmt.Errorf("%w: %q is a reserved command name", extensions.ErrInvalidSkill, name)
 	}
 	return nil
 }
@@ -286,15 +287,15 @@ func readRawSkillFile(skillDir string) (string, error) {
 
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() {
-		return "", fmt.Errorf("%w: SKILL.md is not a regular file", app.ErrInvalidSkill)
+		return "", fmt.Errorf("%w: SKILL.md is not a regular file", extensions.ErrInvalidSkill)
 	}
 	data, err := io.ReadAll(io.LimitReader(f, maxSkillFileBytes+1))
 	if err != nil || len(data) > maxSkillFileBytes {
-		return "", fmt.Errorf("%w: SKILL.md exceeds size limit", app.ErrInvalidSkill)
+		return "", fmt.Errorf("%w: SKILL.md exceeds size limit", extensions.ErrInvalidSkill)
 	}
 	raw := string(data)
 	if !utf8.ValidString(raw) || strings.ContainsRune(raw, 0) {
-		return "", fmt.Errorf("%w: SKILL.md is not valid UTF-8", app.ErrInvalidSkill)
+		return "", fmt.Errorf("%w: SKILL.md is not valid UTF-8", extensions.ErrInvalidSkill)
 	}
 	return raw, nil
 }

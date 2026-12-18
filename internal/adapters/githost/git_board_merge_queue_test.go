@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	appgithost "github.com/igorzygin/go-chamber/internal/app/githost"
 )
 
 func TestBoardGitHubQueueAndAutoMergeUseTheConfirmedPullRequest(t *testing.T) {
@@ -27,11 +27,11 @@ func TestBoardGitHubQueueAndAutoMergeUseTheConfirmedPullRequest(t *testing.T) {
 		{name: "already enqueued", action: "merge", method: "queue", queue: true, entry: "QE_1", wantEntry: "QE_1"},
 		{name: "enqueue timeout reconciled", action: "merge", method: "queue", queue: true, mutation: "enqueuePullRequest", lost: true,
 			input: map[string]string{"pullRequestId": "PR_17", "expectedHeadOid": head}, wantEntry: "QE_1"},
-		{name: "changed target since REST read", action: "merge", method: "queue", queue: true, stale: true, want: app.ErrGitBoardChanged},
-		{name: "direct method when queue required", action: "merge", method: "squash", queue: true, want: app.ErrGitBoardMergeBlocked},
+		{name: "changed target since REST read", action: "merge", method: "queue", queue: true, stale: true, want: appgithost.ErrGitBoardChanged},
+		{name: "direct method when queue required", action: "merge", method: "squash", queue: true, want: appgithost.ErrGitBoardMergeBlocked},
 		{name: "dequeue", action: "dequeue", queue: true, entry: "QE_1", confirmedEntry: "QE_1", mutation: "dequeuePullRequest",
 			input: map[string]string{"id": "PR_17"}},
-		{name: "different queue entry", action: "dequeue", queue: true, entry: "QE_2", confirmedEntry: "QE_1", want: app.ErrGitBoardChanged},
+		{name: "different queue entry", action: "dequeue", queue: true, entry: "QE_2", confirmedEntry: "QE_1", want: appgithost.ErrGitBoardChanged},
 		{name: "wait for checks", action: "auto-merge", method: "squash", mutation: "enablePullRequestAutoMerge",
 			input: map[string]string{"pullRequestId": "PR_17", "expectedHeadOid": head, "mergeMethod": "SQUASH"}, wantAuto: enabledAt},
 		{name: "failed auto-merge response reconciles the actual state", action: "auto-merge", method: "squash", mutation: "enablePullRequestAutoMerge", lost: true,
@@ -42,7 +42,7 @@ func TestBoardGitHubQueueAndAutoMergeUseTheConfirmedPullRequest(t *testing.T) {
 			input: map[string]string{"pullRequestId": "PR_17"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			repo := app.HostedRepository{Host: "github.com", Repository: "acme/service"}
+			repo := appgithost.HostedRepository{Host: "github.com", Repository: "acme/service"}
 			entry, auto, writes := tc.entry, tc.auto, 0
 			branch := "main"
 			if tc.stale {
@@ -108,9 +108,9 @@ func TestBoardGitHubQueueAndAutoMergeUseTheConfirmedPullRequest(t *testing.T) {
 					return 0, "", nil
 				},
 			}
-			change := app.GitBoardUpdate{Action: tc.action, Head: head, BaseBranch: "main", MergeMethod: tc.method,
+			change := appgithost.GitBoardUpdate{Action: tc.action, Head: head, BaseBranch: "main", MergeMethod: tc.method,
 				QueueEntry: tc.confirmedEntry, AutoMergeAt: tc.confirmedAuto}
-			item, err := cli.UpdateGitBoardItem(t.Context(), "/repo", repo, app.GitBoardPullRequests, 17, change)
+			item, err := cli.UpdateGitBoardItem(t.Context(), "/repo", repo, appgithost.GitBoardPullRequests, 17, change)
 			if !errors.Is(err, tc.want) || (tc.mutation == "") != (writes == 0) {
 				t.Fatalf("update %+v, %v, writes %d, want %v", item, err, writes, tc.want)
 			}

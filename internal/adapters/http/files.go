@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/sessionio"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -33,7 +34,7 @@ func (s *server) fileRoutes() {
 func (s *server) sessionFile(w http.ResponseWriter, r *http.Request) {
 	real, err := s.cfg.Files.Resolve(r.Context(), sessionID(r), r.URL.Query().Get("path"))
 	switch {
-	case errors.Is(err, app.ErrFileOutsideSession):
+	case errors.Is(err, sessionio.ErrFileOutsideSession):
 		writeJSON(w, http.StatusForbidden, errorBody{Error: err.Error()})
 		return
 	case errors.Is(err, app.ErrFileNotFound):

@@ -17,6 +17,15 @@ import (
 
 	"github.com/igorzygin/go-chamber/internal/adapters/hub"
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/extensions"
+	"github.com/igorzygin/go-chamber/internal/app/githost"
+	"github.com/igorzygin/go-chamber/internal/app/knowledge"
+	"github.com/igorzygin/go-chamber/internal/app/multirun"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
+	"github.com/igorzygin/go-chamber/internal/app/review"
+	"github.com/igorzygin/go-chamber/internal/app/scheduler"
+	"github.com/igorzygin/go-chamber/internal/app/sessionio"
+	"github.com/igorzygin/go-chamber/internal/app/terminal"
 )
 
 // CookieName holds the access token after a ?token= login.
@@ -29,7 +38,7 @@ type Config struct {
 	Monitor app.ServerMonitor
 	// Lifecycle closes direct peer connections when the application shuts down.
 	Lifecycle   context.Context
-	RTCSettings app.RTCSettingsRepo
+	RTCSettings terminal.RTCSettingsRepo
 	// Token is the single-user access token; required.
 	Token string
 	// Static is the built web UI (index.html at the root).
@@ -44,23 +53,23 @@ type Config struct {
 	Folders Folders
 	// Search finds sessions by message text when non-nil.
 	Search        MessageSearch
-	SessionSearch app.SessionSearch
+	SessionSearch sessionio.SessionSearch
 	// Export exports sessions as ZIP or Markdown when non-nil.
-	Export *app.SessionExport
+	Export *sessionio.SessionExport
 	// References resolves and lists session reference candidates when non-nil.
-	References *app.SessionReferences
+	References *sessionio.SessionReferences
 	// Workspace browses and previews workspace files when non-nil.
-	Workspace *app.WorkspaceBrowser
+	Workspace *sessionio.WorkspaceBrowser
 	// Office renders/converts Office documents when non-nil.
-	Office *app.OfficeDocuments
+	Office *sessionio.OfficeDocuments
 	// Trajectory serves turn-by-turn execution logs when non-nil.
-	Trajectory *app.Trajectory
+	Trajectory *sessionio.Trajectory
 	// Feedback stores owner ratings and notes when non-nil.
-	Feedback *app.Feedback
+	Feedback *knowledge.Feedback
 	// TeamBoards serves shared Native agent tree task boards when non-nil.
-	TeamBoards *app.TeamBoards
+	TeamBoards *nativecore.TeamBoards
 	// AgentPages serves interactive sandboxed Agent Pages when non-nil.
-	AgentPages *app.AgentPages
+	AgentPages *nativecore.AgentPages
 	// Complete suggests files and commands for the composer when non-nil.
 	Complete Completer
 	// ImagesDir stores images attached to messages when non-empty.
@@ -69,30 +78,30 @@ type Config struct {
 	ReadWorkspaceAttachment func(ctx context.Context, cwd, path string, limit int) ([]byte, error)
 	// Worktrees creates worktree sessions and serves the diff panel when non-nil.
 	Worktrees               Worktrees
-	Walkthroughs            *app.Walkthroughs
-	NativeReviews           *app.NativeReviews
-	PullRequests            *app.PullRequests
-	PullRequestPublications *app.PullRequestPublications
-	PullRequestActivity     *app.PullRequestActivity
-	GitBoard                *app.GitBoard
-	GitContextSources       app.GitContextSourceReader
+	Walkthroughs            *review.Walkthroughs
+	NativeReviews           *review.NativeReviews
+	PullRequests            *githost.PullRequests
+	PullRequestPublications *githost.PullRequestPublications
+	PullRequestActivity     *githost.PullRequestActivity
+	GitBoard                *githost.GitBoard
+	GitContextSources       githost.GitContextSourceReader
 	MessageQueue            *app.MessageQueue
-	NativeMCP               *app.NativeMCPSettings
+	NativeMCP               *nativecore.NativeMCPSettings
 	NativeMCPOAuth          MCPOAuthService
-	NativeLSP               *app.NativeLSPSettings
+	NativeLSP               *nativecore.NativeLSPSettings
 	DevPreview              DevPreview
-	NativePermissionRules   *app.NativePermissionRules
-	Extensions              *app.Extensions
-	NativeUsage             *app.NativeUsage
-	NativeRuntimeSettings   *app.NativeRuntimeSettings
-	NativeModelSettings     *app.NativeModelSettings
-	NativeCredentials       *app.NativeCredentials
-	NativeWebSettings       *app.NativeWebSettings
-	NativeSkills            app.SkillCatalog
-	ProjectKnowledge        *app.ProjectKnowledge
-	ProjectKnowledgeRuns    *app.ProjectKnowledgeRuns
-	MultiRuns               *app.MultiRuns
-	ScheduledTasks          *app.ScheduledTasks
+	NativePermissionRules   *nativecore.NativePermissionRules
+	Extensions              *extensions.Extensions
+	NativeUsage             *nativecore.NativeUsage
+	NativeRuntimeSettings   *nativecore.NativeRuntimeSettings
+	NativeModelSettings     *nativecore.NativeModelSettings
+	NativeCredentials       *nativecore.NativeCredentials
+	NativeWebSettings       *nativecore.NativeWebSettings
+	NativeSkills            extensions.SkillCatalog
+	ProjectKnowledge        *knowledge.ProjectKnowledge
+	ProjectKnowledgeRuns    *knowledge.ProjectKnowledgeRuns
+	MultiRuns               *multirun.MultiRuns
+	ScheduledTasks          *scheduler.ScheduledTasks
 	// History lists and imports sessions recorded outside go-chamber when non-nil.
 	History HistoryService
 	// Push registers browsers for notifications when non-nil.
@@ -129,73 +138,115 @@ type server struct {
 	started      time.Time
 	rtcSlots     chan struct{}
 	rtcStats     rtcDiagnostics
+	rtcStatsFn   func() []RTCDiagnostic
 	rtcLifecycle rtcLifecycle
 }
 
+func (s *server) rtcSnapshot() []RTCDiagnostic {
+	if s.rtcStatsFn != nil {
+		return s.rtcStatsFn()
+	}
+	return s.rtcStats.snapshot()
+}
+
+// NewServer composes all 9 HTTP RouteGroups from a flat Config. Prefer
+// NewServerWithGroups with per-subdomain configs in composition roots and tests.
 func NewServer(cfg Config) http.Handler {
-	if cfg.Token == "" {
-		panic("httpapi: empty token")
-	}
-	s := &server{cfg: cfg, mux: http.NewServeMux(), started: time.Now(), rtcSlots: make(chan struct{}, 64)}
-	s.routes()
-	s.diagnosticsRoutes()
-	s.mux.HandleFunc("GET /api/server", s.serverMetrics)
-	s.rtcRoutes()
-	s.terminalHistoryRoutes()
-	s.completeRoutes()
-	s.imageRoutes()
-	s.worktreeRoutes()
-	s.walkthroughRoutes()
-	s.nativeReviewRoutes()
-	s.gitBoardRoutes()
-	s.messageQueueRoutes()
-	s.nativeMCPRoutes()
-	s.nativeLSPRoutes()
-	s.nativePermissionRoutes()
-	s.agentPresetRoutes()
-	s.nativeSkillRoutes()
-	s.nativeWebSettingsRoutes()
-	s.nativeJobRoutes()
-	s.nativeUsageRoutes()
-	s.nativeRuntimeSettingsRoutes()
-	s.nativeModelSettingsRoutes()
-	s.nativeCredentialsRoutes()
-	s.projectKnowledgeRoutes()
-	s.teamBoardRoutes()
-	s.agentPageRoutes()
-	s.multiRunRoutes()
-	s.nativeHandoffRoutes()
-	s.scheduledTaskRoutes()
-	s.historyRoutes()
-	s.pushRoutes()
-	s.renameRoutes()
-	s.pinRoutes()
-	s.seenRoutes()
-	s.archiveRoutes()
-	s.mux.HandleFunc("GET /api/sessions/{id}/search", s.searchSession)
-	s.fileRoutes()
-	s.workspaceRoutes()
-	s.devPreviewRoutes()
-	s.trajectoryRoutes()
-	s.feedbackRoutes()
-	s.exportRoutes()
-	s.referenceRoutes()
-	s.officeRoutes()
-	if cfg.MCP != nil {
-		s.mux.Handle("/api/mcp", cfg.MCP)
-	}
-	if cfg.RPC != nil {
-		s.mux.Handle("POST /api/rpc", cfg.RPC)
-	}
-	if cfg.OAuth != nil {
-		s.mux.Handle("/.well-known/", cfg.OAuth)
-		s.mux.Handle("/oauth/", cfg.OAuth)
-	}
-	var h http.Handler = &auth{token: []byte(cfg.Token), next: s.mux, oauth: cfg.OAuth}
-	if cfg.RequestLog != nil {
-		h = &requestLog{out: cfg.RequestLog, next: h}
-	}
-	return h
+	terminalsGroup := NewTerminalsGroup(TerminalsConfig{
+		Terminals:   cfg.Terminals,
+		RTCSettings: cfg.RTCSettings,
+		Lifecycle:   cfg.Lifecycle,
+	})
+	return NewServerWithGroups(
+		AuthConfig{
+			Token:      cfg.Token,
+			Static:     cfg.Static,
+			OAuth:      cfg.OAuth,
+			RequestLog: cfg.RequestLog,
+		},
+		NewSessionsGroup(SessionsConfig{
+			Sessions:          cfg.Sessions,
+			Events:            cfg.Events,
+			Worktrees:         cfg.Worktrees,
+			MultiRuns:         cfg.MultiRuns,
+			GitContextSources: cfg.GitContextSources,
+			MessageQueue:      cfg.MessageQueue,
+			History:           cfg.History,
+			Search:            cfg.Search,
+			SessionSearch:     cfg.SessionSearch,
+			Complete:          cfg.Complete,
+			Export:            cfg.Export,
+			References:        cfg.References,
+			Trajectory:        cfg.Trajectory,
+			Feedback:          cfg.Feedback,
+			ImagesDir:         cfg.ImagesDir,
+		}),
+		NewNativeGroup(NativeConfig{
+			Sessions:              cfg.Sessions,
+			ImagesDir:             cfg.ImagesDir,
+			NativeMCP:             cfg.NativeMCP,
+			NativeMCPOAuth:        cfg.NativeMCPOAuth,
+			NativeLSP:             cfg.NativeLSP,
+			NativePermissionRules: cfg.NativePermissionRules,
+			Extensions:            cfg.Extensions,
+			NativeUsage:           cfg.NativeUsage,
+			NativeRuntimeSettings: cfg.NativeRuntimeSettings,
+			NativeModelSettings:   cfg.NativeModelSettings,
+			NativeCredentials:     cfg.NativeCredentials,
+			NativeWebSettings:     cfg.NativeWebSettings,
+			NativeSkills:          cfg.NativeSkills,
+			NativeHandoffs:        cfg.NativeHandoffs,
+			TeamBoards:            cfg.TeamBoards,
+			AgentPages:            cfg.AgentPages,
+		}),
+		NewGitBoardGroup(GitBoardConfig{
+			Sessions:                cfg.Sessions,
+			Extensions:              cfg.Extensions,
+			Worktrees:               cfg.Worktrees,
+			Walkthroughs:            cfg.Walkthroughs,
+			NativeReviews:           cfg.NativeReviews,
+			PullRequests:            cfg.PullRequests,
+			PullRequestPublications: cfg.PullRequestPublications,
+			PullRequestActivity:     cfg.PullRequestActivity,
+			GitBoard:                cfg.GitBoard,
+			GitContextSources:       cfg.GitContextSources,
+		}),
+		NewKnowledgeGroup(KnowledgeConfig{
+			ProjectKnowledge:     cfg.ProjectKnowledge,
+			ProjectKnowledgeRuns: cfg.ProjectKnowledgeRuns,
+		}),
+		NewMultiRunGroup(MultiRunConfig{
+			MultiRuns: cfg.MultiRuns,
+		}),
+		NewSchedulerGroup(SchedulerConfig{
+			ScheduledTasks: cfg.ScheduledTasks,
+		}),
+		terminalsGroup,
+		NewWorkspaceGroup(WorkspaceConfig{
+			Sessions:                cfg.Sessions,
+			Folders:                 cfg.Folders,
+			Files:                   cfg.Files,
+			Workspace:               cfg.Workspace,
+			Office:                  cfg.Office,
+			DevPreview:              cfg.DevPreview,
+			ImagesDir:               cfg.ImagesDir,
+			OfficeDir:               cfg.OfficeDir,
+			ReadWorkspaceAttachment: cfg.ReadWorkspaceAttachment,
+		}),
+		NewSystemGroup(SystemConfig{
+			Version:   cfg.Version,
+			Monitor:   cfg.Monitor,
+			Events:    cfg.Events,
+			Sessions:  cfg.Sessions,
+			Terminals: cfg.Terminals,
+			Push:      cfg.Push,
+			Presence:  cfg.Presence,
+			MCP:       cfg.MCP,
+			RPC:       cfg.RPC,
+			OAuth:     cfg.OAuth,
+			RTCStats:  terminalsGroup.RTCDiagnostics,
+		}),
+	)
 }
 
 type auth struct {

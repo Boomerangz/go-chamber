@@ -9,6 +9,7 @@ import (
 
 	"github.com/igorzygin/go-chamber/internal/adapters/fsys"
 	"github.com/igorzygin/go-chamber/internal/app"
+	appknowledge "github.com/igorzygin/go-chamber/internal/app/knowledge"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -26,8 +27,8 @@ func TestProjectKnowledgeSharesCheckoutAndRejectsStaleEdits(t *testing.T) {
 		}
 		return "", app.ErrNotRepository
 	}
-	service := func(db *Store) *app.ProjectKnowledge {
-		return app.NewProjectKnowledge(db.ProjectKnowledge(), resolve, fsys.Reader{}, time.Now)
+	service := func(db *Store) *appknowledge.ProjectKnowledge {
+		return appknowledge.NewProjectKnowledge(db.ProjectKnowledge(), resolve, fsys.Reader{}, time.Now)
 	}
 	knowledge := service(store)
 	base, err := knowledge.Resolve(ctx, root)
@@ -63,10 +64,10 @@ func TestProjectKnowledgeSharesCheckoutAndRejectsStaleEdits(t *testing.T) {
 	if _, err := knowledge.Save(ctx, linked, note, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := knowledge.Save(ctx, base, stale, false); !errors.Is(err, app.ErrProjectEntryChanged) {
+	if _, err := knowledge.Save(ctx, base, stale, false); !errors.Is(err, appknowledge.ErrProjectEntryChanged) {
 		t.Fatalf("stale save = %v", err)
 	}
-	if err := knowledge.Delete(ctx, external, plan.ID, plan.Revision); !errors.Is(err, app.ErrProjectEntryMissing) {
+	if err := knowledge.Delete(ctx, external, plan.ID, plan.Revision); !errors.Is(err, appknowledge.ErrProjectEntryMissing) {
 		t.Fatalf("cross-project deletion = %v", err)
 	}
 	if err := store.Close(); err != nil {

@@ -13,6 +13,7 @@ import (
 	"github.com/igorzygin/go-chamber/internal/adapters/git"
 	"github.com/igorzygin/go-chamber/internal/adapters/hub"
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/scheduler"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -55,7 +56,7 @@ func TestScheduledCleanupReconcilesWorktreeAlreadyRemovedOnRestart(t *testing.T)
 	}
 	const runID = "interrupted-during-removal"
 	wt := *session.Worktree
-	if err := worktrees.RecordScheduledWorktree(ctx, wt, runID); err != nil {
+	if err := scheduler.NewWorktreeCleanupDriver(worktrees).RecordScheduledWorktree(ctx, wt, runID); err != nil {
 		t.Fatal(err)
 	}
 	job := app.ScheduledWorktreeCleanup{RunID: runID, SessionID: session.ID, Worktree: wt, Status: "removing"}
@@ -69,7 +70,7 @@ func TestScheduledCleanupReconcilesWorktreeAlreadyRemovedOnRestart(t *testing.T)
 	after := manager()
 	t.Cleanup(after.Close)
 	worktrees = app.NewWorktrees(app.WorktreesConfig{Sessions: after, Git: gitRepo, Root: root, Folders: fsys.Reader{}})
-	service := app.NewScheduledTasks(store.ScheduledTasks(), nil, nil, time.Now).WithWorktreeCleanup(worktrees)
+	service := scheduler.NewScheduledTasks(store.ScheduledTasks(), nil, nil, time.Now).WithWorktreeCleanup(scheduler.NewWorktreeCleanupDriver(worktrees))
 	if err := service.Restore(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +106,8 @@ func TestScheduledCleanupRetainsWorktreeSharedWithAnActiveSession(t *testing.T) 
 	job := app.ScheduledWorktreeCleanup{
 		RunID: "run-shared", SessionID: owner.ID, Worktree: *owner.Worktree, Status: "waiting",
 	}
-	if err := worktrees.RecordScheduledWorktree(ctx, job.Worktree, job.RunID); err != nil {
+	cleanup := scheduler.NewWorktreeCleanupDriver(worktrees)
+	if err := cleanup.RecordScheduledWorktree(ctx, job.Worktree, job.RunID); err != nil {
 		t.Fatal(err)
 	}
 	nested := filepath.Join(job.Worktree.Path, "src")
@@ -116,7 +118,7 @@ func TestScheduledCleanupRetainsWorktreeSharedWithAnActiveSession(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	status, detail, err := worktrees.CleanScheduledWorktree(ctx, job)
+	status, detail, err := cleanup.CleanScheduledWorktree(ctx, job)
 	if err != nil || status != "retained" || detail != "another session uses this worktree" {
 		t.Fatalf("cleanup with active reader = %q, %q, %v", status, detail, err)
 	}
@@ -126,7 +128,7 @@ func TestScheduledCleanupRetainsWorktreeSharedWithAnActiveSession(t *testing.T) 
 	if _, err := manager.ArchiveSession(ctx, reader.ID); err != nil {
 		t.Fatal(err)
 	}
-	status, detail, err = worktrees.CleanScheduledWorktree(ctx, job)
+	status, detail, err = cleanup.CleanScheduledWorktree(ctx, job)
 	if err != nil || status != "removed" || detail != "" {
 		t.Fatalf("cleanup with archived reader = %q, %q, %v", status, detail, err)
 	}
@@ -184,7 +186,7 @@ func TestScheduledWorktreeCleanupResumesAfterServerRestart(t *testing.T) {
 	t.Cleanup(func() { _ = store.Close() })
 	repo = store.ScheduledTasks()
 	probe := &scheduledCleanupProbe{}
-	service := app.NewScheduledTasks(repo, nil, nil, func() time.Time { return now }).WithWorktreeCleanup(probe)
+	service := scheduler.NewScheduledTasks(repo, nil, nil, func() time.Time { return now }).WithWorktreeCleanup(probe)
 	if err := service.Restore(ctx); err != nil {
 		t.Fatal(err)
 	}

@@ -17,6 +17,7 @@ import (
 	"github.com/coder/websocket/wsjson"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/terminal"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -55,7 +56,7 @@ type pipeFactory struct {
 	ptys []*pipePTY
 }
 
-func (f *pipeFactory) Start(app.PTYSpec) (app.PTY, error) {
+func (f *pipeFactory) Start(terminal.PTYSpec) (terminal.PTY, error) {
 	r, w := io.Pipe()
 	p := &pipePTY{out: r, outW: w, exitc: make(chan int, 1)}
 	f.mu.Lock()
@@ -74,22 +75,22 @@ func (s sessionsByID) Get(_ context.Context, id domain.SessionID) (domain.Sessio
 }
 
 type termEnv struct {
-	terms   *app.Terminals
+	terms   *terminal.Terminals
 	factory *pipeFactory
 	ts      *httptest.Server
 }
 
-func newTermEnv(t *testing.T, mods ...func(*app.TerminalsConfig)) termEnv {
+func newTermEnv(t *testing.T, mods ...func(*terminal.TerminalsConfig)) termEnv {
 	t.Helper()
 	factory := &pipeFactory{}
-	cfg := app.TerminalsConfig{
+	cfg := terminal.TerminalsConfig{
 		PTYs: factory, Home: "/home/me", Shell: "/bin/sh",
 		Sessions: sessionsByID{"s1": {ID: "s1", Cwd: "/work"}},
 	}
 	for _, mod := range mods {
 		mod(&cfg)
 	}
-	terms := app.NewTerminals(cfg)
+	terms := terminal.NewTerminals(cfg)
 	t.Cleanup(terms.CloseAll)
 	ts := httptest.NewServer(NewServer(Config{
 		Token: testToken, Static: fstest.MapFS{"index.html": {Data: []byte("app")}},
@@ -219,11 +220,11 @@ func TestTerminalsCreateErrors(t *testing.T) {
 
 func TestTerminalErrorStatuses(t *testing.T) {
 	cases := map[error]int{
-		app.ErrTerminalNotFound:      http.StatusNotFound,
-		domain.ErrInvalidTerminal:    http.StatusBadRequest,
-		app.ErrInvalidTerminalSize:   http.StatusBadRequest,
-		domain.ErrTerminalExited:     http.StatusConflict,
-		errors.New("something else"): http.StatusInternalServerError,
+		terminal.ErrTerminalNotFound:    http.StatusNotFound,
+		domain.ErrInvalidTerminal:       http.StatusBadRequest,
+		terminal.ErrInvalidTerminalSize: http.StatusBadRequest,
+		domain.ErrTerminalExited:        http.StatusConflict,
+		errors.New("something else"):    http.StatusInternalServerError,
 	}
 	for err, want := range cases {
 		rec := httptest.NewRecorder()
@@ -236,7 +237,7 @@ func TestTerminalErrorStatuses(t *testing.T) {
 
 func TestTerminalPTYStreamsBothWays(t *testing.T) {
 	e := newTermEnv(t)
-	term, _ := e.terms.Open(context.Background(), app.OpenTerminal{})
+	term, _ := e.terms.Open(context.Background(), terminal.OpenTerminal{})
 	p := e.factory.ptys[0]
 	watch, _ := e.terms.Attach(term.ID)
 	_, _ = p.outW.Write([]byte("$ "))
@@ -299,7 +300,7 @@ func TestTerminalPTYStreamsBothWays(t *testing.T) {
 
 func TestTerminalPTYClosedByUser(t *testing.T) {
 	e := newTermEnv(t)
-	term, _ := e.terms.Open(context.Background(), app.OpenTerminal{})
+	term, _ := e.terms.Open(context.Background(), terminal.OpenTerminal{})
 	c, err := e.dial(t, term.ID, "")
 	if err != nil {
 		t.Fatalf("dial: %v", err)
@@ -339,7 +340,7 @@ func TestTerminalPTYUnknownTerminal(t *testing.T) {
 
 func TestTerminalPTYRejectsCrossOrigin(t *testing.T) {
 	e := newTermEnv(t)
-	term, _ := e.terms.Open(context.Background(), app.OpenTerminal{})
+	term, _ := e.terms.Open(context.Background(), terminal.OpenTerminal{})
 	if _, err := e.dial(t, term.ID, "https://evil.example"); err == nil {
 		t.Fatal("want cross-origin dial to fail")
 	}
@@ -354,7 +355,7 @@ func TestTerminalRoutesAbsentWithoutTerminals(t *testing.T) {
 
 func TestTerminalPTYReadyWithoutScrollback(t *testing.T) {
 	e := newTermEnv(t)
-	term, _ := e.terms.Open(context.Background(), app.OpenTerminal{})
+	term, _ := e.terms.Open(context.Background(), terminal.OpenTerminal{})
 	c, err := e.dial(t, term.ID, "")
 	if err != nil {
 		t.Fatalf("dial: %v", err)

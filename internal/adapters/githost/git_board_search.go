@@ -7,7 +7,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	appgithost "github.com/igorzygin/go-chamber/internal/app/githost"
 )
 
 type githubBoardSearchTerms struct {
@@ -73,7 +73,7 @@ func parseGitHubBoardSearch(input string) (githubBoardSearchTerms, error) {
 		terms.words = append(terms.words, word)
 	}
 	if quoted && terms.explicit {
-		return githubBoardSearchTerms{}, fmt.Errorf("%w: close the quotation marks in the search", app.ErrInvalidGitBoard)
+		return githubBoardSearchTerms{}, fmt.Errorf("%w: close the quotation marks in the search", appgithost.ErrInvalidGitBoard)
 	}
 	return terms, nil
 }
@@ -92,13 +92,13 @@ func githubIssueQualifier(name string) bool {
 	}
 }
 
-func (terms githubBoardSearchTerms) repositories(repositories []app.HostedRepository) ([]app.HostedRepository, error) {
+func (terms githubBoardSearchTerms) repositories(repositories []appgithost.HostedRepository) ([]appgithost.HostedRepository, error) {
 	for name := range terms.includeRepos {
-		if !slices.ContainsFunc(repositories, func(repo app.HostedRepository) bool { return strings.EqualFold(repo.Repository, name) }) {
-			return nil, fmt.Errorf("%w: repo: must name a readable repository in the current selection", app.ErrInvalidGitBoard)
+		if !slices.ContainsFunc(repositories, func(repo appgithost.HostedRepository) bool { return strings.EqualFold(repo.Repository, name) }) {
+			return nil, fmt.Errorf("%w: repo: must name a readable repository in the current selection", appgithost.ErrInvalidGitBoard)
 		}
 	}
-	selected := make([]app.HostedRepository, 0, len(repositories))
+	selected := make([]appgithost.HostedRepository, 0, len(repositories))
 	for _, repo := range repositories {
 		name := strings.ToLower(repo.Repository)
 		if (len(terms.includeRepos) == 0 || terms.includeRepos[name]) && !terms.omitRepos[name] {
@@ -108,13 +108,13 @@ func (terms githubBoardSearchTerms) repositories(repositories []app.HostedReposi
 	return selected, nil
 }
 
-func (terms githubBoardSearchTerms) query(q app.GitBoardQuery, repos []app.HostedRepository) string {
+func (terms githubBoardSearchTerms) query(q appgithost.GitBoardQuery, repos []appgithost.HostedRepository) string {
 	parts := make([]string, 0, len(repos)+5)
 	for _, repo := range repos {
 		parts = append(parts, "repo:"+repo.Repository)
 	}
 	kind := "issue"
-	if q.Kind == app.GitBoardPullRequests {
+	if q.Kind == appgithost.GitBoardPullRequests {
 		kind = "pr"
 	}
 	parts = append(parts, "is:"+kind)

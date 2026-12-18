@@ -149,7 +149,6 @@ func TestHeadlessRunnerTextJSONStreamAndRequestPolicies(t *testing.T) {
 	})
 }
 
-
 func TestRunOutputsResumeErrorsAndTimeout(t *testing.T) {
 	t.Run("invalid options", func(t *testing.T) {
 		bus := hub.New()

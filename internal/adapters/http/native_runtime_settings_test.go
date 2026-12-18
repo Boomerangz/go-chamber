@@ -7,7 +7,7 @@ import (
 	"testing/fstest"
 
 	"github.com/igorzygin/go-chamber/internal/adapters/sqlite"
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 )
 
 func TestNativeRuntimeSettingsPersistAndRejectInvalidLimits(t *testing.T) {
@@ -19,7 +19,7 @@ func TestNativeRuntimeSettingsPersistAndRejectInvalidLimits(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = store.Close() })
-		settings := app.NewNativeRuntimeSettings(store.NativeRuntimeSettings())
+		settings := nativecore.NewNativeRuntimeSettings(store.NativeRuntimeSettings())
 		return store, NewServer(Config{Token: testToken, Static: fstest.MapFS{}, NativeRuntimeSettings: settings})
 	}
 	const route = "/api/settings/native"

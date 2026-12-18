@@ -11,7 +11,7 @@ import (
 
 	httpapi "github.com/igorzygin/go-chamber/internal/adapters/http"
 	"github.com/igorzygin/go-chamber/internal/adapters/sqlite"
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -27,7 +27,7 @@ func TestNativeLSPEndpoints(t *testing.T) {
 	if err := store.Sessions().Save(ctx, s.Snapshot()); err != nil {
 		t.Fatal(err)
 	}
-	settings := app.NewNativeLSPSettings(store.NativeLSP(), store.Sessions(), func(_ context.Context, d string) (string, error) { return d, nil })
+	settings := nativecore.NewNativeLSPSettings(store.NativeLSP(), store.Sessions(), func(_ context.Context, d string) (string, error) { return d, nil })
 	srv := httpapi.NewServer(httpapi.Config{Token: "tok", NativeLSP: settings})
 
 	// Unauthorized
@@ -46,7 +46,7 @@ func TestNativeLSPEndpoints(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("PUT status = %d, body=%s", rec.Code, rec.Body.String())
 	}
-	var list app.NativeLSPList
+	var list nativecore.NativeLSPList
 	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
 		t.Fatal(err)
 	}

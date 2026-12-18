@@ -10,9 +10,10 @@ import (
 	"time"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	appgithost "github.com/igorzygin/go-chamber/internal/app/githost"
 )
 
-func (c CLI) ReadGitBoardMergeWatch(ctx context.Context, watch app.GitBoardMergeWatch) (app.GitBoardMergeWatchStatus, error) {
+func (c CLI) ReadGitBoardMergeWatch(ctx context.Context, watch appgithost.GitBoardMergeWatch) (appgithost.GitBoardMergeWatchStatus, error) {
 	const query = `query BoardMergeWatch($owner: String!, $name: String!, $number: Int!) {
 		repository(owner: $owner, name: $name) {
 			pullRequest(number: $number) { number state isInMergeQueue autoMergeRequest { enabledAt } }
@@ -44,11 +45,11 @@ func (c CLI) ReadGitBoardMergeWatch(ctx context.Context, watch app.GitBoardMerge
 		}
 	}
 	if err != nil || status != http.StatusOK || json.Unmarshal([]byte(raw), &data) != nil || len(data.Errors) != 0 {
-		return app.GitBoardMergeWatchStatus{}, fmt.Errorf("%w: GitHub merge status unavailable", app.ErrPullRequestUnavailable)
+		return appgithost.GitBoardMergeWatchStatus{}, fmt.Errorf("%w: GitHub merge status unavailable", app.ErrPullRequestUnavailable)
 	}
 	pr := data.Data.Repository.PullRequest
 	if pr.Number != watch.Number {
-		return app.GitBoardMergeWatchStatus{}, fmt.Errorf("%w: GitHub did not return this pull request", app.ErrPullRequestUnavailable)
+		return appgithost.GitBoardMergeWatchStatus{}, fmt.Errorf("%w: GitHub did not return this pull request", app.ErrPullRequestUnavailable)
 	}
-	return app.GitBoardMergeWatchStatus{State: strings.ToLower(pr.State), Pending: pr.IsInMergeQueue || pr.AutoMergeRequest != nil}, nil
+	return appgithost.GitBoardMergeWatchStatus{State: strings.ToLower(pr.State), Pending: pr.IsInMergeQueue || pr.AutoMergeRequest != nil}, nil
 }

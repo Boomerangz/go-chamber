@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/terminal"
 )
 
-var _ app.PTYFactory = Factory{}
+var _ terminal.PTYFactory = Factory{}
 
 // reader collects PTY output in the background.
 type reader struct {
@@ -25,7 +25,7 @@ type reader struct {
 	buf    bytes.Buffer
 }
 
-func startReader(p app.PTY) *reader {
+func startReader(p terminal.PTY) *reader {
 	r := &reader{chunks: make(chan []byte, 64)}
 	go func() {
 		defer close(r.chunks)
@@ -88,7 +88,7 @@ func (r *reader) drain() {
 	}
 }
 
-func start(t *testing.T, spec app.PTYSpec) (app.PTY, *reader) {
+func start(t *testing.T, spec terminal.PTYSpec) (terminal.PTY, *reader) {
 	t.Helper()
 	if spec.Shell == "" {
 		spec.Shell = "/bin/sh"
@@ -106,7 +106,7 @@ func start(t *testing.T, spec app.PTYSpec) (app.PTY, *reader) {
 
 func TestShellRunsInCwdWithTerm(t *testing.T) {
 	dir, _ := filepath.EvalSymlinks(t.TempDir())
-	p, r := start(t, app.PTYSpec{Cwd: dir})
+	p, r := start(t, terminal.PTYSpec{Cwd: dir})
 	if _, err := io.WriteString(p, "echo \"cwd=$(pwd) term=$TERM\"\n"); err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +114,7 @@ func TestShellRunsInCwdWithTerm(t *testing.T) {
 }
 
 func TestSizeAndResize(t *testing.T) {
-	p, r := start(t, app.PTYSpec{Cwd: t.TempDir(), Cols: 100, Rows: 30})
+	p, r := start(t, terminal.PTYSpec{Cwd: t.TempDir(), Cols: 100, Rows: 30})
 	_, _ = io.WriteString(p, "stty size\n")
 	r.waitFor(t, "30 100")
 	if err := p.Resize(120, 40); err != nil {
@@ -125,7 +125,7 @@ func TestSizeAndResize(t *testing.T) {
 }
 
 func TestWaitReturnsExitCode(t *testing.T) {
-	p, r := start(t, app.PTYSpec{Cwd: t.TempDir()})
+	p, r := start(t, terminal.PTYSpec{Cwd: t.TempDir()})
 	_, _ = io.WriteString(p, "exit 3\n")
 	r.drain()
 	code, err := p.Wait()
@@ -135,7 +135,7 @@ func TestWaitReturnsExitCode(t *testing.T) {
 }
 
 func TestCloseKillsShell(t *testing.T) {
-	p, r := start(t, app.PTYSpec{Cwd: t.TempDir()})
+	p, r := start(t, terminal.PTYSpec{Cwd: t.TempDir()})
 	if err := p.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
@@ -153,21 +153,21 @@ func TestCloseKillsShell(t *testing.T) {
 }
 
 func TestStartFailsForMissingShell(t *testing.T) {
-	_, err := Factory{}.Start(app.PTYSpec{Cwd: t.TempDir(), Shell: "/nonexistent/shell", Cols: 80, Rows: 24})
+	_, err := Factory{}.Start(terminal.PTYSpec{Cwd: t.TempDir(), Shell: "/nonexistent/shell", Cols: 80, Rows: 24})
 	if err == nil {
 		t.Fatal("want error for missing shell")
 	}
 }
 
 func TestStartFailsForMissingCwd(t *testing.T) {
-	_, err := Factory{}.Start(app.PTYSpec{Cwd: filepath.Join(os.TempDir(), "no-such-dir-go-chamber"), Shell: "/bin/sh", Cols: 80, Rows: 24})
+	_, err := Factory{}.Start(terminal.PTYSpec{Cwd: filepath.Join(os.TempDir(), "no-such-dir-go-chamber"), Shell: "/bin/sh", Cols: 80, Rows: 24})
 	if err == nil {
 		t.Fatal("want error for missing cwd")
 	}
 }
 
 func TestCloseHangsUpBackgroundJobs(t *testing.T) {
-	p, r := start(t, app.PTYSpec{Cwd: t.TempDir()})
+	p, r := start(t, terminal.PTYSpec{Cwd: t.TempDir()})
 	_, _ = io.WriteString(p, "sleep 300 & echo JOB=$!\n")
 	pid, _ := strconv.Atoi(r.waitForMatch(t, regexp.MustCompile(`JOB=(\d+)`))[1])
 	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
@@ -187,7 +187,7 @@ func TestCloseHangsUpBackgroundJobs(t *testing.T) {
 }
 
 func TestCloseKillsShellIgnoringHangup(t *testing.T) {
-	p, err := (Factory{KillAfter: 50 * time.Millisecond}).Start(app.PTYSpec{Cwd: t.TempDir(), Shell: "/bin/sh", Cols: 80, Rows: 24})
+	p, err := (Factory{KillAfter: 50 * time.Millisecond}).Start(terminal.PTYSpec{Cwd: t.TempDir(), Shell: "/bin/sh", Cols: 80, Rows: 24})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +205,7 @@ func TestCloseKillsShellIgnoringHangup(t *testing.T) {
 }
 
 func TestCloseIsIdempotentAndWorksAfterExit(t *testing.T) {
-	p, r := start(t, app.PTYSpec{Cwd: t.TempDir()})
+	p, r := start(t, terminal.PTYSpec{Cwd: t.TempDir()})
 	_, _ = io.WriteString(p, "exit 0\n")
 	r.drain()
 	if code, err := p.Wait(); err != nil || code != 0 {
@@ -225,7 +225,7 @@ func TestCloseIsIdempotentAndWorksAfterExit(t *testing.T) {
 // Like a real terminal: a shell that exits on its own leaves its background
 // jobs running; only closing a live terminal hangs them up.
 func TestExitLeavesBackgroundJobsAlone(t *testing.T) {
-	p, r := start(t, app.PTYSpec{Cwd: t.TempDir()})
+	p, r := start(t, terminal.PTYSpec{Cwd: t.TempDir()})
 	_, _ = io.WriteString(p, "sleep 300 & echo JOB=$!\n")
 	pid, _ := strconv.Atoi(r.waitForMatch(t, regexp.MustCompile(`JOB=(\d+)`))[1])
 	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
@@ -250,7 +250,7 @@ func TestCloseGivesTheShellTimeToCleanUp(t *testing.T) {
 	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	p, err := Factory{}.Start(app.PTYSpec{Cwd: dir, Shell: script, Cols: 80, Rows: 24})
+	p, err := Factory{}.Start(terminal.PTYSpec{Cwd: dir, Shell: script, Cols: 80, Rows: 24})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -275,7 +275,7 @@ func TestHangupSkipsProcessesOutsideTheSession(t *testing.T) {
 	go func() { _ = outsider.Wait(); close(exited) }()
 	t.Cleanup(func() { _ = outsider.Process.Kill(); <-exited })
 
-	p, r := start(t, app.PTYSpec{Cwd: t.TempDir()})
+	p, r := start(t, terminal.PTYSpec{Cwd: t.TempDir()})
 	sh := p.(*shell)
 	sh.members = func(sid int) ([]int, error) {
 		return []int{outsider.Process.Pid, sid}, nil

@@ -46,13 +46,13 @@ type Result struct {
 }
 
 type Options struct {
-	SinceSeq   domain.Seq
-	Timeout    time.Duration
-	MaxWait    time.Duration
-	Recheck    time.Duration
-	Done       <-chan struct{}
-	OnEvent    func(domain.Event)
-	ActivityN  int
+	SinceSeq  domain.Seq
+	Timeout   time.Duration
+	MaxWait   time.Duration
+	Recheck   time.Duration
+	Done      <-chan struct{}
+	OnEvent   func(domain.Event)
+	ActivityN int
 }
 
 type Waiter struct {

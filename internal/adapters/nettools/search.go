@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -90,7 +90,7 @@ func (b *webBinding) executeSearch(ctx context.Context, call domain.ModelToolCal
 	return sb.String(), nil
 }
 
-func (b *webBinding) runSearchProvider(ctx context.Context, cfg app.NativeWebSettingsValue, query string, limit int) ([]searchResult, error) {
+func (b *webBinding) runSearchProvider(ctx context.Context, cfg nativecore.NativeWebSettingsValue, query string, limit int) ([]searchResult, error) {
 	client := b.provider.SearchClient
 	if client == nil {
 		client = &http.Client{Timeout: time.Duration(cfg.TimeoutSeconds) * time.Second}

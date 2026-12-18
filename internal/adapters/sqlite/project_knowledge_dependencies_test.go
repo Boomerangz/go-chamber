@@ -7,14 +7,14 @@ import (
 	"time"
 
 	"github.com/igorzygin/go-chamber/internal/adapters/fsys"
-	"github.com/igorzygin/go-chamber/internal/app"
+	appknowledge "github.com/igorzygin/go-chamber/internal/app/knowledge"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
 func TestProjectDependenciesFollowPlanAndCleanUpWithRevisions(t *testing.T) {
 	ctx := t.Context()
 	store := openTest(t)
-	knowledge := app.NewProjectKnowledge(store.ProjectKnowledge(), func(_ context.Context, folder string) (string, error) {
+	knowledge := appknowledge.NewProjectKnowledge(store.ProjectKnowledge(), func(_ context.Context, folder string) (string, error) {
 		return folder, nil
 	}, fsys.Reader{}, time.Now)
 	scope, err := knowledge.Resolve(ctx, t.TempDir())
@@ -77,7 +77,7 @@ func TestProjectDependenciesFollowPlanAndCleanUpWithRevisions(t *testing.T) {
 	if got := get(deploy.ID); len(got.DependsOn) != 0 || got.Revision <= deploy.Revision {
 		t.Fatalf("dependent after deletion = %+v", got)
 	}
-	if _, err := knowledge.Save(ctx, scope, deploy, false); !errors.Is(err, app.ErrProjectEntryChanged) {
+	if _, err := knowledge.Save(ctx, scope, deploy, false); !errors.Is(err, appknowledge.ErrProjectEntryChanged) {
 		t.Fatalf("stale edit after cleanup = %v", err)
 	}
 	if err := knowledge.Delete(ctx, scope, plan.ID, plan.Revision); err != nil {
@@ -94,7 +94,7 @@ func TestProjectDependenciesFollowPlanAndCleanUpWithRevisions(t *testing.T) {
 func TestConcurrentProjectEditsCannotCommitCycle(t *testing.T) {
 	ctx := t.Context()
 	store := openTest(t)
-	knowledge := app.NewProjectKnowledge(store.ProjectKnowledge(), func(_ context.Context, folder string) (string, error) {
+	knowledge := appknowledge.NewProjectKnowledge(store.ProjectKnowledge(), func(_ context.Context, folder string) (string, error) {
 		return folder, nil
 	}, fsys.Reader{}, time.Now)
 	scope, err := knowledge.Resolve(ctx, t.TempDir())

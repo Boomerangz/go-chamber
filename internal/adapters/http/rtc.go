@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/terminal"
 	"github.com/igorzygin/go-chamber/internal/domain"
 	"github.com/pion/webrtc/v4"
 )
@@ -260,7 +260,7 @@ func (s *server) rtcOutput(ctx context.Context, dc *webrtc.DataChannel, id domai
 			}
 			term, err := s.cfg.Terminals.Get(id)
 			switch {
-			case errors.Is(err, app.ErrTerminalNotFound):
+			case errors.Is(err, terminal.ErrTerminalNotFound):
 				_ = dc.SendText(`{"type":"closed"}`)
 			case err == nil && term.Status == domain.TerminalExited:
 				data, _ := json.Marshal(terminalExit{Type: "exit", Code: term.ExitCode})

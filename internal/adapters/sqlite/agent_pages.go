@@ -7,13 +7,13 @@ import (
 	"errors"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
 type agentPageRepo struct{ db *sql.DB }
 
-func (s *Store) AgentPages() app.AgentPageRepo { return agentPageRepo{s.db} }
+func (s *Store) AgentPages() nativecore.AgentPageRepo { return agentPageRepo{s.db} }
 
 func (r agentPageRepo) SaveAgentPage(ctx context.Context, page domain.AgentPage) error {
 	var answeredAt any
@@ -83,7 +83,7 @@ func (r agentPageRepo) UpdateAgentPage(ctx context.Context, page domain.AgentPag
 		return err
 	}
 	if n == 0 {
-		return app.ErrAgentPageNotFound
+		return nativecore.ErrAgentPageNotFound
 	}
 	return nil
 }
@@ -111,7 +111,7 @@ func scanAgentPage(s agentPageScanner) (domain.AgentPage, error) {
 		&waitFlag, &status, &respStr, &createdNs, &answeredNs,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
-		return domain.AgentPage{}, app.ErrAgentPageNotFound
+		return domain.AgentPage{}, nativecore.ErrAgentPageNotFound
 	}
 	if err != nil {
 		return domain.AgentPage{}, err

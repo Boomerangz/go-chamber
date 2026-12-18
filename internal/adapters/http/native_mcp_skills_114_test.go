@@ -12,7 +12,8 @@ import (
 	httpapi "github.com/igorzygin/go-chamber/internal/adapters/http"
 	"github.com/igorzygin/go-chamber/internal/adapters/nativetools"
 	"github.com/igorzygin/go-chamber/internal/adapters/sqlite"
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/extensions"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -51,8 +52,8 @@ func TestNativeSkillsCRUDAndMCPOAuthHTTP(t *testing.T) {
 	userRoot := filepath.Join(t.TempDir(), ".agents", "skills")
 	skillSvc := &nativetools.SkillService{ExtraRoots: []string{userRoot}, UserRoot: userRoot, Prefs: store.NativeSkillPrefs()}
 
-	mcpSettings := app.NewNativeMCPSettings(store.NativeMCP(), store.Sessions(), func(_ context.Context, d string) (string, error) { return d, nil }, nil)
-	if err := mcpSettings.Save(ctx, "", "personal", app.NativeMCPEntry{
+	mcpSettings := nativecore.NewNativeMCPSettings(store.NativeMCP(), store.Sessions(), func(_ context.Context, d string) (string, error) { return d, nil }, nil)
+	if err := mcpSettings.Save(ctx, "", "personal", nativecore.NativeMCPEntry{
 		MCPConnection: domain.MCPConnection{Name: "remote-a", URL: "https://mcp.example.test/mcp"},
 		Enabled:       true,
 	}); err != nil {
@@ -95,7 +96,7 @@ func TestNativeSkillsCRUDAndMCPOAuthHTTP(t *testing.T) {
 	if r.StatusCode != http.StatusOK {
 		t.Fatalf("GET skill detail status = %d", r.StatusCode)
 	}
-	var detail app.SkillDetail
+	var detail extensions.SkillDetail
 	_ = json.NewDecoder(r.Body).Decode(&detail)
 	_ = r.Body.Close()
 	if detail.Skill.Name != "demo-skill" || !strings.Contains(detail.Content, "Demo") {

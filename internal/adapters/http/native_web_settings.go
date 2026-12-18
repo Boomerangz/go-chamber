@@ -4,7 +4,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 )
 
 func (s *server) nativeWebSettingsRoutes() {
@@ -24,12 +24,12 @@ func (s *server) getNativeWebSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) saveNativeWebSettings(w http.ResponseWriter, r *http.Request) {
-	var body app.NativeWebSettingsValue
+	var body nativecore.NativeWebSettingsValue
 	if !decodeStrict(w, r, &body) {
 		return
 	}
 	saved, err := s.cfg.NativeWebSettings.Save(r.Context(), body)
-	if errors.Is(err, app.ErrInvalidNativeWebSettings) {
+	if errors.Is(err, nativecore.ErrInvalidNativeWebSettings) {
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
 		return
 	}

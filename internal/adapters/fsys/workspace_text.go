@@ -13,6 +13,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/sessionio"
 )
 
 func ReadWorkspaceText(ctx context.Context, cwd, path string, limit int) (string, error) {
@@ -33,7 +34,7 @@ func ReadWorkspaceFile(ctx context.Context, cwd, path string, limit int) ([]byte
 		return nil, err
 	}
 	if !filepath.IsLocal(path) {
-		return nil, app.ErrFileOutsideSession
+		return nil, sessionio.ErrFileOutsideSession
 	}
 	root, err := os.OpenRoot(cwd)
 	if err != nil {
@@ -47,12 +48,12 @@ func ReadWorkspaceFile(ctx context.Context, cwd, path string, limit int) ([]byte
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, app.ErrFileNotFound
 		}
-		return nil, app.ErrFileOutsideSession
+		return nil, sessionio.ErrFileOutsideSession
 	}
 	defer file.Close() //nolint:errcheck // Read-only file.
 	info, err := file.Stat()
 	if err != nil || !info.Mode().IsRegular() {
-		return nil, app.ErrFileNotRegular
+		return nil, sessionio.ErrFileNotRegular
 	}
 	if info.Size() > int64(limit) {
 		return nil, app.ErrWorkspaceFileTooLarge

@@ -17,6 +17,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/scheduler"
 )
 
 const loopDirectory = ".agents/loops"
@@ -28,7 +29,7 @@ type ScheduledLoops struct {
 	Toplevel func(context.Context, string) (string, error)
 }
 
-func (l ScheduledLoops) Scan(ctx context.Context, cwd string) (string, []app.LoopFile, error) {
+func (l ScheduledLoops) Scan(ctx context.Context, cwd string) (string, []scheduler.LoopFile, error) {
 	if !filepath.IsAbs(cwd) {
 		return "", nil, invalidLoop("choose an absolute project folder")
 	}
@@ -45,7 +46,7 @@ func (l ScheduledLoops) Scan(ctx context.Context, cwd string) (string, []app.Loo
 		return "", nil, err
 	}
 	home, _ := filepath.EvalSymlinks(l.Home)
-	var files []app.LoopFile
+	var files []scheduler.LoopFile
 	for dir := project; ; dir = filepath.Dir(dir) {
 		if dir != home {
 			found, err := scanLoopDir(dir, true)
@@ -89,7 +90,7 @@ func (l ScheduledLoops) worktreeRoot(ctx context.Context, project string) (strin
 	return root, nil
 }
 
-func scanLoopDir(base string, project bool) ([]app.LoopFile, error) {
+func scanLoopDir(base string, project bool) ([]scheduler.LoopFile, error) {
 	root, err := openLoopDir(base)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -102,7 +103,7 @@ func scanLoopDir(base string, project bool) ([]app.LoopFile, error) {
 	if err != nil {
 		return nil, err
 	}
-	var files []app.LoopFile
+	var files []scheduler.LoopFile
 	for _, entry := range entries {
 		if !entry.Type().IsRegular() || filepath.Ext(entry.Name()) != ".md" {
 			continue
@@ -114,7 +115,7 @@ func scanLoopDir(base string, project bool) ([]app.LoopFile, error) {
 		if err != nil && !errors.Is(err, app.ErrInvalidScheduledTask) {
 			return nil, err
 		}
-		files = append(files, app.LoopFile{Path: filepath.Join(base, loopDirectory, entry.Name()), Project: project, LoopDocument: document})
+		files = append(files, scheduler.LoopFile{Path: filepath.Join(base, loopDirectory, entry.Name()), Project: project, LoopDocument: document})
 	}
 	return files, nil
 }
@@ -150,37 +151,37 @@ func openLoopFile(path string) (*os.Root, string, error) {
 	return root, name, err
 }
 
-func (ScheduledLoops) Read(path string) (app.LoopDocument, error) {
+func (ScheduledLoops) Read(path string) (scheduler.LoopDocument, error) {
 	root, name, err := openLoopFile(path)
 	if err != nil {
-		return app.LoopDocument{}, err
+		return scheduler.LoopDocument{}, err
 	}
 	defer root.Close() //nolint:errcheck // closing a read-only directory
 	doc, _, err := readLoopDocument(root, name)
 	return doc, err
 }
 
-func readLoopDocument(root *os.Root, name string) (app.LoopDocument, fs.FileMode, error) {
+func readLoopDocument(root *os.Root, name string) (scheduler.LoopDocument, fs.FileMode, error) {
 	info, err := root.Lstat(name)
 	if err != nil {
-		return app.LoopDocument{}, 0, err
+		return scheduler.LoopDocument{}, 0, err
 	}
 	if !info.Mode().IsRegular() {
-		return app.LoopDocument{}, 0, invalidLoop("expected a regular Markdown file")
+		return scheduler.LoopDocument{}, 0, invalidLoop("expected a regular Markdown file")
 	}
 	f, err := root.Open(name)
 	if err != nil {
-		return app.LoopDocument{}, 0, err
+		return scheduler.LoopDocument{}, 0, err
 	}
 	defer f.Close() //nolint:errcheck // closing a read-only file
 	body, err := io.ReadAll(io.LimitReader(f, maxLoopBytes+1))
 	if err != nil {
-		return app.LoopDocument{}, 0, err
+		return scheduler.LoopDocument{}, 0, err
 	}
 	if len(body) > maxLoopBytes {
-		return app.LoopDocument{}, 0, invalidLoop("loop file exceeds 1 MiB")
+		return scheduler.LoopDocument{}, 0, invalidLoop("loop file exceeds 1 MiB")
 	}
-	return app.LoopDocument{Markdown: string(body), Version: fmt.Sprintf("%x", sha256.Sum256(body))}, info.Mode().Perm(), nil
+	return scheduler.LoopDocument{Markdown: string(body), Version: fmt.Sprintf("%x", sha256.Sum256(body))}, info.Mode().Perm(), nil
 }
 
 func (ScheduledLoops) Write(path, version, markdown string) error {
@@ -266,19 +267,19 @@ func changeLoopEnabled(document *yaml.Node, enabled bool) {
 		&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: value})
 }
 
-func (ScheduledLoops) Parse(markdown string) (app.LoopDefinition, error) {
+func (ScheduledLoops) Parse(markdown string) (scheduler.LoopDefinition, error) {
 	node, prompt, err := loopFrontmatter(markdown)
 	if err != nil {
-		return app.LoopDefinition{}, err
+		return scheduler.LoopDefinition{}, err
 	}
 	var fields struct {
 		Name, Schedule, Timezone, Agent, Model string
 		Enabled                                bool
 	}
 	if err := node.Decode(&fields); err != nil {
-		return app.LoopDefinition{}, invalidLoop("%v", err)
+		return scheduler.LoopDefinition{}, invalidLoop("%v", err)
 	}
-	return app.LoopDefinition{Name: fields.Name, Prompt: prompt, Schedule: fields.Schedule, Timezone: fields.Timezone,
+	return scheduler.LoopDefinition{Name: fields.Name, Prompt: prompt, Schedule: fields.Schedule, Timezone: fields.Timezone,
 		Agent: strings.TrimSpace(fields.Agent), Model: fields.Model, Enabled: fields.Enabled}, nil
 }
 

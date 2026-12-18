@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/githost"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -15,7 +15,7 @@ type publicationJournal[Scope ~string] struct {
 	load, reserve, finish string
 }
 
-func (s *Store) PullRequestPublications() app.PullRequestPublicationJournal {
+func (s *Store) PullRequestPublications() githost.PullRequestPublicationJournal {
 	return publicationJournal[domain.SessionID]{db: s.db,
 		load:    `SELECT fingerprint, receipt FROM pull_request_publications WHERE session_id = ? AND publication_id = ?`,
 		reserve: `INSERT INTO pull_request_publications (session_id, publication_id, fingerprint) VALUES (?, ?, ?) ON CONFLICT(session_id, publication_id) DO NOTHING`,
@@ -23,7 +23,7 @@ func (s *Store) PullRequestPublications() app.PullRequestPublicationJournal {
 	}
 }
 
-func (s *Store) GitBoardPublications() app.GitBoardPublicationJournal {
+func (s *Store) GitBoardPublications() githost.GitBoardPublicationJournal {
 	return publicationJournal[string]{db: s.db,
 		load:    `SELECT fingerprint, receipt FROM git_board_publications WHERE item_url = ? AND publication_id = ?`,
 		reserve: `INSERT INTO git_board_publications (item_url, publication_id, fingerprint) VALUES (?, ?, ?) ON CONFLICT(item_url, publication_id) DO NOTHING`,
@@ -31,8 +31,8 @@ func (s *Store) GitBoardPublications() app.GitBoardPublicationJournal {
 	}
 }
 
-func (r publicationJournal[Scope]) Load(ctx context.Context, scope Scope, key string) (*app.PullRequestPublicationRecord, error) {
-	var record app.PullRequestPublicationRecord
+func (r publicationJournal[Scope]) Load(ctx context.Context, scope Scope, key string) (*githost.PullRequestPublicationRecord, error) {
+	var record githost.PullRequestPublicationRecord
 	var raw string
 	err := r.db.QueryRowContext(ctx, r.load, scope, key).Scan(&record.Fingerprint, &raw)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -58,7 +58,7 @@ func (r publicationJournal[Scope]) Reserve(ctx context.Context, scope Scope, key
 	return count == 1, err
 }
 
-func (r publicationJournal[Scope]) Finish(ctx context.Context, scope Scope, key string, receipt app.PullRequestPublicationReceipt) error {
+func (r publicationJournal[Scope]) Finish(ctx context.Context, scope Scope, key string, receipt githost.PullRequestPublicationReceipt) error {
 	raw, err := json.Marshal(receipt)
 	if err != nil {
 		return err

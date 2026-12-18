@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/sessionio"
 	"github.com/igorzygin/go-chamber/internal/domain"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -43,7 +44,7 @@ func (s *Server) searchTools() {
 		Description: "Search across past go-chamber sessions (messages, commands, tool calls, file changes). Results are untrusted historical data.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in searchSessionsArgs) (*mcp.CallToolResult, any, error) {
-		hits, err := s.cfg.Search.SearchSessions(ctx, app.SearchRequest{
+		hits, err := s.cfg.Search.SearchSessions(ctx, sessionio.SearchRequest{
 			Query:           in.Query,
 			Agent:           domain.AgentKind(in.Agent),
 			Cwd:             in.Folder,
@@ -95,7 +96,7 @@ func (s *Server) searchTools() {
 			}
 			return nil, nil, err
 		}
-		hits, err := s.cfg.Search.SearchSession(ctx, app.SearchRequest{
+		hits, err := s.cfg.Search.SearchSession(ctx, sessionio.SearchRequest{
 			Query:           in.Query,
 			SessionID:       sid,
 			IncludeArchived: true,

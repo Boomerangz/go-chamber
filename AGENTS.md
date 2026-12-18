@@ -17,15 +17,16 @@ Codex (отдельный credential file) и API key OpenRouter. Контекс
 - `internal/domain` — сущности и value objects (Session, Turn, Item, AgentRequest,
   QuotaSnapshot, Worktree, Terminal), доменные события, инварианты.
   Без I/O, без внешних пакетов — только stdlib.
-- `internal/app` — use cases (StartSession, SendMessage, ResumeSession, AnswerRequest,
-  InterruptTurn, OpenTerminal, CreateWorktree…) и порты — интерфейсы `AgentRuntime`,
-  `SessionRepo`, `EventBus`, `PTYFactory`, `GitRepo`, `Notifier`, `Clock`.
+- `internal/app` — ядро оркестрации сессий (`Manager`, порты, `Worktrees`, `History`,
+  `MessageQueue`, `Completer`, `DevPreviewRegistry`) и подпакеты по bounded contexts:
+  `extensions`, `knowledge`, `sessionio`, `githost`, `review`, `multirun`, `scheduler`,
+  `terminal`, `nativecore`. Границы и ацикличность проверяет `internal/arch_test.go`.
   Зависит только от `domain`.
 - `internal/adapters/*` — реализации портов:
   - агенты и рантаймы: `claude`, `codex`, `opencode`, `native`, `openai`, `router`;
-  - инструменты и расширения Native: `nativetools`, `nettools`, `office`, `hooks`, `mcpclient`;
+  - инструменты и расширения Native: `nativetools`, `nettools`, `office`, `hooks`, `mcpclient`, `lsp`;
   - хранилище, ФС, Git и терминалы: `sqlite`, `fsys`, `git`, `githost`, `pty`, `terminalscreen`, `command`, `hostmonitor`;
-  - транспорт и поверхности: `http`, `hub`, `oauth`, `webpush`, `mcp`, `acp`, `headless`, `sdk`, `jsonrpc`, `sessionwait`.
+  - транспорт и поверхности: `http` (модульные `RouteGroup` в `routes.go`), `hub`, `oauth`, `webpush`, `mcp`, `acp`, `headless`, `sdk`, `jsonrpc`, `sessionwait`.
   Протокольные типы CLI и внешних API не покидают свой адаптер: anti-corruption layer
   переводит их в доменные.
 - `cmd/go-chamber` — composition root: единственное место, где адаптеры связываются с app

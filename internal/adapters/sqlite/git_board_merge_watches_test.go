@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/githost"
 )
 
 func TestGitBoardMergeWatchPersistsAndRejectsAnOldClaim(t *testing.T) {
@@ -13,7 +13,7 @@ func TestGitBoardMergeWatchPersistsAndRejectsAnOldClaim(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first := app.GitBoardMergeWatch{ID: "first", Repository: "acme/service", Number: 17, Title: "Example", Directory: "/repo"}
+	first := githost.GitBoardMergeWatch{ID: "first", Repository: "acme/service", Number: 17, Title: "Example", Directory: "/repo"}
 	if err := db.GitBoardMergeWatches().Save(t.Context(), first); err != nil {
 		t.Fatal(err)
 	}

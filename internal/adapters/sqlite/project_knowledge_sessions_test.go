@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/igorzygin/go-chamber/internal/adapters/fsys"
-	"github.com/igorzygin/go-chamber/internal/app"
+	appknowledge "github.com/igorzygin/go-chamber/internal/app/knowledge"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -20,8 +20,8 @@ func TestPlanSessionLinksPersistAndClearWhenTheSessionIsDeleted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	newService := func(db *Store) *app.ProjectKnowledge {
-		return app.NewProjectKnowledge(db.ProjectKnowledge(), func(_ context.Context, dir string) (string, error) {
+	newService := func(db *Store) *appknowledge.ProjectKnowledge {
+		return appknowledge.NewProjectKnowledge(db.ProjectKnowledge(), func(_ context.Context, dir string) (string, error) {
 			if dir == checkout {
 				return root, nil
 			}
@@ -46,14 +46,14 @@ func TestPlanSessionLinksPersistAndClearWhenTheSessionIsDeleted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := knowledge.LinkPlanSession(ctx, scope, plan.ID, plan.Revision, "foreign"); !errors.Is(err, app.ErrProjectPlanSession) {
+	if _, err := knowledge.LinkPlanSession(ctx, scope, plan.ID, plan.Revision, "foreign"); !errors.Is(err, appknowledge.ErrProjectPlanSession) {
 		t.Fatalf("foreign link = %v", err)
 	}
 	linked, err := knowledge.LinkPlanSession(ctx, scope, plan.ID, plan.Revision, "implementation")
 	if err != nil || linked.SessionID != "implementation" || linked.Revision != plan.Revision+1 {
 		t.Fatalf("link = %+v, %v", linked, err)
 	}
-	if _, err := knowledge.LinkPlanSession(ctx, scope, plan.ID, plan.Revision, ""); !errors.Is(err, app.ErrProjectEntryChanged) {
+	if _, err := knowledge.LinkPlanSession(ctx, scope, plan.ID, plan.Revision, ""); !errors.Is(err, appknowledge.ErrProjectEntryChanged) {
 		t.Fatalf("stale unlink = %v", err)
 	}
 	linked.Body = "Edited"

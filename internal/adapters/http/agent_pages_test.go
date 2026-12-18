@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	httpapi "github.com/igorzygin/go-chamber/internal/adapters/http"
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -24,7 +24,7 @@ func (s *stubPageRepo) SaveAgentPage(_ context.Context, p domain.AgentPage) erro
 func (s *stubPageRepo) GetAgentPage(_ context.Context, id string) (domain.AgentPage, error) {
 	p, ok := s.pages[id]
 	if !ok {
-		return domain.AgentPage{}, app.ErrAgentPageNotFound
+		return domain.AgentPage{}, nativecore.ErrAgentPageNotFound
 	}
 	return p, nil
 }
@@ -44,7 +44,7 @@ func (s *stubPageRepo) UpdateAgentPage(_ context.Context, p domain.AgentPage) er
 
 func TestAgentPagesHTTPListAndRespond(t *testing.T) {
 	repo := &stubPageRepo{pages: map[string]domain.AgentPage{}}
-	svc := app.NewAgentPages(repo, nil, nil)
+	svc := nativecore.NewAgentPages(repo, nil, nil)
 	created, err := svc.Create(t.Context(), domain.AgentPage{
 		ID: "p1", SessionID: "s1", Title: "Demo Form", Kind: domain.AgentPageForm, Body: "<form/>",
 	})

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	appgithost "github.com/igorzygin/go-chamber/internal/app/githost"
 )
 
 func TestGitHubThreadReplyUsesVerifiedTopLevelComment(t *testing.T) {
@@ -36,7 +37,7 @@ func TestGitHubThreadReplyUsesVerifiedTopLevelComment(t *testing.T) {
 				return 201, `{"id":19,"body":"A response","in_reply_to_id":11,"pull_request_url":"` + prURL + `","user":{"id":7,"login":"viewer"},"created_at":"2025-02-01T10:06:00Z"}`, nil
 			},
 		}
-		got := cli.ReplyPullRequest(context.Background(), "/repo", ref, app.PullRequestReplyInput{Comment: "inline-12", Body: "A response"})
+		got := cli.ReplyPullRequest(context.Background(), "/repo", ref, appgithost.PullRequestReplyInput{Comment: "inline-12", Body: "A response"})
 		if rootURL != prURL {
 			if got.Status != "rejected" || writes != 0 {
 				t.Fatalf("foreign root: %+v, %d writes", got, writes)
@@ -74,7 +75,7 @@ func TestGitLabThreadReplyRequiresMembershipAndEscapesQuickActions(t *testing.T)
 				return 201, `{"id":19,"body":"Example\n\\/merge","author":{"id":7,"username":"viewer"},"created_at":"2025-02-01T10:06:00Z"}`, nil
 			},
 		}
-		got := cli.ReplyPullRequest(context.Background(), "/repo", ref, app.PullRequestReplyInput{Comment: selector, Discussion: discussion, Body: "Example\n/merge"})
+		got := cli.ReplyPullRequest(context.Background(), "/repo", ref, appgithost.PullRequestReplyInput{Comment: selector, Discussion: discussion, Body: "Example\n/merge"})
 		if selector == "note-99" {
 			if got.Status != "rejected" || writes != 0 {
 				t.Fatalf("comment outside discussion: %+v, %d writes", got, writes)

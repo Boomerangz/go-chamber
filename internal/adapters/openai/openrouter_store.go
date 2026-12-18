@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 )
 
 const maxOpenRouterKeyFileBytes = 1 << 20 // 1 MiB
@@ -48,12 +48,12 @@ func (s *OpenRouterKeyStore) Credential(ctx context.Context) (StaticCredentials,
 	return StaticCredentials{}, nil
 }
 
-func (s *OpenRouterKeyStore) Status(ctx context.Context) app.OpenRouterCredentialStatus {
+func (s *OpenRouterKeyStore) Status(ctx context.Context) nativecore.OpenRouterCredentialStatus {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.ManagedPath != "" {
 		if _, ok, err := readManagedKey(s.ManagedPath); err == nil && ok {
-			return app.OpenRouterCredentialStatus{
+			return nativecore.OpenRouterCredentialStatus{
 				Configured: true,
 				Source:     "managed",
 				Managed:    true,
@@ -62,7 +62,7 @@ func (s *OpenRouterKeyStore) Status(ctx context.Context) app.OpenRouterCredentia
 	}
 	if s.Legacy.Path != "" {
 		if creds, err := s.Legacy.Credential(ctx); err == nil && creds.Token != "" {
-			return app.OpenRouterCredentialStatus{
+			return nativecore.OpenRouterCredentialStatus{
 				Configured: true,
 				Source:     "file",
 				CanImport:  true,
@@ -70,13 +70,13 @@ func (s *OpenRouterKeyStore) Status(ctx context.Context) app.OpenRouterCredentia
 		}
 	}
 	if k, err := validateOpenRouterKey(s.EnvKey); err == nil && k != "" {
-		return app.OpenRouterCredentialStatus{
+		return nativecore.OpenRouterCredentialStatus{
 			Configured: true,
 			Source:     "env",
 			CanImport:  true,
 		}
 	}
-	return app.OpenRouterCredentialStatus{Source: "none"}
+	return nativecore.OpenRouterCredentialStatus{Source: "none"}
 }
 
 func (s *OpenRouterKeyStore) Save(_ context.Context, raw string) error {
@@ -105,7 +105,7 @@ func (s *OpenRouterKeyStore) Import(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.ManagedPath == "" {
-		return app.ErrInvalidCredential
+		return nativecore.ErrInvalidCredential
 	}
 	if _, ok, err := readManagedKey(s.ManagedPath); err == nil && ok {
 		return nil // idempotent
@@ -121,7 +121,7 @@ func (s *OpenRouterKeyStore) Import(ctx context.Context) error {
 	}
 	key, err := validateOpenRouterKey(raw)
 	if err != nil {
-		return app.ErrNoLegacyCredential
+		return nativecore.ErrNoLegacyCredential
 	}
 	return writeManagedKey(s.ManagedPath, key)
 }
@@ -129,14 +129,14 @@ func (s *OpenRouterKeyStore) Import(ctx context.Context) error {
 func validateOpenRouterKey(raw string) (string, error) {
 	k := strings.TrimSpace(raw)
 	if k == "" {
-		return "", app.ErrInvalidCredential
+		return "", nativecore.ErrInvalidCredential
 	}
 	if len(k) > 4096 {
-		return "", app.ErrInvalidCredential
+		return "", nativecore.ErrInvalidCredential
 	}
 	for _, r := range k {
 		if r <= 0x20 || r == 0x7f || r == '$' {
-			return "", app.ErrInvalidCredential
+			return "", nativecore.ErrInvalidCredential
 		}
 	}
 	return k, nil
@@ -166,7 +166,7 @@ func readManagedKey(path string) (string, bool, error) {
 
 func writeManagedKey(path, key string) error {
 	if path == "" {
-		return app.ErrInvalidCredential
+		return nativecore.ErrInvalidCredential
 	}
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {

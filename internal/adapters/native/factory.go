@@ -15,6 +15,10 @@ import (
 	"time"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/extensions"
+	"github.com/igorzygin/go-chamber/internal/app/knowledge"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
+	"github.com/igorzygin/go-chamber/internal/app/sessionio"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
@@ -23,7 +27,7 @@ type Provider struct {
 	Catalog app.InferenceModelCatalog
 }
 type Factory struct {
-	Repo                      app.ConversationRepo
+	Repo                      nativecore.ConversationRepo
 	Providers                 map[string]Provider
 	Tools                     func(app.StartRequest) (app.NativeTools, error)
 	ReadOnlyShellEnabled      bool
@@ -37,36 +41,36 @@ type Factory struct {
 	CopyForkOfficeAttachments func(context.Context, domain.SessionID, domain.SessionID, []string) ([]string, error)
 	StartChild                func(context.Context, domain.SessionID, app.NativeChildRequest) (domain.SessionSnapshot, error)
 	ChildAgents               app.ChildAgents
-	TeamBoards                *app.TeamBoards
-	AgentPages                *app.AgentPages
-	PermissionRules           *app.NativePermissionRules
-	Usage                     *app.NativeUsage
-	ProjectKnowledge          *app.ProjectKnowledge
+	TeamBoards                *nativecore.TeamBoards
+	AgentPages                *nativecore.AgentPages
+	PermissionRules           *nativecore.NativePermissionRules
+	Usage                     *nativecore.NativeUsage
+	ProjectKnowledge          *knowledge.ProjectKnowledge
 	LoadTurnStepLimit         func(context.Context) (int, error)
-	Schedules                 app.NativeScheduleService
-	Jobs                      *app.NativeJobs
+	Schedules                 nativecore.NativeScheduleService
+	Jobs                      *nativecore.NativeJobs
 	// GoalAuditor is the provider:model that audits goal progress; empty
 	// means each session's own model.
 	GoalAuditor string
 	// Extensions optionally supplies the tool registry, hooks, commands and
 	// presets; nil keeps the legacy Tools callback path.
-	Extensions      *app.Extensions
-	SessionSearch   app.SessionSearch
-	SessionReader   app.SessionSnapshotReader
-	SessionPages    app.SessionLogPageReader
-	SessionLastSeq  app.SessionLastSeqReader
-	SessionMessages *app.SessionMessages
-	OfficeDocuments *app.OfficeDocuments
-	mu         sync.Mutex
-	caches     map[string]*app.ModelCache
-	runtimes   map[string]*app.NativeRuntime
-	closed     bool
-	taskMu      sync.Mutex
-	startMu     sync.Mutex
-	tasks       map[string]string
-	external    map[domain.SessionID]externalChild
-	closeCtx    context.Context
-	closeCancel context.CancelFunc
+	Extensions      *extensions.Extensions
+	SessionSearch   sessionio.SessionSearch
+	SessionReader   sessionio.SessionSnapshotReader
+	SessionPages    sessionio.SessionLogPageReader
+	SessionLastSeq  sessionio.SessionLastSeqReader
+	SessionMessages *sessionio.SessionMessages
+	OfficeDocuments *sessionio.OfficeDocuments
+	mu              sync.Mutex
+	caches          map[string]*app.ModelCache
+	runtimes        map[string]*nativecore.NativeRuntime
+	closed          bool
+	taskMu          sync.Mutex
+	startMu         sync.Mutex
+	tasks           map[string]string
+	external        map[domain.SessionID]externalChild
+	closeCtx        context.Context
+	closeCancel     context.CancelFunc
 }
 
 func (f *Factory) Models(ctx context.Context, agent domain.AgentKind) ([]app.ModelInfo, error) {
@@ -216,7 +220,7 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 	if !req.Passive || req.Effort != "" {
 		conversation.Effort = req.Effort
 	}
-	var checkPermission app.NativePermissionCheck
+	var checkPermission nativecore.NativePermissionCheck
 	if f.PermissionRules != nil {
 		checkPermission = f.PermissionRules.Bind(ctx, req)
 	}
@@ -225,14 +229,14 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 		return nil, err
 	}
 	useRegistry := f.Extensions != nil && f.Extensions.Tools != nil
-	var runtimeRef *app.NativeRuntime
+	var runtimeRef *nativecore.NativeRuntime
 	var tools app.NativeTools
 	if useRegistry {
-		meta := app.ConversationMeta{
+		meta := extensions.ConversationMeta{
 			ID: conversation.ID, Parent: conversation.Parent, Depth: conversation.Depth, Background: conversation.Background,
 			Model: conversation.Model, Effort: conversation.Effort, PermissionMode: conversation.PermissionMode, ChatWorkspace: req.ChatWorkspace,
 		}
-		build := app.ToolBuild{
+		build := extensions.ToolBuild{
 			Request: req, Conversation: meta, Preset: profile.Preset,
 			ModelSupportsImages: supportsImages,
 			Emit: func(ev domain.Event) {
@@ -336,7 +340,7 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 		return nil, errors.New("native factory closed")
 	}
 	if f.runtimes == nil {
-		f.runtimes = map[string]*app.NativeRuntime{}
+		f.runtimes = map[string]*nativecore.NativeRuntime{}
 	}
 	if f.runtimes[conversation.ID] != nil {
 		return nil, errors.New("native conversation already attached")
@@ -427,7 +431,7 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 	if f.OfficeDir != "" {
 		officeDir = filepath.Join(f.OfficeDir, string(req.SessionID))
 	}
-	var workflowAgents app.WorkflowAgents
+	var workflowAgents nativecore.WorkflowAgents
 	if metadata.Parent == "" && metadata.Depth == 0 {
 		workflowAgents = &factoryWorkflowAgents{
 			factory: f,
@@ -440,7 +444,7 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 			},
 		}
 	}
-	runtime := app.NewNativeRuntime(app.NativeRuntimeConfig{OnTurnEnd: onTurnEnd, WorkflowAgents: workflowAgents, AgentPages: f.AgentPages, GoalAuditor: f.GoalAuditor, SessionID: req.SessionID, Conversation: conversation, Model: f.ModelClient(), Tools: finalTools, PrepareTools: prepareTools, ReadOnlyShell: readOnlyShell, Repo: f.Repo, Instructions: instructions, Cwd: req.Cwd, ChatWorkspace: req.ChatWorkspace, Schedules: f.Schedules, Jobs: f.Jobs, Hooks: profile.Hooks, ToolPolicy: profile.ToolPolicy, Commands: profile.Commands, Preset: profile.Preset, ContextWindow: window, LoadTurnStepLimit: f.LoadTurnStepLimit, LoadImages: f.LoadImages, LoadWorkspaceFile: loadWorkspaceFile, LoadProjectPins: loadProjectPins, OfficeDir: officeDir, PermissionMode: conversation.PermissionMode, PermissionRule: checkPermission, OnInterrupt: func() { f.interruptChildren(id) }, StopTask: func(ctx context.Context, child string) error {
+	runtime := nativecore.NewNativeRuntime(nativecore.NativeRuntimeConfig{OnTurnEnd: onTurnEnd, WorkflowAgents: workflowAgents, AgentPages: f.AgentPages, GoalAuditor: f.GoalAuditor, SessionID: req.SessionID, Conversation: conversation, Model: f.ModelClient(), Tools: finalTools, PrepareTools: prepareTools, ReadOnlyShell: readOnlyShell, Repo: f.Repo, Instructions: instructions, Cwd: req.Cwd, ChatWorkspace: req.ChatWorkspace, Schedules: f.Schedules, Jobs: f.Jobs, Hooks: profile.Hooks, ToolPolicy: profile.ToolPolicy, Commands: profile.Commands, Preset: profile.Preset, ContextWindow: window, LoadTurnStepLimit: f.LoadTurnStepLimit, LoadImages: f.LoadImages, LoadWorkspaceFile: loadWorkspaceFile, LoadProjectPins: loadProjectPins, OfficeDir: officeDir, PermissionMode: conversation.PermissionMode, PermissionRule: checkPermission, OnInterrupt: func() { f.interruptChildren(id) }, StopTask: func(ctx context.Context, child string) error {
 		args, _ := json.Marshal(map[string]string{"id": child})
 		_, err := finalTools.Execute(ctx, domain.ModelToolCall{Name: "stop_agent", Arguments: args})
 		return err
@@ -458,7 +462,7 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 	f.runtimes[id] = runtime
 	runtimeRef = runtime
 	if f.Jobs != nil && req.SessionID != "" {
-		f.Jobs.RegisterOwner(req.SessionID, app.JobsOwnerHooks{
+		f.Jobs.RegisterOwner(req.SessionID, nativecore.JobsOwnerHooks{
 			Publish: func(jobs []domain.Job) {
 				runtime.Emit(domain.Event{Type: domain.EventJobs, Jobs: jobs})
 			},
@@ -491,7 +495,7 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 	attached = true
 	return runtime, nil
 }
-func (f *Factory) runtimeProfile(ctx context.Context, req app.StartRequest) (app.RuntimeProfile, error) {
+func (f *Factory) runtimeProfile(ctx context.Context, req app.StartRequest) (extensions.RuntimeProfile, error) {
 	ext := f.Extensions
 	if ext != nil && ext.Presets != nil {
 		if req.PresetID == "" && req.Preset.ID != "" {
@@ -504,18 +508,18 @@ func (f *Factory) runtimeProfile(ctx context.Context, req app.StartRequest) (app
 		return ext.Presets.Profile(ctx, snap, req.PresetID)
 	}
 	if req.PresetID != "" && req.Preset.ID == "" {
-		return app.RuntimeProfile{}, fmt.Errorf("%w: %s", app.ErrPresetNotFound, req.PresetID)
+		return extensions.RuntimeProfile{}, fmt.Errorf("%w: %s", app.ErrPresetNotFound, req.PresetID)
 	}
-	var tools *app.ToolRegistry
-	var hooks *app.HookRunner
-	var commands *app.CommandRegistry
+	var tools *extensions.ToolRegistry
+	var hooks *extensions.HookRunner
+	var commands *extensions.CommandRegistry
 	if ext != nil {
 		tools, hooks, commands = ext.Tools, ext.Hooks, ext.Commands
 	}
-	return app.BuildRuntimeProfile(req.Preset, tools, hooks, commands, nil)
+	return extensions.BuildRuntimeProfile(req.Preset, tools, hooks, commands, nil)
 }
 
-func (f *Factory) deliverJobNotice(runtime *app.NativeRuntime, text, notice string, done func()) {
+func (f *Factory) deliverJobNotice(runtime *nativecore.NativeRuntime, text, notice string, done func()) {
 	defer func() {
 		if done != nil {
 			done()
@@ -555,7 +559,7 @@ func (f *Factory) Close() error {
 	if f.closeCancel != nil {
 		f.closeCancel()
 	}
-	runtimes := make([]*app.NativeRuntime, 0, len(f.runtimes))
+	runtimes := make([]*nativecore.NativeRuntime, 0, len(f.runtimes))
 	for _, r := range f.runtimes {
 		runtimes = append(runtimes, r)
 	}

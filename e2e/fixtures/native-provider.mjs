@@ -312,7 +312,7 @@ http.createServer(async (req, res) => {
    delta = {content: `workflow result: ${results[0].content}`}
   }
  }
- if(text.startsWith('wf item ')) {
+ if(typeof text==='string' && text.startsWith('wf item ')) {
   delta = {content: `handled ${text}`}
  }
  if(text==='native nested probe') {

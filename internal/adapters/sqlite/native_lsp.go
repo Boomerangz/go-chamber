@@ -5,26 +5,26 @@ import (
 	"database/sql"
 	"encoding/json"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 )
 
-func (s *Store) NativeLSP() app.NativeLSPRepo { return nativeLSPRepo{s.db} }
+func (s *Store) NativeLSP() nativecore.NativeLSPRepo { return nativeLSPRepo{s.db} }
 
 type nativeLSPRepo struct{ db *sql.DB }
 
-func (r nativeLSPRepo) ListNativeLSP(ctx context.Context, project string) ([]app.LSPServer, error) {
+func (r nativeLSPRepo) ListNativeLSP(ctx context.Context, project string) ([]nativecore.LSPServer, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT body FROM native_lsp_servers WHERE project = ? ORDER BY name`, project)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := make([]app.LSPServer, 0)
+	out := make([]nativecore.LSPServer, 0)
 	for rows.Next() {
 		var raw string
 		if err := rows.Scan(&raw); err != nil {
 			return nil, err
 		}
-		var entry app.LSPServer
+		var entry nativecore.LSPServer
 		if err := json.Unmarshal([]byte(raw), &entry); err != nil {
 			return nil, err
 		}
@@ -33,7 +33,7 @@ func (r nativeLSPRepo) ListNativeLSP(ctx context.Context, project string) ([]app
 	return out, rows.Err()
 }
 
-func (r nativeLSPRepo) SaveNativeLSP(ctx context.Context, project string, entry app.LSPServer) error {
+func (r nativeLSPRepo) SaveNativeLSP(ctx context.Context, project string, entry nativecore.LSPServer) error {
 	raw, err := json.Marshal(entry)
 	if err != nil {
 		return err

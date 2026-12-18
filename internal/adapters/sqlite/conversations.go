@@ -7,13 +7,14 @@ import (
 	"errors"
 
 	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
 type conversationRepo struct{ db *sql.DB }
 
-func (s *Store) Conversations() app.ConversationRepo { return conversationRepo{s.db} }
-func (s *Store) NativeGoals() app.NativeGoalReader   { return conversationRepo{s.db} }
+func (s *Store) Conversations() nativecore.ConversationRepo { return conversationRepo{s.db} }
+func (s *Store) NativeGoals() app.NativeGoalReader          { return conversationRepo{s.db} }
 
 func (r conversationRepo) LoadGoal(ctx context.Context, id string) (*domain.Goal, error) {
 	var body sql.NullString
@@ -46,7 +47,7 @@ func (r conversationRepo) LoadConversation(ctx context.Context, id string) (doma
 	var body []byte
 	err := r.db.QueryRowContext(ctx, `SELECT body FROM native_conversations WHERE id=?`, id).Scan(&body)
 	if errors.Is(err, sql.ErrNoRows) {
-		return domain.Conversation{}, app.ErrConversationNotFound
+		return domain.Conversation{}, nativecore.ErrConversationNotFound
 	}
 	if err != nil {
 		return domain.Conversation{}, err

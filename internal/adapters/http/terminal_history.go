@@ -4,13 +4,13 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/terminal"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
 func (s *server) terminalHistoryRoutes() {
 	service, ok := s.cfg.Terminals.(interface {
-		History(domain.TerminalID, uint64, int, string) (app.TerminalHistoryPage, error)
+		History(domain.TerminalID, uint64, int, string) (terminal.TerminalHistoryPage, error)
 	})
 	if !ok {
 		return
