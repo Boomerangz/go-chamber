@@ -395,6 +395,8 @@ test('a wide transcript hangs its turns in the right margin', async ({ page, isM
   await say(page, 'second question')
   await expect(page.locator('.item.assistant', { hasText: 'echo: second question' })).toBeVisible()
   const nav = page.getByRole('navigation', { name: 'Turns' })
+  await expect(nav.locator('.turn-outline-tick')).toHaveCount(2)
+  await nav.locator('.turn-outline-ticks').hover()
   await expect(nav.getByRole('button')).toHaveCount(2)
   const list = await box(nav.locator('ol'))
   const column = await box(page.locator('.items'))

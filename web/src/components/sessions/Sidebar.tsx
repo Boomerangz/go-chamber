@@ -27,11 +27,6 @@ export default function Sidebar() {
       <h2 id="sidebar-heading" className="sr-only">
         Sessions
       </h2>
-      <button type="button" className="btn btn-ghost new-session-open" aria-haspopup="dialog" onClick={() => openProjectSessionDraft()}>
-        <Plus {...icon(16)} />
-        New session…
-        <kbd aria-hidden="true">n</kbd>
-      </button>
       <div className="sidebar-body" ref={body} onMouseDown={(event) => {
         // On narrow screens, blurring search restores the pane bar and can
         // move a result between mouse down and up. Let its click open the chat first.
@@ -41,7 +36,22 @@ export default function Sidebar() {
           event.preventDefault()
         }
       }}>
-        <SessionList onCreateIn={openProjectSessionDraft} />
+        <SessionList
+          onCreateIn={openProjectSessionDraft}
+          headerAction={
+            <button
+              type="button"
+              className="btn new-session-open"
+              aria-label="New session…"
+              title="New session (n)"
+              aria-haspopup="dialog"
+              onClick={() => openProjectSessionDraft()}
+            >
+              <Plus {...icon(15)} />
+              <span className="new-session-label">New</span>
+            </button>
+          }
+        />
         <ArchivedSessions />
         <HistoryPanel />
       </div>

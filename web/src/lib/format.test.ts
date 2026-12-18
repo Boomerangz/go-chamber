@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { basename, count, displayStatus, lineCount, resetLabel, windowLabel } from './format'
+import { basename, compactCost, compactCount, count, displayStatus, lineCount, resetLabel, windowLabel } from './format'
 import { initialChat } from './events'
 
 describe('windowLabel', () => {
@@ -78,5 +78,25 @@ describe('count and lineCount', () => {
     expect(lineCount(1)).toBe('1 line')
     expect(lineCount(0)).toBe('0 lines')
     expect(lineCount(12001)).toBe('12,001 lines')
+  })
+})
+
+describe('compactCount and compactCost', () => {
+  it('shortens large token counts while keeping small ones exact', () => {
+    expect(compactCount(678)).toBe('678')
+    expect(compactCount(1000)).toBe('1k')
+    expect(compactCount(12345)).toBe('12.3k')
+    expect(compactCount(23722)).toBe('23.7k')
+    expect(compactCount(124500)).toBe('125k')
+    expect(compactCount(999950)).toBe('1M')
+    expect(compactCount(4959546)).toBe('4.96M')
+    expect(compactCount(12340000)).toBe('12.3M')
+  })
+
+  it('formats costs cleanly by magnitude', () => {
+    expect(compactCost(1.4489)).toBe('$1.45')
+    expect(compactCost(0.5)).toBe('$0.50')
+    expect(compactCost(0.01234)).toBe('$0.012')
+    expect(compactCost(0.0005)).toBe('$0.0005')
   })
 })

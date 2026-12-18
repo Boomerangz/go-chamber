@@ -1,16 +1,17 @@
 .composer {
-  --composer-line: 32px;
-  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
-  width: calc(100% - 2 * var(--gutter)); max-width: var(--column); margin: 12px auto 14px;
-  padding: 4px 4px 4px 12px;
-  border: 1px solid var(--rule); border-radius: 12px; background: var(--paper-2);
-  transition: border-color var(--dur-fast);
+  --composer-line: 26px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px;
+  width: calc(100% - 2 * var(--gutter)); max-width: var(--column); margin: 4px auto 14px;
+  padding: 8px 8px 6px 14px;
+  border: 1px solid var(--rule-strong); border-radius: 13px; background: var(--paper);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+  transition: border-color var(--dur-fast), box-shadow var(--dur-fast);
 }
-@media (hover: hover) { .composer:hover { border-color: var(--rule-strong); } }
+@media (hover: hover) { .composer:hover { border-color: var(--ink-3); } }
 /* the composer holds focus most of the session: a quiet stronger edge, not
    a standing blue one, so blue keeps meaning "press this" (the caret is
    still blue) */
-.composer:focus-within { border-color: var(--rule-strong); }
+.composer:focus-within { border-color: var(--ink-3); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06); }
 .composer :is(textarea, .composer-editor) {
   flex: 1; min-width: 0; min-height: var(--composer-line); max-height: 40vh; max-height: 40dvh;
   padding: calc((var(--composer-line) - 1lh) / 2) 0;
@@ -18,11 +19,61 @@
   field-sizing: content; line-height: 1.5;
 }
 .composer textarea:placeholder-shown { field-sizing: fixed; height: var(--composer-line); white-space: nowrap; overflow: hidden; }
-.composer-actions { display: flex; gap: 6px; margin-left: auto; }
-
-/* narrow columns put the actions under the text rather than squeezing it */
-.composer-input { position: relative; flex: 1 1 220px; min-width: 0; display: flex; }
+.composer-input { position: relative; flex: 1 0 100%; min-width: 0; display: flex; padding-right: 6px; }
 .composer-input textarea { width: 100%; }
+.composer-bar {
+  flex: 1 0 100%; min-width: 0;
+  display: flex; align-items: center; gap: 6px; padding-top: 4px;
+}
+.composer-controls {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; flex: 1 1 auto;
+}
+.composer-controls .tool-row { display: inline-flex; align-items: center; }
+.composer-controls .tool-label { display: none; }
+.composer-sep { flex: none; width: 1px; height: 14px; background: var(--rule); margin: 0 3px; }
+.composer-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; flex: none; }
+.composer-hint { font-family: var(--font-ui); font-size: var(--t-label); color: var(--ink-3); margin-right: 2px; white-space: nowrap; }
+
+/* Runtime controls inside the desktop composer: compact, auto-sized to the
+   chosen label, with menus opening upward above the composer. */
+.composer-controls select.field {
+  field-sizing: content;
+  height: 26px; padding: 0 22px 0 8px;
+  border-color: transparent; background-color: transparent; color: var(--ink-2);
+  font-size: var(--t-meta);
+}
+@media (hover: hover) {
+  .composer-controls select.field:hover { background-color: var(--paper-2); border-color: transparent; color: var(--ink); }
+}
+.composer-controls select.field:focus-visible { border-color: var(--act); }
+.composer-controls select.field.mode-danger {
+  color: var(--req); background-color: var(--req-wash);
+  border-color: color-mix(in srgb, var(--req-mark) 35%, transparent);
+  font-weight: 500;
+}
+@media (hover: hover) {
+  .composer-controls select.field.mode-danger:hover {
+    color: var(--req); background-color: var(--req-wash);
+    border-color: var(--req-mark);
+  }
+}
+.composer-controls .model-button { padding: 0 6px 0 8px; }
+@media (hover: hover) {
+  .composer-controls .model-button:hover { background: var(--paper-2); border-color: transparent; color: var(--ink); }
+}
+.composer-controls .model-menu {
+  top: auto; bottom: calc(100% + 8px); left: 0; right: auto;
+  transform-origin: bottom left;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.10), 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+.composer-controls .mode-confirm {
+  top: auto; bottom: calc(100% + 8px); left: 0; right: auto;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.10), 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+.composer-controls .btn-icon { width: 26px; height: 26px; }
+@container composer (max-width: 520px) {
+  .composer-hint { display: none; }
+}
 .composer-editor-host { width: 100%; min-width: 0; }
 .composer .composer-editor { overflow: auto; }
 .composer-editor p { margin: 0; }
@@ -69,36 +120,36 @@
   .completions li { min-height: 40px; }
   .completion-detail { display: none; }
 }
-/* The composer keeps its height when a turn starts and ends. Its row is
-   decided by the running layout (Attach, Stop, the hint, Steer), idle or
-   not: where that would not fit, the hint goes first, in both states; where
-   even without it the text would be squeezed under its 220px, the actions sit
-   under the text in both states. Widths are the content box's; the margins
-   take "Stopping…" and "Steering…". */
 .composer { container: composer / inline-size; }
-@container composer (max-width: 439.98px) {
-  .composer .composer-input { flex-basis: 100%; }
-  .composer .composer-actions { width: 100%; justify-content: flex-end; }
+@container composer (max-width: 460px) {
+  .composer-hint { display: none; }
 }
-/* a draft of several lines takes the whole width; the actions go beneath it */
-.composer.multiline .composer-input { flex-basis: 100%; }
-.composer.multiline .composer-actions { width: 100%; justify-content: flex-end; }
 
 /* Attach, Stop and Send are their icons, named by title and label */
-.composer-actions .btn-label {
+.composer-bar .btn-label {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
-.composer-actions .btn .btn-glyph { display: block; }
-.composer-actions .btn:has(.btn-glyph) { width: 32px; padding: 0; display: inline-grid; place-items: center; }
-@media (pointer: coarse) { .composer-actions .btn:has(.btn-glyph) { width: 36px; } }
+.composer-bar .btn .btn-glyph { display: block; }
+.composer-actions .btn:has(.btn-glyph) { width: 30px; height: 30px; padding: 0; display: inline-grid; place-items: center; }
+.composer-controls .btn:has(.btn-glyph) { width: 26px; height: 26px; padding: 0; display: inline-grid; place-items: center; }
+@media (pointer: coarse) {
+  .composer-actions .btn:has(.btn-glyph), .composer-controls .btn:has(.btn-glyph) { width: 36px; height: 36px; }
+}
 
 /* A phone keeps a one-line draft and its send control on one row. */
 @media (max-width: 720px) {
-  .composer { --composer-line: 44px; margin-top: 6px; margin-bottom: 6px; padding: 0 0 0 12px; }
+  .composer {
+    --composer-line: 44px; margin-top: 6px; margin-bottom: 6px; padding: 0 0 0 12px;
+    border-color: var(--rule); background: var(--paper-2); box-shadow: none;
+  }
   .composer:not(.multiline) { flex-wrap: nowrap; gap: 6px; }
-  .composer:not(.multiline) .composer-input { flex: 1 1 0; }
+  .composer:not(.multiline) .composer-input { flex: 1 1 0; padding-right: 0; }
+  .composer-bar { display: contents; }
+  .composer-controls { display: contents; }
   .composer:not(.multiline) .composer-actions { display: contents; }
-  .composer-actions .btn:has(.btn-glyph) { width: 44px; }
+  .composer.multiline .composer-input { flex-basis: 100%; }
+  .composer.multiline .composer-actions { width: 100%; justify-content: flex-end; }
+  .composer-actions .btn:has(.btn-glyph), .composer-controls .btn:has(.btn-glyph) { width: 44px; height: 44px; }
   /* a running turn only takes text: Attach comes back with the next message */
   .composer[data-busy='true'] .attach { display: none; }
 }

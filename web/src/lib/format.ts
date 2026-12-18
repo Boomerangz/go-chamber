@@ -64,6 +64,28 @@ export function count(n: number): string {
   return numbers.format(n)
 }
 
+function trimZeros(text: string): string {
+  return text.replace(/\.?0+$/, '')
+}
+
+// compactCount shortens large token totals for turn footers ("4.96M", "23.7k").
+export function compactCount(n: number): string {
+  const abs = Math.abs(n)
+  if (abs < 1000) return String(n)
+  if (abs < 999_500) {
+    return abs < 100_000 ? `${trimZeros((n / 1000).toFixed(1))}k` : `${Math.round(n / 1000)}k`
+  }
+  return abs < 10_000_000 ? `${trimZeros((n / 1_000_000).toFixed(2))}M` : `${trimZeros((n / 1_000_000).toFixed(1))}M`
+}
+
+// compactCost keeps dollar figures scannable without losing small-turn precision.
+export function compactCost(usd: number): string {
+  const abs = Math.abs(usd)
+  if (abs >= 0.1) return `$${usd.toFixed(2)}`
+  if (abs >= 0.001) return `$${usd.toFixed(3)}`
+  return `$${usd.toFixed(4)}`
+}
+
 // lineCount says how many lines: "1 line", "12,001 lines".
 export function lineCount(n: number): string {
   return `${count(n)} ${n === 1 ? 'line' : 'lines'}`

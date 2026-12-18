@@ -1,7 +1,7 @@
 import { restoreDialogFocus } from '../../lib/dialogFocus'
 import { useCapabilities } from '../../lib/clis'
 import { useEffect, useId, useRef, useState } from 'react'
-import { Copy, MoreHorizontal, ShieldOff, X } from 'lucide-react'
+import { Copy, Download, GitFork, MessageSquare, MoreHorizontal, Send, ShieldOff, X } from 'lucide-react'
 import AgentAvatar from '../AgentAvatar'
 import ForkDialog from './ForkDialog'
 import NativeDelegateDialog from './NativeDelegateDialog'
@@ -24,6 +24,39 @@ import { notify } from '../../stores/notices'
 import { useMedia } from './useMedia'
 import { useHeaderFold } from './useHeaderFold'
 import { useSessionStore } from '../../stores/session'
+
+// SessionRunControls groups the next-turn runtime selectors (model, autonomy,
+// preset, approval reviewer). On desktop they sit in the composer's bottom bar
+// right where the next turn is typed; on phones they stay inside the session
+// details sheet so the mobile composer stays one row.
+export function SessionRunControls({ session }: { session: Session }) {
+  const caps = useCapabilities(session.agent)
+  return (
+    <>
+      <span className="tool-row">
+        <span className="tool-label" aria-hidden="true">
+          Model
+        </span>
+        <ModelPicker session={session} />
+      </span>
+      {caps.permissionModes && <PermissionModeSelect session={session} />}
+      <PresetSelect session={session} />
+      <ApprovalReviewerSelect session={session} />
+      {session.agent === 'codex' && (
+        <span className="permission-timing" title="Permission and reviewer changes apply to the next turn.">
+          <span className="permission-timing-short">next turn</span>
+          <span className="permission-timing-full">Permission and reviewer changes apply to the next turn.</span>
+        </span>
+      )}
+      {session.agent === 'native' && session.preset && (
+        <span className="permission-timing" title="Preset changes apply from the next turn.">
+          <span className="permission-timing-short">next turn</span>
+          <span className="permission-timing-full">Preset changes apply from the next turn.</span>
+        </span>
+      )}
+    </>
+  )
+}
 
 // ApprovalReviewerSelect chooses who reviews Codex approval requests
 // (sandbox escapes, network access) for the active session. The choice shows
@@ -149,16 +182,18 @@ interface Props {
   loading: boolean
   notFound: boolean
   forking: boolean
+  // composerShown: true when the desktop composer holds the runtime selectors.
+  composerShown?: boolean
   onFork: (agent?: AgentKind) => void
 }
 
-// ChatHeader names the open session and holds its settings. On a phone it
-// folds to one title row; the folder, model, mode and fork
-// open behind "⋯" so the transcript keeps the screen.
+// ChatHeader names the open session in one clean row. Rare session actions
+// (Delegate, Fork, export, Feedback) live behind the "···" menu on desktop;
+// on phones the menu also holds the runtime selectors so the transcript keeps
+// the screen.
 const goalWord: Partial<Record<NonNullable<Session['goal']>['status'], string>> = { budgetLimited: 'out of budget', usageLimited: 'at usage limit' }
 
-export default function ChatHeader({ session, status, unsettled, loading, notFound, forking, onFork }: Props) {
-  const caps = useCapabilities(session?.agent ?? 'claude')
+export default function ChatHeader({ session, status, unsettled, loading, notFound, forking, composerShown = true, onFork }: Props) {
   const renameSession = useSessionStore((s) => s.renameSession)
   const [open, setOpen] = useState(false)
   const phone = useMedia('(max-width: 720px)')
@@ -174,15 +209,108 @@ export default function ChatHeader({ session, status, unsettled, loading, notFou
     }
   }, [session?.id])
   const dialogOpener = useRef<HTMLButtonElement>(null)
+  const menuWrap = useRef<HTMLDivElement>(null)
+  const moreBtn = useRef<HTMLButtonElement>(null)
   const closeSessionDialog = () => {
     setForkOpen(false)
     setFeedbackOpen(false)
     setDelegating(null)
     restoreDialogFocus(dialogOpener.current)
   }
+  useEffect(() => {
+    if (!open || phone) return
+    const onDown = (event: MouseEvent) => {
+      if (!menuWrap.current?.contains(event.target as Node)) setOpen(false)
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      setOpen(false)
+      moreBtn.current?.focus()
+    }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open, phone])
   const unguarded = isDangerousMode(session?.permissionMode)
   const header = useRef<HTMLElement>(null)
   const fold = useHeaderFold(header)
+  const canDelegate = !!session && session.agent === 'native' && !session.parentId && !session.archivedAt && !session.folderGone
+  const canFork = !!session && !!session.nativeId && !session.folderGone
+  const hasWorkflowActions = !!session?.archivedAt || canDelegate || canFork
+  const showHeaderApprovalsTag = unguarded && (phone || !composerShown)
+  const sessionActions = session && (
+    <>
+      {session.archivedAt && <UnarchiveButton id={session.id} />}
+      {canDelegate && (
+        <button
+          type="button"
+          className="btn btn-ghost chat-fork"
+          aria-haspopup="dialog"
+          onClick={(event) => {
+            dialogOpener.current = moreBtn.current ?? event.currentTarget
+            setOpen(false)
+            setDelegating(session.id)
+          }}
+        >
+          <Send {...icon(13)} />
+          Delegate task
+        </button>
+      )}
+      {/* A fork starts in the session's folder: none once it's gone. */}
+      {canFork && (
+        <button
+          disabled={forking}
+          type="button"
+          className="btn btn-ghost chat-fork"
+          aria-busy={forking}
+          aria-haspopup="dialog"
+          onClick={(event) => {
+            dialogOpener.current = moreBtn.current ?? event.currentTarget
+            setOpen(false)
+            setForkOpen(true)
+          }}
+        >
+          <GitFork {...icon(13)} />
+          {forking ? 'Forking…' : 'Fork'}
+        </button>
+      )}
+      {!phone && hasWorkflowActions && <hr className="session-menu-sep" />}
+      <button
+        type="button"
+        className="btn btn-ghost chat-fork"
+        onClick={() => {
+          setOpen(false)
+          void exportSessionMarkdown(session.id)
+            .then((md) => navigator.clipboard.writeText(md))
+            .then(() => notify({ kind: 'info', text: 'Copied session Markdown to clipboard' }))
+            .catch((err: unknown) => notify({ kind: 'error', text: err instanceof Error ? err.message : 'Export failed' }))
+        }}
+      >
+        <Copy {...icon(13)} />
+        Copy as Markdown
+      </button>
+      <a href={exportSessionURL(session.id, 'zip')} download className="btn btn-ghost chat-fork" onClick={() => setOpen(false)}>
+        <Download {...icon(13)} />
+        Download ZIP
+      </a>
+      <button
+        type="button"
+        className="btn btn-ghost chat-fork"
+        aria-haspopup="dialog"
+        onClick={(event) => {
+          dialogOpener.current = moreBtn.current ?? event.currentTarget
+          setOpen(false)
+          setFeedbackOpen(true)
+        }}
+      >
+        <MessageSquare {...icon(13)} />
+        {sessionFeedback ? 'Feedback (saved)' : 'Feedback…'}
+      </button>
+    </>
+  )
   return (
     <header ref={header} className="chat-header" data-details={open && !nativeSheet ? 'open' : undefined} data-fold={fold || undefined}>
       {session && <AgentAvatar agent={session.agent} />}
@@ -199,8 +327,9 @@ export default function ChatHeader({ session, status, unsettled, loading, notFou
         )}
         {session && <ChatPath cwd={session.cwd} worktree={session.worktree} />}
       </div>
-      {session && (
+      {session && phone && (
         <button
+          ref={moreBtn}
           type="button"
           className="btn btn-ghost btn-icon chat-more"
           aria-label="Session details"
@@ -229,7 +358,7 @@ export default function ChatHeader({ session, status, unsettled, loading, notFou
             goal {goalWord[session.goal.status] ?? session.goal.status}
           </span>
         )}
-        {unguarded && (
+        {showHeaderApprovalsTag && (
           <span className="no-approvals" aria-label={session?.agent === 'codex' ? 'Full access' : 'No approvals'} title={session?.agent === 'codex' ? 'Full access selected. Permission changes apply to the next Codex turn.' : "The agent won't ask before running commands or editing files"}>
             <ShieldOff {...icon(16)} className="icon no-approvals-icon" />
             <span className="no-approvals-text">{session?.agent === 'codex' ? 'full access' : 'no approvals'}</span>
@@ -238,7 +367,33 @@ export default function ChatHeader({ session, status, unsettled, loading, notFou
         {session?.archivedAt && <span className="archived-tag">archived</span>}
         {session?.agent === 'native' && <ContextGauge />}
         {!nativeSheet && <SessionUsage />}
-        {session && (
+        {session && !phone && (
+          <div className="session-menu-wrap" ref={menuWrap}>
+            <button
+              ref={moreBtn}
+              type="button"
+              className="btn btn-ghost btn-icon chat-more"
+              aria-label="Session details"
+              aria-haspopup="menu"
+              aria-expanded={open}
+              aria-controls={toolsId}
+              title="Session actions"
+              onClick={() => setOpen((was) => !was)}
+            >
+              <MoreHorizontal {...icon(16)} />
+            </button>
+            <div className="chat-tools session-menu-pop" id={toolsId} hidden={!open} role="group" aria-label="Session actions">
+              {!composerShown && (
+                <>
+                  <SessionRunControls session={session} />
+                  <hr className="session-menu-sep" />
+                </>
+              )}
+              {sessionActions}
+            </div>
+          </div>
+        )}
+        {session && phone && (
           <div className="chat-tools" id={toolsId} popover={nativeSheet ? 'auto' : undefined}
             role={nativeSheet ? 'group' : undefined} aria-label={nativeSheet ? 'Session details' : undefined}
             onToggle={nativeSheet ? (event) => setOpen(event.newState === 'open') : undefined}>
@@ -255,86 +410,24 @@ export default function ChatHeader({ session, status, unsettled, loading, notFou
               {!!session.backgroundTasks && <span>{session.backgroundTasks} background</span>}
               <SessionUsage />
             </div>}
-            {session.archivedAt && <UnarchiveButton id={session.id} />}
-            {/* The word shows only where the settings stack, on a phone. */}
-            <span className="tool-row">
-              <span className="tool-label" aria-hidden="true">
-                Model
-              </span>
-              <ModelPicker session={session} />
-            </span>
-            {caps.permissionModes && <PermissionModeSelect session={session} />}
-            <PresetSelect session={session} />
-            <ApprovalReviewerSelect session={session} />
-            {session.agent === 'codex' && (
-              <span className="permission-timing" title="Permission and reviewer changes apply to the next turn.">
-                <span className="permission-timing-short">next turn</span>
-                <span className="permission-timing-full">Permission and reviewer changes apply to the next turn.</span>
-              </span>
-            )}
-            {session.agent === 'native' && session.preset && (
-              <span className="permission-timing" title="Preset changes apply from the next turn.">
-                <span className="permission-timing-short">next turn</span>
-                <span className="permission-timing-full">Preset changes apply from the next turn.</span>
-              </span>
-            )}
-            {session.agent === 'native' && !session.parentId && !session.archivedAt && !session.folderGone && (
-              <button type="button" className="btn btn-ghost chat-fork" aria-haspopup="dialog" onClick={(event) => { dialogOpener.current = event.currentTarget; setDelegating(session.id) }}>
-                Delegate task
-              </button>
-            )}
-            {/* A fork starts in the session's folder: none once it's gone. */}
-            {session.nativeId && !session.folderGone && (
-              <button disabled={forking} type="button" className="btn btn-ghost chat-fork" aria-busy={forking} aria-haspopup="dialog" onClick={(event) => { dialogOpener.current = event.currentTarget; setForkOpen(true) }}>
-                {forking ? 'Forking…' : 'Fork'}
-              </button>
-            )}
-            <button
-              type="button"
-              className="btn btn-ghost chat-fork"
-              onClick={() => {
-                void exportSessionMarkdown(session.id)
-                  .then((md) => navigator.clipboard.writeText(md))
-                  .then(() => notify({ kind: 'info', text: 'Copied session Markdown to clipboard' }))
-                  .catch((err: unknown) => notify({ kind: 'error', text: err instanceof Error ? err.message : 'Export failed' }))
-              }}
-            >
-              Copy as Markdown
-            </button>
-            <a href={exportSessionURL(session.id, 'zip')} download className="btn btn-ghost chat-fork">
-              Download ZIP
-            </a>
-            <button
-              type="button"
-              className="btn btn-ghost chat-fork"
-              aria-haspopup="dialog"
-              onClick={(event) => {
-                dialogOpener.current = event.currentTarget
-                setFeedbackOpen(true)
-              }}
-            >
-              {sessionFeedback ? 'Feedback (saved)' : 'Feedback…'}
-            </button>
-            {phone && (
-              <>
-                <button type="button" className="btn btn-ghost session-changes" onClick={() => {
-                  if (nativeSheet) document.getElementById(toolsId)?.hidePopover()
-                  else setOpen(false)
-                  useSessionStore.getState().setPane('files')
-                }}>Files</button>
-                <button type="button" className="btn btn-ghost session-changes" onClick={() => {
-                  if (nativeSheet) document.getElementById(toolsId)?.hidePopover()
-                  else setOpen(false)
-                  useSessionStore.getState().setPane('preview')
-                }}>Preview</button>
-                <button type="button" className="btn btn-ghost session-changes" onClick={() => {
-                  if (nativeSheet) document.getElementById(toolsId)?.hidePopover()
-                  else setOpen(false)
-                  useSessionStore.getState().setPane('trajectory')
-                }}>Trajectory</button>
-              </>
-            )}
-            {phone && !session.chatWorkspace && <button type="button" className="btn btn-ghost session-changes" onClick={() => {
+            <SessionRunControls session={session} />
+            {sessionActions}
+            <button type="button" className="btn btn-ghost session-changes" onClick={() => {
+              if (nativeSheet) document.getElementById(toolsId)?.hidePopover()
+              else setOpen(false)
+              useSessionStore.getState().setPane('files')
+            }}>Files</button>
+            <button type="button" className="btn btn-ghost session-changes" onClick={() => {
+              if (nativeSheet) document.getElementById(toolsId)?.hidePopover()
+              else setOpen(false)
+              useSessionStore.getState().setPane('preview')
+            }}>Preview</button>
+            <button type="button" className="btn btn-ghost session-changes" onClick={() => {
+              if (nativeSheet) document.getElementById(toolsId)?.hidePopover()
+              else setOpen(false)
+              useSessionStore.getState().setPane('trajectory')
+            }}>Trajectory</button>
+            {!session.chatWorkspace && <button type="button" className="btn btn-ghost session-changes" onClick={() => {
               if (nativeSheet) document.getElementById(toolsId)?.hidePopover()
               else setOpen(false)
               useSessionStore.getState().setPane('changes')

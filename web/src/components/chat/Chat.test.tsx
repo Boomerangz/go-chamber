@@ -253,10 +253,11 @@ describe('a session whose CLI is missing', () => {
 })
 
 describe('an archived session', () => {
-  it('says so in the header and unarchives from there', async () => {
+  it('says so in the header and unarchives from the session actions menu', async () => {
     const unarchiveSession = vi.fn(async () => true)
     setup({ sessions: [{ ...session, archivedAt: '2026-10-06T09:00:00Z' }], unarchiveSession })
     expect(document.querySelector('.chat-meta .archived-tag')).toHaveTextContent('archived')
+    await userEvent.click(screen.getByRole('button', { name: 'Session details' }))
     await userEvent.click(screen.getByRole('button', { name: 'Unarchive' }))
     expect(unarchiveSession).toHaveBeenCalledWith('s1')
   })
@@ -334,12 +335,19 @@ describe('working tail', () => {
     expect(screen.getByText('working · 0:42')).toBeInTheDocument()
   })
 
-  it('names what the agent is doing now', () => {
+  it('avoids repeating a running top-level command in the working tail, but names nested activity', () => {
     vi.useFakeTimers()
     setup({ chat: running([item('u1', 'user_message'), item('c1', 'command', { status: 'streaming', input: { command: 'make test' } })]) })
-    expect(screen.getByText('working · Running make test · 0:00')).toBeInTheDocument()
-    act(() => useSessionStore.setState({ chat: running([item('u1', 'user_message'), item('c1', 'command', { input: { command: 'make test' } })]) }))
     expect(screen.getByText('working · 0:00')).toBeInTheDocument()
+    // When the running command is nested inside a subagent (not the final top-level row), the tail names it.
+    act(() => useSessionStore.setState({
+      chat: running([
+        item('u1', 'user_message'),
+        item('s1', 'subagent', { status: 'streaming', name: 'Explore' }),
+        item('c2', 'command', { parentItemId: 's1', status: 'streaming', input: { command: 'make test' } }),
+      ]),
+    }))
+    expect(screen.getByText('working · Running make test · 0:00')).toBeInTheDocument()
   })
 
   it('steps aside while text streams', () => {
@@ -497,9 +505,10 @@ describe('sending', () => {
     expect(box()).toHaveValue('fix the tests')
   })
 
-  it('names the send shortcut on the button and in the empty field, not beside it', async () => {
+  it('keeps the placeholder clean and shows the send shortcut on the button and composer hint', async () => {
     setup()
-    expect(box()).toHaveAttribute('placeholder', 'Message the agent…  ↵ send · ⇧↵ newline')
+    expect(box()).toHaveAttribute('placeholder', 'Message the agent…')
+    expect(document.querySelector('.composer-hint')).toHaveTextContent('↵ send')
     await userEvent.type(box(), 'hi')
     expect(screen.getByRole('button', { name: 'Send' })).toHaveAttribute('title', 'Send (↵)')
     expect(document.querySelector('.composer-keys')).toBeNull()
@@ -628,11 +637,13 @@ describe('stopping', () => {
 })
 
 describe('header', () => {
-  it('forks once, showing it is forking', async () => {
+  it('forks once from the session actions menu, showing it is forking', async () => {
     setup()
     fns.forkSession.mockImplementationOnce(() => new Promise(() => {}))
+    await userEvent.click(screen.getByRole('button', { name: 'Session details' }))
     await userEvent.click(screen.getByRole('button', { name: 'Fork' }))
     await userEvent.click(screen.getByRole('button', { name: 'Create fork' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Session details' }))
     const button = screen.getByRole('button', { name: 'Forking…' })
     expect(button).toHaveAttribute('aria-busy', 'true')
     await userEvent.click(button)
@@ -659,19 +670,21 @@ describe('header', () => {
     expect(select).toHaveValue('user')
   })
 
-  it('folds the folder and settings behind a details button', async () => {
+  it('opens session actions behind a details menu while keeping runtime controls in the composer', async () => {
     setup()
     const more = screen.getByRole('button', { name: 'Session details' })
     expect(more).toHaveAttribute('aria-expanded', 'false')
-    expect(document.getElementById(more.getAttribute('aria-controls')!)).toContainElement(screen.getByLabelText('Permission mode'))
+    expect(document.querySelector('form.composer')).toContainElement(screen.getByLabelText('Permission mode'))
     await userEvent.click(more)
     expect(more).toHaveAttribute('aria-expanded', 'true')
+    expect(document.getElementById(more.getAttribute('aria-controls')!)).toContainElement(screen.getByRole('button', { name: 'Copy as Markdown' }))
     expect(document.querySelector('.chat-header')).toHaveAttribute('data-details', 'open')
   })
 
-  it('marks a session the agent runs without approvals', () => {
+  it('marks an unguarded session on the composer permission control without duplicating it in the header', () => {
     setup({ sessions: [{ ...session, permissionMode: 'bypassPermissions' }] })
-    expect(document.querySelector('.chat-meta .no-approvals')).toHaveTextContent('no approvals')
+    expect(screen.getByLabelText('Permission mode')).toHaveClass('mode-danger')
+    expect(document.querySelector('.chat-meta .no-approvals')).toBeNull()
   })
 
   it('explains that Codex permission changes wait for the next turn', () => {
@@ -679,8 +692,8 @@ describe('header', () => {
     expect(screen.getByText('Permission and reviewer changes apply to the next turn.')).toBeInTheDocument()
     expect(screen.getByText('next turn')).toBeInTheDocument()
     expect(document.querySelector('.permission-timing')).toHaveAttribute('title', 'Permission and reviewer changes apply to the next turn.')
-    expect(document.querySelector('.chat-meta .no-approvals')).toHaveTextContent(/^full access$/)
-    expect(document.querySelector('.chat-meta .no-approvals')).toHaveAttribute('title', 'Full access selected. Permission changes apply to the next Codex turn.')
+    expect(screen.getByLabelText('Permission mode')).toHaveClass('mode-danger')
+    expect(screen.getByLabelText('Permission mode')).toHaveValue('full-access')
   })
 
   it('does not show the Codex timing note for Claude', () => {
@@ -1094,10 +1107,10 @@ describe('working tail while text streams', () => {
     expect(document.querySelector('.working-tail')).toHaveTextContent('0:00')
   })
 
-  it('says working while a tool or subagent runs, which shows no words', () => {
-    for (const [kind, label] of [['command', 'Running t1'], ['subagent', 'Subagent: t1']] as const) {
+  it('says working while a tool or subagent runs, without duplicating the final visible command line', () => {
+    for (const kind of ['command', 'subagent'] as const) {
       const view = setup({ chat: running([item('t1', kind, { status: 'streaming' })]) })
-      expect(document.querySelector('.working-tail')).toHaveTextContent(`working · ${label} · 0:00`)
+      expect(document.querySelector('.working-tail')).toHaveTextContent('working · 0:00')
       view.unmount()
     }
   })
@@ -1359,6 +1372,7 @@ describe('stop when the agent is quiet', () => {
 
 it('forks with a different agent selected in session details', async () => {
  setup()
+ await userEvent.click(screen.getByRole('button', { name: 'Session details' }))
  await userEvent.click(screen.getByRole('button', { name: 'Fork' }))
  await userEvent.selectOptions(screen.getByLabelText('Fork agent'), 'codex')
  await userEvent.click(screen.getByRole('button', { name: 'Create fork' }))
@@ -1367,6 +1381,7 @@ it('forks with a different agent selected in session details', async () => {
 it('disables missing agents in the fork selector', async () => {
  useCLIs.setState({ clis: [{ agent: 'opencode', found: false }] })
  setup()
+ await userEvent.click(screen.getByRole('button', { name: 'Session details' }))
  await userEvent.click(screen.getByRole('button', { name: 'Fork' }))
  expect(screen.getByRole('option', { name: 'OpenCode' })).toBeDisabled()
 })

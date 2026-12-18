@@ -13,12 +13,12 @@ beforeEach(() => {
 })
 
 describe('HealthStatus', () => {
-  it('shows only the mark while all is well, and names it on hover', () => {
+  it('stays visually silent while online and live updates are connected', () => {
     useSessionStore.setState({ connection: 'online' })
     render(<HealthStatus health="online" />)
     const status = screen.getByRole('status', { name: 'online' })
-    expect(status).toHaveAttribute('title', expect.stringContaining('online'))
-    expect(status).not.toHaveTextContent('online')
+    expect(status).toHaveClass('sr-only')
+    expect(status).toBeEmptyDOMElement()
   })
 
   it('spells out a state that is not online', () => {

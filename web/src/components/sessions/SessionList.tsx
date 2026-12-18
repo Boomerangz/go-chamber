@@ -2,7 +2,7 @@ import AgentAvatar from '../AgentAvatar'
 import { ChevronDown, Ellipsis, GitCompareArrows, NotebookPen, Plus, Search, Target, X } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
 import { icon } from '../icon'
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AgentKind, SearchHit, Session } from '../../lib/api'
 import {
   archivedSessions,
@@ -44,7 +44,7 @@ const rowKey = (node: ProjectSessionNode) => node.multiRun ? `run:${node.multiRu
 
 // SessionList shows sessions grouped by project folder. Each group is
 // collapsed or shows a preview that can grow in batches.
-export default function SessionList({ onCreateIn }: { onCreateIn: (cwd: string) => void }) {
+export default function SessionList({ onCreateIn, headerAction }: { onCreateIn: (cwd: string) => void; headerAction?: ReactNode }) {
   const sessions = useSessionStore((s) => s.sessions)
   const activeId = useSessionStore((s) => s.activeId)
   const query = useSessionStore((s) => s.query)
@@ -120,38 +120,41 @@ export default function SessionList({ onCreateIn }: { onCreateIn: (cwd: string) 
 
   return (
     <>
-      <div className="session-search">
-        <Search {...icon(14)} />
-        <input
-          ref={input}
-          type="search"
-          aria-label="Search sessions"
-          placeholder="Search sessions"
-          title="Search sessions (/)"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key !== 'Escape') return
-            // The first Escape clears, the next one leaves the field.
-            e.preventDefault()
-            if (query) setQuery('')
-            else e.currentTarget.blur()
-          }}
-        />
-        {query && (
-          <button
-            type="button"
-            className="btn btn-ghost btn-icon search-clear"
-            aria-label="Clear search"
-            title="Clear search"
-            onClick={() => {
-              setQuery('')
-              input.current?.focus()
+      <div className="sidebar-search-bar">
+        <div className="session-search">
+          <Search {...icon(14)} />
+          <input
+            ref={input}
+            type="search"
+            aria-label="Search sessions"
+            placeholder="Search…"
+            title="Search sessions (/)"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Escape') return
+              // The first Escape clears, the next one leaves the field.
+              e.preventDefault()
+              if (query) setQuery('')
+              else e.currentTarget.blur()
             }}
-          >
-            <X {...icon(14)} />
-          </button>
-        )}
+          />
+          {query && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-icon search-clear"
+              aria-label="Clear search"
+              title="Clear search"
+              onClick={() => {
+                setQuery('')
+                input.current?.focus()
+              }}
+            >
+              <X {...icon(14)} />
+            </button>
+          )}
+        </div>
+        {headerAction}
       </div>
       <div className="groups">
         {status === 'loading' && sessions.length === 0 && <Skeleton rows={4} label="loading sessions" />}
@@ -281,7 +284,7 @@ function Group(props: {
           {group.running && <span className="live-dot" title="A session is running" />}
           {unseen > 0 && (
             <span className="group-unseen" title={`${unseen} changed since you last looked`}>
-              {unseen} new
+              {unseen}<span className="sr-only"> new</span>
             </span>
           )}
           {waiting > 0 && (

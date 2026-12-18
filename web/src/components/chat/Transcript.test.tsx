@@ -585,7 +585,9 @@ describe('turn footer', () => {
     const { container } = show(item({ kind: 'assistant_message', text: 'done' }), {
       result: { inputTokens: 12345, outputTokens: 678, costUsd: 0.01234 },
     })
-    expect(container.querySelector('.turn-foot')).toHaveTextContent('12,345 in · 678 out · $0.0123')
+    const foot = container.querySelector('.turn-foot')
+    expect(foot).toHaveTextContent('12.3k in · 678 out · $0.012')
+    expect(foot).toHaveAttribute('title', '12,345 in · 678 out · $0.0123')
   })
 
   it('prints only what the result carries', () => {

@@ -4,7 +4,11 @@
 .branch-preview { margin: -4px 0 0; font-family: var(--font-ui); font-size: var(--t-meta); color: var(--ink-3); overflow-wrap: anywhere; }
 /* the session's folder is gone: a quiet tag beside its status, the path in its tooltip */
 .session-gone { flex: none; border: 1px dashed currentColor; padding: 0 4px; line-height: 1.3; text-transform: lowercase; color: var(--bad); }
-.group-project-actions { flex: none; }
+.group-project-actions { flex: none; width: 24px; height: 24px; color: var(--ink-3); opacity: 0; transition: opacity var(--dur-fast); }
+.group-header:hover .group-project-actions,
+.group-project-actions:focus-visible,
+.group-header:has(.project-actions:popover-open) .group-project-actions { opacity: 1; }
+@media (hover: none), (pointer: coarse) { .group-project-actions { opacity: 1; } }
 .project-actions { padding: 4px; border: 1px solid var(--rule-strong); border-radius: var(--r); background: var(--paper); color: var(--ink); }
 .project-actions .btn { gap: 8px; }
 @supports (position-area: bottom) {

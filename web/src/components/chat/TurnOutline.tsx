@@ -21,7 +21,12 @@ export default function TurnOutline({ entries, scrollRef, reduced }: { entries: 
   }
   return (
     <nav className="turn-outline" aria-label="Turns">
-      <ol>
+      <div className="turn-outline-ticks" aria-hidden="true">
+        {entries.map((e) => (
+          <span key={e.id} className="turn-outline-tick" data-current={e.id === current || undefined} />
+        ))}
+      </div>
+      <ol className="turn-outline-list">
         {entries.map((e) => (
           <li key={e.id}>
             <button type="button" aria-current={e.id === current ? 'location' : undefined} title={e.text} onClick={() => go(e.id)}>

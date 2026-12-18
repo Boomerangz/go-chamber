@@ -50,17 +50,18 @@ test('forks a session and keeps talking on the branch', async ({ page }, info) =
   await expect(page.locator('.session', { hasText: `${text} (fork)` }).locator('.session-fork')).toBeVisible()
 })
 
-test('keeps Claude answers after restarting its runtime', async ({ page }) => {
+test('keeps Claude answers after restarting its runtime', async ({ page, isMobile }) => {
   await newSession(page)
   await page.getByLabel('Message', { exact: true }).fill('before runtime restart')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.getByText('echo: before runtime restart')).toBeVisible()
   await expect(page.locator('.chat-meta .status', { hasText: 'idle' })).toBeVisible()
 
-  await showSessionDetails(page)
+  if (isMobile) await showSessionDetails(page)
   await page.getByLabel('Permission mode').selectOption('bypassPermissions')
   await page.getByRole('group', { name: /^Confirm/ }).getByRole('button', { name: 'Switch' }).click()
-  await expect(page.locator('.chat-meta .no-approvals')).toBeVisible()
+  if (isMobile) await expect(page.locator('.chat-meta .no-approvals')).toBeVisible()
+  else await expect(page.getByLabel('Permission mode')).toHaveClass(/mode-danger/)
   await page.getByLabel('Message', { exact: true }).fill('after runtime restart')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.getByText('echo: after runtime restart')).toBeVisible()

@@ -35,7 +35,7 @@ for (const [width, dock] of [
     await page.getByRole('button', { name: 'Allow', exact: true }).click()
     await expect(composer.getByRole('button', { name: 'Stop' })).toHaveCount(0)
     expect(await composer.evaluate((el) => el.getBoundingClientRect().height), 'idle again').toBe(idle)
-    // one row: the actions sit beside the text, not under it
-    expect(idle).toBeLessThan(60)
+    // compact two-tier desktop composer: input row + controls/actions bar
+    expect(idle).toBeLessThan(110)
   })
 }

@@ -17,7 +17,7 @@ import InterruptedBanner from './InterruptedBanner'
 import FolderGone from './FolderGone'
 import CLIMissing from './CLIMissing'
 import WorktreeGone from './WorktreeGone'
-import ChatHeader from './ChatHeader'
+import ChatHeader, { SessionRunControls } from './ChatHeader'
 import NativeHandoffDialog from './NativeHandoffDialog'
 import NativeMessageQueue from './NativeMessageQueue'
 import { useNativeMessageQueue } from './useNativeMessageQueue'
@@ -301,10 +301,12 @@ export default function Chat() {
   // shows none, so the tail still says the turn is working.
   const wording = streaming && lastItem?.kind === 'assistant_message'
   // What the agent is doing now: its latest tool, command or subagent at work.
-  const action = useMemo(() => {
+  // Skip repeating it in the working tail when that exact running item is
+  // already the final visible line directly above the tail.
+  const activeAction = useMemo(() => {
     for (let i = chat.order.length - 1; i >= 0; i--) {
       const item = chat.items[chat.order[i]!]
-      if (item && ACTION_KINDS.has(item.kind) && (item.status === 'pending' || item.status === 'streaming')) return actionLabel(item)
+      if (item && ACTION_KINDS.has(item.kind) && (item.status === 'pending' || item.status === 'streaming')) return item
     }
     return undefined
   }, [chat.order, chat.items])
@@ -460,6 +462,9 @@ export default function Chat() {
   // Transcript hook-ups: runs of tool lines fold, a failed turn's message can
   // be sent again, a message of the owner's can be taken back to the composer.
   const rows = useMemo(() => groupTools(nodes, unseen), [nodes, unseen])
+  const lastVisibleRow = rows.length ? rows[rows.length - 1] : undefined
+  const actionAlreadyVisible = !!activeAction && !!lastVisibleRow && !lastVisibleRow.group && lastVisibleRow.item.id === activeAction.id
+  const action = activeAction && !actionAlreadyVisible ? actionLabel(activeAction) : undefined
   const lastUser = useMemo(() => {
     for (let i = chat.order.length - 1; i >= 0; i--) {
       const item = chat.items[chat.order[i]!]
@@ -678,10 +683,8 @@ export default function Chat() {
   // On phones the composer has one action: stop an empty turn, or send the draft.
   const mobileStop = narrow && busy && empty && !sendBusy
   const mod = isMac() ? '⌘' : 'Ctrl+'
-  // the keys are told in the empty field, where they are needed, not as a
-  // standing line beside it (a touch screen's Enter is the newline)
-  const keys = narrow || touch ? '' : queueMessageNow ? '  ↵ queue · ⇧↵ newline' : busy ? '  ↵ steer · ⇧↵ newline' : '  ↵ send · ⇧↵ newline'
-  const placeholder = shown === 'waiting' ? 'Respond in the request above' : (queueMessageNow ? 'Queue a follow-up…' : busy ? 'Steer the running turn…' : 'Message the agent…') + keys
+  const composerShown = !notFound && !gone && !folderGone && !cliMissing
+  const placeholder = shown === 'waiting' ? 'Respond in the request above' : queueMessageNow ? 'Queue a follow-up…' : busy ? 'Steer the running turn…' : 'Message the agent…'
   // A long message says how long it is; the box itself stops growing.
   const lines = text ? text.split('\n').length : 0
   const multiline = useMultiline(input, text)
@@ -716,6 +719,7 @@ export default function Chat() {
         loading={!session && sessionsStatus === 'loading'}
         notFound={notFound}
         forking={forking}
+        composerShown={composerShown}
         onFork={(agent) => void fork(agent)}
       />
       {session?.agent === 'native' && <div className="native-workflows">
@@ -730,6 +734,7 @@ export default function Chat() {
         <span key={announcement.n}>{announcement.text}</span>
       </div>
       {/* Focusable: a keyboard answer leaves focus here, where arrows scroll. */}
+      <div className="scroll-wrap">
       <div className="scroll" ref={scrollRef} tabIndex={-1}>
         {!notFound && <TurnOutline entries={outline} scrollRef={scrollRef} reduced={reduced} />}
         {!notFound && history === 'ready' && olderBefore !== null && (
@@ -829,6 +834,8 @@ export default function Chat() {
           </div>
         )}
       </div>
+      <div className="scroll-fade" aria-hidden="true" />
+      </div>
       {status === 'interrupted' && session && !gone && !folderGone && (
         <InterruptedBanner
           session={session}
@@ -845,7 +852,7 @@ export default function Chat() {
       {!compactWorkflows && goalStrip}
       {!compactWorkflows && nativeStrips}
       {goalArmed && !gone && !folderGone && !cliMissing && <GoalDraftField budget={goalDraft} onChange={changeGoalDraft} />}
-      {!notFound && !gone && !folderGone && !cliMissing && (
+      {composerShown && (
       <form
         className={['composer', attachments.dragging && 'dragging', (multiline || showReferences) && 'multiline'].filter(Boolean).join(' ')}
         data-busy={busy || undefined}
@@ -891,25 +898,40 @@ export default function Chat() {
           {references.extra > 0 && <span className="git-reference-status" role="status">Additional links will be sent as text.</span>}
           {oversizedDiffs && <span className="git-reference-status" role="alert">The attached diffs exceed 96 KiB. Remove a diff before sending.</span>}
         </div>}
-        <div className="composer-actions">
-          {(canAttach || referenceSession) && <Attachments state={attachments} locked={attachmentsLocked}
-            images={canAttach} localFiles={!!referenceSession} onGitReference={referenceSession && !session?.chatWorkspace ? () => openReferencePicker('git') : undefined}
-            onProjectFile={referenceSession ? () => openReferencePicker('file') : undefined} />}
-          {canStartGoal && <GoalTarget armed={goalArmed} disabled={submitting || ((busy || queueMode) && !goalArmed)}
-            onToggle={() => changeGoalDraft(goalArmed ? null : loadDefaultGoalBudget())} />}
-          {!narrow && stopControl}
-          {lines > LONG_DRAFT_LINES && <span className="composer-note composer-lines">{lines} lines</span>}
-          {mobileStop ? stopControl : <button
-            type="submit"
-            className="btn btn-primary"
-            aria-busy={sendBusy}
-            disabled={waitingReferences || oversizedDiffs || oversizedLocalText || imageModelBlocked || (empty && !sendBusy)}
-            title={`${sendAction} (${touch ? `${mod}↵` : '↵'})`}
-            aria-keyshortcuts={touch ? (isMac() ? 'Meta+Enter' : 'Control+Enter') : 'Enter'}
-          >
-            <span className="btn-label">{sendLabel}</span>
-            <ArrowUp {...icon(18)} className="btn-glyph" />
-          </button>}
+        <div className="composer-bar">
+          <div className="composer-controls">
+            {(canAttach || referenceSession) && <Attachments state={attachments} locked={attachmentsLocked}
+              images={canAttach} localFiles={!!referenceSession} onGitReference={referenceSession && !session?.chatWorkspace ? () => openReferencePicker('git') : undefined}
+              onProjectFile={referenceSession ? () => openReferencePicker('file') : undefined} />}
+            {canStartGoal && <GoalTarget armed={goalArmed} disabled={submitting || ((busy || queueMode) && !goalArmed)}
+              onToggle={() => changeGoalDraft(goalArmed ? null : loadDefaultGoalBudget())} />}
+            {!narrow && session && (
+              <>
+                {(canAttach || referenceSession || canStartGoal) && <span className="composer-sep" aria-hidden="true" />}
+                <SessionRunControls session={session} />
+              </>
+            )}
+          </div>
+          <div className="composer-actions">
+            {!narrow && !touch && (
+              <span className="composer-hint" aria-hidden="true">
+                {queueMessageNow ? '↵ queue' : busy ? '↵ steer' : '↵ send'}
+              </span>
+            )}
+            {lines > LONG_DRAFT_LINES && <span className="composer-note composer-lines">{lines} lines</span>}
+            {!narrow && stopControl}
+            {mobileStop ? stopControl : <button
+              type="submit"
+              className="btn btn-primary"
+              aria-busy={sendBusy}
+              disabled={waitingReferences || oversizedDiffs || oversizedLocalText || imageModelBlocked || (empty && !sendBusy)}
+              title={`${sendAction} (${touch ? `${mod}↵` : '↵'})`}
+              aria-keyshortcuts={touch ? (isMac() ? 'Meta+Enter' : 'Control+Enter') : 'Enter'}
+            >
+              <span className="btn-label">{sendLabel}</span>
+              <ArrowUp {...icon(18)} className="btn-glyph" />
+            </button>}
+          </div>
         </div>
       </form>
       )}

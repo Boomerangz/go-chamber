@@ -1,26 +1,48 @@
-/* The turns, hung in the transcript's right margin. The nav is a zero-height
-   strip pinned to the top of the scroll; its list sits in the margin to the
-   right of the text column, never over it. Only a transcript wide enough
-   for the column and a margin of 184px on each side shows it. */
+/* The turns, tucked into the transcript's right margin as quiet ticks that
+   expand into a floating list on hover or focus. Only a transcript wide enough
+   for the column and the margin beside it shows them. */
 .turn-outline { display: none; }
 @container transcript (min-width: 1020px) {
-  .turn-outline { display: block; position: sticky; top: 0; height: 0; z-index: 2; }
-  .turn-outline ol {
-    position: absolute; right: 0; top: 0;
-    width: min(220px, calc((100cqi - var(--column)) / 2 - 24px));
+  .turn-outline { display: block; position: sticky; top: 0; height: 0; z-index: 4; }
+  .turn-outline-ticks {
+    position: absolute; right: 0; top: 18px;
+    display: flex; flex-direction: column; align-items: flex-end; gap: 7px;
+    padding: 8px 2px 8px 16px;
+    cursor: pointer;
+  }
+  .turn-outline-tick {
+    display: block; width: 11px; height: 2px; border-radius: 2px;
+    background: var(--rule-strong); opacity: 0.65;
+    transition: width var(--dur-fast) var(--ease-out), background var(--dur-fast), opacity var(--dur-fast);
+  }
+  .turn-outline-tick[data-current] { width: 20px; background: var(--ink); opacity: 1; }
+  .turn-outline:hover .turn-outline-tick,
+  .turn-outline:focus-within .turn-outline-tick { opacity: 1; }
+
+  .turn-outline-list {
+    position: absolute; right: 24px; top: 12px;
+    width: min(224px, calc((100cqi - var(--column)) / 2 - 28px));
     max-height: calc(100dvh - 240px); overflow: auto;
-    list-style: none; margin: 0; padding: 0;
-    border-left: 1px solid var(--rule);
+    list-style: none; margin: 0; padding: 6px;
+    border: 1px solid var(--rule-strong); border-radius: calc(var(--r) + 2px);
+    background: var(--paper);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.05);
+    opacity: 0; pointer-events: none; transform: translateX(6px);
+    transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+  }
+  .turn-outline:hover .turn-outline-list,
+  .turn-outline:focus-within .turn-outline-list {
+    opacity: 1; pointer-events: auto; transform: translateX(0);
   }
 }
 .turn-outline button {
-  display: grid; grid-template-columns: 3ch minmax(0, 1fr); column-gap: 8px; align-items: baseline;
-  width: 100%; margin-left: -1px; padding: 3px 0 3px 10px;
-  border: 0; border-left: 1px solid transparent; background: none; text-align: left;
-  color: var(--ink-3); font-size: var(--t-small); line-height: 1.45;
-  transition: color var(--dur-fast), border-color var(--dur-fast);
+  display: grid; grid-template-columns: 2.5ch minmax(0, 1fr); column-gap: 6px; align-items: baseline;
+  width: 100%; padding: 4px 8px;
+  border: 0; border-radius: calc(var(--r) - 1px); background: none; text-align: left;
+  color: var(--ink-2); font-size: var(--t-meta); line-height: 1.4;
+  transition: color var(--dur-fast), background var(--dur-fast);
 }
-@media (hover: hover) { .turn-outline button:hover { color: var(--ink); } }
-.turn-outline button[aria-current] { color: var(--ink); border-left-color: var(--ink); }
-.turn-outline-n { font-family: var(--font-ui); font-size: var(--t-meta); text-align: right; }
+@media (hover: hover) { .turn-outline button:hover { color: var(--ink); background: var(--paper-2); } }
+.turn-outline button[aria-current] { color: var(--ink); background: var(--paper-2); font-weight: 500; }
+.turn-outline-n { font-family: var(--font-ui); font-size: var(--t-label); color: var(--ink-3); text-align: right; }
 .turn-outline-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

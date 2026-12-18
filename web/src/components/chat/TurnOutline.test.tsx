@@ -69,4 +69,8 @@ it('marks the turn at the upper third while the transcript scrolls', () => {
   at('u2', 900)
   render(<TurnOutline entries={entries} scrollRef={ref} reduced />)
   expect(screen.getByRole('button', { name: /Объясни/ })).toHaveAttribute('aria-current', 'location')
+  const ticks = document.querySelectorAll('.turn-outline-tick')
+  expect(ticks).toHaveLength(2)
+  expect(ticks[0]).toHaveAttribute('data-current', 'true')
+  expect(ticks[1]).not.toHaveAttribute('data-current')
 })

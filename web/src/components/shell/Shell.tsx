@@ -184,6 +184,7 @@ export function DockRail({ overlay = false }: { overlay?: boolean }) {
           aria-pressed={dock === t.id}
           aria-label={t.count > 0 ? `${t.label} ${t.count}` : t.label}
           title={t.off || (t.key ? `${t.label} (${t.key})` : t.label)}
+          data-tip={t.off || (t.key ? `${t.label} (${t.key})` : t.label)}
           disabled={Boolean(t.off)}
           tabIndex={stop === t.id ? 0 : -1}
           onFocus={() => setCurrent(t.id)}
@@ -471,13 +472,9 @@ export function HealthStatus({ health }: { health: Health | null }) {
       </span>
     )
   }
-  // All is well most of the time: then only the mark shows, and says so on hover.
+  // Visually silent while all is well; keep an sr-only status landmark for assistive tech.
   if (state === 'online' && connection !== 'offline') {
-    return (
-      <span className="health health-online" role="status" aria-label="online" title="online · live updates connected">
-        <span className="dot" aria-hidden="true" />
-      </span>
-    )
+    return <span className="sr-only health health-online" role="status" aria-label="online" />
   }
   return (
     <span className={`health health-${state}`} role="status">

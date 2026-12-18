@@ -19,7 +19,7 @@ import { diffStat, diffText, editDiff, formatStat, parseUnified, type DiffLine }
 import { TURN_FAILED } from '../../lib/events'
 import { SessionFolder } from '../../lib/files'
 import { groupFailures, groupSummary } from '../../lib/group'
-import { count, lineCount } from '../../lib/format'
+import { compactCost, compactCount, count, lineCount } from '../../lib/format'
 import { splitGitReferences } from '../../lib/git-references'
 import { inlineAttachmentNames, inlineImageSpans } from '../../lib/inline-attachments'
 import { inlineTextFileSpans, previewInlineTextFile } from '../../lib/inline-text-files'
@@ -403,7 +403,7 @@ function AssistantMessage({ item, onHandoff, onSaveNote }: { item: Item; onHando
       <Markdown text={text} />
       {!streaming && text.trim() && <CopyButton text={text} label="Copy reply" iconOnly className="msg-copy" />}
       {canRate && (
-        <span className="msg-feedback" style={{ display: 'inline-flex', gap: '2px', marginLeft: '4px' }}>
+        <span className="msg-feedback">
           <button
             type="button"
             className="btn btn-ghost btn-icon"
@@ -721,15 +721,26 @@ const cutOff: Record<string, string> = {
 // banner that said so goes once the next turn starts, this stays).
 function TurnFoot({ result }: { result: TurnResult }) {
   const parts: string[] = []
-  if (result.inputTokens) parts.push(`${count(result.inputTokens)} in`)
-  if (result.outputTokens) parts.push(`${count(result.outputTokens)} out`)
-  if (result.costUsd) parts.push(`$${result.costUsd.toFixed(4)}`)
+  const exact: string[] = []
+  if (result.inputTokens) {
+    parts.push(`${compactCount(result.inputTokens)} in`)
+    exact.push(`${count(result.inputTokens)} in`)
+  }
+  if (result.outputTokens) {
+    parts.push(`${compactCount(result.outputTokens)} out`)
+    exact.push(`${count(result.outputTokens)} out`)
+  }
+  if (result.costUsd) {
+    parts.push(compactCost(result.costUsd))
+    exact.push(`$${result.costUsd.toFixed(4)}`)
+  }
   const interrupted = !result.stopped && !!result.interruptionReason
   const keyword = result.stopped ? 'turn stopped' : interrupted ? 'turn interrupted' : ''
   if (interrupted && cutOff[result.interruptionReason!]) parts.unshift(cutOff[result.interruptionReason!]!)
   if (parts.length === 0 && !keyword) return null
+  const exactTitle = exact.length > 0 && exact.join(' · ') !== parts.join(' · ') ? exact.join(' · ') : undefined
   return (
-    <li className="turn-foot" aria-label={result.stopped ? 'Turn stopped' : interrupted ? 'Turn interrupted' : 'Turn usage'}>
+    <li className="turn-foot" aria-label={result.stopped ? 'Turn stopped' : interrupted ? 'Turn interrupted' : 'Turn usage'} title={exactTitle}>
       {keyword && <span className="stop-kw">{keyword}</span>}
       {keyword && parts.length > 0 && ' · '}
       {parts.join(' · ')}

@@ -1,7 +1,12 @@
 .chat { display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; }
+.scroll-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.scroll-fade {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 28px; pointer-events: none; z-index: 2;
+  background: linear-gradient(to bottom, transparent, var(--paper));
+}
 .chat-header {
   display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap;
-  padding: 12px var(--gutter); border-bottom: 1px solid var(--rule);
+  padding: 10px var(--gutter); border-bottom: 1px solid var(--rule);
 }
 .chat-header > .avatar { align-self: flex-start; margin-top: 2px; }
 .chat-heading { display: grid; min-width: 0; flex: 1 1 240px; gap: 1px; }
@@ -133,7 +138,7 @@
 .working-tail.stale::before { background: none; border-style: dashed; animation: none; }
 
 /* the transcript holds focus after a keyboard answer: no ring round it all */
-.chat > .scroll:focus { outline: none; }
+.chat .scroll:focus { outline: none; }
 
 /* a request card takes focus after the one above it was answered: the ring
    goes round the card, not the slot with the turn-number margin to its left */
@@ -222,12 +227,9 @@
 
 /* a touch screen keeps no hover: a tapped "⋯" doesn't keep a border */
 
-/* a wide header is one row whose height never changes with the session, the
-   mode or a dock: the usage line gives way first (cut, then hidden), then
-   the title and a worktree's branch under it. When the
-   settings no longer fit beside them (a dock opened, a Codex session's
-   approvals, an unguarded mode) they fold behind "⋯", as on a phone, and
-   open as a row of their own under the title (see useHeaderFold). */
+/* on desktop the header is always one clean row; session actions open in a
+   floating popover menu beneath "⋯" while runtime selectors sit in the
+   composer where the next turn is written. */
 @media (min-width: 721px) {
   .chat-header { flex-wrap: nowrap; }
   .chat-header .chat-heading { flex: 1 1 0; min-width: min(var(--title-min, 120px), 100%); }
@@ -238,28 +240,30 @@
   .chat-header[data-usage='off'] .usage { max-width: 0; visibility: hidden; }
   /* short of room, the usage line drops whole parts from its end */
   .chat-header .usage-part[data-cut] { display: none; }
-  /* folded, the title row stays one row in every state: the title holds
-     all of itself that leaves the status, its tags and "⋯" room
-     (useHeaderFold), and the usage line has what is left. Only the opened settings wrap, to a
-     row of their own. */
   .chat-header[data-fold] .chat-heading { min-width: var(--title-fold-min, 0px); }
-  /* opened, the row wraps: the usage line then counts for nothing when the
-     row is laid out, so it never pushes "⋯" to a row of its own */
-  .chat-header[data-fold][data-details='open'] .usage { flex: 1 1 0; max-width: max-content; }
-  .layout[data-dock='changes']:not(:has(> .dock[data-overlay])) .chat-header[data-fold] .usage { flex: 0 0 0; max-width: 0; visibility: hidden; }
-  .chat-header[data-fold][data-details='open'],
-  .layout[data-dock='changes']:not(:has(> .dock[data-overlay])) .chat-header[data-fold] { flex-wrap: wrap; }
-  .chat-header[data-fold] .chat-meta { display: contents; }
-  .chat-header[data-fold] .chat-more { display: inline-grid; place-items: center; flex: none; order: 1; }
-  .chat-header[data-fold] .chat-tools { display: none; }
-  .chat-header[data-fold][data-details='open'] .chat-tools,
-  .layout[data-dock='changes']:not(:has(> .dock[data-overlay])) .chat-header[data-fold] .chat-tools {
-    display: flex; order: 2; flex-basis: 100%; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px 14px;
+  .session-menu-wrap { position: relative; flex: none; }
+  .session-menu-wrap .chat-more { display: inline-grid; place-items: center; }
+  .session-menu-wrap .chat-more[aria-expanded='true'] { color: var(--ink); background: var(--paper-2); }
+  .session-menu-pop {
+    position: absolute; right: 0; top: calc(100% + 6px); z-index: 30;
+    min-width: 210px; padding: 5px;
+    display: flex; flex-direction: column; gap: 1px;
+    border: 1px solid var(--rule-strong); border-radius: calc(var(--r) + 2px);
+    background: var(--paper);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.10), 0 1px 3px rgba(0, 0, 0, 0.06);
   }
-}
-
-@media (min-width: 721px) {
-  .layout[data-dock='changes']:not(:has(> .dock[data-overlay])) .chat-header[data-fold] .chat-more { display: none; }
+  .session-menu-pop[hidden] { display: none; }
+  .session-menu-pop .btn,
+  .session-menu-pop a.btn {
+    width: 100%; justify-content: flex-start; gap: 8px;
+    height: 30px; padding: 0 9px; border-color: transparent;
+    color: var(--ink); text-decoration: none; font-size: var(--t-small);
+  }
+  @media (hover: hover) {
+    .session-menu-pop .btn:hover:where(:not(:disabled)),
+    .session-menu-pop a.btn:hover { background: var(--paper-2); border-color: transparent; }
+  }
+  .session-menu-sep { border: 0; border-top: 1px solid var(--rule); margin: 4px 2px; }
 }
 
 /* the install command of a missing CLI: mono, on one line, copied whole */

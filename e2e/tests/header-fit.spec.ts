@@ -67,13 +67,14 @@ for (const agent of ['Claude', 'Codex'] as const) {
         await settle(page)
         await expectOneRow(page, what)
         const more = page.getByRole('button', { name: 'Session details' })
-        if (name === 'Changes') {
-          if (width > 1100) await expect(page.locator('.chat-header').getByLabel('Permission mode')).toBeVisible()
-        } else if (await more.isVisible()) {
+        await expect(more).toBeVisible()
+        await expect(page.locator('form.composer').getByLabel('Permission mode')).toBeVisible()
+        // At <=1100px the Changes dock overlays the right side of the chat header.
+        if (name !== 'Changes' || width > 1100) {
           await more.click()
           await settle(page)
           await expectOneRow(page, `${what}, details open`)
-          if (await more.isVisible()) await more.click()
+          await more.click()
         }
         if (button && (await button.getAttribute('aria-pressed')) === 'true') await button.click()
       }
@@ -81,8 +82,8 @@ for (const agent of ['Claude', 'Codex'] as const) {
   })
 }
 
-// At 1440 with no dock a long title is cut rather than fold Codex's settings.
-test('a long Codex title leaves its settings inline at 1440px', async ({ page, isMobile }) => {
+// At 1440 with no dock a long title stays one row while runtime controls sit in the composer.
+test('a long Codex title stays one row at 1440px with runtime settings in the composer', async ({ page, isMobile }) => {
   test.skip(isMobile, 'a phone folds by its own rules')
   await page.setViewportSize({ width: 1440, height: 900 })
   await newSession(page, 'Codex')
@@ -90,15 +91,13 @@ test('a long Codex title leaves its settings inline at 1440px', async ({ page, i
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.locator('.item.assistant', { hasText: `echo: ${LONG}` })).toBeVisible()
   await expect(page.locator('.chat-header h2')).toContainText('Refactor')
-  await expect(page.locator('.chat-header')).not.toHaveAttribute('data-fold')
-  await expect(page.getByLabel('Approval reviewer')).toBeVisible()
+  await expect(page.locator('form.composer').getByLabel('Approval reviewer')).toBeVisible()
   await expectOneRow(page, 'codex 1440 long title')
 })
 
-// At 1440 with no dock open both agents show their settings inline: Codex's
-// mode and approvals are no longer folded behind "⋯" while Claude's show.
+// At 1440 both agents keep a single-row header and place runtime controls in the composer.
 for (const agent of ['Claude', 'Codex'] as const) {
-  test(`${agent} shows its settings inline at 1440px`, async ({ page, isMobile }) => {
+  test(`${agent} shows its runtime settings in the composer at 1440px`, async ({ page, isMobile }) => {
     test.skip(isMobile, 'a phone folds by its own rules')
     await page.setViewportSize({ width: 1440, height: 900 })
     await newSession(page, agent)
@@ -106,10 +105,9 @@ for (const agent of ['Claude', 'Codex'] as const) {
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     await expect(page.locator('.item.assistant', { hasText: 'echo: hello header' })).toBeVisible()
     const header = page.locator('.chat-header')
-    await expect(header).not.toHaveAttribute('data-fold')
-    await expect(page.getByRole('button', { name: 'Session details' })).toBeHidden()
-    await expect(page.getByLabel('Permission mode')).toBeVisible()
-    if (agent === 'Codex') await expect(page.getByLabel('Approval reviewer')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Session details' })).toBeVisible()
+    await expect(page.locator('form.composer').getByLabel('Permission mode')).toBeVisible()
+    if (agent === 'Codex') await expect(page.locator('form.composer').getByLabel('Approval reviewer')).toBeVisible()
     expect(await header.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   })
 }
