@@ -92,3 +92,8 @@ export function listCommands(sessionId: string): Promise<Command[]> {
 export function forgetCommands(sessionId: string): void {
   commandCache.delete(sessionId)
 }
+
+// forgetAllCommands drops every cached session command list (e.g. after skills CRUD).
+export function forgetAllCommands(): void {
+  commandCache.clear()
+}

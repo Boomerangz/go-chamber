@@ -154,6 +154,7 @@ func PolicyForSelection(res ResolvedToolSelection) ToolPolicy {
 	return ToolPolicy{Allowed: map[string]bool{
 		"update_plan":     res.Allows("plan", "update_plan"),
 		"ask_user":        res.Allows("interaction", "ask_user"),
+		"render_page":     res.Allows("interaction", "render_page"),
 		"todo_write":      res.Allows("todo", "todo_write"),
 		"get_goal":        res.Allows("goals", "get_goal"),
 		"create_goal":     res.Allows("goals", "create_goal"),
@@ -200,6 +201,7 @@ var builtinToolInfos = []ToolInfo{
 	{Name: "bash", Group: "shell"},
 	{Name: "update_plan", Group: "plan"},
 	{Name: "ask_user", Group: "interaction"},
+	{Name: "render_page", Group: "interaction"},
 	{Name: "spawn_agent", Group: "agents"},
 	{Name: "list_agents", Group: "agents"},
 	{Name: "list_models", Group: "agents"},

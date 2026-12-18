@@ -34,6 +34,10 @@ type Tools struct {
 var toolName = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 
 func Connect(ctx context.Context, base app.NativeTools, configs []Config, cwd string) (*Tools, error) {
+	return ConnectWithOAuth(ctx, base, configs, cwd, nil)
+}
+
+func ConnectWithOAuth(ctx context.Context, base app.NativeTools, configs []Config, cwd string, oauth *OAuthManager) (*Tools, error) {
 	t := &Tools{base: base, remote: map[string]remoteTool{}}
 	fail := func(err error) (*Tools, error) { _ = t.Close(); return nil, err }
 	for _, cfg := range configs {
@@ -56,7 +60,14 @@ func Connect(ctx context.Context, base app.NativeTools, configs []Config, cwd st
 			}
 			transport = &sdk.CommandTransport{Command: cmd, TerminateDuration: time.Second}
 		} else {
-			transport = &sdk.StreamableClientTransport{Endpoint: cfg.URL, HTTPClient: &http.Client{Transport: headerTransport{cfg.HeaderEnv}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, MaxRetries: -1}
+			transport = &sdk.StreamableClientTransport{
+				Endpoint: cfg.URL,
+				HTTPClient: &http.Client{
+					Transport:     headerTransport{env: cfg.HeaderEnv, oauth: oauth, serverURL: cfg.URL},
+					CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+				},
+				MaxRetries: -1,
+			}
 		}
 		startup, cancel := context.WithTimeout(ctx, 20*time.Second)
 		client := sdk.NewClient(&sdk.Implementation{Name: "go-chamber-native", Version: "1"}, nil)
@@ -147,17 +158,60 @@ func (t *Tools) Close() error {
 	return nil
 }
 
-type headerTransport struct{ env map[string]string }
+type headerTransport struct {
+	env       map[string]string
+	oauth     *OAuthManager
+	serverURL string
+}
 
 func (t headerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
-	clone := r.Clone(r.Context())
-	clone.Header = r.Header.Clone()
-	for header, env := range t.env {
-		value := os.Getenv(env)
-		if value == "" {
-			return nil, errors.New("MCP header environment variable is empty")
+	prepare := func(forceRefresh bool) (*http.Request, bool, error) {
+		clone := r.Clone(r.Context())
+		clone.Header = r.Header.Clone()
+		for header, env := range t.env {
+			value := os.Getenv(env)
+			if value == "" {
+				return nil, false, errors.New("MCP header environment variable is empty")
+			}
+			clone.Header.Set(header, value)
 		}
-		clone.Header.Set(header, value)
+		usedOAuth := false
+		if t.oauth != nil && clone.Header.Get("Authorization") == "" {
+			tok, err := t.oauth.EnsureAccessToken(r.Context(), t.serverURL, forceRefresh)
+			if err != nil {
+				return nil, false, err
+			}
+			if tok != "" {
+				clone.Header.Set("Authorization", "Bearer "+tok)
+				usedOAuth = true
+			}
+		}
+		return clone, usedOAuth, nil
 	}
-	return http.DefaultTransport.RoundTrip(clone)
+
+	req1, usedOAuth, err := prepare(false)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := http.DefaultTransport.RoundTrip(req1)
+	if err != nil || !usedOAuth || resp.StatusCode != http.StatusUnauthorized {
+		return resp, err
+	}
+	// Retry once on 401 after refreshing OAuth token if body can be replayed.
+	if r.Body != nil && r.GetBody == nil {
+		return resp, nil
+	}
+	_ = resp.Body.Close()
+	req2, _, rerr := prepare(true)
+	if rerr != nil {
+		return nil, rerr
+	}
+	if r.GetBody != nil {
+		body, berr := r.GetBody()
+		if berr != nil {
+			return nil, berr
+		}
+		req2.Body = body
+	}
+	return http.DefaultTransport.RoundTrip(req2)
 }

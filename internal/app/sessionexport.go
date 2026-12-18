@@ -3,6 +3,7 @@ package app
 import (
 	"archive/zip"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -38,16 +39,22 @@ type SessionAttachmentReader interface {
 }
 
 type SessionExport struct {
-	sessions SessionSnapshotReader
-	pages    SessionLogPageReader
-	lastSeq  SessionLastSeqReader
-	files    SessionAttachmentReader
-	feedback FeedbackRepo
-	now      func() time.Time
+	sessions   SessionSnapshotReader
+	pages      SessionLogPageReader
+	lastSeq    SessionLastSeqReader
+	files      SessionAttachmentReader
+	feedback   FeedbackRepo
+	agentPages AgentPageRepo
+	now        func() time.Time
 }
 
 func (e *SessionExport) WithFeedback(repo FeedbackRepo) *SessionExport {
 	e.feedback = repo
+	return e
+}
+
+func (e *SessionExport) WithAgentPages(repo AgentPageRepo) *SessionExport {
+	e.agentPages = repo
 	return e
 }
 
@@ -149,6 +156,35 @@ func (e *SessionExport) ExportZIP(ctx context.Context, id domain.SessionID, incl
 		}); err != nil {
 			_ = zw.Close()
 			return err
+		}
+		if e.agentPages != nil {
+			if apList, apErr := e.agentPages.ListAgentPages(ctx, snap.ID); apErr == nil && len(apList) > 0 {
+				type exportPageMeta struct {
+					ID              string                 `json:"id"`
+					TurnID          domain.TurnID          `json:"turnId,omitempty"`
+					Title           string                 `json:"title"`
+					Kind            domain.AgentPageKind   `json:"kind"`
+					WaitForResponse bool                   `json:"waitForResponse"`
+					Status          domain.AgentPageStatus `json:"status"`
+					Response        json.RawMessage        `json:"response,omitempty"`
+					CreatedAt       time.Time              `json:"createdAt"`
+					AnsweredAt      *time.Time             `json:"answeredAt,omitempty"`
+				}
+				meta := make([]exportPageMeta, 0, len(apList))
+				for _, p := range apList {
+					meta = append(meta, exportPageMeta{
+						ID: p.ID, TurnID: p.TurnID, Title: p.Title, Kind: p.Kind,
+						WaitForResponse: p.WaitForResponse, Status: p.Status,
+						Response: p.Response, CreatedAt: p.CreatedAt, AnsweredAt: p.AnsweredAt,
+					})
+				}
+				if err := writeZIPEntry(zw, prefix+"pages.json", now, func(ew io.Writer) error {
+					return json.NewEncoder(ew).Encode(meta)
+				}); err != nil {
+					_ = zw.Close()
+					return err
+				}
+			}
 		}
 
 		if e.files != nil {

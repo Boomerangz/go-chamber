@@ -92,7 +92,9 @@ function PermissionRules({ session }: { session: string | null }) {
             {Object.entries(effects).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
           </select>
         </label>
-        {draft.effect === 'allow' && draft.tool.trim() === 'bash' && <p className="settings-label">Allow rules for bash require an exact command.</p>}
+        {draft.effect === 'allow' && draft.tool.trim() === 'bash' && (
+          <p className="settings-label">Bash allow patterns must start with a concrete command (for example <code>go test *</code>) without shell operators.</p>
+        )}
         <div className="chat-defaults-actions">
           <button type="submit" className="btn btn-xs" disabled={busy}>Save rule</button>
           <button type="button" className="btn btn-xs" disabled={busy} onClick={() => setDraft(null)}>Cancel</button>
@@ -146,6 +148,12 @@ function RepositoryRules({ session, state, onUpdate, disabled }: {
   }
 
   return <div className="permission-rule" role="group" aria-label="Repository permission file">
+    {state.projectFileChanged && !preview && (
+      <div role="status" className="permission-changed-banner">
+        <span>Project rules changed (<code>{state.projectFileChanged.source}</code>) — review &amp; apply</span>{' '}
+        <button type="button" className="btn btn-xs btn-primary" disabled={busy} onClick={() => void review()}>Review &amp; apply</button>
+      </div>
+    )}
     <div className="chat-defaults-actions">
       <button type="button" className="btn btn-xs" disabled={busy} onClick={() => void review()}>Review repository rules</button>
       {exportable.length > 0 && <button type="button" className="btn btn-xs" disabled={busy} onClick={download}>Export project rules</button>}

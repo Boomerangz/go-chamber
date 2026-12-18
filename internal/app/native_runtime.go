@@ -91,6 +91,8 @@ type NativeRuntimeConfig struct {
 	OnTurnEnd func(domain.TurnResult)
 	// WorkflowAgents runs foreground Native children for declarative workflows.
 	WorkflowAgents WorkflowAgents
+	// AgentPages stores and resolves interactive sandboxed HTML/form pages.
+	AgentPages *AgentPages
 }
 
 type NativeRuntime struct {
@@ -111,6 +113,7 @@ type NativeRuntime struct {
 	steerNotify       chan struct{}
 	answers           map[domain.RequestID]chan RequestAnswer
 	grants            map[nativeGrant]bool
+	approvedHosts     map[string]bool
 	repeat            repeatGuard
 	turnDirectHuman   bool
 	goalMutated       bool
@@ -141,7 +144,7 @@ func NewNativeRuntime(cfg NativeRuntimeConfig) *NativeRuntime {
 			}
 		}
 	}
-	return &NativeRuntime{cfg: cfg, events: make(chan domain.Event, 128), ctx: ctx, cancel: cancel, steerNotify: make(chan struct{}, 1), answers: map[domain.RequestID]chan RequestAnswer{}, grants: map[nativeGrant]bool{}}
+	return &NativeRuntime{cfg: cfg, events: make(chan domain.Event, 128), ctx: ctx, cancel: cancel, steerNotify: make(chan struct{}, 1), answers: map[domain.RequestID]chan RequestAnswer{}, grants: map[nativeGrant]bool{}, approvedHosts: map[string]bool{}}
 }
 func (r *NativeRuntime) Running() bool               { r.mu.Lock(); defer r.mu.Unlock(); return r.running }
 func (r *NativeRuntime) SessionID() domain.SessionID { return r.cfg.SessionID }
@@ -233,10 +236,10 @@ func (r *NativeRuntime) changeBackgroundCount(delta int) {
 }
 
 type nativeTurnOptions struct {
-	onStart        func()
-	goal           *GoalCommand
-	goalContext    string
-	reviewResult   chan<- domain.TurnResult
+	onStart          func()
+	goal             *GoalCommand
+	goalContext      string
+	reviewResult     chan<- domain.TurnResult
 	autoReview       bool
 	reviewReadOnly   bool
 	backgroundNotice bool
@@ -984,6 +987,11 @@ func (r *NativeRuntime) executeToolWithImage(ctx context.Context, turn domain.Tu
 		output, err = r.applyToolAfter(ctx, turn, step, call, output, err)
 		return output, domain.ModelImage{}, err
 	}
+	if call.Name == renderPageTool.Name {
+		output, err = r.executeRenderPage(ctx, turn, item.ID, call)
+		output, err = r.applyToolAfter(ctx, turn, step, call, output, err)
+		return output, domain.ModelImage{}, err
+	}
 	effect, err := r.checkPermissionRule(ctx, call)
 	if err != nil {
 		return "", domain.ModelImage{}, err
@@ -1054,6 +1062,14 @@ func (r *NativeRuntime) executeToolWithImage(ctx context.Context, turn domain.Tu
 			return "", domain.ModelImage{}, err
 		}
 	}
+	var safetyReason string
+	var safetyHost string
+	if !reviewReadOnly && r.cfg.PermissionMode == "safety-net" {
+		verdict := r.evaluateSafetyNet(call, needsApproval)
+		needsApproval = verdict.needsApproval
+		safetyReason = verdict.reason
+		safetyHost = verdict.approvedHost
+	}
 	if (needsApproval && effect != domain.NativePermissionAllow || effect == domain.NativePermissionAsk) && r.cfg.PermissionMode != "full-access" {
 		grant, valid := permissionGrant(call)
 		if valid && r.grants[grant] {
@@ -1061,7 +1077,7 @@ func (r *NativeRuntime) executeToolWithImage(ctx context.Context, turn domain.Tu
 			output, err = r.applyToolAfter(ctx, turn, step, call, output, err)
 			return output, image, err
 		}
-		answer, askErr := r.ask(ctx, turn, item.ID, call)
+		answer, askErr := r.askWithReason(ctx, turn, item.ID, call, safetyReason)
 		if askErr != nil {
 			err = askErr
 			return "", domain.ModelImage{}, err
@@ -1072,6 +1088,11 @@ func (r *NativeRuntime) executeToolWithImage(ctx context.Context, turn domain.Tu
 		}
 		if _, err := r.checkPermissionRule(ctx, call); err != nil {
 			return "", domain.ModelImage{}, err
+		}
+		if safetyHost != "" {
+			r.mu.Lock()
+			r.approvedHosts[safetyHost] = true
+			r.mu.Unlock()
 		}
 		if answer.AllowForSession && valid {
 			r.grants[grant] = true
@@ -1104,9 +1125,14 @@ func permissionGrant(call domain.ModelToolCall) (nativeGrant, bool) {
 	return nativeGrant{tool: call.Name, args: args.String()}, true
 }
 
-func (r *NativeRuntime) ask(ctx context.Context, turn domain.TurnID, item domain.ItemID, call domain.ModelToolCall) (RequestAnswer, error) {
+func (r *NativeRuntime) askWithReason(ctx context.Context, turn domain.TurnID, item domain.ItemID, call domain.ModelToolCall, reason string) (RequestAnswer, error) {
 	id := domain.RequestID(rand.Text())
-	payload, _ := json.Marshal(map[string]any{"toolName": call.Name, "input": call.Arguments})
+	body := map[string]any{"toolName": call.Name, "input": call.Arguments}
+	if reason != "" {
+		body["reason"] = reason
+		body["safetyNetReason"] = reason
+	}
+	payload, _ := json.Marshal(body)
 	req := domain.Request{ID: id, SessionID: r.cfg.SessionID, TurnID: turn, ItemID: item, Kind: domain.RequestPermission, Title: "Allow " + call.Name, Prompt: "Session approval applies only to this tool with the same arguments.", Payload: payload, State: domain.RequestPending}
 	return r.waitRequest(ctx, req)
 }
@@ -1137,6 +1163,94 @@ var _ AgentRuntime = (*NativeRuntime)(nil)
 
 var askUserTool = domain.ModelTool{Name: "ask_user", Description: "Ask the user a question and wait for their answer.", Parameters: json.RawMessage(`{"type":"object","properties":{"question":{"type":"string"},"options":{"type":"array","items":{"type":"string"}}},"required":["question"],"additionalProperties":false}`)}
 
+var renderPageTool = domain.ModelTool{
+	Name:        "render_page",
+	Description: "Render a sandboxed interactive HTML or form card in the chat. Set wait_for_response=true to pause until the owner submits structured JSON via window.chamber.submit(payload) or dismisses the page.",
+	Parameters:  json.RawMessage(`{"type":"object","properties":{"title":{"type":"string"},"kind":{"type":"string","enum":["html","form"]},"body":{"type":"string","description":"Self-contained HTML snippet (<= 128 KiB). Call window.chamber.submit(payload) to return JSON when wait_for_response is true."},"schema":{"type":"object","description":"Optional JSON schema describing the expected response payload."},"wait_for_response":{"type":"boolean"}},"required":["title","kind","body"],"additionalProperties":false}`),
+}
+
+func (r *NativeRuntime) executeRenderPage(ctx context.Context, turn domain.TurnID, item domain.ItemID, call domain.ModelToolCall) (string, error) {
+	if r.cfg.AgentPages == nil {
+		return "", errors.New("render_page is unavailable")
+	}
+	var args struct {
+		Title           string          `json:"title"`
+		Kind            string          `json:"kind"`
+		Body            string          `json:"body"`
+		Schema          json.RawMessage `json:"schema"`
+		WaitForResponse bool            `json:"wait_for_response"`
+	}
+	if err := json.Unmarshal(call.Arguments, &args); err != nil {
+		return "", fmt.Errorf("invalid render_page arguments: %w", err)
+	}
+	var reqID domain.RequestID
+	if args.WaitForResponse {
+		reqID = domain.RequestID(rand.Text())
+	}
+	page, err := r.cfg.AgentPages.Create(ctx, domain.AgentPage{
+		SessionID:       r.cfg.SessionID,
+		TurnID:          turn,
+		RequestID:       reqID,
+		Title:           args.Title,
+		Kind:            domain.AgentPageKind(args.Kind),
+		Body:            args.Body,
+		Schema:          args.Schema,
+		WaitForResponse: args.WaitForResponse,
+	})
+	if err != nil {
+		return "", err
+	}
+	if !args.WaitForResponse {
+		out, _ := json.Marshal(map[string]any{
+			"pageId": page.ID,
+			"title":  page.Title,
+			"kind":   page.Kind,
+			"status": page.Status,
+		})
+		return string(out), nil
+	}
+	payload, _ := json.Marshal(map[string]any{
+		"pageId":          page.ID,
+		"title":           page.Title,
+		"kind":            page.Kind,
+		"body":            page.Body,
+		"schema":          page.Schema,
+		"waitForResponse": true,
+	})
+	req := domain.Request{
+		ID:        reqID,
+		SessionID: r.cfg.SessionID,
+		TurnID:    turn,
+		ItemID:    item,
+		Kind:      domain.RequestPage,
+		Title:     page.Title,
+		Prompt:    "Complete or dismiss this interactive page.",
+		Payload:   payload,
+		State:     domain.RequestPending,
+	}
+	answer, err := r.waitRequest(ctx, req)
+	if err != nil {
+		return "", err
+	}
+	if !answer.Allow {
+		out, _ := json.Marshal(map[string]any{
+			"pageId": page.ID,
+			"status": domain.AgentPageDismissed,
+		})
+		return string(out), nil
+	}
+	resp := answer.Content
+	if len(resp) == 0 {
+		resp = json.RawMessage(`{}`)
+	}
+	out, _ := json.Marshal(map[string]any{
+		"pageId":   page.ID,
+		"status":   domain.AgentPageSubmitted,
+		"response": resp,
+	})
+	return string(out), nil
+}
+
 func (r *NativeRuntime) definitions() []domain.ModelTool {
 	tools := append([]domain.ModelTool(nil), r.cfg.Tools.Definitions()...)
 	if r.cfg.ToolPolicy.Allows("update_plan") {
@@ -1144,6 +1258,9 @@ func (r *NativeRuntime) definitions() []domain.ModelTool {
 	}
 	if r.cfg.ToolPolicy.Allows("ask_user") {
 		tools = append(tools, askUserTool)
+	}
+	if r.cfg.AgentPages != nil && r.cfg.ToolPolicy.Allows(renderPageTool.Name) {
+		tools = append(tools, renderPageTool)
 	}
 	if r.cfg.ToolPolicy.Allows(todoTool.Name) {
 		tools = append(tools, todoTool)

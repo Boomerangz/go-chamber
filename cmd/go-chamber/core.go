@@ -47,7 +47,9 @@ type core struct {
 	NativeFactory         *native.Factory
 	NativeJobs            *app.NativeJobs
 	NativeMCP             *app.NativeMCPSettings
+	NativeMCPOAuth        *mcpclient.OAuthManager
 	NativeLSP             *app.NativeLSPSettings
+	SkillService          *nativetools.SkillService
 	NativePermissionRules *app.NativePermissionRules
 	NativeRuntimeSettings *app.NativeRuntimeSettings
 	NativeModelSettings   *app.NativeModelSettings
@@ -67,6 +69,7 @@ type core struct {
 	Trajectory            *app.Trajectory
 	Feedback              *app.Feedback
 	TeamBoards            *app.TeamBoards
+	AgentPages            *app.AgentPages
 	Worktrees             *app.Worktrees
 	Terminals             *app.Terminals
 }
@@ -208,9 +211,13 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 		_ = lock.Close()
 		return nil, err
 	}
-	if err := toolRegistry.RegisterProvider(mcpclient.Provider{Load: func(ctx context.Context, req app.StartRequest) ([]mcpclient.Config, error) {
-		return nativeMCPSettings.Effective(ctx, req.SessionID)
-	}}); err != nil {
+	mcpOAuth := mcpclient.NewOAuthManager(store.NativeMCPOAuth())
+	if err := toolRegistry.RegisterProvider(mcpclient.Provider{
+		Load: func(ctx context.Context, req app.StartRequest) ([]mcpclient.Config, error) {
+			return nativeMCPSettings.Effective(ctx, req.SessionID)
+		},
+		OAuth: mcpOAuth,
+	}); err != nil {
 		_ = store.Close()
 		_ = lock.Close()
 		return nil, err
@@ -221,7 +228,12 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 		_ = lock.Close()
 		return nil, err
 	}
-	if err := toolRegistry.RegisterProvider(nativetools.SkillsProvider{ExtraRoots: skillRoots}); err != nil {
+	skillService := &nativetools.SkillService{
+		ExtraRoots: skillRoots,
+		UserRoot:   filepath.Join(home, ".agents", "skills"),
+		Prefs:      store.NativeSkillPrefs(),
+	}
+	if err := toolRegistry.RegisterProvider(nativetools.SkillsProvider{ExtraRoots: skillRoots, Prefs: store.NativeSkillPrefs()}); err != nil {
 		_ = store.Close()
 		_ = lock.Close()
 		return nil, err
@@ -240,8 +252,8 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 		CopyForkOfficeAttachments: sessionFiles.CopyAvailableOfficeAttachments,
 		Repo:                      store.Conversations(),
 		Providers:                 providers,
-		SkillCommands:             func(cwd string) ([]app.Command, error) { return nativetools.SkillCommands(cwd, skillRoots) },
-		Instructions:              func(cwd string) (string, error) { return nativetools.InstructionsWithSkills(cwd, skillRoots) },
+		SkillCommands:             func(cwd string) ([]app.Command, error) { return skillService.EnabledCommands(ctx, cwd) },
+		Instructions:              func(cwd string) (string, error) { return skillService.InstructionsWithSkills(ctx, cwd) },
 	}
 	if err := nativeFactory.RegisterProviders(toolRegistry); err != nil {
 		_ = store.Close()
@@ -257,7 +269,7 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 	extensions := &app.Extensions{Tools: toolRegistry, Hooks: hookRunner, Commands: commandRegistry, Presets: agentPresets}
 	nativeFactory.Extensions = extensions
 	nativeFactory.ChatInstructions = func(cwd string) (string, error) {
-		return nativetools.ChatInstructionsWithSkills(cwd, skillRoots)
+		return skillService.ChatInstructionsWithSkills(ctx, cwd)
 	}
 	nativeFactory.PermissionRules = nativePermissionRules
 	nativeFactory.Usage = nativeUsage
@@ -319,7 +331,9 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 		Terminals: terminals,
 	})
 	teamBoards := app.NewTeamBoards(store.TeamBoards(), store.Sessions(), events, time.Now)
+	agentPages := app.NewAgentPages(store.AgentPages(), store.Sessions(), manager)
 	nativeFactory.TeamBoards = teamBoards
+	nativeFactory.AgentPages = agentPages
 	nativeFactory.ChildAgents = manager.ChildAgents(worktrees)
 	nativeFactory.StartChild = func(ctx context.Context, parent domain.SessionID, req app.NativeChildRequest) (domain.SessionSnapshot, error) {
 		return manager.StartNativeChild(ctx, parent, req, worktrees)
@@ -329,7 +343,8 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 	manager.WithSessionReferences(sessionRefs)
 	manager.WithNativeModelSettings(nativeModelSettings)
 	sessionExport := app.NewSessionExport(store.Sessions(), store.LogPages(), events, sessionFiles, time.Now).
-		WithFeedback(store.Feedback())
+		WithFeedback(store.Feedback()).
+		WithAgentPages(store.AgentPages())
 	sessionMessages := app.NewSessionMessages(manager, nil, time.Now)
 	nativeFactory.SessionSearch = sessionSearch
 	nativeFactory.SessionReader = store.Sessions()
@@ -359,7 +374,9 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 		NativeFactory:         nativeFactory,
 		NativeJobs:            nativeJobs,
 		NativeMCP:             nativeMCPSettings,
+		NativeMCPOAuth:        mcpOAuth,
 		NativeLSP:             nativeLSPSettings,
+		SkillService:          skillService,
 		NativePermissionRules: nativePermissionRules,
 		NativeRuntimeSettings: nativeRuntimeSettings,
 		NativeModelSettings:   nativeModelSettings,
@@ -379,6 +396,7 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 		Trajectory:            trajectory,
 		Feedback:              feedback,
 		TeamBoards:            teamBoards,
+		AgentPages:            agentPages,
 		Worktrees:             worktrees,
 		Terminals:             terminals,
 	}

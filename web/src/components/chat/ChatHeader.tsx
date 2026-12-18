@@ -325,6 +325,11 @@ export default function ChatHeader({ session, status, unsettled, loading, notFou
                 <button type="button" className="btn btn-ghost session-changes" onClick={() => {
                   if (nativeSheet) document.getElementById(toolsId)?.hidePopover()
                   else setOpen(false)
+                  useSessionStore.getState().setPane('preview')
+                }}>Preview</button>
+                <button type="button" className="btn btn-ghost session-changes" onClick={() => {
+                  if (nativeSheet) document.getElementById(toolsId)?.hidePopover()
+                  else setOpen(false)
                   useSessionStore.getState().setPane('trajectory')
                 }}>Trajectory</button>
               </>

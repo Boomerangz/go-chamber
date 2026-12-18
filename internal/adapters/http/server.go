@@ -59,6 +59,8 @@ type Config struct {
 	Feedback *app.Feedback
 	// TeamBoards serves shared Native agent tree task boards when non-nil.
 	TeamBoards *app.TeamBoards
+	// AgentPages serves interactive sandboxed Agent Pages when non-nil.
+	AgentPages *app.AgentPages
 	// Complete suggests files and commands for the composer when non-nil.
 	Complete Completer
 	// ImagesDir stores images attached to messages when non-empty.
@@ -76,7 +78,9 @@ type Config struct {
 	GitContextSources       app.GitContextSourceReader
 	MessageQueue            *app.MessageQueue
 	NativeMCP               *app.NativeMCPSettings
+	NativeMCPOAuth          MCPOAuthService
 	NativeLSP               *app.NativeLSPSettings
+	DevPreview              DevPreview
 	NativePermissionRules   *app.NativePermissionRules
 	Extensions              *app.Extensions
 	NativeUsage             *app.NativeUsage
@@ -158,6 +162,7 @@ func NewServer(cfg Config) http.Handler {
 	s.nativeCredentialsRoutes()
 	s.projectKnowledgeRoutes()
 	s.teamBoardRoutes()
+	s.agentPageRoutes()
 	s.multiRunRoutes()
 	s.nativeHandoffRoutes()
 	s.scheduledTaskRoutes()
@@ -170,6 +175,7 @@ func NewServer(cfg Config) http.Handler {
 	s.mux.HandleFunc("GET /api/sessions/{id}/search", s.searchSession)
 	s.fileRoutes()
 	s.workspaceRoutes()
+	s.devPreviewRoutes()
 	s.trajectoryRoutes()
 	s.feedbackRoutes()
 	s.exportRoutes()
@@ -206,6 +212,10 @@ func (a *auth) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// OAuth clients are servers: they log in with codes and bearers, which a
 	// page elsewhere cannot ride on as it would on the cookie.
 	if a.oauth != nil && a.oauth.Public(r.URL.Path) {
+		a.next.ServeHTTP(w, r)
+		return
+	}
+	if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/native/mcp/") && strings.HasSuffix(r.URL.Path, "/oauth/callback") {
 		a.next.ServeHTTP(w, r)
 		return
 	}

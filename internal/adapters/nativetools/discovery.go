@@ -139,6 +139,10 @@ func (t *Tools) discover(ctx context.Context, name string, args json.RawMessage)
 // workspace Markdown skills for explicit loading with the read tool.
 func Instructions(cwd string) (string, error) { return InstructionsWithSkills(cwd, nil) }
 func InstructionsWithSkills(cwd string, extraRoots []string) (string, error) {
+	return instructionsWithSkillsFiltered(cwd, extraRoots, nil)
+}
+
+func instructionsWithSkillsFiltered(cwd string, extraRoots []string, disabled map[string]bool) (string, error) {
 	var ancestors []string
 	for dir := cwd; ; dir = filepath.Dir(dir) {
 		ancestors = append(ancestors, dir)
@@ -146,14 +150,14 @@ func InstructionsWithSkills(cwd string, extraRoots []string) (string, error) {
 			break
 		}
 	}
-	return workspaceInstructions(cwd, ancestors, extraRoots)
+	return workspaceInstructions(cwd, ancestors, extraRoots, disabled)
 }
 
 func ChatInstructionsWithSkills(cwd string, extraRoots []string) (string, error) {
-	return workspaceInstructions(cwd, []string{cwd}, extraRoots)
+	return workspaceInstructions(cwd, []string{cwd}, extraRoots, nil)
 }
 
-func workspaceInstructions(cwd string, ancestors, extraRoots []string) (string, error) {
+func workspaceInstructions(cwd string, ancestors, extraRoots []string, disabled map[string]bool) (string, error) {
 	var out strings.Builder
 	for i := len(ancestors) - 1; i >= 0; i-- {
 		for _, name := range []string{"AGENTS.md", "AGENTS.local.md", "agents.local.md"} {
@@ -178,6 +182,9 @@ func workspaceInstructions(cwd string, ancestors, extraRoots []string) (string, 
 	}
 	out.WriteString("When the user invokes a listed /skill command, load that skill with the skill tool (or read its SKILL.md) and follow it, using the rest of the user's message as its task.\n")
 	for _, skill := range skills {
+		if disabled[skill.Name] {
+			continue
+		}
 		_, _ = fmt.Fprintf(&out, "- /%s: %s (instructions: %s)\n", skill.Name, skill.Description, skill.path)
 	}
 

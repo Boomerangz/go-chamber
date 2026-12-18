@@ -96,6 +96,9 @@ export default function NativeDelegateDialog({ session, onClose }: { session: Se
           <option value="">Parent permissions</option>
           <option value="read-only">Read only{agent === 'claude' ? ' (plan)' : ''}</option>
           {session.permissionMode !== 'read-only' && <option value="auto">Ask before changes{agent === 'claude' ? ' (default)' : ''}</option>}
+          {(session.permissionMode === 'safety-net' || session.permissionMode === 'full-access') && (
+            <option value="safety-net">Safety Net{agent === 'claude' ? ' (acceptEdits)' : agent === 'codex' ? ' (auto)' : ''}</option>
+          )}
           {session.permissionMode === 'full-access' && <option value="full-access">Full access{agent === 'claude' ? ' (bypassPermissions)' : ''}</option>}
         </select></label>
         {agent === 'opencode' && !opencodeAllowed && (

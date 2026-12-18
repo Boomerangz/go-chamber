@@ -562,6 +562,31 @@ http.createServer(async (req, res) => {
    ? followup ? 'Handoff still read the file after the source was deleted' : 'Handoff read only the selected Office original'
    : 'Handoff could not read the Office original'}
  }
+ if (text === 'agent page form probe') {
+  if (!results.length) {
+   call('render_page', {
+    title: 'Pick Release Layout',
+    kind: 'form',
+    wait_for_response: true,
+    body: `<form id="f"><label>Notes <input id="notes" name="notes" /></label><button id="pick-b" type="button" onclick="window.chamber.submit({choice:'layout-b',notes:document.getElementById('notes').value})">Select Layout B</button></form>`,
+   })
+  } else {
+   const parsed = JSON.parse(results[0].content)
+   delta = {content: `Page answered: ${parsed.response?.choice ?? 'none'} / ${parsed.response?.notes ?? ''}`}
+  }
+ }
+ if (text === 'safety net safe') {
+  if (!results.length) call('bash', {command: 'echo safety-net-ok'})
+  else delta = {content: `safe-result: ${results[0].content.trim()}`}
+ }
+ if (text === 'safety net risky 1') {
+  if (!results.length) call('bash', {command: 'touch safety-marker-1.txt'})
+  else delta = {content: `risky1-done: ${results[0].content.trim() || 'ok'}`}
+ }
+ if (text === 'safety net risky 2') {
+  if (!results.length) call('bash', {command: 'touch safety-marker-2.txt'})
+  else delta = {content: `risky2-done: ${results[0].content.trim() || 'ok'}`}
+ }
  if (system.startsWith('Name this conversation in up to eight words')) {
   const title = text.includes('native title probe') ? 'Workspace title' : ''
   res.setHeader('Content-Type', 'text/event-stream')

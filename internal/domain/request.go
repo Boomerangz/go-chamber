@@ -21,6 +21,7 @@ const (
 	RequestPermission  RequestKind = "permission"
 	RequestQuestion    RequestKind = "question"
 	RequestElicitation RequestKind = "elicitation"
+	RequestPage        RequestKind = "page"
 )
 
 const (
@@ -32,7 +33,7 @@ const (
 // Valid reports whether k is a request kind the model understands.
 func (k RequestKind) Valid() bool {
 	switch k {
-	case RequestPermission, RequestQuestion, RequestElicitation:
+	case RequestPermission, RequestQuestion, RequestElicitation, RequestPage:
 		return true
 	}
 	return false

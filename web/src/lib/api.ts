@@ -169,7 +169,7 @@ export type EventType =
   | 'quota'
   | 'usage'
 
-export type RequestKind = 'permission' | 'question' | 'elicitation'
+export type RequestKind = 'permission' | 'question' | 'elicitation' | 'page'
 export type RequestState = 'pending' | 'resolved' | 'stale'
 
 export interface RequestPayload {
@@ -178,9 +178,17 @@ export interface RequestPayload {
   suggestions?: unknown
   toolUseId?: string
   agentId?: string
-  // Codex: why the agent asks, and (a grant of permissions) what it asks for.
+  // Codex / Native Safety Net: why the agent asks, and (a grant of permissions) what it asks for.
   reason?: string
+  safetyNetReason?: string
   permissions?: unknown
+  // Agent Page fields for kind === 'page'
+  pageId?: string
+  title?: string
+  kind?: 'html' | 'form'
+  body?: string
+  schema?: unknown
+  waitForResponse?: boolean
 }
 
 export interface RequestInput {
@@ -1502,6 +1510,7 @@ export interface NativeMCPServer {
 export interface NativeMCPSettings {
   project?: string
   servers: NativeMCPServer[]
+  oauthConnected?: Record<string, boolean>
 }
 
 const nativeMCPQuery = (id: string | null) => id ? `?session=${encodeURIComponent(id)}` : ''
@@ -1516,6 +1525,22 @@ export function saveNativeMCP(id: string | null, server: NativeMCPServer): Promi
 
 export function removeNativeMCP(id: string | null, server: NativeMCPServer): Promise<NativeMCPSettings> {
   return request(`/api/native/mcp/${server.scope}/${encodeURIComponent(server.name)}${nativeMCPQuery(id)}`, { method: 'DELETE' })
+}
+
+export function startNativeMCPOAuth(
+  id: string | null,
+  name: string,
+  opts?: { scope?: string; clientId?: string; oauthScope?: string },
+): Promise<{ authorizeUrl: string }> {
+  return request(`/api/native/mcp/${encodeURIComponent(name)}/oauth/start${nativeMCPQuery(id)}`, json(opts ?? {}))
+}
+
+export function disconnectNativeMCPOAuth(id: string | null, name: string, scope: string): Promise<NativeMCPSettings> {
+  const params = new URLSearchParams()
+  if (id) params.set('session', id)
+  if (scope) params.set('scope', scope)
+  const q = params.toString() ? `?${params.toString()}` : ''
+  return request(`/api/native/mcp/${encodeURIComponent(name)}/oauth${q}`, { method: 'DELETE' })
 }
 
 export type AgentPresetScope = 'personal' | 'project'
@@ -1613,10 +1638,17 @@ export interface NativePermissionRule {
   effect: 'allow' | 'ask' | 'deny'
 }
 
+export interface NativePermissionFileChange {
+  source: string
+  version: string
+  appliedVersion?: string
+}
+
 export interface NativePermissionRules {
   project: string
   rules: NativePermissionRule[]
   appliedFile?: NativePermissionFile
+  projectFileChanged?: NativePermissionFileChange
 }
 
 export interface NativePermissionFile {
@@ -1699,15 +1731,51 @@ export interface NativeSkill {
   scope: 'project' | 'user'
   source: 'agents' | 'claude' | 'codex'
   bodySize: number
+  enabled?: boolean
+  editable?: boolean
+}
+
+export interface NativeSkillDetail {
+  skill: NativeSkill
+  content: string
+  body: string
 }
 
 export interface NativeSkillList {
   project: string
   skills: NativeSkill[]
+  priorityOrder?: string[]
 }
 
 export function listNativeSkills(location?: PresetLocation, signal?: AbortSignal): Promise<NativeSkillList> {
   return request<NativeSkillList>(`/api/native/skills${presetQuery(location)}`, { signal })
+}
+
+export function getNativeSkill(name: string, location?: PresetLocation): Promise<NativeSkillDetail> {
+  return request<NativeSkillDetail>(`/api/native/skills/${encodeURIComponent(name)}${presetQuery(location)}`)
+}
+
+export function saveNativeSkill(
+  scope: 'project' | 'user',
+  name: string,
+  input: { description: string; body: string },
+  location?: PresetLocation,
+): Promise<NativeSkillDetail> {
+  return request<NativeSkillDetail>(
+    `/api/native/skills/${scope}/${encodeURIComponent(name)}${presetQuery(location)}`,
+    { ...json(input), method: 'PUT' },
+  )
+}
+
+export function deleteNativeSkill(scope: 'project' | 'user', name: string, location?: PresetLocation): Promise<void> {
+  return request<void>(`/api/native/skills/${scope}/${encodeURIComponent(name)}${presetQuery(location)}`, { method: 'DELETE' })
+}
+
+export function setNativeSkillEnabled(name: string, enabled: boolean, location?: PresetLocation): Promise<NativeSkillList> {
+  return request<NativeSkillList>(
+    `/api/native/skills/${encodeURIComponent(name)}/enabled${presetQuery(location)}`,
+    { ...json({ enabled }), method: 'PATCH' },
+  )
 }
 
 function nativePermissionProjectFilePath(session: string | null) {
@@ -2103,4 +2171,63 @@ export function disconnectCodexCredential(): Promise<NativeCredentialState> {
   return request<NativeCredentialState>('/api/settings/native/credentials/codex', {
     method: 'DELETE',
   })
+}
+
+export interface DevPreviewTarget {
+  id: string
+  sessionId: string
+  host: string
+  port: number
+  path: string
+  inspector: boolean
+  nonce: string
+  proxyUrl: string
+  createdAt: string
+}
+
+export function getDevPreview(sessionId: string): Promise<{ target: DevPreviewTarget | null }> {
+  return request(`/api/sessions/${encodeURIComponent(sessionId)}/dev-preview`)
+}
+
+export function setDevPreview(
+  sessionId: string,
+  input: { host?: string; port: number; path?: string; inspector?: boolean },
+): Promise<{ target: DevPreviewTarget }> {
+  return request(`/api/sessions/${encodeURIComponent(sessionId)}/dev-preview`, json(input))
+}
+
+export function deleteDevPreview(sessionId: string): Promise<void> {
+  return request(`/api/sessions/${encodeURIComponent(sessionId)}/dev-preview`, { method: 'DELETE' })
+}
+
+export interface AgentPage {
+  id: string
+  sessionId: string
+  turnId?: string
+  requestId?: string
+  title: string
+  kind: 'html' | 'form'
+  body: string
+  schema?: unknown
+  waitForResponse: boolean
+  status: 'open' | 'submitted' | 'dismissed'
+  response?: unknown
+  createdAt: string
+  answeredAt?: string
+}
+
+export function listAgentPages(sessionId: string): Promise<{ pages: AgentPage[] }> {
+  return request(`/api/sessions/${encodeURIComponent(sessionId)}/pages`)
+}
+
+export function respondAgentPage(
+  sessionId: string,
+  pageId: string,
+  action: 'submit' | 'dismiss',
+  response?: unknown,
+): Promise<{ page: AgentPage }> {
+  return request(
+    `/api/sessions/${encodeURIComponent(sessionId)}/pages/${encodeURIComponent(pageId)}/respond`,
+    json({ action, response }),
+  )
 }

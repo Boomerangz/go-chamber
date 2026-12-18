@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fail, resetNotices } from '../../stores/notices'
 import RequestCard from './RequestCard'
+import * as api from '../../lib/api'
 import type { RequestAnswerInput, SessionRequest } from '../../lib/api'
 
 
@@ -677,5 +678,99 @@ describe('RequestCard half-filled answers', () => {
     again.unmount()
     render(<RequestCard request={{ ...form, id: 'e10' }} onRespond={vi.fn()} />)
     expect(screen.getByLabelText('Name')).toHaveValue('')
+  })
+})
+
+describe('Safety Net badge and Allow bash pattern', () => {
+  it('renders Safety Net reason badge and saves bash allow pattern before approving', async () => {
+    const saveSpy = vi.spyOn(api, 'saveNativePermissionRule').mockResolvedValue({ project: '/p', rules: [] })
+    const onRespond = vi.fn().mockResolvedValue(true)
+    const req: SessionRequest = {
+      id: 'sn-1',
+      sessionId: 's1',
+      kind: 'permission',
+      state: 'pending',
+      title: 'Allow bash',
+      payload: {
+        toolName: 'bash',
+        input: { command: 'custom-tool check ./pkg' },
+        reason: 'Safety Net: command "custom-tool" requires approval',
+        safetyNetReason: 'Safety Net: command "custom-tool" requires approval',
+      },
+    }
+    render(<RequestCard request={req} agent="native" onRespond={onRespond} />)
+    expect(screen.getByRole('note')).toHaveTextContent('Safety Net: command "custom-tool" requires approval')
+    await userEvent.click(screen.getByRole('button', { name: 'Allow pattern…' }))
+    const input = screen.getByLabelText('Bash allow pattern')
+    expect(input).toHaveValue('custom-tool check *')
+    await userEvent.selectOptions(screen.getByLabelText('Rule scope'), 'project')
+    await userEvent.click(screen.getByRole('button', { name: 'Save & Allow' }))
+    expect(saveSpy).toHaveBeenCalledWith('s1', {
+      id: 0,
+      scope: 'project',
+      tool: 'bash',
+      resource: 'custom-tool check *',
+      literal: false,
+      effect: 'allow',
+    })
+    expect(onRespond).toHaveBeenCalledWith('s1', 'sn-1', { behavior: 'allow' })
+    saveSpy.mockRestore()
+  })
+
+  it('shows save errors and allows cancelling the bash pattern form', async () => {
+    const saveSpy = vi.spyOn(api, 'saveNativePermissionRule').mockRejectedValue(new Error('invalid pattern'))
+    const onRespond = vi.fn()
+    const req: SessionRequest = {
+      id: 'sn-2',
+      sessionId: 's1',
+      kind: 'permission',
+      state: 'pending',
+      title: 'Allow bash',
+      payload: { toolName: 'bash', input: { command: 'pytest -q tests/' } },
+    }
+    render(<RequestCard request={req} agent="native" onRespond={onRespond} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Allow pattern…' }))
+    expect(screen.getByLabelText('Bash allow pattern')).toHaveValue('pytest *')
+    await userEvent.click(screen.getByRole('button', { name: 'Save & Allow' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('invalid pattern')
+    expect(onRespond).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByLabelText('Bash allow pattern')).toBeNull()
+    saveSpy.mockRestore()
+  })
+})
+
+describe('Agent Page request card', () => {
+  it('submits and dismisses an interactive page via respondAgentPage', async () => {
+    const spy = vi.spyOn(api, 'respondAgentPage').mockResolvedValue({
+      page: {
+        id: 'pg1', sessionId: 's1', title: 'Choose layout', kind: 'form', body: '<form/>',
+        waitForResponse: true, status: 'submitted', response: { pick: 'B' }, createdAt: '2026-01-01T00:00:00Z',
+      },
+    })
+    const req: SessionRequest = {
+      id: 'rp1',
+      sessionId: 's1',
+      kind: 'page',
+      state: 'pending',
+      title: 'Choose layout',
+      payload: { pageId: 'pg1', title: 'Choose layout', kind: 'form', body: '<form/>', waitForResponse: true },
+    }
+    render(<RequestCard request={req} agent="native" onRespond={vi.fn()} />)
+    const iframe = screen.getByTitle('Choose layout') as HTMLIFrameElement
+    expect(iframe.getAttribute('sandbox')).toBe('allow-scripts allow-forms')
+    const m = /var NONCE = "([^"]+)"/.exec(iframe.getAttribute('srcdoc') ?? '')
+    const fakeWin = {} as Window
+    Object.defineProperty(iframe, 'contentWindow', { value: fakeWin, configurable: true })
+    window.dispatchEvent(new MessageEvent('message', {
+      source: fakeWin,
+      data: { type: 'agent-page:submit', nonce: m![1], payload: { pick: 'B' } },
+    }))
+    await vi.waitFor(() => {
+      expect(spy).toHaveBeenCalledWith('s1', 'pg1', 'submit', { pick: 'B' })
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    expect(spy).toHaveBeenCalledWith('s1', 'pg1', 'dismiss')
+    spy.mockRestore()
   })
 })

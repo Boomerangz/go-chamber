@@ -17,6 +17,7 @@ func TestReadNativePermissionFileTranslatesOpenCodeJSONC(t *testing.T) {
 	    { "action": "edit", "resource":"reports/*", "effect":"deny", },
 	    { "action": "shell", "resource":"git status", "effect":"allow" },
 	    { "action": "shell", "resource":"git diff *", "effect":"allow" },
+	    { "action": "shell", "resource":"*", "effect":"allow" },
 	    { "action": "shell", "resource":"printf 'http://example.test/*'", "effect":"deny" },
 	    { "action": "external_directory", "resource":"*", "effect":"deny" },
 	  ],
@@ -32,6 +33,7 @@ func TestReadNativePermissionFileTranslatesOpenCodeJSONC(t *testing.T) {
 		{Tool: "edit", Resource: "reports/*", Effect: "deny"},
 		{Tool: "write", Resource: "reports/*", Effect: "deny"},
 		{Tool: "bash", Resource: "git status", Literal: true, Effect: "allow"},
+		{Tool: "bash", Resource: "git diff *", Literal: false, Effect: "allow"},
 		{Tool: "bash", Resource: "printf 'http://example.test/*'", Effect: "deny"},
 	}
 	if got.Source != "opencode.jsonc" || got.Version == "" || !reflect.DeepEqual(got.Rules, want) || len(got.Warnings) != 2 {

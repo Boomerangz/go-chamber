@@ -20,7 +20,6 @@ import (
 	"github.com/igorzygin/go-chamber/internal/adapters/hostmonitor"
 	httpapi "github.com/igorzygin/go-chamber/internal/adapters/http"
 	mcpapi "github.com/igorzygin/go-chamber/internal/adapters/mcp"
-	"github.com/igorzygin/go-chamber/internal/adapters/nativetools"
 	"github.com/igorzygin/go-chamber/internal/adapters/oauth"
 	"github.com/igorzygin/go-chamber/internal/adapters/sdk"
 	"github.com/igorzygin/go-chamber/internal/adapters/sqlite"
@@ -181,10 +180,12 @@ func serve(ctx context.Context, args []string, out io.Writer) error {
 			Export:                  c.SessionExport,
 			References:              c.SessionRefs,
 			Workspace:               c.Workspace,
+			DevPreview:              app.NewDevPreviewRegistry(c.Store.Sessions()),
 			Office:                  c.OfficeDocs,
 			Trajectory:              c.Trajectory,
 			Feedback:                c.Feedback,
 			TeamBoards:              c.TeamBoards,
+			AgentPages:              c.AgentPages,
 			ImagesDir:               filepath.Join(c.DataDir, "images"),
 			OfficeDir:               c.OfficeDir,
 			ReadWorkspaceAttachment: fsys.ReadWorkspaceFile,
@@ -196,6 +197,7 @@ func serve(ctx context.Context, args []string, out io.Writer) error {
 			}),
 			Worktrees:             c.Worktrees,
 			NativeMCP:             c.NativeMCP,
+			NativeMCPOAuth:        c.NativeMCPOAuth,
 			NativeLSP:             c.NativeLSP,
 			NativePermissionRules: c.NativePermissionRules,
 			Extensions:            c.Extensions,
@@ -204,9 +206,7 @@ func serve(ctx context.Context, args []string, out io.Writer) error {
 			NativeModelSettings:   c.NativeModelSettings,
 			NativeCredentials:     c.NativeCredentials,
 			NativeWebSettings:     c.NativeWebSettings,
-			NativeSkills: httpapi.SkillCatalogFunc(func(_ context.Context, cwd string) ([]app.Skill, error) {
-				return nativetools.DiscoverSkills(cwd, c.SkillRoots)
-			}),
+			NativeSkills:          c.SkillService,
 			ProjectKnowledge:      c.ProjectKnowledge,
 			ProjectKnowledgeRuns:  app.NewProjectKnowledgeRuns(c.ProjectKnowledge, c.Manager, c.Worktrees, messageQueue),
 			MultiRuns: app.NewMultiRuns(ctx, c.Store.MultiRuns(), c.Manager, c.Worktrees, git.Repo{}, c.Events, fsys.SessionFiles{Root: c.DataDir}).

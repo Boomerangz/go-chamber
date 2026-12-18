@@ -7,7 +7,7 @@ import { useSessionStore } from './session'
 export type Mode = 'agents' | 'terminal' | 'diagnostics' | 'server'
 
 // Dock is the side panel next to the chat; null when collapsed to its rail.
-export type Dock = 'terminal' | 'changes' | 'context' | 'files' | 'trajectory' | null
+export type Dock = 'terminal' | 'changes' | 'context' | 'files' | 'trajectory' | 'preview' | null
 export type DockTab = Exclude<Dock, null>
 
 // Widths the owner can drag a dock and the sidebar to, in pixels.
@@ -51,7 +51,7 @@ interface LayoutStore extends Layout {
 }
 
 const KEY = 'gc.layout'
-const tabs: DockTab[] = ['terminal', 'changes', 'context', 'files', 'trajectory']
+const tabs: DockTab[] = ['terminal', 'changes', 'context', 'files', 'trajectory', 'preview']
 
 function validDock(tab: unknown): tab is DockTab {
   return tabs.some((known) => known === tab)
@@ -106,7 +106,7 @@ export function visibleDock(layout: Pick<Layout, 'dock' | 'focus'>, hasProjectSe
   if (layout.focus) return null
   if (layout.dock === 'changes' && !hasProjectSession) return null
   if (layout.dock === 'context' && !hasNative) return null
-  if ((layout.dock === 'files' || layout.dock === 'trajectory') && !hasSession) return null
+  if ((layout.dock === 'files' || layout.dock === 'trajectory' || layout.dock === 'preview') && !hasSession) return null
   return layout.dock
 }
 
@@ -117,7 +117,7 @@ export const CROWDED = '(min-width: 721px) and (max-width: 1100px)'
 const crowdedNow = () => typeof window !== 'undefined' && !!window.matchMedia?.(CROWDED).matches
 
 export function canOverlayChat(dock: Dock): boolean {
-  return dock === 'changes' || dock === 'context' || dock === 'files' || dock === 'trajectory'
+  return dock === 'changes' || dock === 'context' || dock === 'files' || dock === 'trajectory' || dock === 'preview'
 }
 
 export function sidebarShown(layout: Pick<Layout, 'sidebar' | 'focus'>, dock: Dock, crowded: boolean): boolean {

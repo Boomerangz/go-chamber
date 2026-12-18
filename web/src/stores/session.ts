@@ -36,7 +36,7 @@ export interface HistoryError {
 }
 
 // Pane is the view shown on narrow screens, where only one fits at a time.
-export type Pane = 'overview' | 'issues' | 'sessions' | 'chat' | 'requests' | 'changes' | 'context' | 'files' | 'trajectory'
+export type Pane = 'overview' | 'issues' | 'sessions' | 'chat' | 'requests' | 'changes' | 'context' | 'files' | 'trajectory' | 'preview'
 
 export interface SessionStore {
   sessions: api.Session[]

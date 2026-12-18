@@ -12,7 +12,8 @@ import (
 // connections are opened lazily in Prepare and skipped entirely when the mcp
 // tool group is not selected.
 type Provider struct {
-	Load func(context.Context, app.StartRequest) ([]Config, error)
+	Load  func(context.Context, app.StartRequest) ([]Config, error)
+	OAuth *OAuthManager
 }
 
 func (Provider) Name() string { return "mcp" }
@@ -28,7 +29,7 @@ func (p Provider) Build(_ context.Context, build app.ToolBuild) (app.ToolBinding
 	}
 	dynamic := NewDynamic(providerBaseTools{}, req.Cwd, func(ctx context.Context) ([]Config, error) {
 		return load(ctx, req)
-	})
+	}).WithOAuth(p.OAuth)
 	return &dynamicBinding{dynamic: dynamic}, nil
 }
 

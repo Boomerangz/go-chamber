@@ -123,7 +123,7 @@ func TestMCPHeadersOutputLimitAndCancelledCalls(t *testing.T) {
 		t.Fatal("cancel ignored")
 	}
 	req, _ := http.NewRequest("GET", httpServer.URL, nil)
-	if response, err := (headerTransport{map[string]string{"Authorization": "NATIVE_MCP_MISSING"}}).RoundTrip(req); err == nil {
+	if response, err := (headerTransport{env: map[string]string{"Authorization": "NATIVE_MCP_MISSING"}}).RoundTrip(req); err == nil {
 		_ = response.Body.Close()
 		t.Fatal("missing header env accepted")
 	}

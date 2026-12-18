@@ -38,6 +38,7 @@ type Factory struct {
 	StartChild                func(context.Context, domain.SessionID, app.NativeChildRequest) (domain.SessionSnapshot, error)
 	ChildAgents               app.ChildAgents
 	TeamBoards                *app.TeamBoards
+	AgentPages                *app.AgentPages
 	PermissionRules           *app.NativePermissionRules
 	Usage                     *app.NativeUsage
 	ProjectKnowledge          *app.ProjectKnowledge
@@ -439,7 +440,7 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 			},
 		}
 	}
-	runtime := app.NewNativeRuntime(app.NativeRuntimeConfig{OnTurnEnd: onTurnEnd, WorkflowAgents: workflowAgents, GoalAuditor: f.GoalAuditor, SessionID: req.SessionID, Conversation: conversation, Model: f.ModelClient(), Tools: finalTools, PrepareTools: prepareTools, ReadOnlyShell: readOnlyShell, Repo: f.Repo, Instructions: instructions, Cwd: req.Cwd, ChatWorkspace: req.ChatWorkspace, Schedules: f.Schedules, Jobs: f.Jobs, Hooks: profile.Hooks, ToolPolicy: profile.ToolPolicy, Commands: profile.Commands, Preset: profile.Preset, ContextWindow: window, LoadTurnStepLimit: f.LoadTurnStepLimit, LoadImages: f.LoadImages, LoadWorkspaceFile: loadWorkspaceFile, LoadProjectPins: loadProjectPins, OfficeDir: officeDir, PermissionMode: conversation.PermissionMode, PermissionRule: checkPermission, OnInterrupt: func() { f.interruptChildren(id) }, StopTask: func(ctx context.Context, child string) error {
+	runtime := app.NewNativeRuntime(app.NativeRuntimeConfig{OnTurnEnd: onTurnEnd, WorkflowAgents: workflowAgents, AgentPages: f.AgentPages, GoalAuditor: f.GoalAuditor, SessionID: req.SessionID, Conversation: conversation, Model: f.ModelClient(), Tools: finalTools, PrepareTools: prepareTools, ReadOnlyShell: readOnlyShell, Repo: f.Repo, Instructions: instructions, Cwd: req.Cwd, ChatWorkspace: req.ChatWorkspace, Schedules: f.Schedules, Jobs: f.Jobs, Hooks: profile.Hooks, ToolPolicy: profile.ToolPolicy, Commands: profile.Commands, Preset: profile.Preset, ContextWindow: window, LoadTurnStepLimit: f.LoadTurnStepLimit, LoadImages: f.LoadImages, LoadWorkspaceFile: loadWorkspaceFile, LoadProjectPins: loadProjectPins, OfficeDir: officeDir, PermissionMode: conversation.PermissionMode, PermissionRule: checkPermission, OnInterrupt: func() { f.interruptChildren(id) }, StopTask: func(ctx context.Context, child string) error {
 		args, _ := json.Marshal(map[string]string{"id": child})
 		_, err := finalTools.Execute(ctx, domain.ModelToolCall{Name: "stop_agent", Arguments: args})
 		return err

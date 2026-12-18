@@ -22,6 +22,7 @@ type Dynamic struct {
 	base     app.NativeTools
 	cwd      string
 	load     func(context.Context) ([]Config, error)
+	oauth    *OAuthManager
 	bindings map[string]binding
 	remote   map[string]*Tools
 	catalog  []domain.ModelTool
@@ -29,6 +30,11 @@ type Dynamic struct {
 
 func NewDynamic(base app.NativeTools, cwd string, load func(context.Context) ([]Config, error)) *Dynamic {
 	return &Dynamic{base: base, cwd: cwd, load: load}
+}
+
+func (t *Dynamic) WithOAuth(oauth *OAuthManager) *Dynamic {
+	t.oauth = oauth
+	return t
 }
 
 // Prepare returns the names of tools whose bindings changed. In particular,
@@ -48,7 +54,7 @@ func (t *Dynamic) Prepare(ctx context.Context) ([]string, error) {
 	for _, cfg := range configs {
 		current := t.bindings[cfg.Name]
 		if current.tools == nil || !reflect.DeepEqual(current.config, cfg) {
-			tools, err := Connect(ctx, t.base, []Config{cfg}, t.cwd)
+			tools, err := ConnectWithOAuth(ctx, t.base, []Config{cfg}, t.cwd, t.oauth)
 			if err != nil {
 				failures = append(failures, err)
 				continue

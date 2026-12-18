@@ -105,12 +105,12 @@ func readOpenCodeRuleDocument(raw []byte, file *app.NativePermissionFile) error 
 		}
 		literal := !strings.ContainsAny(rule.Resource, "*?")
 		for _, tool := range tools {
-			if tool == "bash" && rule.Effect == domain.NativePermissionAllow && !literal {
-				file.Warnings = append(file.Warnings, fmt.Sprintf("Rule %d: Native requires an exact Bash command for Allow.", i+1))
+			if tool == "bash" && rule.Effect == domain.NativePermissionAllow && !literal && !domain.ValidBashAllowPattern(rule.Resource) {
+				file.Warnings = append(file.Warnings, fmt.Sprintf("Rule %d: Bash Allow pattern must begin with a concrete command without shell operators.", i+1))
 				continue
 			}
 			file.Rules = append(file.Rules, domain.NativePermissionRule{
-				Tool: tool, Resource: rule.Resource, Effect: rule.Effect, Literal: tool == "bash" && rule.Effect == domain.NativePermissionAllow,
+				Tool: tool, Resource: rule.Resource, Effect: rule.Effect, Literal: literal && tool == "bash" && rule.Effect == domain.NativePermissionAllow,
 			})
 		}
 	}

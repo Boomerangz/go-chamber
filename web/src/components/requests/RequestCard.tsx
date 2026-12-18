@@ -1,6 +1,8 @@
 import { useLayoutStore } from '../../stores/layout'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import type { AgentKind, Question, RequestAnswerInput, SessionRequest } from '../../lib/api'
+import { respondAgentPage, saveNativePermissionRule, type AgentKind, type Question, type RequestAnswerInput, type SessionRequest } from '../../lib/api'
+import { AgentPageFrame } from '../chat/AgentPageFrame'
+import { describeError } from '../../stores/notices'
 import { editDiff } from '../../lib/diff'
 import { leavesSandbox } from './gist'
 import { usePending } from '../../lib/pending'
@@ -56,6 +58,7 @@ export default function RequestCard(props: RequestCardProps) {
   const inner = { ...props, acting, error, answer }
   if (props.request.kind === 'question') return <QuestionCard {...inner} />
   if (props.request.kind === 'elicitation') return <ElicitationCard {...inner} />
+  if (props.request.kind === 'page') return <PageCard {...inner} />
   return <PermissionCard {...inner} />
 }
 
@@ -188,21 +191,39 @@ function repeatsCommand(prompt: string, input: unknown): boolean {
   return /^(\S+ )?wants to (run|execute)\s*:?\s*$/i.test(said.slice(0, said.length - cmd.length))
 }
 
+function suggestBashPattern(command: string): string {
+  const trimmed = command.trim()
+  if (!trimmed || /[;|&`><()\n\r]|\$\(/.test(trimmed)) return trimmed
+  const parts = trimmed.split(/\s+/)
+  if (parts.length <= 1) return trimmed
+  if (parts.length >= 2 && !parts[1].startsWith('-') && !parts[1].includes('/')) {
+    return parts.length === 2 ? `${parts[0]} ${parts[1]}` : `${parts[0]} ${parts[1]} *`
+  }
+  return `${parts[0]} *`
+}
+
 function PermissionCard({ request, agent, position, acting, error, answer }: CardProps) {
   // A half-filled answer survives the card leaving the screen.
   const [denying, setDenying] = useAnswerDraft(answerKey(request), 'denying', false)
   const [reason, setReason] = useAnswerDraft(answerKey(request), 'reason', '')
+  const [patterning, setPatterning] = useState(false)
+  const [patternValue, setPatternValue] = useState('')
+  const [patternScope, setPatternScope] = useState<'personal' | 'project'>('personal')
+  const [patternBusy, setPatternBusy] = useState(false)
+  const [patternError, setPatternError] = useState<string | null>(null)
   const denyButton = useRef<HTMLButtonElement>(null)
   const card = useRef<HTMLDivElement>(null)
   const armed = useFocusOnArrival(card)
   const toolName = request.payload?.toolName
   // ExitPlanMode asks to leave plan mode; its plan reads better as text.
-  const input = request.payload?.input as { plan?: unknown } | undefined
+  const input = request.payload?.input as { plan?: unknown; command?: unknown } | undefined
+  const bashCommand = agent === 'native' && toolName === 'bash' && typeof input?.command === 'string' ? input.command : null
   const plan = toolName === 'ExitPlanMode' && typeof input?.plan === 'string' ? input.plan : null
   const perSession = request.payload?.suggestions != null || agent === 'codex' || agent === 'native'
   const grants = describeSuggestions(request.payload?.suggestions)
   const keys = useLayoutStore((s) => s.characterShortcuts)
   const allowing = acting === 'allow' || acting === 'session'
+  const safetyNetReason = request.payload?.safetyNetReason?.trim() || null
 
   // The same keys as the tray: A allow, S allow for the session, D deny
   // (here it opens the reason, as the button does).
@@ -219,8 +240,38 @@ function PermissionCard({ request, agent, position, acting, error, answer }: Car
   // What Allow would grant must be on the card: the agent's reason, and
   // for a grant of permissions each one asked for.
   const said = request.payload?.reason?.trim()
-  const why = said && said !== request.prompt?.trim() ? said : null
+  const why = said && said !== request.prompt?.trim() && said !== safetyNetReason ? said : null
   const asked = grantLines(request.payload?.permissions)
+
+  const openPatternForm = () => {
+    if (!bashCommand) return
+    setPatternValue(suggestBashPattern(bashCommand))
+    setPatternError(null)
+    setPatterning((v) => !v)
+  }
+
+  const savePatternAndAllow = async () => {
+    const trimmed = patternValue.trim()
+    if (!trimmed) return
+    setPatternBusy(true)
+    setPatternError(null)
+    try {
+      await saveNativePermissionRule(request.sessionId, {
+        id: 0,
+        scope: patternScope,
+        tool: 'bash',
+        resource: trimmed,
+        literal: !/[*?]/.test(trimmed),
+        effect: 'allow',
+      })
+      setPatterning(false)
+      await answer('allow', { behavior: 'allow' })
+    } catch (err) {
+      setPatternError(describeError(err))
+    } finally {
+      setPatternBusy(false)
+    }
+  }
 
   return (
     <div ref={card} className="request permission" tabIndex={-1} onKeyDown={onKey}>
@@ -229,6 +280,7 @@ function PermissionCard({ request, agent, position, acting, error, answer }: Car
         <span>{request.title || toolName || 'Permission required'}</span>
         <Position position={position} />
       </header>
+      {safetyNetReason && <p className="request-safety-badge" role="note">{safetyNetReason}</p>}
       {request.prompt && !repeatsCommand(request.prompt, request.payload?.input) && (
         <p className="request-prompt">{request.prompt}</p>
       )}
@@ -268,6 +320,17 @@ function PermissionCard({ request, agent, position, acting, error, answer }: Car
             {keys && !allowing && <kbd aria-hidden="true">s</kbd>}
           </button>
         )}
+        {bashCommand && (
+          <button
+            type="button"
+            className="btn"
+            aria-expanded={patterning}
+            disabled={acting !== null || patternBusy}
+            onClick={openPatternForm}
+          >
+            Allow pattern…
+          </button>
+        )}
         <button
           ref={denyButton}
           className="btn btn-danger deny"
@@ -284,6 +347,42 @@ function PermissionCard({ request, agent, position, acting, error, answer }: Car
           {grants.join(' · ')}
         </p>
       )}
+      {patterning && bashCommand && (
+        <form
+          className="pattern-form"
+          aria-label="Allow bash pattern"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void savePatternAndAllow()
+          }}
+        >
+          <input
+            className="field"
+            aria-label="Bash allow pattern"
+            value={patternValue}
+            disabled={patternBusy}
+            onChange={(e) => setPatternValue(e.target.value)}
+            required
+          />
+          <select
+            className="field"
+            aria-label="Rule scope"
+            value={patternScope}
+            disabled={patternBusy}
+            onChange={(e) => setPatternScope(e.target.value as 'personal' | 'project')}
+          >
+            <option value="personal">Personal</option>
+            <option value="project">Project</option>
+          </select>
+          <button type="submit" className="btn btn-primary" disabled={patternBusy || !patternValue.trim()}>
+            {patternBusy ? 'Saving…' : 'Save & Allow'}
+          </button>
+          <button type="button" className="btn" disabled={patternBusy} onClick={() => setPatterning(false)}>
+            Cancel
+          </button>
+        </form>
+      )}
+      {patternError && <ErrorLine error={patternError} />}
       {denying && (
         <form
           className="deny-form"
@@ -636,5 +735,78 @@ function ElicitationCard({ request, acting, error, answer }: CardProps) {
       </div>
       <ErrorLine error={error} />
     </form>
+  )
+}
+
+function PageCard({ request, position, acting, error, answer }: CardProps) {
+  const [pageBusy, setPageBusy] = useState(false)
+  const [pageError, setPageError] = useState<string | null>(null)
+  const pageId = request.payload?.pageId
+  const title = request.title || request.payload?.title || 'Interactive page'
+  const body = request.payload?.body ?? ''
+
+  const submitPage = async (payload: unknown) => {
+    if (pageBusy || acting !== null) return
+    setPageBusy(true)
+    setPageError(null)
+    try {
+      if (pageId) {
+        await respondAgentPage(request.sessionId, pageId, 'submit', payload)
+      } else {
+        await answer('submit', {
+          behavior: 'allow',
+          content: payload && typeof payload === 'object' && !Array.isArray(payload) ? (payload as Record<string, unknown>) : { value: payload },
+        })
+      }
+    } catch (err) {
+      setPageError(describeError(err))
+    } finally {
+      setPageBusy(false)
+    }
+  }
+
+  const dismissPage = async () => {
+    if (pageBusy || acting !== null) return
+    setPageBusy(true)
+    setPageError(null)
+    try {
+      if (pageId) {
+        await respondAgentPage(request.sessionId, pageId, 'dismiss')
+      } else {
+        await answer('decline', { behavior: 'deny' })
+      }
+    } catch (err) {
+      setPageError(describeError(err))
+    } finally {
+      setPageBusy(false)
+    }
+  }
+
+  return (
+    <div className="request agent-page" role="region" aria-label={title}>
+      <header className="request-title" role="heading" aria-level={3}>
+        <span className="request-kw">Interactive page</span>{' '}
+        <span>{title}</span>
+        <Position position={position} />
+      </header>
+      <AgentPageFrame
+        title={title}
+        body={body}
+        interactive
+        onSubmit={(payload) => void submitPage(payload)}
+        onDismiss={() => void dismissPage()}
+      />
+      <div className="request-actions">
+        <button
+          type="button"
+          className="btn btn-danger"
+          disabled={pageBusy || acting !== null}
+          onClick={() => void dismissPage()}
+        >
+          {pageBusy ? 'Working…' : 'Dismiss'}
+        </button>
+      </div>
+      <ErrorLine error={pageError ?? error} />
+    </div>
   )
 }

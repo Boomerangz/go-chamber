@@ -1,12 +1,26 @@
 package httpapi
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"html"
 	"net/http"
+	"net/url"
+	"strings"
 
 	"github.com/igorzygin/go-chamber/internal/app"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
+
+// MCPOAuthService manages OAuth 2.0 PKCE flows and token status for remote HTTP MCP servers.
+type MCPOAuthService interface {
+	StartAuth(ctx context.Context, serverName, serverURL, redirectURI, clientID, scope string) (string, error)
+	HandleCallback(ctx context.Context, serverName, state, code string) error
+	Disconnect(ctx context.Context, serverURL string) error
+	ConnectedKeys(ctx context.Context) (map[string]bool, error)
+}
 
 func (s *server) nativeMCPRoutes() {
 	if s.cfg.NativeMCP == nil {
@@ -15,6 +29,11 @@ func (s *server) nativeMCPRoutes() {
 	s.mux.HandleFunc("GET /api/native/mcp", s.listNativeMCP)
 	s.mux.HandleFunc("PUT /api/native/mcp/{scope}/{name}", s.changeNativeMCP)
 	s.mux.HandleFunc("DELETE /api/native/mcp/{scope}/{name}", s.changeNativeMCP)
+	if s.cfg.NativeMCPOAuth != nil {
+		s.mux.HandleFunc("POST /api/native/mcp/{name}/oauth/start", s.startNativeMCPOAuth)
+		s.mux.HandleFunc("GET /api/native/mcp/{name}/oauth/callback", s.callbackNativeMCPOAuth)
+		s.mux.HandleFunc("DELETE /api/native/mcp/{name}/oauth", s.disconnectNativeMCPOAuth)
+	}
 }
 
 func (s *server) listNativeMCP(w http.ResponseWriter, r *http.Request) {
@@ -23,7 +42,30 @@ func (s *server) listNativeMCP(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, list)
+	if s.cfg.NativeMCPOAuth == nil {
+		writeJSON(w, http.StatusOK, list)
+		return
+	}
+	keys, err := s.cfg.NativeMCPOAuth.ConnectedKeys(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	connected := map[string]bool{}
+	for _, srv := range list.Servers {
+		if srv.URL != "" && keys[strings.TrimRight(strings.TrimSpace(srv.URL), "/")] {
+			connected[srv.Scope+":"+srv.Name] = true
+		}
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Project        string               `json:"project"`
+		Servers        []app.NativeMCPEntry `json:"servers"`
+		OAuthConnected map[string]bool      `json:"oauthConnected"`
+	}{
+		Project:        list.Project,
+		Servers:        list.Servers,
+		OAuthConnected: connected,
+	})
 }
 
 func (s *server) changeNativeMCP(w http.ResponseWriter, r *http.Request) {
@@ -48,4 +90,98 @@ func (s *server) changeNativeMCP(w http.ResponseWriter, r *http.Request) {
 	default:
 		s.fail(w, err)
 	}
+}
+
+func (s *server) findRemoteMCPServer(ctx context.Context, session domain.SessionID, scope, name string) (app.NativeMCPEntry, bool, error) {
+	list, err := s.cfg.NativeMCP.List(ctx, session)
+	if err != nil {
+		return app.NativeMCPEntry{}, false, err
+	}
+	for _, srv := range list.Servers {
+		if srv.Name == name && (scope == "" || srv.Scope == scope) && srv.URL != "" {
+			return srv, true, nil
+		}
+	}
+	return app.NativeMCPEntry{}, false, nil
+}
+
+func requestOriginURL(r *http.Request) string {
+	scheme := "http"
+	if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
+		scheme = "https"
+	}
+	host := r.Header.Get("X-Forwarded-Host")
+	if host == "" {
+		host = r.Host
+	}
+	return scheme + "://" + host
+}
+
+func (s *server) startNativeMCPOAuth(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	name := r.PathValue("name")
+	sessionID := domain.SessionID(r.URL.Query().Get("session"))
+	var body struct {
+		Scope      string `json:"scope"`
+		ClientID   string `json:"clientId"`
+		OAuthScope string `json:"oauthScope"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	srv, ok, err := s.findRemoteMCPServer(ctx, sessionID, body.Scope, name)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if !ok {
+		writeJSON(w, http.StatusNotFound, errorBody{Error: "remote HTTP MCP server not found"})
+		return
+	}
+	redirectURI := requestOriginURL(r) + "/api/native/mcp/" + url.PathEscape(name) + "/oauth/callback"
+	authURL, err := s.cfg.NativeMCPOAuth.StartAuth(ctx, name, srv.URL, redirectURI, body.ClientID, body.OAuthScope)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"authorizeUrl": authURL})
+}
+
+func (s *server) callbackNativeMCPOAuth(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	q := r.URL.Query()
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	if oauthErr := q.Get("error"); oauthErr != "" {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = fmt.Fprintf(w, "<!doctype html><html><body><p>MCP OAuth failed: %s</p></body></html>", html.EscapeString(oauthErr))
+		return
+	}
+	if err := s.cfg.NativeMCPOAuth.HandleCallback(r.Context(), name, q.Get("state"), q.Get("code")); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = fmt.Fprintf(w, "<!doctype html><html><body><p>MCP OAuth callback error: %s</p></body></html>", html.EscapeString(err.Error()))
+		return
+	}
+	nameJSON, _ := json.Marshal(name)
+	_, _ = fmt.Fprintf(w, `<!doctype html><html><body><p>Connected MCP server %s. You may close this window.</p><script>try{if(window.opener){window.opener.postMessage({type:'mcp-oauth:done',name:%s},window.location.origin);}}catch(_){}</script></body></html>`,
+		html.EscapeString(name), string(nameJSON))
+}
+
+func (s *server) disconnectNativeMCPOAuth(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	name := r.PathValue("name")
+	sessionID := domain.SessionID(r.URL.Query().Get("session"))
+	scope := r.URL.Query().Get("scope")
+	srv, ok, err := s.findRemoteMCPServer(ctx, sessionID, scope, name)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if !ok {
+		writeJSON(w, http.StatusNotFound, errorBody{Error: "remote HTTP MCP server not found"})
+		return
+	}
+	if err := s.cfg.NativeMCPOAuth.Disconnect(ctx, srv.URL); err != nil {
+		s.fail(w, err)
+		return
+	}
+	s.listNativeMCP(w, r)
 }

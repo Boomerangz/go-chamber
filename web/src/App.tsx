@@ -8,6 +8,7 @@ import DiffPanel from './components/changes/DiffPanel'
 import { ContextPanel } from './components/chat/NativeContext'
 import FilesPanel from './components/files/FilesPanel'
 import TrajectoryPanel from './components/trajectory/TrajectoryPanel'
+import DevPreviewPanel from './components/preview/DevPreviewPanel'
 import Chat from './components/chat/Chat'
 import EmptyChat from './components/chat/EmptyChat'
 import RequestTray from './components/requests/RequestTray'
@@ -178,6 +179,8 @@ export default function App() {
                     <ContextPanel />
                   ) : dock === 'files' ? (
                     activeId ? <FilesPanel key={activeId} sessionId={activeId} cwd={activeSession?.cwd ?? ''} /> : <p className="tray-empty">Open a session to browse its files</p>
+                  ) : dock === 'preview' ? (
+                    activeId ? <DevPreviewPanel key={activeId} sessionId={activeId} /> : <p className="tray-empty">Open a session to preview a local dev server</p>
                   ) : dock === 'trajectory' ? (
                     activeId ? <TrajectoryPanel key={activeId} sessionId={activeId} sessionStatus={activeSession?.status} /> : <p className="tray-empty">Open a session to inspect its trajectory</p>
                   ) : (
@@ -190,6 +193,7 @@ export default function App() {
             <div className="changes-pane">{pane === 'changes' && <DiffPanel key={activeId} sessionId={activeId} />}</div>
             <div className="context-pane">{pane === 'context' && <ContextPanel mobile />}</div>
             <div className="files-pane">{pane === 'files' && activeId && <FilesPanel key={activeId} sessionId={activeId} cwd={activeSession?.cwd ?? ''} />}</div>
+            <div className="preview-pane">{pane === 'preview' && activeId && <DevPreviewPanel key={activeId} sessionId={activeId} />}</div>
             <div className="trajectory-pane">{pane === 'trajectory' && activeId && <TrajectoryPanel key={activeId} sessionId={activeId} sessionStatus={activeSession?.status} />}</div>
           </div>
       )}

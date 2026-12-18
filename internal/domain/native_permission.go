@@ -26,8 +26,16 @@ func (r NativePermissionRule) Matches(tool, resource string) bool {
 	if !permissionPattern(r.Tool, tool) {
 		return false
 	}
-	if tool == "bash" && r.Effect == NativePermissionAllow && (r.Tool != "bash" || !r.Literal) {
-		return false
+	if tool == "bash" && r.Effect == NativePermissionAllow {
+		if r.Tool != "bash" {
+			return false
+		}
+		if r.Literal {
+			return r.Resource == resource
+		}
+		if !ValidBashAllowPattern(r.Resource) || hasUnsafeShellMetachars(resource) {
+			return false
+		}
 	}
 	if r.Literal {
 		return r.Resource == resource

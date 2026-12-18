@@ -64,6 +64,31 @@ function ServerSettings({ id }: { id: string | null }) {
     return () => { alive = false }
   }, [id, retry])
 
+  useEffect(() => {
+    const onMessage = (ev: MessageEvent) => {
+      if (ev.origin !== window.location.origin) return
+      const data = ev.data as { type?: string } | null
+      if (data?.type === 'mcp-oauth:done') {
+        setRetry((r) => r + 1)
+      }
+    }
+    window.addEventListener('message', onMessage)
+    return () => window.removeEventListener('message', onMessage)
+  }, [])
+
+  const connectOAuth = async (server: api.NativeMCPServer) => {
+    setSaving(true)
+    setError('')
+    try {
+      const { authorizeUrl } = await api.startNativeMCPOAuth(id, server.name, { scope: server.scope })
+      window.open(authorizeUrl, '_blank', 'noopener=no,width=560,height=680')
+    } catch (err) {
+      setError(describeError(err))
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const mutate = async (op: Promise<api.NativeMCPSettings>, close = false) => {
     setSaving(true)
     setError('')
@@ -100,14 +125,31 @@ function ServerSettings({ id }: { id: string | null }) {
       {!state.servers.length && <p className="settings-label">No MCP servers configured</p>}
       {state.servers.map((server) => {
         const scope = server.scope
+        const oauthConnected = Boolean(state.oauthConnected?.[`${scope}:${server.name}`])
         return (
           <div className="mcp-server" key={`${scope}:${server.name}`} aria-label={`${server.name}, ${scope}`} role="group">
-            <div><strong>{server.name}</strong> <span className="settings-label">{scope} · {server.enabled ? 'enabled' : 'disabled'}</span></div>
+            <div>
+              <strong>{server.name}</strong>{' '}
+              <span className="settings-label">
+                {scope} · {server.enabled ? 'enabled' : 'disabled'}
+                {server.url ? (oauthConnected ? ' · OAuth connected' : '') : ''}
+              </span>
+            </div>
             <code className="mcp-address">{server.url ?? server.command}</code>
             {scope !== 'startup' && (
               <div className="mcp-actions">
                 <button type="button" className="btn btn-xs" disabled={saving} onClick={() => void mutate(api.saveNativeMCP(id, { ...server, enabled: !server.enabled }))}>{server.enabled ? 'Disable' : 'Enable'}</button>
                 <button type="button" className="btn btn-xs" disabled={saving} onClick={() => { setDraft(editDraft(server, scope)); setError('') }}>Edit</button>
+                {server.url && (
+                  <button type="button" className="btn btn-xs" disabled={saving} onClick={() => void connectOAuth(server)}>
+                    {oauthConnected ? 'Re-authorize OAuth' : 'Connect OAuth'}
+                  </button>
+                )}
+                {server.url && oauthConnected && (
+                  <button type="button" className="btn btn-xs" disabled={saving} onClick={() => void mutate(api.disconnectNativeMCPOAuth(id, server.name, scope))}>
+                    Disconnect OAuth
+                  </button>
+                )}
                 <button type="button" className="btn btn-xs" disabled={saving} onClick={() => void mutate(api.removeNativeMCP(id, server), true)}>Remove</button>
               </div>
             )}

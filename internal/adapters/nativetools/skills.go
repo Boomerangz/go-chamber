@@ -133,6 +133,8 @@ func readSkillFromDir(skillDir, fallbackName, scope, source string) (app.Skill, 
 		Scope:       scope,
 		Source:      source,
 		BodySize:    len(body),
+		Enabled:     true,
+		Editable:    source == "agents",
 	}, body, true
 }
 
@@ -209,6 +211,7 @@ func truncateRunes(s string, limit int) string {
 // SkillsProvider supplies the `skill` tool (skills group).
 type SkillsProvider struct {
 	ExtraRoots []string
+	Prefs      app.SkillPrefRepo
 }
 
 func (SkillsProvider) Name() string { return "skills" }
@@ -216,12 +219,13 @@ func (SkillsProvider) Name() string { return "skills" }
 func (p SkillsProvider) Build(_ context.Context, build app.ToolBuild) (app.ToolBinding, error) {
 	cwd := build.Request.Cwd
 	roots := append([]string(nil), p.ExtraRoots...)
-	return skillBinding{cwd: cwd, extraRoots: roots}, nil
+	return skillBinding{cwd: cwd, extraRoots: roots, prefs: p.Prefs}, nil
 }
 
 type skillBinding struct {
 	cwd        string
 	extraRoots []string
+	prefs      app.SkillPrefRepo
 }
 
 func (b skillBinding) Tools() []app.Tool {
@@ -258,9 +262,16 @@ func (b skillBinding) execute(ctx context.Context, call domain.ModelToolCall) (s
 	if err != nil {
 		return "", err
 	}
+	var disabled map[string]bool
+	if b.prefs != nil {
+		disabled, _ = b.prefs.DisabledSkills(ctx)
+	}
 	var matched *app.Skill
 	available := make([]string, 0, min(len(skills), 20))
 	for i := range skills {
+		if disabled[skills[i].Name] {
+			continue
+		}
 		if len(available) < 20 {
 			available = append(available, skills[i].Name)
 		}

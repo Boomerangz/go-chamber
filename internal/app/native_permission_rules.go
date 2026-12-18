@@ -25,10 +25,17 @@ type NativePermissionRuleRepo interface {
 	SaveNativePermissionFile(context.Context, string, *NativePermissionFile) error
 }
 
+type NativePermissionFileChange struct {
+	Source         string `json:"source"`
+	Version        string `json:"version"`
+	AppliedVersion string `json:"appliedVersion,omitempty"`
+}
+
 type NativePermissionRuleList struct {
-	Project     string                        `json:"project"`
-	Rules       []domain.NativePermissionRule `json:"rules"`
-	AppliedFile *NativePermissionFile         `json:"appliedFile,omitempty"`
+	Project            string                        `json:"project"`
+	Rules              []domain.NativePermissionRule `json:"rules"`
+	AppliedFile        *NativePermissionFile         `json:"appliedFile,omitempty"`
+	ProjectFileChanged *NativePermissionFileChange   `json:"projectFileChanged,omitempty"`
 }
 
 type NativePermissionCheck func(context.Context, domain.ModelToolCall) (domain.NativePermissionEffect, error)
@@ -55,6 +62,21 @@ func (s *NativePermissionRules) List(ctx context.Context, id domain.SessionID) (
 	list := NativePermissionRuleList{Project: project, Rules: rules}
 	if err == nil && project != "" {
 		list.AppliedFile, err = s.repo.AppliedNativePermissionFile(ctx, project)
+		if err == nil && s.readProjectFile != nil {
+			if current, readErr := s.readProjectFile(ctx, project); readErr == nil {
+				appliedVersion := ""
+				if list.AppliedFile != nil {
+					appliedVersion = list.AppliedFile.Version
+				}
+				if appliedVersion != current.Version {
+					list.ProjectFileChanged = &NativePermissionFileChange{
+						Source:         current.Source,
+						Version:        current.Version,
+						AppliedVersion: appliedVersion,
+					}
+				}
+			}
+		}
 	}
 	return list, err
 }
@@ -265,8 +287,8 @@ func validateNativePermissionRule(rule domain.NativePermissionRule) error {
 		return fmt.Errorf("%w: enter a resource up to 8192 bytes", ErrNativePermissionRule)
 	case rule.Effect != domain.NativePermissionAllow && rule.Effect != domain.NativePermissionAsk && rule.Effect != domain.NativePermissionDeny:
 		return fmt.Errorf("%w: choose Allow, Ask or Deny", ErrNativePermissionRule)
-	case rule.Tool == "bash" && rule.Effect == domain.NativePermissionAllow && !rule.Literal:
-		return fmt.Errorf("%w: allowing bash requires an exact command", ErrNativePermissionRule)
+	case rule.Tool == "bash" && rule.Effect == domain.NativePermissionAllow && !rule.Literal && !domain.ValidBashAllowPattern(rule.Resource):
+		return fmt.Errorf("%w: allowing bash with a pattern requires a concrete command prefix without shell operators", ErrNativePermissionRule)
 	}
 	return nil
 }

@@ -39,6 +39,16 @@
 @media (hover: hover) { .request-raw > summary:hover { color: var(--ink); } }
 .request-raw[open] > .request-input { margin-top: 4px; }
 
+/* Safety Net badge & Allow pattern inline form */
+.request-safety-badge {
+  margin: 0; padding: 4px 8px; justify-self: start;
+  border: 1px solid var(--warn, #b45309); border-radius: 4px;
+  background: var(--paper-2); color: var(--ink); font-family: var(--font-ui); font-size: var(--t-meta); font-weight: 500;
+}
+.pattern-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+.pattern-form .field { flex: 1 1 180px; }
+.pattern-form select.field { flex: 0 0 auto; }
+
 /* what "Allow for session" adds */
 .request-grants { margin: 0; font-family: var(--font-ui); font-size: var(--t-meta); color: var(--ink-3); overflow-wrap: anywhere; }
 

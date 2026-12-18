@@ -127,7 +127,7 @@ var workflowTool = domain.ModelTool{
 					"concurrency":{"type":"integer","minimum":1,"maximum":4},
 					"title":{"type":"string"},
 					"model":{"type":"string"},
-					"permission_mode":{"type":"string","enum":["read-only","auto","full-access"]},
+					"permission_mode":{"type":"string","enum":["read-only","auto","safety-net","full-access"]},
 					"tool":{"type":"string"},
 					"arguments":{"type":"object"}
 				},

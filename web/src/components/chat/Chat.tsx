@@ -26,6 +26,8 @@ import NativeReviewDialog from '../changes/NativeReviewDialog'
 import { GoalDraftField, GoalStrip, GoalTarget } from './NativeGoal'
 import { NativeJobsStrip } from './NativeJobsStrip'
 import { NativeTeamPanel } from './NativeTeamPanel'
+import { ProjectRulesBanner } from './ProjectRulesBanner'
+import { AgentPagesPanel } from './AgentPagesPanel'
 import { NativeTodo } from './NativeTodo'
 import { loadDefaultGoalBudget, loadGoalDraft, parseGoalBudget, saveGoalDraft } from './goalDraft'
 import LiveStrip from './LiveStrip'
@@ -699,7 +701,9 @@ export default function Chat() {
   const nativeStrips = !notFound && session?.agent === 'native' && (
     <>
       <NativeTodo todos={session.todos} />
+      <ProjectRulesBanner sessionId={session.id} enabled={session.agent === 'native' && !session.chatWorkspace} />
       <NativeTeamPanel sessionId={session.id} revision={chat?.teamRevision} />
+      {session.agent === 'native' && <AgentPagesPanel sessionId={session.id} revision={chat?.lastSeq} />}
       <NativeJobsStrip sessionId={session.id} jobs={session.jobs} />
     </>
   )

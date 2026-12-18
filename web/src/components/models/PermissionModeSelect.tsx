@@ -20,6 +20,7 @@ const autonomy: Partial<Record<Session['agent'], AutonomyPreset>>[] = [
   {
     claude: ['acceptEdits', 'Allow edits', 'Accept edits automatically and keep other approval checks'],
     codex: ['auto', 'Workspace', 'Allow workspace writes and ask for escalated access'],
+    native: ['safety-net', 'Safety Net', 'Auto-allow workspace edits and safe commands; prompt for risky operations'],
   },
   {
     claude: ['bypassPermissions', 'Full access', 'Skip Claude permission checks'],

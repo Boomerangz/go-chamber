@@ -38,6 +38,14 @@ describe('PermissionModeSelect', () => {
     expect(screen.getAllByRole('option').map((o) => o.getAttribute('value'))).toEqual(['', 'read-only', 'auto', 'full-access'])
   })
 
+  it('offers Safety Net among Native presets', async () => {
+    render(<PermissionModeSelect session={{ id: 's', agent: 'native', cwd: '/p', status: 'idle', permissionMode: 'auto' }} />)
+    const select = screen.getByLabelText('Permission mode')
+    expect(screen.getAllByRole('option').map((o) => o.getAttribute('value'))).toEqual(['', 'read-only', 'auto', 'safety-net', 'full-access'])
+    await userEvent.selectOptions(select, 'safety-net')
+    expect(api.setPermissionMode).toHaveBeenCalledWith('s', 'safety-net')
+  })
+
   it('shows the new mode at once while it saves and goes back if it fails', async () => {
     let finish: (ok: boolean) => void = () => {}
     vi.mocked(api.setPermissionMode).mockImplementation(

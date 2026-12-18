@@ -15,7 +15,7 @@ var ErrInvalidPermissionMode = errors.New("invalid permission mode")
 var permissionModes = map[AgentKind][]string{
 	AgentClaude: {"default", "acceptEdits", "plan", "bypassPermissions"},
 	AgentCodex:  {"read-only", "auto", "full-access"},
-	AgentNative: {"read-only", "auto", "full-access"},
+	AgentNative: {"read-only", "auto", "safety-net", "full-access"},
 }
 
 // AcceptsPermissionMode reports whether the agent takes mode; every agent
@@ -64,6 +64,9 @@ func DelegateChildPermissionMode(parentNative string, target AgentKind, requeste
 	case AgentNative:
 		return nativeMode, nil
 	case AgentCodex:
+		if effectiveNative == "safety-net" {
+			return "auto", nil
+		}
 		return effectiveNative, nil
 	case AgentClaude:
 		switch effectiveNative {
@@ -71,6 +74,8 @@ func DelegateChildPermissionMode(parentNative string, target AgentKind, requeste
 			return "plan", nil
 		case "auto":
 			return "default", nil
+		case "safety-net":
+			return "acceptEdits", nil
 		case "full-access":
 			return "bypassPermissions", nil
 		}
