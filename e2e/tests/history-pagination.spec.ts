@@ -43,3 +43,44 @@ test('opens the tail, loads older messages on demand and keeps the reading posit
   await scroll.evaluate((el) => { el.scrollTop = 0 })
   await expect(page.getByText('History message 000', { exact: true })).toHaveCount(1)
 })
+
+test('one upward scroll crosses several history pages occupied by the same collapsed tool group', async ({ page }, info) => {
+  const nativeId = `aaaaaaaa-0000-4000-8000-00000000000${info.project.name === 'desktop' ? 5 : 6}`
+  const folder = '.data/claude/projects/-tmp'
+  await mkdir(folder, { recursive: true })
+  const base = { sessionId: nativeId, cwd: '/tmp', isSidechain: false }
+  const toolCount = 640
+  const tools = Array.from({ length: toolCount }, (_, i) => {
+    const id = `read-${i}`
+    return [
+      { ...base, type: 'assistant', uuid: `call-${i}`, message: { id: `msg-${i}`, role: 'assistant', content: [{ type: 'tool_use', id, name: 'Read', input: { file_path: `/tmp/${i}` } }] } },
+      { ...base, type: 'user', uuid: `result-${i}`, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: 'fixture' }] } },
+    ]
+  }).flat()
+  const prompt = { ...base, type: 'user', uuid: 'prompt', message: { role: 'user', content: 'Read all the fixture files' } }
+  const reply = { ...base, type: 'assistant', uuid: 'reply', message: { id: 'last', role: 'assistant', content: [
+    { type: 'text', text: Array.from({ length: 60 }, (_, i) => `Summary paragraph ${i + 1}`).join('\n\n') },
+  ] } }
+  await writeFile(`${folder}/${nativeId}.jsonl`, [prompt, ...tools, reply].map((record) => JSON.stringify(record)).join('\n') + '\n')
+  const imported = await page.request.post('/api/history/import', { headers: { Authorization: `Bearer ${token}` }, data: { agent: 'claude', nativeId } })
+  expect(imported.ok(), await imported.text()).toBeTruthy()
+  const { id } = await imported.json() as { id: string }
+  const cursors: string[] = []
+  page.on('request', (request) => {
+    const url = new URL(request.url())
+    const before = url.searchParams.get('before')
+    if (url.pathname === `/api/sessions/${id}/events` && before) cursors.push(before)
+  })
+  await page.goto(`/s/${id}?token=${token}`)
+  const group = page.locator('.tool-group-label')
+  const first = page.getByRole('list', { name: 'Transcript' }).getByText('Read all the fixture files', { exact: true })
+  await expect(group).toHaveText(/^Read \d+ files$/)
+  await expect(first).toHaveCount(0)
+  expect(cursors).toEqual([])
+  await page.locator('.chat > .scroll').evaluate((box) => { box.scrollTop = 0 })
+  await expect(first).toBeInViewport()
+  await expect(group).toHaveText(`Read ${toolCount} files`)
+  await expect(page.locator('details.tool-group')).not.toHaveAttribute('open', '')
+  expect(cursors.length).toBeGreaterThan(1)
+  expect(new Set(cursors).size).toBe(cursors.length)
+})
