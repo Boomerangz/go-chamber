@@ -200,7 +200,7 @@ http.createServer(async (req, res) => {
   if(!results.length)call('spawn_agent',{task:'native auto fusion child',title:'Fusion evidence',background:true})
   else delta={content:'preliminary reviewer reply'}
  }
- if(typeof text==='string' && text.startsWith('Background agent "Fusion evidence" completed') && text.includes('native auto fusion child')) {
+ if(typeof text==='string' && text.startsWith('<subagent ') && text.includes('native auto fusion child')) {
   delta={content:'Reply from test/reviewer with the finished child'}
  }
  if(typeof text==='string' && text.startsWith('native list mcp ')) {
@@ -450,7 +450,8 @@ http.createServer(async (req, res) => {
   if(!results.length)call('spawn_agent',{task:'child task',title:'Background child',background:true})
   else delta={content:`launched: ${JSON.parse(results[0].content).status}`}
  }
- if(typeof text==='string'&&text.startsWith('Background agent "Background child" completed'))delta={content:text.includes('native: child task')?'parent woke with the child result':'parent woke without the result'}
+ if(typeof text==='string' && text.startsWith('<subagent ') && text.includes('native: child task')) delta={content:'parent woke with the child result'}
+ if(typeof text==='string' && text.startsWith('<subagent ') && text.includes('finished on test/reviewer')) delta={content:'worktree result received'}
  const toolNames=Array.isArray(body.tools)?body.tools.map(t=>t.function?.name).filter(Boolean):[]
  const instructionText=msgs.filter(m=>m.role==='system'||m.role==='developer').map(m=>m.content).join('\n')
  if(typeof text==='string' && text.startsWith('native preset expect ')) {

@@ -43,7 +43,9 @@ export function prune(nodes: ItemNode[], keep: (item: Item) => boolean): ItemNod
 export type Hooks = 'off' | 'some' | 'all'
 
 // showsItem says whether the transcript shows an item under the hooks setting.
-export function showsItem(item: Item, hooks: Hooks): boolean {
+export function showsItem(item: Item, hooks: Hooks, native = false): boolean {
+  if (native && item.kind === 'user_message' && item.status === 'completed' && !item.images?.length &&
+    /^Background (?:job "(?:[^"\\]|\\.)*" finished \((?:completed|failed|killed)\)|agent "(?:[^"\\]|\\.)*" (?:completed|failed))$/.test(item.text ?? '')) return false
   if (item.kind !== 'hook') return !isBlank(item)
   const failed = item.outcome === 'error' || item.status === 'failed'
   if (hooks === 'some') return failed || item.outcome === 'blocked'

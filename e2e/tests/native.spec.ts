@@ -259,7 +259,8 @@ test('Native session details let the owner delegate with explicit settings', asy
   expect(existsSync(path.join(cwd, 'child.txt'))).toBe(false)
 
   await page.goto(`/s/${parent.id}?token=${token}`)
-  await expect(page.getByText(/Background agent .* completed/).first()).toBeVisible()
+  await expect(page.getByText('worktree result received', { exact: true })).toBeVisible()
+  await expect(page.getByText(/Background agent .* completed/)).toHaveCount(0)
  } finally {
   rmSync(cwd, { recursive: true, force: true })
  }
@@ -333,8 +334,8 @@ test('Native plans, waits for delegated work and pursues a goal until audited', 
   await expect(page.getByText('parent got: native: child task', { exact: true })).toBeVisible()
   await send('native background')
   await expect(page.getByText('launched: running', { exact: true })).toBeVisible()
-  await expect(page.getByRole('list', { name: 'Transcript' }).getByText('Background agent "Background child" completed', { exact: true })).toBeVisible()
   await expect(page.getByText('parent woke with the child result', { exact: true })).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Transcript' }).getByText(/^Background agent /)).toHaveCount(0)
   await expect(page.locator('.chat-meta .status')).toHaveText('idle')
   await page.getByLabel('Message', { exact: true }).fill('/go')
   await expect(page.getByRole('option', { name: /goal/ })).toBeVisible()
@@ -353,6 +354,11 @@ test('Native plans, waits for delegated work and pursues a goal until audited', 
   await send('/goal clear')
   await expect(page.getByText('Goal cleared.', { exact: true })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Session goal' })).toHaveCount(0)
+  await page.goto(`/overview?token=${token}`)
+  await expect(page.locator('.attention-summary')).toBeVisible()
+  const activity = page.getByRole('region', { name: 'Session activity' })
+  await expect(activity).toBeVisible()
+  await expect(activity.getByText(/^Subagent of /)).toHaveCount(0)
  } finally {
   rmSync(cwd, { recursive: true, force: true })
  }

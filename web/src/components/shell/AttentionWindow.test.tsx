@@ -394,7 +394,7 @@ it('shows unseen failed results and collapses old results without marking them s
   expect(document.querySelector('time[datetime="2026-01-09T12:00:00Z"]')).not.toBeNull()
 })
 
-it('keeps archived active work visible and includes unseen child results in parent context', () => {
+it('keeps archived active work visible but omits child results from Overview', () => {
   const now = Date.now()
   useSessionStore.setState({ sessions: [
     ended({ id: 'parent', title: 'Parent task', status: 'running', archivedAt: new Date(now).toISOString() }),
@@ -402,20 +402,17 @@ it('keeps archived active work visible and includes unseen child results in pare
   ] })
   render(<AttentionPanel standalone />)
   expect(screen.getByRole('button', { name: 'Parent task' })).toBeVisible()
-  const child = screen.getByRole('button', { name: 'Child result' }).closest('article')!
-  expect(within(child).getByText(/Parent task/)).toBeVisible()
-  fireEvent.click(within(child).getByRole('button', { name: 'Mark seen' }))
-  expect(api.markSeen).toHaveBeenCalledWith('child')
-  expect(screen.getByRole('button', { name: 'Parent task' })).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Child result' })).toBeNull()
+  expect(api.markSeen).not.toHaveBeenCalled()
 })
 
-it('retains archived root and child results through completion until each is seen', async () => {
+it('retains archived root and child results in the floating panel until each is seen', async () => {
   const now = new Date().toISOString()
   const parent = ended({ id: 'parent', title: 'Archived parent', status: 'running', archivedAt: now })
   const child = ended({ id: 'child', parentId: 'parent', title: 'Archived child', archivedAt: now, endedAt: now })
   const inherited = ended({ id: 'inherited', parentId: 'parent', title: 'Child of archived parent', endedAt: now })
   useSessionStore.setState({ sessions: [parent, child, inherited] })
-  render(<AttentionPanel standalone />)
+  render(<AttentionPanel />)
   await act(async () => {})
   expect(screen.getByRole('button', { name: 'Archived parent' })).toBeVisible()
   expect(screen.getByRole('button', { name: 'Archived child' })).toBeVisible()
@@ -439,7 +436,7 @@ it('also collapses old results in the floating panel', () => {
   expect(api.markSeen).not.toHaveBeenCalled()
 })
 
-it('loads an unseen child result after reload', async () => {
+it('loads an unseen child result in the floating panel after reload', async () => {
   const now = Date.now()
   vi.mocked(api.fetchEvents).mockImplementation(async (id) => id === 'child' ? [
     { sessionId: id, seq: 1, type: 'turn.started' },
@@ -449,6 +446,6 @@ it('loads an unseen child result after reload', async () => {
     ended({ id: 'parent', title: 'Parent task', seen: { at: new Date(now).toISOString() } }),
     ended({ id: 'child', parentId: 'parent', title: 'Child task', endedAt: new Date(now - 1000).toISOString() }),
   ] })
-  render(<AttentionPanel standalone />)
+  render(<AttentionPanel />)
   expect(await screen.findByText('Child finished work')).toBeVisible()
 })

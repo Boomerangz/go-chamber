@@ -535,14 +535,14 @@ func TestBackgroundChildWakesItsIdleParentWithTheResult(t *testing.T) {
 	if !slices.Equal(background, []int{1, 0}) {
 		t.Fatalf("background transitions %v", background)
 	}
-	if !strings.Contains(shown, "Review") {
-		t.Fatalf("wake-up not shown in the parent transcript: %q", shown)
+	if shown != "" {
+		t.Fatalf("unexpected user message: %q", shown)
 	}
 	model.mu.Lock()
 	defer model.mu.Unlock()
 	messages := model.requests[len(model.requests)-1].Messages
 	woke := messages[len(messages)-1]
-	if woke.Role != "user" || !strings.Contains(woke.Text, id) || !strings.Contains(woke.Text, "hello") || !strings.Contains(woke.Text, "not a message from the user") {
+	if woke.Role != "user" || woke.Text != `<subagent id="`+id+`" status="completed">`+"\nhello\n</subagent>" {
 		t.Fatalf("parent did not receive the child's result: %+v", woke)
 	}
 }
@@ -573,13 +573,13 @@ func TestBackgroundChildReportsIntoARunningParentTurn(t *testing.T) {
 	_ = parent.Interrupt(ctx)
 	shown := false
 	for ev := range parent.Events() {
-		shown = shown || ev.Type == domain.EventItemUpdated && ev.Item.Kind == domain.ItemUserMessage && strings.Contains(ev.Item.Text, "Review") && ev.Item.TurnID == "turn"
+		shown = shown || ev.Type == domain.EventItemUpdated && ev.Item.Kind == domain.ItemUserMessage && ev.Item.TurnID == "turn"
 		if ev.Type == domain.EventTurnEnded {
 			break
 		}
 	}
-	if !shown {
-		t.Fatal("report into a running turn not shown in the transcript")
+	if shown {
+		t.Fatal("child report appeared as a user message")
 	}
 	got, _ := f.Repo.LoadConversation(ctx, parent.NativeID())
 	last := got.Messages[len(got.Messages)-1]

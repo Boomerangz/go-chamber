@@ -468,7 +468,7 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 			},
 			TrackBackground: runtime.TrackBackgroundTask,
 			Deliver: func(text string, done func()) {
-				go f.deliverJobNotice(runtime, text, done)
+				go f.deliverBackgroundResult(runtime, text, done, 25*time.Millisecond)
 			},
 		})
 	}
@@ -519,7 +519,7 @@ func (f *Factory) runtimeProfile(ctx context.Context, req app.StartRequest) (ext
 	return extensions.BuildRuntimeProfile(req.Preset, tools, hooks, commands, nil)
 }
 
-func (f *Factory) deliverJobNotice(runtime *nativecore.NativeRuntime, text string, done func()) {
+func (f *Factory) deliverBackgroundResult(runtime *nativecore.NativeRuntime, text string, done func(), retryDelay time.Duration) {
 	defer func() {
 		if done != nil {
 			done()
@@ -536,7 +536,7 @@ func (f *Factory) deliverJobNotice(runtime *nativecore.NativeRuntime, text strin
 		if closed {
 			return
 		}
-		if runtime.SteerJobResult(ctx, text) == nil {
+		if runtime.SteerBackgroundResult(ctx, text) == nil {
 			return
 		}
 		turn := domain.TurnID(rand.Text())
@@ -548,7 +548,7 @@ func (f *Factory) deliverJobNotice(runtime *nativecore.NativeRuntime, text strin
 		if !errors.Is(err, domain.ErrSessionBusy) {
 			return
 		}
-		time.Sleep(25 * time.Millisecond)
+		time.Sleep(retryDelay)
 	}
 }
 
