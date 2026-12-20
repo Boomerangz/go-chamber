@@ -262,7 +262,7 @@ func TestEndToEndHeadlessTUIFlow(t *testing.T) {
 	// Select existing session s1.
 	m.Update(keyMsg("down"))
 	_, attachCmd := m.Update(keyMsg("enter"))
-	m.Update(attachCmd())
+	_, autoFillCmd := m.Update(attachCmd())
 	if m.screen != screenChat || m.transcript == nil {
 		t.Fatalf("expected screenChat with transcript")
 	}
@@ -278,11 +278,14 @@ func TestEndToEndHeadlessTUIFlow(t *testing.T) {
 		t.Fatalf("expanded chat view missing diff/tool input: %s", chatExpanded)
 	}
 
-	// Scroll up triggers older history pagination.
-	m.viewport.SetYOffset(0)
-	_, histCmd := m.Update(keyMsg("pgup"))
-	if histCmd != nil {
-		m.Update(histCmd())
+	// Execute auto-fill history pagination (or manual pgup) and verify older events prepend.
+	if autoFillCmd != nil {
+		m.Update(autoFillCmd())
+	} else {
+		m.viewport.SetYOffset(0)
+		if _, histCmd := m.Update(keyMsg("pgup")); histCmd != nil {
+			m.Update(histCmd())
+		}
 	}
 	if m.transcript.OldestSeq != 1 || m.transcript.HasMoreHistory {
 		t.Fatalf("pagination did not prepend older events: oldest=%d more=%v", m.transcript.OldestSeq, m.transcript.HasMoreHistory)
@@ -766,4 +769,113 @@ func formatInt(n int) string {
 		n /= 10
 	}
 	return string(digits)
+}
+
+func TestRenderTranscriptHidesBlankAssistantAndGroupsToolRuns(t *testing.T) {
+	tr := remoteclient.NewTranscript(domain.SessionSnapshot{ID: "s1", Agent: domain.AgentNative})
+	evs := []domain.Event{
+		{Seq: 1, SessionID: "s1", Type: domain.EventItemUpdated, Item: &domain.Item{ID: "u1", SessionID: "s1", Kind: domain.ItemUserMessage, Text: "Build plan"}},
+	}
+	seq := domain.Seq(2)
+	for i := range 20 {
+		evs = append(evs,
+			domain.Event{Seq: seq, SessionID: "s1", Type: domain.EventItemUpdated, Item: &domain.Item{ID: domain.ItemID("empty-" + formatInt(i)), SessionID: "s1", Kind: domain.ItemAssistantMessage, Status: domain.ItemCompleted, Text: ""}},
+		)
+		seq++
+		status := domain.ItemCompleted
+		code := 0
+		if i == 19 {
+			status = domain.ItemFailed
+			code = 1
+		}
+		evs = append(evs,
+			domain.Event{Seq: seq, SessionID: "s1", Type: domain.EventItemUpdated, Item: &domain.Item{
+				ID: domain.ItemID("cmd-" + formatInt(i)), SessionID: "s1", TurnID: "t1",
+				Kind: domain.ItemCommand, Name: "bash", Status: status, ExitCode: &code,
+				Input: json.RawMessage(`{"command":"git status"}`), Text: "out",
+			}},
+		)
+		seq++
+	}
+	evs = append(evs,
+		domain.Event{Seq: seq, SessionID: "s1", Type: domain.EventItemUpdated, Item: &domain.Item{ID: "a-final", SessionID: "s1", Kind: domain.ItemAssistantMessage, Status: domain.ItemCompleted, Text: "All done."}},
+	)
+	tr.ApplyInitialPage(remoteclient.HistoryPage{Events: evs})
+
+	collapsed := RenderTranscript(tr, 80, defaultStyles())
+	if strings.Count(collapsed, "ASSISTANT") != 1 {
+		t.Fatalf("expected exactly 1 ASSISTANT header (blank ones hidden), got %d:\n%s", strings.Count(collapsed, "ASSISTANT"), collapsed)
+	}
+	if !strings.Contains(collapsed, "Ran 20 commands") || !strings.Contains(collapsed, "1 failed") {
+		t.Fatalf("expected grouped command summary, got:\n%s", collapsed)
+	}
+	if lineCount := len(strings.Split(collapsed, "\n")); lineCount > 15 {
+		t.Fatalf("collapsed transcript too tall (%d lines), expected <= 15:\n%s", lineCount, collapsed)
+	}
+
+	// Expanding (Ctrl+O) reveals individual commands.
+	tr.SetAllExpanded(true)
+	expanded := RenderTranscript(tr, 80, defaultStyles())
+	if !strings.Contains(expanded, "git status") || strings.Count(expanded, "bash") < 20 {
+		t.Fatalf("expanded transcript should show all 20 bash commands:\n%s", expanded)
+	}
+
+	// Grouping summary covers read/search/web/custom tools and hides silent hooks.
+	tr2 := remoteclient.NewTranscript(domain.SessionSnapshot{ID: "s2", Agent: domain.AgentClaude, Status: domain.StatusRunning})
+	tr2.ApplyInitialPage(remoteclient.HistoryPage{
+		Events: []domain.Event{
+			{Seq: 1, SessionID: "s2", Type: domain.EventItemUpdated, Item: &domain.Item{ID: "h1", Kind: domain.ItemHook, Name: "PreToolUse", Outcome: domain.HookSuccess}},
+			{Seq: 2, SessionID: "s2", Type: domain.EventItemUpdated, Item: &domain.Item{ID: "t1", Kind: domain.ItemToolCall, Name: "Read", Status: domain.ItemCompleted, Input: json.RawMessage(`{"file_path":"a.go"}`)}},
+			{Seq: 3, SessionID: "s2", Type: domain.EventItemUpdated, Item: &domain.Item{ID: "t2", Kind: domain.ItemToolCall, Name: "Grep", Status: domain.ItemCompleted}},
+			{Seq: 4, SessionID: "s2", Type: domain.EventItemUpdated, Item: &domain.Item{ID: "t3", Kind: domain.ItemToolCall, Name: "WebFetch", Status: domain.ItemCompleted}},
+			{Seq: 5, SessionID: "s2", Type: domain.EventItemUpdated, Item: &domain.Item{ID: "t4", Kind: domain.ItemToolCall, Name: "WebSearch", Status: domain.ItemCompleted}},
+			{Seq: 6, SessionID: "s2", Type: domain.EventItemUpdated, Item: &domain.Item{ID: "t5", Kind: domain.ItemToolCall, Name: "send_agent", Status: domain.ItemCompleted}},
+			{Seq: 7, SessionID: "s2", Type: domain.EventItemUpdated, Item: &domain.Item{ID: "t6", Kind: domain.ItemToolCall, Name: "send_agent", Status: domain.ItemCompleted}},
+		},
+	})
+	sumView := RenderTranscript(tr2, 80, defaultStyles())
+	if strings.Contains(sumView, "PreToolUse") || !strings.Contains(sumView, "Read 1 file") || !strings.Contains(sumView, "send_agent ×2") || !strings.Contains(sumView, "Agent is working") {
+		t.Fatalf("unexpected grouped summary view:\n%s", sumView)
+	}
+}
+
+func TestAttachErrorStaysOnSessionsAndAutoLoadsPastCollapsedGroup(t *testing.T) {
+	store := &memStore{
+		cfg: remoteclient.Config{
+			DefaultServer: "home",
+			Servers: map[string]remoteclient.ServerProfile{
+				"home": {Name: "home", URL: "https://home.example.com", Token: "tok", Transport: remoteclient.TransportHTTP},
+			},
+		},
+	}
+	fb := newFakeBackend()
+	m, err := NewModel(Options{Store: store, Dialer: fakeDialer{backend: fb}, Dir: "/home/u/proj"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 34})
+	m.Update(m.Init()())
+
+	// Failed attach stays on screenSessions instead of kicking back to screenFolders.
+	m.Update(sessionAttachedMsg{err: context.DeadlineExceeded})
+	if m.screen != screenSessions || !strings.Contains(m.errMsg, "deadline exceeded") {
+		t.Fatalf("expected to stay on screenSessions with error, got screen=%v err=%q", m.screen, m.errMsg)
+	}
+
+	// Attaching a page with only a collapsed tool burst + HasMore triggers automatic older-page load.
+	evs := make([]domain.Event, 0, 10)
+	for i := range 10 {
+		code := 0
+		evs = append(evs, domain.Event{
+			Seq: domain.Seq(100 + i), SessionID: "s1", Type: domain.EventItemUpdated,
+			Item: &domain.Item{ID: domain.ItemID("c" + formatInt(i)), SessionID: "s1", TurnID: "t1", Kind: domain.ItemCommand, Name: "bash", Status: domain.ItemCompleted, ExitCode: &code},
+		})
+	}
+	_, cmd := m.Update(sessionAttachedMsg{
+		session: domain.SessionSnapshot{ID: "s1", Agent: domain.AgentNative, Cwd: "/home/u/proj"},
+		page:    remoteclient.HistoryPage{Events: evs, HasMore: true},
+	})
+	if cmd == nil {
+		t.Fatal("expected automatic older-history load cmd when collapsed group does not fill viewport")
+	}
 }

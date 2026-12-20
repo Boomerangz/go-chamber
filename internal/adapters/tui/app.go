@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/aymanbagabas/go-osc52/v2"
@@ -190,15 +191,16 @@ type Model struct {
 	modalField  int // 0=agent, 1=model, 2=effort, 3=mode
 
 	// Chat workspace
-	transcript     *remoteclient.Transcript
-	viewport       viewport.Model
-	followTail     bool
-	unseenNew      bool
-	loadingHistory bool
-	composer       textarea.Model
-	reqPanel       requestPanel
-	remoteCmds     []app.Command
-	quotas         map[domain.AgentKind]domain.QuotaSnapshot
+	transcript       *remoteclient.Transcript
+	viewport         viewport.Model
+	followTail       bool
+	unseenNew        bool
+	loadingHistory   bool
+	autoHistoryLoads int
+	composer         textarea.Model
+	reqPanel         requestPanel
+	remoteCmds       []app.Command
+	quotas           map[domain.AgentKind]domain.QuotaSnapshot
 
 	// Autocomplete popup (@file or /cmd)
 	compActive bool
@@ -352,19 +354,34 @@ func (m *Model) waitStreamCmd() tea.Cmd {
 	}
 }
 
+const (
+	remoteCallTimeout   = 30 * time.Second
+	maxAutoHistoryLoads = 4
+)
+
 func (m *Model) loadFoldersCmd(dir string) tea.Cmd {
 	b := m.backend
 	hidden := m.showHidden
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), remoteCallTimeout)
 		defer cancel()
-		listing, err := b.ListFolders(ctx, dir, hidden)
-		if err != nil {
-			return foldersLoadedMsg{err: err}
+		var (
+			listing  app.FolderListing
+			listErr  error
+			sessions []domain.SessionSnapshot
+			pending  []domain.Request
+			quotas   []domain.QuotaSnapshot
+			wg       sync.WaitGroup
+		)
+		wg.Add(4)
+		go func() { defer wg.Done(); listing, listErr = b.ListFolders(ctx, dir, hidden) }()
+		go func() { defer wg.Done(); sessions, _ = b.ListSessions(ctx) }()
+		go func() { defer wg.Done(); pending, _ = b.PendingRequests(ctx) }()
+		go func() { defer wg.Done(); quotas, _ = b.ListQuotas(ctx) }()
+		wg.Wait()
+		if listErr != nil {
+			return foldersLoadedMsg{err: listErr}
 		}
-		sessions, _ := b.ListSessions(ctx)
-		pending, _ := b.PendingRequests(ctx)
-		quotas, _ := b.ListQuotas(ctx)
 		return foldersLoadedMsg{listing: listing, sessions: sessions, pending: pending, quotas: quotas}
 	}
 }
@@ -372,13 +389,21 @@ func (m *Model) loadFoldersCmd(dir string) tea.Cmd {
 func (m *Model) loadSessionsCmd() tea.Cmd {
 	b := m.backend
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), remoteCallTimeout)
 		defer cancel()
-		sessions, err := b.ListSessions(ctx)
-		if err != nil {
-			return sessionsLoadedMsg{err: err}
+		var (
+			sessions []domain.SessionSnapshot
+			sessErr  error
+			pending  []domain.Request
+			wg       sync.WaitGroup
+		)
+		wg.Add(2)
+		go func() { defer wg.Done(); sessions, sessErr = b.ListSessions(ctx) }()
+		go func() { defer wg.Done(); pending, _ = b.PendingRequests(ctx) }()
+		wg.Wait()
+		if sessErr != nil {
+			return sessionsLoadedMsg{err: sessErr}
 		}
-		pending, _ := b.PendingRequests(ctx)
 		return sessionsLoadedMsg{sessions: sessions, pending: pending}
 	}
 }
@@ -386,18 +411,29 @@ func (m *Model) loadSessionsCmd() tea.Cmd {
 func (m *Model) attachSessionCmd(id domain.SessionID) tea.Cmd {
 	b := m.backend
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), remoteCallTimeout)
 		defer cancel()
-		sess, err := b.GetSession(ctx, id)
-		if err != nil {
-			return sessionAttachedMsg{err: err}
+		var (
+			sess    domain.SessionSnapshot
+			sessErr error
+			page    remoteclient.HistoryPage
+			pageErr error
+			pending []domain.Request
+			cmds    []app.Command
+			wg      sync.WaitGroup
+		)
+		wg.Add(4)
+		go func() { defer wg.Done(); sess, sessErr = b.GetSession(ctx, id) }()
+		go func() { defer wg.Done(); page, pageErr = b.SessionEventsPage(ctx, id, 0, 100) }()
+		go func() { defer wg.Done(); pending, _ = b.PendingRequests(ctx) }()
+		go func() { defer wg.Done(); cmds, _ = b.ListCommands(ctx, id) }()
+		wg.Wait()
+		if sessErr != nil {
+			return sessionAttachedMsg{err: sessErr}
 		}
-		page, err := b.SessionEventsPage(ctx, id, 0, 100)
-		if err != nil {
-			return sessionAttachedMsg{err: err}
+		if pageErr != nil {
+			return sessionAttachedMsg{err: pageErr}
 		}
-		pending, _ := b.PendingRequests(ctx)
-		cmds, _ := b.ListCommands(ctx, id)
 		return sessionAttachedMsg{session: sess, page: page, pending: pending, commands: cmds}
 	}
 }
@@ -460,9 +496,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case sessionAttachedMsg:
 		if msg.err != nil {
+			m.notice = ""
 			m.errMsg = msg.err.Error()
-			m.screen = screenFolders
-			return m, m.loadFoldersCmd("")
+			if m.screen == screenConnecting {
+				m.screen = screenFolders
+				return m, m.loadFoldersCmd("")
+			}
+			return m, nil
 		}
 		m.errMsg = ""
 		m.notice = ""
@@ -486,9 +526,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.modal = modalNone
 		m.followTail = true
 		m.unseenNew = false
+		m.loadingHistory = false
+		m.autoHistoryLoads = 0
 		m.refreshViewport()
 		m.composer.Focus()
-		return m, nil
+		return m, m.autoFillHistoryCmd()
 
 	case historyPrependedMsg:
 		m.loadingHistory = false
@@ -498,7 +540,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.transcript != nil {
 			m.transcript.PrependPage(msg.page)
-			m.refreshViewportPreserveTop()
+			if m.followTail {
+				m.refreshViewport()
+			} else {
+				m.refreshViewportPreserveTop()
+			}
+			return m, m.autoFillHistoryCmd()
 		}
 		return m, nil
 
@@ -578,7 +625,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			since := m.transcript.LastSeq
 			b := m.backend
 			cmds = append(cmds, func() tea.Msg {
-				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+				ctx, cancel := context.WithTimeout(context.Background(), remoteCallTimeout)
 				defer cancel()
 				evs, err := b.SessionEventsSince(ctx, id, since)
 				pending, _ := b.PendingRequests(ctx)

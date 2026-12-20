@@ -273,6 +273,8 @@ func (m *Model) updateSessions(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		idx := m.sessionCursor - 1
 		if idx >= 0 && idx < len(m.filteredSess) {
+			m.notice = "Loading session…"
+			m.errMsg = ""
 			return m, m.attachSessionCmd(m.filteredSess[idx].ID)
 		}
 	}
@@ -373,12 +375,29 @@ func (m *Model) maybeLoadOlderHistory() tea.Cmd {
 	if m.viewport.YOffset > 2 {
 		return nil
 	}
+	return m.loadOlderHistoryCmd()
+}
+
+// autoFillHistoryCmd keeps loading older pages when a collapsed tool burst
+// leaves the viewport shorter than one screen, matching web/src/components/chat/useOlderHistory.ts.
+func (m *Model) autoFillHistoryCmd() tea.Cmd {
+	if m.loadingHistory || m.transcript == nil || !m.transcript.HasMoreHistory || m.backend == nil {
+		return nil
+	}
+	if m.autoHistoryLoads >= maxAutoHistoryLoads || m.viewport.TotalLineCount() >= m.viewport.Height {
+		return nil
+	}
+	m.autoHistoryLoads++
+	return m.loadOlderHistoryCmd()
+}
+
+func (m *Model) loadOlderHistoryCmd() tea.Cmd {
 	m.loadingHistory = true
 	id := m.transcript.Session.ID
 	before := m.transcript.OldestSeq
 	b := m.backend
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), remoteCallTimeout)
 		defer cancel()
 		page, err := b.SessionEventsPage(ctx, id, before, 100)
 		return historyPrependedMsg{page: page, err: err}
@@ -1035,6 +1054,8 @@ func (m *Model) viewSessions() string {
 	}
 	if m.errMsg != "" {
 		b.WriteString("\n" + m.styles.errText.Render("Error: "+m.errMsg) + "\n")
+	} else if m.notice != "" {
+		b.WriteString("\n" + m.styles.accent.Render(m.notice) + "\n")
 	}
 	b.WriteString("\n" + m.styles.statusLine.Render("Enter open · n new · / filter · PgUp/PgDn scroll · a archived · Esc folders · s server"))
 	return b.String()
