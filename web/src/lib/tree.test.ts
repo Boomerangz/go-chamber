@@ -6,6 +6,15 @@ const item = (id: string, parentItemId?: string): Item => ({
   id, sessionId: 's1', kind: 'tool_call', status: 'completed', parentItemId,
 })
 
+it('hides only complete legacy background notices in Native chats', () => {
+  const notice: Item = { ...item('n'), kind: 'user_message', text: 'Background job "echo hi" finished (failed)' }
+  expect(showsItem(notice, 'all', true)).toBe(false)
+  expect(showsItem({ ...notice, text: 'Background agent "Review" completed' }, 'some', true)).toBe(false)
+  expect(showsItem(notice, 'all')).toBe(true)
+  expect(showsItem({ ...notice, kind: 'assistant_message' }, 'all', true)).toBe(true)
+  expect(showsItem({ ...notice, text: `${notice.text}\nwhy?` }, 'all', true)).toBe(true)
+})
+
 describe('itemTree', () => {
   it('nests children under their parent preserving order', () => {
     const items = {

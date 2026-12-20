@@ -284,26 +284,19 @@ func (r *NativeRuntime) send(ctx context.Context, turn domain.TurnID, text strin
 	return nil
 }
 
-// steered is input queued for the running turn. Notice, when set, is what
-// the transcript shows for input the user did not type.
 type steered struct {
-	text, notice string
-	directHuman  bool
-	jobResult    bool
+	text             string
+	directHuman      bool
+	backgroundResult bool
 }
 
 func (r *NativeRuntime) Steer(ctx context.Context, text string) error {
-	return r.SteerWithNotice(ctx, app.ExpandMessageAttachments(ctx, r.cfg.OfficeDir, r.cfg.LoadWorkspaceFile, text, nil), "")
+	text = app.ExpandMessageAttachments(ctx, r.cfg.OfficeDir, r.cfg.LoadWorkspaceFile, text, nil)
+	return r.enqueueSteering(ctx, steered{text: text, directHuman: app.OriginOf(ctx) == ""})
 }
 
-// SteerWithNotice queues input the runtime's owner produced, such as a
-// background agent's result, and shows notice in its place.
-func (r *NativeRuntime) SteerWithNotice(ctx context.Context, text, notice string) error {
-	return r.enqueueSteering(ctx, steered{text: text, notice: notice, directHuman: notice == "" && app.OriginOf(ctx) == ""})
-}
-
-func (r *NativeRuntime) SteerJobResult(ctx context.Context, text string) error {
-	return r.enqueueSteering(ctx, steered{text: text, jobResult: true})
+func (r *NativeRuntime) SteerBackgroundResult(ctx context.Context, text string) error {
+	return r.enqueueSteering(ctx, steered{text: text, backgroundResult: true})
 }
 
 func (r *NativeRuntime) enqueueSteering(ctx context.Context, input steered) error {
@@ -315,7 +308,7 @@ func (r *NativeRuntime) enqueueSteering(ctx context.Context, input steered) erro
 	if !r.running || !r.acceptingSteer {
 		return errors.New("native turn is not running")
 	}
-	if last := len(r.steering) - 1; input.jobResult && last >= 0 && r.steering[last].jobResult {
+	if last := len(r.steering) - 1; input.backgroundResult && last >= 0 && r.steering[last].backgroundResult {
 		r.steering[last].text += "\n" + input.text
 	} else {
 		r.steering = append(r.steering, input)

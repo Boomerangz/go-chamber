@@ -171,7 +171,7 @@ export function AttentionPanel({ standalone = false }: { standalone?: boolean })
   const isResult = (s: Session) => s.status !== 'running' && isUnseen(s) && !entries[s.id]?.dismissed
   const working = top.filter((s) => s.status === 'running')
   const running = working.filter((s) => !requests.some((r) => belongsTo(r.sessionId, s.id))).length
-  const results = sessions.filter(isResult).sort((a, b) => (timestamp(b.endedAt) ?? 0) - (timestamp(a.endedAt) ?? 0))
+  const results = (standalone ? top : sessions).filter(isResult).sort((a, b) => (timestamp(b.endedAt) ?? 0) - (timestamp(a.endedAt) ?? 0))
   const recent = results.filter((s) => now - (timestamp(s.endedAt) ?? now) <= 7 * 24 * 60 * 60 * 1000)
   const older = results.filter((s) => !recent.includes(s))
   const visible = [...working, ...recent, ...older]

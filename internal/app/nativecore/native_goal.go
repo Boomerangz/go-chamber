@@ -254,22 +254,18 @@ func (r *NativeRuntime) notice(turn domain.TurnID, text string) {
 func (r *NativeRuntime) absorb(turn domain.TurnID, queued []steered) {
 	for _, input := range queued {
 		text := input.text
-		if input.jobResult {
+		if input.backgroundResult {
 			r.appendContextMessage(domain.ModelMessage{Role: "user", Text: text})
 			continue
 		}
-		if reply, prompt, ok := r.goalCommand(text); ok && input.notice == "" {
+		if reply, prompt, ok := r.goalCommand(text); ok {
 			r.notice(turn, reply)
 			r.ReportGoal()
 			text = prompt
 		}
-		if input.notice != "" {
-			r.Emit(domain.Event{Type: domain.EventItemUpdated, Item: &domain.Item{ID: domain.ItemID(rand.Text()), SessionID: r.cfg.SessionID, TurnID: turn, Kind: domain.ItemUserMessage, Status: domain.ItemCompleted, Text: input.notice}})
-		} else {
-			r.repeat.Reset()
-			if input.directHuman {
-				r.turnDirectHuman = true
-			}
+		r.repeat.Reset()
+		if input.directHuman {
+			r.turnDirectHuman = true
 		}
 		if text != "" {
 			r.appendContextMessage(domain.ModelMessage{Role: "user", Text: text})

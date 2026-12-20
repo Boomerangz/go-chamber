@@ -267,8 +267,8 @@ export default function Chat() {
   const touch = useMedia('(pointer: coarse)')
   const hooks = useLayoutStore((s) => s.hooks)
   const nodes = useMemo(
-    () => withoutAnsweredQuestions(prune(itemTree(chat.order, chat.items), (item) => showsItem(item, hooks))),
-    [chat.order, chat.items, hooks],
+    () => withoutAnsweredQuestions(prune(itemTree(chat.order, chat.items), (item) => showsItem(item, hooks, session?.agent === 'native'))),
+    [chat.order, chat.items, hooks, session?.agent],
   )
   const turns = useMemo(() => turnNumbers(nodes), [nodes])
   const outline = useMemo(() => turnOutline(nodes), [nodes])
@@ -313,12 +313,11 @@ export default function Chat() {
   // The owner's messages, oldest first: ArrowUp walks back through them.
   const sent = useMemo(() => {
     const texts: string[] = []
-    for (const id of chat.order) {
-      const item = chat.items[id]
-      if (item?.kind === 'user_message' && !item.parentItemId) texts.push(splitGitReferences(item.text ?? '').text)
+    for (const { item } of nodes) {
+      if (item.kind === 'user_message' && !item.parentItemId) texts.push(splitGitReferences(item.text ?? '').text)
     }
     return texts
-  }, [chat.order, chat.items])
+  }, [nodes])
 
   // A message shows as on its way from submit until the agent records that
   // very message (the session's outbox keeps it across a session switch).
@@ -465,13 +464,7 @@ export default function Chat() {
   const lastVisibleRow = rows.length ? rows[rows.length - 1] : undefined
   const actionAlreadyVisible = !!activeAction && !!lastVisibleRow && !lastVisibleRow.group && lastVisibleRow.item.id === activeAction.id
   const action = activeAction && !actionAlreadyVisible ? actionLabel(activeAction) : undefined
-  const lastUser = useMemo(() => {
-    for (let i = chat.order.length - 1; i >= 0; i--) {
-      const item = chat.items[chat.order[i]!]
-      if (item?.kind === 'user_message' && !item.parentItemId) return item
-    }
-    return undefined
-  }, [chat.order, chat.items])
+  const lastUser = useMemo(() => nodes.findLast(({ item }) => item.kind === 'user_message' && !item.parentItemId)?.item, [nodes])
   const lastReviewResponse = useMemo(() => {
     const latest = chat.order.findLast((id) => {
       const item = chat.items[id]

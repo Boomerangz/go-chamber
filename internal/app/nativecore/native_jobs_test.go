@@ -16,7 +16,7 @@ func TestQueuedJobResultsAreSilentAndBatched(t *testing.T) {
 	defer r.cancel()
 	r.running, r.acceptingSteer = true, true
 	for _, result := range []string{"first", "second"} {
-		if err := r.SteerJobResult(t.Context(), result); err != nil {
+		if err := r.SteerBackgroundResult(t.Context(), result); err != nil {
 			t.Fatal(err)
 		}
 	}
