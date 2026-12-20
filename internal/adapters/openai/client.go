@@ -61,6 +61,25 @@ type Client struct {
 
 var _ app.ModelClient = (*Client)(nil)
 
+const codexTurnHeader = "X-Codex-Turn-State"
+
+type codexTurnKey struct{ client *Client }
+
+type codexTurnState struct {
+	session domain.SessionID
+	source  string
+	value   string
+}
+
+// WithModelTurn keeps the first routing token for this turn only. The client
+// itself is shared by sessions, and the token must never enter saved history.
+func (c *Client) WithModelTurn(ctx context.Context) context.Context {
+	if c.Wire != Codex {
+		return ctx
+	}
+	return context.WithValue(ctx, codexTurnKey{c}, new(atomic.Pointer[codexTurnState]))
+}
+
 // HTTPError intentionally excludes response bodies: an upstream may echo secrets.
 type HTTPError struct{ Status int }
 
@@ -138,6 +157,7 @@ func (c *Client) stream(ctx context.Context, in domain.ModelRequest, emit func(d
 		retryMaxTotal  = 30 * time.Second
 	)
 	var totalSlept time.Duration
+	turn, _ := ctx.Value(codexTurnKey{c}).(*atomic.Pointer[codexTurnState])
 
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
 		var wrote atomic.Bool
@@ -158,6 +178,14 @@ func (c *Client) stream(ctx context.Context, in domain.ModelRequest, emit func(d
 			r.Header.Set("ChatGPT-Account-ID", auth.AccountID)
 			r.Header.Set("OpenAI-Beta", "responses=experimental")
 			r.Header.Set("originator", "go-chamber")
+			if in.SessionID != "" {
+				r.Header.Set("Session-Id", string(in.SessionID))
+				if turn != nil {
+					if state := turn.Load(); state != nil && state.session == in.SessionID && state.source == source {
+						r.Header.Set(codexTurnHeader, state.value)
+					}
+				}
+			}
 		}
 
 		resp, derr := client.Do(r)
@@ -203,6 +231,11 @@ func (c *Client) stream(ctx context.Context, in domain.ModelRequest, emit func(d
 		if !strings.HasPrefix(contentType, "text/event-stream") && (c.Wire != Codex || contentType != "") {
 			_ = resp.Body.Close()
 			return zero, errors.New("model endpoint did not return SSE")
+		}
+		if c.Wire == Codex && turn != nil && in.SessionID != "" {
+			if value := resp.Header.Get(codexTurnHeader); value != "" {
+				turn.CompareAndSwap(nil, &codexTurnState{session: in.SessionID, source: source, value: value})
+			}
 		}
 		if emit == nil {
 			emit = func(domain.ModelDelta) error { return nil }

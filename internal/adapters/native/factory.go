@@ -444,7 +444,7 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 			},
 		}
 	}
-	runtime := nativecore.NewNativeRuntime(nativecore.NativeRuntimeConfig{OnTurnEnd: onTurnEnd, WorkflowAgents: workflowAgents, AgentPages: f.AgentPages, GoalAuditor: f.GoalAuditor, SessionID: req.SessionID, Conversation: conversation, Model: f.ModelClient(), Tools: finalTools, PrepareTools: prepareTools, ReadOnlyShell: readOnlyShell, Repo: f.Repo, Instructions: instructions, Cwd: req.Cwd, ChatWorkspace: req.ChatWorkspace, Schedules: f.Schedules, Jobs: f.Jobs, Hooks: profile.Hooks, ToolPolicy: profile.ToolPolicy, Commands: profile.Commands, Preset: profile.Preset, ContextWindow: window, LoadTurnStepLimit: f.LoadTurnStepLimit, LoadImages: f.LoadImages, LoadWorkspaceFile: loadWorkspaceFile, LoadProjectPins: loadProjectPins, OfficeDir: officeDir, PermissionMode: conversation.PermissionMode, PermissionRule: checkPermission, OnInterrupt: func() { f.interruptChildren(id) }, StopTask: func(ctx context.Context, child string) error {
+	runtime := nativecore.NewNativeRuntime(nativecore.NativeRuntimeConfig{OnTurnEnd: onTurnEnd, WorkflowAgents: workflowAgents, AgentPages: f.AgentPages, GoalAuditor: f.GoalAuditor, SessionID: req.SessionID, Conversation: conversation, Model: f.ModelClient(), ModelTurnContext: f.modelTurnContext, Tools: finalTools, PrepareTools: prepareTools, ReadOnlyShell: readOnlyShell, Repo: f.Repo, Instructions: instructions, Cwd: req.Cwd, ChatWorkspace: req.ChatWorkspace, Schedules: f.Schedules, Jobs: f.Jobs, Hooks: profile.Hooks, ToolPolicy: profile.ToolPolicy, Commands: profile.Commands, Preset: profile.Preset, ContextWindow: window, LoadTurnStepLimit: f.LoadTurnStepLimit, LoadImages: f.LoadImages, LoadWorkspaceFile: loadWorkspaceFile, LoadProjectPins: loadProjectPins, OfficeDir: officeDir, PermissionMode: conversation.PermissionMode, PermissionRule: checkPermission, OnInterrupt: func() { f.interruptChildren(id) }, StopTask: func(ctx context.Context, child string) error {
 		args, _ := json.Marshal(map[string]string{"id": child})
 		_, err := finalTools.Execute(ctx, domain.ModelToolCall{Name: "stop_agent", Arguments: args})
 		return err
@@ -583,6 +583,17 @@ func (f *Factory) StartLogin(ctx context.Context, agent domain.AgentKind) (app.L
 }
 
 type profileClient struct{ providers map[string]Provider }
+
+// Let the selected provider scope transient request state to a single turn.
+func (f *Factory) modelTurnContext(ctx context.Context, profile string) context.Context {
+	name, _, _ := strings.Cut(profile, ":")
+	if client, ok := f.Providers[name].Client.(interface {
+		WithModelTurn(context.Context) context.Context
+	}); ok {
+		return client.WithModelTurn(ctx)
+	}
+	return ctx
+}
 
 // ModelClient uses the same Native profiles for standalone inference.
 func (f *Factory) ModelClient() app.ModelClient {

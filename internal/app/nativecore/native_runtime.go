@@ -43,6 +43,7 @@ type NativeRuntimeConfig struct {
 	SessionID         domain.SessionID
 	Conversation      domain.Conversation
 	Model             app.ModelClient
+	ModelTurnContext  func(context.Context, string) context.Context
 	Tools             app.NativeTools
 	PrepareTools      func(context.Context) ([]string, error)
 	ReadOnlyShell     app.NativeReadOnlyShell
@@ -414,7 +415,11 @@ func (r *NativeRuntime) dispatchTurnCommand(ctx context.Context, turn domain.Tur
 }
 
 func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text string, images []domain.ModelImage, options nativeTurnOptions) (result domain.TurnResult) {
-	if model := r.modelFor(ctx).Model; model != r.measuredModel {
+	model := r.modelFor(ctx).Model
+	if r.cfg.ModelTurnContext != nil {
+		ctx = r.cfg.ModelTurnContext(ctx, model)
+	}
+	if model != r.measuredModel {
 		r.measuredModel = model
 		r.measured, r.measuredAt, r.compactRetryAt = 0, 0, 0
 	}
