@@ -40,9 +40,9 @@ func TestNativeJobToolsAndJobsLifecycle(t *testing.T) {
 			published = append(published, list)
 			mu.Unlock()
 		},
-		Deliver: func(text, notice string, done func()) {
+		Deliver: func(text string, done func()) {
 			mu.Lock()
-			notices = append(notices, text+notice)
+			notices = append(notices, text)
 			mu.Unlock()
 			if done != nil {
 				done()
@@ -711,8 +711,8 @@ func TestNativeCoreJobsDeliverTeamActionsAndMCPCRUD(t *testing.T) {
 	bgReleased := make(chan struct{}, 4)
 	jobs.RegisterOwner("s-deliv", JobsOwnerHooks{
 		TrackBackground: func() func() { return func() { bgReleased <- struct{}{} } },
-		Deliver: func(text, notice string, done func()) {
-			delivered <- text + "|" + notice
+		Deliver: func(text string, done func()) {
+			delivered <- text
 			if done != nil {
 				done()
 			}

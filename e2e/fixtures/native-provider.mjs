@@ -265,6 +265,12 @@ http.createServer(async (req, res) => {
    delta = {content: `schedule result: ${results[1].content}`}
   }
  }
+ if(text==='native automatic job probe' && !results.length) {
+  call('bash', {command:'sleep 0.3; echo automatic-result; exit 1',background:true})
+ }
+ if(typeof text==='string' && text.startsWith('<job ') && text.includes('automatic-result') && text.includes('status="failed"')) {
+  delta = {content:'automatic failure received'}
+ }
  if(text==='native bg job probe') {
   if(!results.length) {
    call('bash', {command:'echo job-hello && sleep 0.1 && echo job-done',background:true})

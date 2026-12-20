@@ -46,7 +46,7 @@ type NativeJobStarter interface {
 type JobsOwnerHooks struct {
 	Publish         func([]domain.Job)
 	TrackBackground func() func()
-	Deliver         func(text, notice string, done func())
+	Deliver         func(text string, done func())
 }
 
 type JobSink struct {
@@ -102,16 +102,15 @@ func (s *JobSink) readDelta() (text string, dropped int, path string) {
 	return text, s.dropped, s.outputPath
 }
 
-func (s *JobSink) previewForNotice() (text string, total int, path string) {
+func (s *JobSink) takeForNotice() (text string, pending bool, path string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.cursor < len(s.buf) {
-		rem := s.buf[s.cursor:]
-		if len(rem) <= maxJobInlineNotice {
-			text = string(rem)
-		}
+	rem := s.buf[s.cursor:]
+	if len(rem) > maxJobInlineNotice {
+		return "", true, s.outputPath
 	}
-	return text, s.total, s.outputPath
+	s.cursor = len(s.buf)
+	return string(rem), false, ""
 }
 
 func (s *JobSink) stats() (total, dropped int) {
@@ -278,11 +277,13 @@ func (n *NativeJobs) settle(entry *jobEntry, outcome JobOutcome, releaseBg func(
 		return
 	}
 
-	preview, total, path := entry.sink.previewForNotice()
+	preview, pending, path := entry.sink.takeForNotice()
 	var body strings.Builder
-	fmt.Fprintf(&body, "Background job %q completed [status: %s]. This is an automatic notification, not a message from the user.\n\n<job id=%q status=%q", snap.Label, snap.Status, snap.ID, snap.Status)
+	fmt.Fprintf(&body, "<job id=%q status=%q", snap.ID, snap.Status)
 	if snap.ExitCode != nil {
 		fmt.Fprintf(&body, " exitCode=%d", *snap.ExitCode)
+	} else if snap.Detail != "" {
+		fmt.Fprintf(&body, " detail=%q", snap.Detail)
 	}
 	body.WriteString(">\n")
 	if preview != "" {
@@ -290,7 +291,7 @@ func (n *NativeJobs) settle(entry *jobEntry, outcome JobOutcome, releaseBg func(
 		if !strings.HasSuffix(preview, "\n") {
 			body.WriteByte('\n')
 		}
-	} else if total > 0 {
+	} else if pending {
 		if path != "" {
 			fmt.Fprintf(&body, "Read its output with job_output (full log: %s).\n", path)
 		} else {
@@ -298,8 +299,7 @@ func (n *NativeJobs) settle(entry *jobEntry, outcome JobOutcome, releaseBg func(
 		}
 	}
 	body.WriteString("</job>")
-	notice := fmt.Sprintf("Background job %q finished (%s)", snap.Label, snap.Status)
-	hooks.Deliver(body.String(), notice, releaseBg)
+	hooks.Deliver(body.String(), releaseBg)
 }
 
 func (e *jobEntry) snapshot() domain.Job {

@@ -254,6 +254,10 @@ func (r *NativeRuntime) notice(turn domain.TurnID, text string) {
 func (r *NativeRuntime) absorb(turn domain.TurnID, queued []steered) {
 	for _, input := range queued {
 		text := input.text
+		if input.jobResult {
+			r.appendContextMessage(domain.ModelMessage{Role: "user", Text: text})
+			continue
+		}
 		if reply, prompt, ok := r.goalCommand(text); ok && input.notice == "" {
 			r.notice(turn, reply)
 			r.ReportGoal()

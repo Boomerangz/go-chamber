@@ -15,6 +15,15 @@ import (
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
+func TestBashBackgroundGuidance(t *testing.T) {
+	for _, tool := range (&Tools{}).Definitions() {
+		if tool.Name == "bash" && strings.Contains(tool.Description, "long-running") && strings.Contains(tool.Description, "<job") {
+			return
+		}
+	}
+	t.Fatal("bash must describe when to use background jobs and how results arrive")
+}
+
 func TestReadPagesWithoutSkippingContent(t *testing.T) {
 	tools := &Tools{Cwd: t.TempDir()}
 	var lines []string
