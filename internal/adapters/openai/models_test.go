@@ -15,7 +15,7 @@ func TestOpenRouterCatalogReasoningOptions(t *testing.T) {
 		{"id":"example/all","reasoning":{"supported_efforts":null,"default_effort":"none"}},
 		{"id":"example/budget","reasoning":{"supports_max_tokens":true}},
 		{"id":"example/plain"}
-	]}`), OpenRouter)
+	]}`), OpenRouter, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +138,7 @@ func TestCatalogContextWindows(t *testing.T) {
 		wire Wire
 		body string
 	}{{Codex, `{"models":[{"slug":"m","visibility":"list","context_window":200000}]}`}, {OpenRouter, `{"data":[{"id":"m","context_length":200000}]}`}} {
-		models, err := decodeModels([]byte(tc.body), tc.wire)
+		models, err := decodeModels([]byte(tc.body), tc.wire, false)
 		if err != nil || models[0].ContextWindow != 200000 {
 			t.Fatalf("%v %v", models, err)
 		}
@@ -150,7 +150,7 @@ func TestRouterCatalogReportsStructuredOutputSupport(t *testing.T) {
 		{"id":"with/schema","supported_parameters":["response_format","structured_outputs"]},
 		{"id":"json/only","supported_parameters":["response_format"]},
 		{"id":"unknown/capability"}
-	]}`), OpenRouter)
+	]}`), OpenRouter, false)
 	if err != nil || len(models) != 3 || !models[0].StructuredOutput || models[1].StructuredOutput || models[2].StructuredOutput {
 		t.Fatalf("structured output capability: %+v, %v", models, err)
 	}

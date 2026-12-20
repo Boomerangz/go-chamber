@@ -23,7 +23,7 @@ export const settingsPages = {
     ['turn-limit', 'Maximum steps per turn', 'native runtime limit tool calls retry'],
     ['native-model-profiles', 'Native model profiles', 'native model profiles preferred step limit'],
     ['native-model-defaults', 'Native model defaults', 'native model defaults personal project'],
-    ['accounts', 'Accounts & quotas', 'connect sign in login providers cli subscription'],
+    ['accounts', 'Accounts & quotas', 'connect sign in login providers cli subscription native codex gateway proxy'],
     ['usage', 'Native usage', 'tokens costs history'],
   ) },
   terminal: { title: 'Terminal & keyboard', description: 'Fonts, transport and keyboard shortcuts', scope: 'This browser and server', icon: SquareTerminal, items: items(

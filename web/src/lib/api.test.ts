@@ -29,6 +29,9 @@ import {
   requestRaw,
   getNativeWebSettings,
   saveNativeWebSettings,
+  saveNativeCodexGateway,
+  importNativeCodexGateway,
+  clearNativeCodexGateway,
   listNativeSkills,
   TIMEOUT_MS,
   getUnmerged,
@@ -57,6 +60,21 @@ function stubFetch(impl: (url: string, init?: RequestInit) => Promise<Response>)
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+
+it('sends the Native Codex gateway token only for manual saves', async () => {
+  const baseUrl = 'https://gateway.example/v1'
+  const state = { codexGateway: { baseUrl } }
+  const fetch = stubFetch(async () => json(state))
+  const path = '/api/settings/native/credentials/codex/gateway'
+  expect(await saveNativeCodexGateway(baseUrl, 'new-token')).toEqual(state)
+  expect(await importNativeCodexGateway(baseUrl)).toEqual(state)
+  await clearNativeCodexGateway()
+  expect(fetch.mock.calls.map(([url, init]) => ({ url, method: init?.method, body: init?.body && JSON.parse(String(init.body)) }))).toEqual([
+    { url: path, method: 'PUT', body: { baseUrl, token: 'new-token' } },
+    { url: `${path}/import`, method: 'POST', body: { baseUrl } },
+    { url: path, method: 'DELETE', body: undefined },
+  ])
+})
 
 it('fetches the tail and older history with an exclusive cursor', async () => {
   const page = { events: [], before: 50, hasMore: true, lastSeq: 100 }

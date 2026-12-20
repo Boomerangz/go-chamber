@@ -2131,6 +2131,12 @@ export function applyNativeSessionProfile(sessionId: string, body: { profileId?:
   return request<Session>(`/api/sessions/${encodeURIComponent(sessionId)}/profile`, json(body))
 }
 
+export interface NativeCodexGatewayStatus {
+  baseUrl?: string
+  importBaseUrl?: string
+  unreadable?: boolean
+}
+
 export interface NativeCredentialState {
   openrouter: {
     configured: boolean
@@ -2142,6 +2148,7 @@ export interface NativeCredentialState {
     configured: boolean
     source: 'managed' | 'none'
   }
+  codexGateway?: NativeCodexGatewayStatus
 }
 
 export function getNativeCredentials(signal?: AbortSignal): Promise<NativeCredentialState> {
@@ -2171,6 +2178,20 @@ export function disconnectCodexCredential(): Promise<NativeCredentialState> {
   return request<NativeCredentialState>('/api/settings/native/credentials/codex', {
     method: 'DELETE',
   })
+}
+
+const nativeCodexGatewayPath = '/api/settings/native/credentials/codex/gateway'
+
+export function saveNativeCodexGateway(baseUrl: string, token: string): Promise<NativeCredentialState> {
+  return request<NativeCredentialState>(nativeCodexGatewayPath, { ...json({ baseUrl, token }), method: 'PUT' })
+}
+
+export function importNativeCodexGateway(baseUrl: string): Promise<NativeCredentialState> {
+  return request<NativeCredentialState>(`${nativeCodexGatewayPath}/import`, json({ baseUrl }))
+}
+
+export function clearNativeCodexGateway(): Promise<NativeCredentialState> {
+  return request<NativeCredentialState>(nativeCodexGatewayPath, { method: 'DELETE' })
 }
 
 export interface DevPreviewTarget {

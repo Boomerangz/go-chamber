@@ -14,3 +14,7 @@
 .account .account-hint code { font-family: var(--font-mono); font-size: var(--t-label); color: var(--ink-2); }
 .opencode-account { display: flex; flex-wrap: wrap; gap: 4px 8px; }
 .opencode-account .account-hint { flex-basis: 100%; }
+.native-codex-gateway { display: grid; gap: 6px; min-width: 0; }
+.native-codex-gateway label { display: grid; gap: 4px; }
+.native-codex-gateway input { width: 100%; }
+.native-codex-gateway-actions { display: flex; flex-wrap: wrap; gap: 6px; }
