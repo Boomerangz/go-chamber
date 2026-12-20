@@ -161,6 +161,7 @@ type Model struct {
 	folderListing app.FolderListing
 	recentFolders []remoteclient.RecentFolder
 	folderCursor  int
+	folderScroll  int
 	showHidden    bool
 	pathInputMode bool
 	pathInput     textinput.Model
@@ -171,6 +172,7 @@ type Model struct {
 	pendingAll      []domain.Request
 	filteredSess    []domain.SessionSnapshot
 	sessionCursor   int
+	sessionScroll   int
 	includeArchived bool
 	filterMode      bool
 	filterInput     textinput.Model
@@ -180,6 +182,7 @@ type Model struct {
 	newAgentIdx int
 	modelList   []app.ModelInfo
 	modelCursor int
+	modelScroll int
 	effortOpts  []string
 	effortIdx   int
 	modeOpts    []string
@@ -737,7 +740,30 @@ func (m *Model) rebuildFilteredSessions() {
 	m.filteredSess = remoteclient.FilterSessionsForFolder(m.allSessions, m.currentDir, m.includeArchived, m.filterInput.Value())
 	if m.sessionCursor > len(m.filteredSess) {
 		m.sessionCursor = 0
+		m.sessionScroll = 0
 	}
+}
+
+func adjustScroll(offset, cursor, visible, total int) int {
+	if visible < 1 {
+		visible = 1
+	}
+	if total <= visible {
+		return 0
+	}
+	if cursor < offset {
+		offset = cursor
+	}
+	if cursor >= offset+visible {
+		offset = cursor - visible + 1
+	}
+	if offset > total-visible {
+		offset = total - visible
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	return offset
 }
 
 func (m *Model) openNewSessionModal() tea.Cmd {

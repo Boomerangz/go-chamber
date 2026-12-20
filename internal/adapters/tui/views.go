@@ -146,10 +146,22 @@ func (m *Model) updateFolders(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.folderCursor > 0 {
 			m.folderCursor--
 		}
+		m.syncFolderScroll()
 	case "down", "j":
 		if m.folderCursor < m.folderItemCount()-1 {
 			m.folderCursor++
 		}
+		m.syncFolderScroll()
+	case "pgup", "ctrl+u":
+		step := max(5, m.folderVisibleRows()/2)
+		m.folderCursor = max(0, m.folderCursor-step)
+		m.syncFolderScroll()
+	case "pgdown", "ctrl+d":
+		step := max(5, m.folderVisibleRows()/2)
+		if total := m.folderItemCount(); total > 0 {
+			m.folderCursor = min(total-1, m.folderCursor+step)
+		}
+		m.syncFolderScroll()
 	case "h":
 		m.showHidden = !m.showHidden
 		return m, m.loadFoldersCmd(m.folderListing.Path)
@@ -196,6 +208,7 @@ func (m *Model) openFolder(dir string) (tea.Model, tea.Cmd) {
 	m.state.RecordFolder(m.profile.Name, dir)
 	_ = m.opts.Store.SaveState(m.state)
 	m.sessionCursor = 0
+	m.sessionScroll = 0
 	m.filterInput.SetValue("")
 	m.rebuildFilteredSessions()
 	m.screen = screenSessions
@@ -229,10 +242,20 @@ func (m *Model) updateSessions(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.sessionCursor > 0 {
 			m.sessionCursor--
 		}
+		m.syncSessionScroll()
 	case "down", "j":
 		if m.sessionCursor < len(m.filteredSess) {
 			m.sessionCursor++
 		}
+		m.syncSessionScroll()
+	case "pgup", "ctrl+u":
+		step := max(5, m.sessionVisibleRows()/2)
+		m.sessionCursor = max(0, m.sessionCursor-step)
+		m.syncSessionScroll()
+	case "pgdown", "ctrl+d":
+		step := max(5, m.sessionVisibleRows()/2)
+		m.sessionCursor = min(len(m.filteredSess), m.sessionCursor+step)
+		m.syncSessionScroll()
 	case "/":
 		m.filterMode = true
 		m.filterInput.Focus()
@@ -621,10 +644,12 @@ func (m *Model) updateModal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if m.modelCursor > 0 {
 				m.modelCursor--
 			}
+			m.modelScroll = adjustScroll(m.modelScroll, m.modelCursor, max(4, m.height-12), len(m.modelList)+1)
 		case "down", "j":
 			if m.modelCursor < len(m.modelList) {
 				m.modelCursor++
 			}
+			m.modelScroll = adjustScroll(m.modelScroll, m.modelCursor, max(4, m.height-12), len(m.modelList)+1)
 		case "left", "h":
 			m.effortIdx = (m.effortIdx + len(m.effortOpts) - 1) % len(m.effortOpts)
 		case "right", "l":
@@ -817,19 +842,69 @@ func (m *Model) viewConnecting() string {
 	return b.String()
 }
 
+func (m *Model) folderVisibleRows() int {
+	overhead := 10
+	if m.pathInputMode {
+		overhead += 2
+	}
+	if m.errMsg != "" {
+		overhead += 2
+	}
+	return max(3, m.height-overhead)
+}
+
+func (m *Model) sessionVisibleRows() int {
+	overhead := 11
+	if m.filterMode || m.filterInput.Value() != "" {
+		overhead += 2
+	}
+	if m.errMsg != "" {
+		overhead += 2
+	}
+	return max(3, m.height-overhead)
+}
+
+func (m *Model) syncSessionScroll() {
+	if m.sessionCursor == 0 {
+		m.sessionScroll = 0
+		return
+	}
+	m.sessionScroll = adjustScroll(m.sessionScroll, m.sessionCursor-1, m.sessionVisibleRows(), len(m.filteredSess))
+}
+
+func (m *Model) syncFolderScroll() {
+	var cursorRow int
+	totalRows := m.folderItemCount() + 1 // "Browse:" header
+	if len(m.recentFolders) > 0 {
+		totalRows += 2 // "Recent" header + blank separator
+		if m.folderCursor < len(m.recentFolders) {
+			cursorRow = 1 + m.folderCursor
+		} else {
+			cursorRow = 3 + m.folderCursor
+		}
+	} else {
+		cursorRow = 1 + m.folderCursor
+	}
+	m.folderScroll = adjustScroll(m.folderScroll, cursorRow, m.folderVisibleRows(), totalRows)
+}
+
 func (m *Model) viewFolders() string {
 	var b strings.Builder
 	b.WriteString(m.viewHeader("Select a remote directory") + "\n\n")
 	if m.pathInputMode {
 		b.WriteString("Go to path: " + m.pathInput.View() + "\n\n")
 	}
+
+	var rows []string
+	cursorRow := 0
 	idx := 0
 	if len(m.recentFolders) > 0 {
-		b.WriteString(m.styles.title.Render("Recent & Active Directories") + "\n")
+		rows = append(rows, m.styles.title.Render("Recent & Active Directories"))
 		for _, rf := range m.recentFolders {
 			cursor := "  "
 			if idx == m.folderCursor {
 				cursor = "▸ "
+				cursorRow = len(rows)
 			}
 			meta := fmt.Sprintf("%d sessions", rf.SessionCount)
 			if rf.RunningCount > 0 {
@@ -840,37 +915,34 @@ func (m *Model) viewFolders() string {
 			}
 			line := fmt.Sprintf("%s%-42s  %s", cursor, remoteclient.ShortenPath(rf.Path, m.remoteHome), meta)
 			if idx == m.folderCursor {
-				b.WriteString(m.styles.selected.Render(line) + "\n")
+				rows = append(rows, m.styles.selected.Render(line))
 			} else {
-				b.WriteString(line + "\n")
+				rows = append(rows, line)
 			}
 			idx++
 		}
-		b.WriteString("\n")
+		rows = append(rows, "")
 	}
-	b.WriteString(m.styles.title.Render("Browse: "+remoteclient.ShortenPath(m.folderListing.Path, m.remoteHome)) + "\n")
+	rows = append(rows, m.styles.title.Render("Browse: "+remoteclient.ShortenPath(m.folderListing.Path, m.remoteHome)))
 	if m.folderListing.Parent != "" {
 		cursor := "  "
 		if idx == m.folderCursor {
 			cursor = "▸ "
+			cursorRow = len(rows)
 		}
 		line := cursor + ".."
 		if idx == m.folderCursor {
-			b.WriteString(m.styles.selected.Render(line) + "\n")
+			rows = append(rows, m.styles.selected.Render(line))
 		} else {
-			b.WriteString(line + "\n")
+			rows = append(rows, line)
 		}
 		idx++
 	}
-	maxBrowse := max(6, m.height-12-len(m.recentFolders))
-	for i, f := range m.folderListing.Folders {
-		if i >= maxBrowse {
-			b.WriteString(m.styles.muted.Render(fmt.Sprintf("  … (%d more folders)", len(m.folderListing.Folders)-i)) + "\n")
-			break
-		}
+	for _, f := range m.folderListing.Folders {
 		cursor := "  "
 		if idx == m.folderCursor {
 			cursor = "▸ "
+			cursorRow = len(rows)
 		}
 		tag := ""
 		if f.Repo {
@@ -878,22 +950,36 @@ func (m *Model) viewFolders() string {
 		}
 		line := cursor + f.Name + "/" + tag
 		if idx == m.folderCursor {
-			b.WriteString(m.styles.selected.Render(line) + "\n")
+			rows = append(rows, m.styles.selected.Render(line))
 		} else {
-			b.WriteString(line + "\n")
+			rows = append(rows, line)
 		}
 		idx++
+	}
+
+	visible := m.folderVisibleRows()
+	start := adjustScroll(m.folderScroll, cursorRow, visible, len(rows))
+	end := min(len(rows), start+visible)
+	if start > 0 {
+		b.WriteString(m.styles.muted.Render(fmt.Sprintf("  ▲ %d lines above", start)) + "\n")
+	}
+	for _, row := range rows[start:end] {
+		b.WriteString(row + "\n")
+	}
+	if end < len(rows) {
+		b.WriteString(m.styles.muted.Render(fmt.Sprintf("  ▼ %d more lines (PgDn)", len(rows)-end)) + "\n")
 	}
 	if m.errMsg != "" {
 		b.WriteString("\n" + m.styles.errText.Render("Error: "+m.errMsg) + "\n")
 	}
-	b.WriteString("\n" + m.styles.statusLine.Render("Enter open/descend · Space/o open current dir · g type path · h hidden · s server · Ctrl+Q quit"))
+	b.WriteString("\n" + m.styles.statusLine.Render("Enter open/descend · Space/o open current dir · PgUp/PgDn scroll · g path · h hidden · s server"))
 	return b.String()
 }
 
 func (m *Model) viewSessions() string {
 	var b strings.Builder
-	b.WriteString(m.viewHeader("Choose a session or create a new one") + "\n\n")
+	sub := fmt.Sprintf("Choose a session (%d) or create a new one", len(m.filteredSess))
+	b.WriteString(m.viewHeader(sub) + "\n\n")
 	if m.filterMode || m.filterInput.Value() != "" {
 		b.WriteString("Filter: " + m.filterInput.View() + "\n\n")
 	}
@@ -907,38 +993,50 @@ func (m *Model) viewSessions() string {
 	} else {
 		b.WriteString(m.styles.accent.Render(newLine) + "\n\n")
 	}
-	now := time.Now()
-	for i, s := range m.filteredSess {
-		cursor := "  "
-		if m.sessionCursor == i+1 {
-			cursor = "▸ "
-		}
-		title := s.Title
-		if title == "" {
-			title = string(s.ID)
-		}
-		pin := ""
-		if s.Pinned {
-			pin = "★ "
-		}
-		age := FormatRelativeTime(s.ActiveAt, now)
-		if age == "" {
-			age = FormatRelativeTime(s.CreatedAt, now)
-		}
-		line := fmt.Sprintf("%s%s%-36s  [%-8s]  %-11s  %s", cursor, pin, truncateOneLine(title, 36), s.Agent, s.Status, age)
-		if m.sessionCursor == i+1 {
-			b.WriteString(m.styles.selected.Render(line) + "\n")
-		} else {
-			b.WriteString(line + "\n")
-		}
-	}
 	if len(m.filteredSess) == 0 {
 		b.WriteString(m.styles.muted.Render("  No existing sessions in this directory yet.") + "\n")
+	} else {
+		visible := m.sessionVisibleRows()
+		selIdx := max(0, m.sessionCursor-1)
+		start := adjustScroll(m.sessionScroll, selIdx, visible, len(m.filteredSess))
+		end := min(len(m.filteredSess), start+visible)
+		if start > 0 {
+			b.WriteString(m.styles.muted.Render(fmt.Sprintf("  ▲ %d newer sessions above (PgUp)", start)) + "\n")
+		}
+		now := time.Now()
+		for i := start; i < end; i++ {
+			s := m.filteredSess[i]
+			cursor := "  "
+			if m.sessionCursor == i+1 {
+				cursor = "▸ "
+			}
+			title := s.Title
+			if title == "" {
+				title = string(s.ID)
+			}
+			pin := ""
+			if s.Pinned {
+				pin = "★ "
+			}
+			age := FormatRelativeTime(s.ActiveAt, now)
+			if age == "" {
+				age = FormatRelativeTime(s.CreatedAt, now)
+			}
+			line := fmt.Sprintf("%s%s%-36s  [%-8s]  %-11s  %s", cursor, pin, truncateOneLine(title, 36), s.Agent, s.Status, age)
+			if m.sessionCursor == i+1 {
+				b.WriteString(m.styles.selected.Render(line) + "\n")
+			} else {
+				b.WriteString(line + "\n")
+			}
+		}
+		if end < len(m.filteredSess) {
+			b.WriteString(m.styles.muted.Render(fmt.Sprintf("  ▼ %d more sessions below (PgDn or / to filter)", len(m.filteredSess)-end)) + "\n")
+		}
 	}
 	if m.errMsg != "" {
 		b.WriteString("\n" + m.styles.errText.Render("Error: "+m.errMsg) + "\n")
 	}
-	b.WriteString("\n" + m.styles.statusLine.Render("Enter open · n new · / filter · a archived · Esc folders · s server · Ctrl+Q quit"))
+	b.WriteString("\n" + m.styles.statusLine.Render("Enter open · n new · / filter · PgUp/PgDn scroll · a archived · Esc folders · s server"))
 	return b.String()
 }
 
@@ -1057,7 +1155,14 @@ func (m *Model) viewModalOverlay() string {
 			}
 			return out
 		}()...)
-		for i, label := range opts {
+		visible := max(4, m.height-12)
+		start := adjustScroll(m.modelScroll, m.modelCursor, visible, len(opts))
+		end := min(len(opts), start+visible)
+		if start > 0 {
+			b.WriteString(m.styles.muted.Render(fmt.Sprintf("  ▲ %d above", start)) + "\n")
+		}
+		for i := start; i < end; i++ {
+			label := opts[i]
 			cur := "  "
 			if i == m.modelCursor {
 				cur = "▸ "
@@ -1067,6 +1172,9 @@ func (m *Model) viewModalOverlay() string {
 			} else {
 				b.WriteString(cur + label + "\n")
 			}
+		}
+		if end < len(opts) {
+			b.WriteString(m.styles.muted.Render(fmt.Sprintf("  ▼ %d more", len(opts)-end)) + "\n")
 		}
 		b.WriteString("\n" + m.styles.muted.Render("↑/↓ model · ←/→ effort · Enter apply · Esc cancel"))
 	case modalMode:

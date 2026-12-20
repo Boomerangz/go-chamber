@@ -668,3 +668,102 @@ func TestModalsServerPickerRequestsAndStartupFlags(t *testing.T) {
 		t.Fatalf("expected token_file saved: %+v %v", p, err)
 	}
 }
+
+func TestLargeSessionAndFolderListsFitTerminalHeight(t *testing.T) {
+	store := &memStore{
+		cfg: remoteclient.Config{
+			DefaultServer: "home",
+			Servers: map[string]remoteclient.ServerProfile{
+				"home": {Name: "home", URL: "https://home.example.com", Token: "tok", Transport: remoteclient.TransportHTTP},
+			},
+		},
+	}
+	fb := newFakeBackend()
+	now := time.Now()
+	fb.sessions = make([]domain.SessionSnapshot, 0, 450)
+	for i := range 450 {
+		fb.sessions = append(fb.sessions, domain.SessionSnapshot{
+			ID:       domain.SessionID("sess-" + string(rune('a'+i%26)) + "-" + time.Duration(i).String()),
+			Agent:    domain.AgentClaude,
+			Cwd:      "/home/u/ai-harness",
+			Title:    "Session #" + strings.Repeat("0", 0) + formatInt(i),
+			Status:   domain.StatusIdle,
+			ActiveAt: now.Add(-time.Duration(i) * time.Minute),
+		})
+	}
+
+	m, err := NewModel(Options{Store: store, Dialer: fakeDialer{backend: fb}, Dir: "/home/u/ai-harness"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const termHeight = 30
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: termHeight})
+	m.Update(m.Init()())
+	m.Update(m.loadSessionsCmd()())
+
+	view := m.View()
+	lines := strings.Split(view, "\n")
+	if len(lines) > termHeight {
+		t.Fatalf("session picker rendered %d lines, exceeds terminal height %d", len(lines), termHeight)
+	}
+	if !strings.Contains(view, "home") || !strings.Contains(view, "+ New session") || !strings.Contains(view, "▸ ") {
+		t.Fatalf("session picker top/cursor clipped off-screen:\n%s", view)
+	}
+
+	// Page down deep into the 450-session list and confirm cursor stays visible and height stays bounded.
+	for range 4 {
+		m.Update(keyMsg("pgdown"))
+	}
+	scrolled := m.View()
+	if got := len(strings.Split(scrolled, "\n")); got > termHeight {
+		t.Fatalf("scrolled session picker rendered %d lines, exceeds %d", got, termHeight)
+	}
+	if !strings.Contains(scrolled, "▸ ") || !strings.Contains(scrolled, "home") {
+		t.Fatalf("scrolled session picker lost cursor or header:\n%s", scrolled)
+	}
+	if m.sessionCursor <= 10 {
+		t.Fatalf("expected pgdown to advance sessionCursor significantly, got %d", m.sessionCursor)
+	}
+
+	// Folder picker with 100 folders must also fit within termHeight and keep cursor visible when scrolling.
+	m.screen = screenFolders
+	m.folderListing.Path = "/home/u"
+	m.folderListing.Parent = "/home"
+	m.folderListing.Folders = make([]app.Folder, 0, 100)
+	for i := range 100 {
+		m.folderListing.Folders = append(m.folderListing.Folders, app.Folder{
+			Name: "dir-" + formatInt(i),
+			Path: "/home/u/dir-" + formatInt(i),
+		})
+	}
+	m.recentFolders = make([]remoteclient.RecentFolder, 0, 25)
+	for i := range 25 {
+		m.recentFolders = append(m.recentFolders, remoteclient.RecentFolder{
+			Path:         "/home/u/recent-" + formatInt(i),
+			SessionCount: i + 1,
+		})
+	}
+	m.folderCursor = 0
+	for range 5 {
+		m.Update(keyMsg("pgdown"))
+	}
+	fView := m.View()
+	if got := len(strings.Split(fView, "\n")); got > termHeight {
+		t.Fatalf("folder picker rendered %d lines, exceeds %d", got, termHeight)
+	}
+	if !strings.Contains(fView, "▸ ") || !strings.Contains(fView, "home") {
+		t.Fatalf("folder picker lost cursor or header:\n%s", fView)
+	}
+}
+
+func formatInt(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	var digits []byte
+	for n > 0 {
+		digits = append([]byte{byte('0' + n%10)}, digits...)
+		n /= 10
+	}
+	return string(digits)
+}
