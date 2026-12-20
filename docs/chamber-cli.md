@@ -80,7 +80,8 @@ servers:
 
 ## Горячие клавиши и slash-команды
 
-- **Навигация пикеров**: `↑/↓`/`j/k` перемещение, `Enter` открыть/войти, `Space`/`o` открыть текущую папку, `g` ввести путь, `h` скрытые папки, `s` сменить сервер, `n` новая сессия, `/` фильтр.
-- **Чат**: `Enter` отправить (или **steer**, если ход идёт), `Alt+Enter`/`Ctrl+J` перенос строки, `Esc` остановить ход (`interrupt`), `Ctrl+O` раскрыть/свернуть все tool calls, reasoning и diffs, `PgUp`/`PgDn` прокрутка (наверху автоматически подгружается более ранняя история), `Ctrl+P` сменить сессию, `Ctrl+Q` выход.
+- **Палитра и навигация**: `Ctrl+P` / `Ctrl+K` — универсальная Command Palette с поиском по всем действиям; `↑/↓`/`j/k` и **колесо мыши** — прокрутка везде; `Alt+M` (`/mouse`) — переключить захват мыши vs нативное выделение текста.
+- **Пикеры папок и сессий**: `Enter` открыть/войти, `Space`/`o` открыть текущую папку, `/` live-фильтр (со стрелками и `Enter` прямо из поиска), `g` ввести путь, `h` скрытые папки, `s` сменить сервер, `n` новая сессия, `a` архивные, `Esc` вернуться в активный чат.
+- **Чат**: `Enter` отправить (или **steer**, если ход идёт), `↑`/`↓` история промптов, `Alt+Enter`/`Ctrl+J` перенос строки, `Esc` остановить ход (`interrupt`), `Ctrl+O` раскрыть/свернуть все tool calls/diffs, `Ctrl+T` фокус и точечное раскрытие отдельного tool-блока, `Ctrl+B` (`/sidebar`) сайдбар контекста (Goal, Todos, Usage, Files), `Ctrl+G` (`/diff`) инспектор диффов, `PgUp`/`PgDn`/колесо мыши — прокрутка с автодогрузкой истории, `Ctrl+Q` выход.
 - **Запросы агента (`permission` / `question` / `elicitation`)**: `[a]` Allow, `[s]` Allow for session, `[d]` Deny, `[r]` Deny с комментарием, `[v]` показать payload; для вопросов `↑/↓`, `Space` (multi-select), `Enter`.
-- **Slash-команды**: `/server`, `/folder`, `/session`, `/new`, `/fork`, `/model`, `/mode`, `/transport`, `/reconnect`, `/expand`, `/collapse`, `/copy`, `/help`, `/quit` + `@file` и серверные `/commands` с автодополнением.
+- **Slash-команды**: `/palette`, `/server`, `/folder`, `/session`, `/new`, `/fork`, `/diff`, `/sidebar`, `/model`, `/mode`, `/transport`, `/reconnect`, `/expand`, `/collapse`, `/copy`, `/mouse`, `/help`, `/quit` + `@file` и серверные `/commands` с автодополнением.

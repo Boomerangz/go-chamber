@@ -185,6 +185,12 @@ func keyMsg(s string) tea.KeyMsg {
 		return tea.KeyMsg{Type: tea.KeyCtrlO}
 	case "ctrl+p":
 		return tea.KeyMsg{Type: tea.KeyCtrlP}
+	case "ctrl+b":
+		return tea.KeyMsg{Type: tea.KeyCtrlB}
+	case "ctrl+g":
+		return tea.KeyMsg{Type: tea.KeyCtrlG}
+	case "ctrl+t":
+		return tea.KeyMsg{Type: tea.KeyCtrlT}
 	case "ctrl+q":
 		return tea.KeyMsg{Type: tea.KeyCtrlQ}
 	case "ctrl+j":
@@ -218,12 +224,16 @@ func TestEndToEndHeadlessTUIFlow(t *testing.T) {
 		t.Fatalf("unexpected connecting view: %s", m.View())
 	}
 
-	// Simulate connection + folder load.
+	// Simulate connection + folder load (extract connectCmd from tea.Batch init).
 	cmd := m.Init()
 	if cmd == nil {
 		t.Fatal("expected init connect cmd")
 	}
-	m.Update(cmd())
+	if bm, ok := cmd().(tea.BatchMsg); ok && len(bm) > 0 {
+		m.Update(bm[0]())
+	} else {
+		m.Update(cmd())
+	}
 	if m.screen != screenFolders {
 		t.Fatalf("post-connect screen = %v, want folders", m.screen)
 	}
@@ -262,7 +272,12 @@ func TestEndToEndHeadlessTUIFlow(t *testing.T) {
 	// Select existing session s1.
 	m.Update(keyMsg("down"))
 	_, attachCmd := m.Update(keyMsg("enter"))
-	_, autoFillCmd := m.Update(attachCmd())
+	var autoFillCmd tea.Cmd
+	if bm, ok := attachCmd().(tea.BatchMsg); ok && len(bm) > 0 {
+		_, autoFillCmd = m.Update(bm[0]())
+	} else {
+		_, autoFillCmd = m.Update(attachCmd())
+	}
 	if m.screen != screenChat || m.transcript == nil {
 		t.Fatalf("expected screenChat with transcript")
 	}
@@ -280,7 +295,15 @@ func TestEndToEndHeadlessTUIFlow(t *testing.T) {
 
 	// Execute auto-fill history pagination (or manual pgup) and verify older events prepend.
 	if autoFillCmd != nil {
-		m.Update(autoFillCmd())
+		if bm, ok := autoFillCmd().(tea.BatchMsg); ok {
+			for _, sub := range bm {
+				if sub != nil {
+					m.Update(sub())
+				}
+			}
+		} else {
+			m.Update(autoFillCmd())
+		}
 	} else {
 		m.viewport.SetYOffset(0)
 		if _, histCmd := m.Update(keyMsg("pgup")); histCmd != nil {
@@ -475,7 +498,7 @@ func TestRenderHelpersAndBadges(t *testing.T) {
 	if !strings.Contains(rendered, "PLAN") || !strings.Contains(rendered, "boom") || !strings.Contains(rendered, "exit code: 2") {
 		t.Fatalf("missing rendered item kinds: %s", rendered)
 	}
-	longDiff := "--- a\n+++ b\n@@ -1 +1 @@\n-old\n+new\n ctx\n" + strings.Repeat("+line\n", 85)
+	longDiff := "--- a\n+++ b\n@@ -1 +1 @@\n-old\n+new\n ctx\n" + strings.Repeat("+line\n", 130)
 	if !strings.Contains(RenderDiff(longDiff, 80, st), "more diff lines") {
 		t.Fatal("expected long diff truncation")
 	}
@@ -502,7 +525,9 @@ func TestModalsServerPickerRequestsAndStartupFlags(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.Update(m.Init()())
+	if bm, ok := m.Init()().(tea.BatchMsg); ok && len(bm) > 0 {
+		m.Update(bm[0]())
+	}
 	m.Update(m.attachSessionCmd("s1")())
 
 	// Startup with --new + --dir creates and attaches.
@@ -510,13 +535,17 @@ func TestModalsServerPickerRequestsAndStartupFlags(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mNew.Update(mNew.Init()())
+	if bm, ok := mNew.Init()().(tea.BatchMsg); ok && len(bm) > 0 {
+		mNew.Update(bm[0]())
+	}
 	// Startup with --dir opens Session Picker.
 	mDir, err := NewModel(Options{Store: store, Dialer: fakeDialer{backend: fb}, Dir: "/home/u/proj"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	mDir.Update(mDir.Init()())
+	if bm, ok := mDir.Init()().(tea.BatchMsg); ok && len(bm) > 0 {
+		mDir.Update(bm[0]())
+	}
 	if mDir.screen != screenSessions {
 		t.Fatalf("dir flag screen = %v, want sessions", mDir.screen)
 	}
@@ -648,8 +677,12 @@ func TestModalsServerPickerRequestsAndStartupFlags(t *testing.T) {
 	}
 	m.Update(keyMsg("pgdown"))
 	m.Update(keyMsg("ctrl+p"))
+	if m.modal != modalPalette {
+		t.Fatalf("ctrl+p modal = %v, want modalPalette", m.modal)
+	}
+	m.Update(keyMsg("enter")) // first palette action switches to sessions
 	if m.screen != screenSessions {
-		t.Fatalf("ctrl+p screen = %v, want sessions", m.screen)
+		t.Fatalf("palette session switch screen = %v, want sessions", m.screen)
 	}
 	m.Update(keyMsg("s"))
 	m.Update(keyMsg("enter")) // reconnect from server picker
@@ -701,7 +734,9 @@ func TestLargeSessionAndFolderListsFitTerminalHeight(t *testing.T) {
 	}
 	const termHeight = 30
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: termHeight})
-	m.Update(m.Init()())
+	if bm, ok := m.Init()().(tea.BatchMsg); ok && len(bm) > 0 {
+		m.Update(bm[0]())
+	}
 	m.Update(m.loadSessionsCmd()())
 
 	view := m.View()
@@ -854,7 +889,9 @@ func TestAttachErrorStaysOnSessionsAndAutoLoadsPastCollapsedGroup(t *testing.T) 
 		t.Fatal(err)
 	}
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 34})
-	m.Update(m.Init()())
+	if bm, ok := m.Init()().(tea.BatchMsg); ok && len(bm) > 0 {
+		m.Update(bm[0]())
+	}
 
 	// Failed attach stays on screenSessions instead of kicking back to screenFolders.
 	m.Update(sessionAttachedMsg{err: context.DeadlineExceeded})
@@ -877,5 +914,160 @@ func TestAttachErrorStaysOnSessionsAndAutoLoadsPastCollapsedGroup(t *testing.T) 
 	})
 	if cmd == nil {
 		t.Fatal("expected automatic older-history load cmd when collapsed group does not fill viewport")
+	}
+}
+
+func TestUXUpgradesMarkdownCyrillicMousePaletteSidebarDiff(t *testing.T) {
+	st := defaultStyles()
+
+	// 1. Cyrillic visual wrapping & padding (must NOT wrap at half width!).
+	cyr := "Верхнеуровневый план декомпозиции SuperApp и архитектуры"
+	wrapped := wrapVisual(cyr, 60)
+	if strings.Contains(wrapped, "\n") {
+		t.Fatalf("Cyrillic line (56 visual cols) wrapped prematurely at width 60:\n%s", wrapped)
+	}
+	padded := padRight("Верхнеуровневый план", 24)
+	if w := len([]rune(padded)); w != 24 {
+		t.Fatalf("padRight Cyrillic runes = %d, want 24 (%q)", w, padded)
+	}
+
+	// 2. Rich Markdown: headings, inline styles, lists, blockquote, rule, table, highlighted Go code.
+	md := "# Заголовок\n\n## Секция\n\n### Подсекция\n\nТекст с **жирным**, *курсивом*, `кодом` и [ссылкой](https://example.com).\n\n> Цитата\n\n---\n\n- Пункт 1\n1. Шаг один\n\n| Поле | Значение |\n|---|---|\n| Сервер | home |\n\n```go\npackage main\nfunc main() {}\n```"
+	rendered := RenderMarkdown(md, 70, st)
+	for _, want := range []string{"Заголовок", "Секция", "Подсекция", "• Пункт 1", "1. Шаг один", "┌", "Сервер", "package"} {
+		if !strings.Contains(rendered, want) {
+			t.Fatalf("RenderMarkdown missing %q:\n%s", want, rendered)
+		}
+	}
+
+	// 3. Full model test on wide terminal (sidebar ON, mouse scroll, palette, diff inspector, block focus, prompt history, folder filter).
+	store := &memStore{
+		cfg: remoteclient.Config{
+			DefaultServer: "home",
+			Servers: map[string]remoteclient.ServerProfile{
+				"home": {Name: "home", URL: "https://home.example.com", Token: "tok", Transport: remoteclient.TransportHTTP},
+			},
+		},
+	}
+	fb := newFakeBackend()
+	m, err := NewModel(Options{Store: store, Dialer: fakeDialer{backend: fb}, SessionID: "s1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Update(tea.WindowSizeMsg{Width: 132, Height: 36})
+	if bm, ok := m.Init()().(tea.BatchMsg); ok && len(bm) > 0 {
+		m.Update(bm[0]())
+	}
+	m.Update(m.attachSessionCmd("s1")())
+
+	// Populate Goal, Todos, Usage to verify Context Sidebar renders them.
+	m.transcript.Apply(domain.Event{Seq: 50, SessionID: "s1", Type: domain.EventGoal, Goal: &domain.Goal{Objective: "Ship TUI v2", Status: domain.GoalActive}})
+	m.transcript.Apply(domain.Event{Seq: 51, SessionID: "s1", Type: domain.EventTodo, Todos: []domain.TodoItem{{Content: "Markdown", Status: "completed"}, {Content: "Sidebar", Status: "in_progress"}}})
+	m.transcript.Apply(domain.Event{Seq: 52, SessionID: "s1", Type: domain.EventUsage, Usage: &domain.Usage{InputTokens: 12500, OutputTokens: 3200}})
+	wideView := m.View()
+	for _, want := range []string{"CONNECTION", "GOAL", "TODOS", "FILES", "Ship TUI v2"} {
+		if !strings.Contains(wideView, want) {
+			t.Fatalf("wide chat view missing sidebar section %q:\n%s", want, wideView)
+		}
+	}
+
+	// Toggle sidebar off & back on via Ctrl+B.
+	m.Update(keyMsg("ctrl+b"))
+	if m.showSidebar() {
+		t.Fatal("expected sidebar hidden after Ctrl+B")
+	}
+	m.Update(keyMsg("ctrl+b"))
+
+	// Prompt history (send -> up arrow recalls -> down arrow restores).
+	m.composer.SetValue("first prompt")
+	_, sendCmd := m.Update(keyMsg("enter"))
+	if sendCmd != nil {
+		m.Update(sendCmd())
+	}
+	m.Update(keyMsg("up"))
+	if m.composer.Value() != "first prompt" {
+		t.Fatalf("up arrow did not recall prompt history: %q", m.composer.Value())
+	}
+	m.Update(keyMsg("down"))
+	if m.composer.Value() != "" {
+		t.Fatalf("down arrow did not restore draft: %q", m.composer.Value())
+	}
+
+	// Single tool block focus (Ctrl+T -> step -> Enter toggle -> Esc exit).
+	m.Update(keyMsg("ctrl+t"))
+	if !m.blockFocusMode || m.focusedBlockID == "" {
+		t.Fatal("expected blockFocusMode active")
+	}
+	m.Update(keyMsg("up"))
+	m.Update(keyMsg("down"))
+	m.Update(keyMsg("enter"))
+	_ = m.View()
+	m.Update(keyMsg("esc"))
+	if m.blockFocusMode {
+		t.Fatal("expected blockFocusMode cleared on Esc")
+	}
+
+	// Diff Inspector (Ctrl+G -> render -> n/p/pgdn/pgup/mouse wheel -> Esc).
+	m.Update(keyMsg("ctrl+g"))
+	if m.modal != modalDiff || !strings.Contains(m.View(), "Session Diff Inspector") {
+		t.Fatalf("expected Diff Inspector modal")
+	}
+	m.Update(keyMsg("n"))
+	m.Update(keyMsg("p"))
+	m.Update(keyMsg("pgdown"))
+	m.Update(keyMsg("pgup"))
+	m.Update(tea.MouseMsg{Button: tea.MouseButtonWheelDown})
+	m.Update(tea.MouseMsg{Button: tea.MouseButtonWheelUp})
+	m.Update(keyMsg("esc"))
+
+	// Command Palette (Ctrl+P -> filter -> mouse wheel -> execute /mouse -> toast expire).
+	m.Update(keyMsg("ctrl+p"))
+	if m.modal != modalPalette || !strings.Contains(m.View(), "Command Palette") {
+		t.Fatalf("expected Command Palette modal")
+	}
+	m.paletteInput.SetValue("mouse")
+	m.Update(tea.MouseMsg{Button: tea.MouseButtonWheelDown})
+	m.Update(tea.MouseMsg{Button: tea.MouseButtonWheelUp})
+	m.Update(keyMsg("enter"))
+	if m.mouseEnabled {
+		t.Fatal("expected /mouse palette action to disable mouse capture")
+	}
+	m.Update(toastExpireMsg{id: m.toastID})
+	if m.notice != "" {
+		t.Fatal("expected toast to expire")
+	}
+
+	// Mouse wheel scrolling on chat, sessions, folders, servers, and model modal.
+	m.Update(tea.MouseMsg{Button: tea.MouseButtonWheelUp})
+	m.Update(tea.MouseMsg{Button: tea.MouseButtonWheelDown})
+	m.composer.SetValue("/model")
+	m.Update(keyMsg("enter"))
+	m.Update(tea.MouseMsg{Button: tea.MouseButtonWheelDown})
+	m.Update(tea.MouseMsg{Button: tea.MouseButtonWheelUp})
+	m.Update(keyMsg("esc"))
+
+	// Folder picker instant filter + mouse wheel + Esc returning back to chat!
+	m.composer.SetValue("/folder")
+	m.Update(keyMsg("enter"))
+	m.Update(m.loadFoldersCmd("")())
+	m.Update(tea.MouseMsg{Button: tea.MouseButtonWheelDown})
+	m.Update(tea.MouseMsg{Button: tea.MouseButtonWheelUp})
+	m.Update(keyMsg("/"))
+	m.folderFilter.SetValue("proj")
+	_ = m.View()
+	m.Update(keyMsg("esc"))
+	m.Update(keyMsg("esc"))
+	if m.screen != screenChat {
+		t.Fatalf("Esc in folder picker should return to active chat, got %v", m.screen)
+	}
+
+	// Quota bar thresholds and token formatting.
+	if compactTokens(500) != "500" || compactTokens(1_500_000) != "1.5M" {
+		t.Fatal("compactTokens mismatch")
+	}
+	for _, pct := range []int{0, 40, 70, 95, 120} {
+		if renderQuotaBar(pct, 10, st) == "" {
+			t.Fatalf("empty quota bar for %d", pct)
+		}
 	}
 }

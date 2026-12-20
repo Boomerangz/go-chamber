@@ -178,6 +178,10 @@ const (
 	CmdExpand    LocalCommandKind = "expand"
 	CmdCollapse  LocalCommandKind = "collapse"
 	CmdCopy      LocalCommandKind = "copy"
+	CmdDiff      LocalCommandKind = "diff"
+	CmdSidebar   LocalCommandKind = "sidebar"
+	CmdPalette   LocalCommandKind = "palette"
+	CmdMouse     LocalCommandKind = "mouse"
 	CmdHelp      LocalCommandKind = "help"
 	CmdQuit      LocalCommandKind = "quit"
 )
@@ -207,6 +211,10 @@ var LocalSlashCommands = []struct {
 	{"expand", "Expand all tool calls, reasoning, and diffs"},
 	{"collapse", "Collapse all tool calls, reasoning, and diffs"},
 	{"copy", "Copy last assistant response to clipboard/osc52"},
+	{"diff", "Inspect file diffs modified in this session"},
+	{"sidebar", "Toggle context sidebar (goal, todos, usage, files)"},
+	{"palette", "Open searchable command palette (Ctrl+P)"},
+	{"mouse", "Toggle mouse scroll capture vs native text selection"},
 	{"help", "Show keybindings and commands"},
 	{"quit", "Exit chamber"},
 }
@@ -246,6 +254,14 @@ func ParseSlashCommand(input string) SlashCommand {
 		return SlashCommand{Kind: CmdCollapse, Args: args}
 	case "copy":
 		return SlashCommand{Kind: CmdCopy, Args: args}
+	case "diff", "changes":
+		return SlashCommand{Kind: CmdDiff, Args: args}
+	case "sidebar", "context":
+		return SlashCommand{Kind: CmdSidebar, Args: args}
+	case "palette", "commands":
+		return SlashCommand{Kind: CmdPalette, Args: args}
+	case "mouse":
+		return SlashCommand{Kind: CmdMouse, Args: args}
 	case "help", "?":
 		return SlashCommand{Kind: CmdHelp, Args: args}
 	case "quit", "exit", "q":
