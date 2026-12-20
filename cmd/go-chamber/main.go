@@ -70,8 +70,10 @@ func execute(ctx context.Context, args []string, stdin io.Reader, stdout, stderr
 		return runACPCommand(ctx, args[1:], stdin, stdout, stderr)
 	case "rpc":
 		return runRPCCommand(ctx, args[1:], stdin, stdout, stderr)
+	case "signal":
+		return runSignalCommand(ctx, args[1:], stdout, stderr)
 	default:
-		_, _ = fmt.Fprintf(stderr, "go-chamber: unknown subcommand %q (expected serve, run, acp, or rpc)\n", args[0])
+		_, _ = fmt.Fprintf(stderr, "go-chamber: unknown subcommand %q (expected serve, run, acp, rpc, or signal)\n", args[0])
 		return 2
 	}
 }

@@ -121,3 +121,36 @@ func TestArchitectureBoundaries(t *testing.T) {
 		}
 	}
 }
+
+// TestChamberCLIDoesNotImportServerAdapters ensures the standalone cmd/chamber
+// binary stays lightweight and never pulls in SQLite, web assets, PTYs, or
+// server-side agent runtimes.
+func TestChamberCLIDoesNotImportServerAdapters(t *testing.T) {
+	cmd := exec.Command("go", "list", "-deps", modulePrefix+"cmd/chamber")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("go list -deps cmd/chamber: %v", err)
+	}
+	forbidden := []string{
+		modulePrefix + "web",
+		modulePrefix + "internal/adapters/sqlite",
+		modulePrefix + "internal/adapters/http",
+		modulePrefix + "internal/adapters/pty",
+		modulePrefix + "internal/adapters/claude",
+		modulePrefix + "internal/adapters/codex",
+		modulePrefix + "internal/adapters/opencode",
+		modulePrefix + "internal/adapters/native",
+		modulePrefix + "internal/adapters/mcp",
+		modulePrefix + "internal/adapters/oauth",
+		modulePrefix + "internal/adapters/webpush",
+		"modernc.org/sqlite",
+	}
+	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		imp := strings.TrimSpace(line)
+		for _, bad := range forbidden {
+			if imp == bad || strings.HasPrefix(imp, bad+"/") {
+				t.Errorf("cmd/chamber must not depend on server package %s (got %s)", bad, imp)
+			}
+		}
+	}
+}

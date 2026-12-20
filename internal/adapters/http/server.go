@@ -26,6 +26,7 @@ import (
 	"github.com/igorzygin/go-chamber/internal/app/scheduler"
 	"github.com/igorzygin/go-chamber/internal/app/sessionio"
 	"github.com/igorzygin/go-chamber/internal/app/terminal"
+	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
 // CookieName holds the access token after a ?token= login.
@@ -37,8 +38,9 @@ type Config struct {
 	Version string
 	Monitor app.ServerMonitor
 	// Lifecycle closes direct peer connections when the application shuts down.
-	Lifecycle   context.Context
-	RTCSettings terminal.RTCSettingsRepo
+	Lifecycle            context.Context
+	RTCSettings          terminal.RTCSettingsRepo
+	OnRTCSettingsChanged func(domain.RTCSettings)
 	// Token is the single-user access token; required.
 	Token string
 	// Static is the built web UI (index.html at the root).
@@ -152,18 +154,35 @@ func (s *server) rtcSnapshot() []RTCDiagnostic {
 // NewServer composes all 9 HTTP RouteGroups from a flat Config. Prefer
 // NewServerWithGroups with per-subdomain configs in composition roots and tests.
 func NewServer(cfg Config) http.Handler {
+	var remoteRTC *RemoteRTCGroup
+	if cfg.RTCSettings != nil {
+		remoteRTC = NewRemoteRTCGroup(RemoteRTCConfig{
+			Version:     cfg.Version,
+			Events:      cfg.Events,
+			Presence:    cfg.Presence,
+			RTCSettings: cfg.RTCSettings,
+			Lifecycle:   cfg.Lifecycle,
+		})
+	}
+	onRTCChanged := cfg.OnRTCSettingsChanged
+	if remoteRTC != nil {
+		prev := onRTCChanged
+		onRTCChanged = func(settings domain.RTCSettings) {
+			if !settings.Enabled {
+				remoteRTC.CancelPeers()
+			}
+			if prev != nil {
+				prev(settings)
+			}
+		}
+	}
 	terminalsGroup := NewTerminalsGroup(TerminalsConfig{
-		Terminals:   cfg.Terminals,
-		RTCSettings: cfg.RTCSettings,
-		Lifecycle:   cfg.Lifecycle,
+		Terminals:            cfg.Terminals,
+		RTCSettings:          cfg.RTCSettings,
+		OnRTCSettingsChanged: onRTCChanged,
+		Lifecycle:            cfg.Lifecycle,
 	})
-	return NewServerWithGroups(
-		AuthConfig{
-			Token:      cfg.Token,
-			Static:     cfg.Static,
-			OAuth:      cfg.OAuth,
-			RequestLog: cfg.RequestLog,
-		},
+	groups := []RouteGroup{
 		NewSessionsGroup(SessionsConfig{
 			Sessions:          cfg.Sessions,
 			Events:            cfg.Events,
@@ -246,6 +265,18 @@ func NewServer(cfg Config) http.Handler {
 			OAuth:     cfg.OAuth,
 			RTCStats:  terminalsGroup.RTCDiagnostics,
 		}),
+	}
+	if remoteRTC != nil {
+		groups = append(groups, remoteRTC)
+	}
+	return NewServerWithGroups(
+		AuthConfig{
+			Token:      cfg.Token,
+			Static:     cfg.Static,
+			OAuth:      cfg.OAuth,
+			RequestLog: cfg.RequestLog,
+		},
+		groups...,
 	)
 }
 

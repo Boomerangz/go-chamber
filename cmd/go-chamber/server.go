@@ -50,6 +50,8 @@ func serve(ctx context.Context, args []string, out io.Writer) error {
 	mcpCommands := fl.Bool("mcp-allow-commands", false, "let authenticated MCP clients run bounded commands as the go-chamber server user (unsafe; off by default)")
 	mcpAutoReview := fl.Bool("mcp-allow-auto-review", false, "let MCP clients delegate Codex approval requests to its reviewer agent (off by default)")
 	publicURL := fl.String("public-url", "", "public origin OAuth clients reach (https://host); empty follows each request")
+	rtcSignalingURL := fl.String("rtc-signaling-url", "", "optional external zero-trust rendezvous signaling URL for remote CLI WebRTC")
+	rtcSignalingSecret := fl.String("rtc-signaling-secret", "", "optional shared secret for external rendezvous signaling (defaults to server access token)")
 	if err := fl.Parse(args); err != nil {
 		return err
 	}
@@ -174,10 +176,28 @@ func serve(ctx context.Context, args []string, out io.Writer) error {
 	imagesDir := filepath.Join(c.DataDir, "images")
 	multiRuns := multirun.NewMultiRuns(ctx, c.Store.MultiRuns(), c.Manager, c.Worktrees, git.Repo{}, c.Events, fsys.SessionFiles{Root: c.DataDir}).
 		WithOfficeAttachments(c.SessionFiles)
+	remoteRTC := httpapi.NewRemoteRTCGroup(httpapi.RemoteRTCConfig{
+		Version:     c.Version,
+		Events:      c.Events,
+		Presence:    presence,
+		RTCSettings: c.Store.RTCSettings(),
+		Lifecycle:   ctx,
+	})
+	signalingSup := newSignalingSupervisor(ctx, token, *rtcSignalingURL, *rtcSignalingSecret, remoteRTC, os.Stderr)
+	defer signalingSup.Stop()
+	if initialRTC, err := c.Store.RTCSettings().LoadRTCSettings(ctx); err == nil {
+		signalingSup.Apply(initialRTC)
+	}
 	terminalsGroup := httpapi.NewTerminalsGroup(httpapi.TerminalsConfig{
 		Terminals:   terminals,
 		RTCSettings: c.Store.RTCSettings(),
-		Lifecycle:   ctx,
+		OnRTCSettingsChanged: func(settings domain.RTCSettings) {
+			if !settings.Enabled {
+				remoteRTC.CancelPeers()
+			}
+			signalingSup.Apply(settings)
+		},
+		Lifecycle: ctx,
 	})
 	srv := &http.Server{
 		Handler: httpapi.Bounded(httpapi.NewServerWithGroups(
@@ -282,6 +302,7 @@ func serve(ctx context.Context, args []string, out io.Writer) error {
 				OAuth:     auth,
 				RTCStats:  terminalsGroup.RTCDiagnostics,
 			}),
+			remoteRTC,
 		)),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,

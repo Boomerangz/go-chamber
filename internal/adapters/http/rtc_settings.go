@@ -12,9 +12,11 @@ import (
 )
 
 type rtcSettingsBody struct {
-	Enabled    bool               `json:"enabled"`
-	ICEServers []domain.ICEServer `json:"iceServers"`
-	Interface  string             `json:"interface"`
+	Enabled         bool               `json:"enabled"`
+	ICEServers      []domain.ICEServer `json:"iceServers"`
+	Interface       string             `json:"interface"`
+	SignalingURL    string             `json:"signalingUrl,omitempty"`
+	SignalingSecret string             `json:"signalingSecret,omitempty"`
 }
 
 type rtcLifecycle struct {
@@ -65,7 +67,17 @@ func (s *server) setRTCSettings(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
 		return
 	}
-	settings := domain.RTCSettings{Enabled: body.Enabled, ICEServers: body.ICEServers, Interface: strings.TrimSpace(body.Interface)}
+	settings := domain.RTCSettings{
+		Enabled:         body.Enabled,
+		ICEServers:      body.ICEServers,
+		Interface:       strings.TrimSpace(body.Interface),
+		SignalingURL:    strings.TrimSpace(body.SignalingURL),
+		SignalingSecret: strings.TrimSpace(body.SignalingSecret),
+	}
+	if err := settings.Validate(); err != nil {
+		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
+		return
+	}
 	if err := s.saveRTCSettings(r.Context(), settings); err != nil {
 		s.fail(w, err)
 		return
@@ -83,12 +95,21 @@ func (s *server) saveRTCSettings(ctx context.Context, settings domain.RTCSetting
 		s.rtcLifecycle.cancel()
 		s.rtcLifecycle.ctx, s.rtcLifecycle.cancel = nil, nil
 	}
+	if s.cfg.OnRTCSettingsChanged != nil {
+		s.cfg.OnRTCSettingsChanged(settings)
+	}
 	return nil
 }
 
 func writeRTCSettings(w http.ResponseWriter, settings domain.RTCSettings) {
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, rtcSettingsBody{settings.Enabled, nonNilICEServers(settings.ICEServers), settings.Interface})
+	writeJSON(w, http.StatusOK, rtcSettingsBody{
+		Enabled:         settings.Enabled,
+		ICEServers:      nonNilICEServers(settings.ICEServers),
+		Interface:       settings.Interface,
+		SignalingURL:    settings.SignalingURL,
+		SignalingSecret: settings.SignalingSecret,
+	})
 }
 
 func nonNilICEServers(servers []domain.ICEServer) []domain.ICEServer {

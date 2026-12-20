@@ -1,4 +1,5 @@
 BIN := bin/go-chamber
+CLI_BIN := bin/chamber
 GO_TEST := go test -race
 GO_COVER_PACKAGES := ./internal/...
 BROWSER_COVER_PROFILE := $(abspath bin/coverage/browser.out)
@@ -6,7 +7,7 @@ FAKE_CLAUDE := bin/fakes/claude
 FAKE_CODEX := bin/fakes/codex
 FAKE_OPENCODE := bin/fakes/opencode
 
-.PHONY: all dev build web test test-web test-protocol-tools go-cover cover-gate mutate mutate-go mutate-web lint e2e browser-cover check clean restart
+.PHONY: all dev build build-cli web test test-web test-protocol-tools go-cover cover-gate mutate mutate-go mutate-web lint e2e browser-cover check clean restart
 
 all: check
 
@@ -18,6 +19,9 @@ web: web/node_modules
 
 build: web
 	go build -tags embedweb -o $(BIN) ./cmd/go-chamber
+
+build-cli:
+	go build -o $(CLI_BIN) ./cmd/chamber
 
 $(FAKE_CLAUDE): testutil/fakeclaude/main.go
 	@mkdir -p $(dir $@)

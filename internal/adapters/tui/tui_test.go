@@ -1,0 +1,670 @@
+package tui
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/go-chamber/internal/app/remoteclient"
+	"github.com/igorzygin/go-chamber/internal/domain"
+)
+
+type memStore struct {
+	cfg   remoteclient.Config
+	state remoteclient.LocalState
+}
+
+func (s *memStore) LoadConfig() (remoteclient.Config, error)    { return s.cfg, nil }
+func (s *memStore) SaveConfig(c remoteclient.Config) error      { s.cfg = c; return nil }
+func (s *memStore) LoadState() (remoteclient.LocalState, error) { return s.state, nil }
+func (s *memStore) SaveState(st remoteclient.LocalState) error  { s.state = st; return nil }
+func (s *memStore) ResolveToken(p remoteclient.ServerProfile) (string, error) {
+	if p.Token != "" {
+		return p.Token, nil
+	}
+	return "tok", nil
+}
+
+type fakeBackend struct {
+	events       chan remoteclient.StreamEvent
+	status       remoteclient.TransportStatus
+	sessions     []domain.SessionSnapshot
+	pending      []domain.Request
+	sent         []string
+	steered      []string
+	interrupted  int
+	answers      []app.RequestAnswer
+	switchedMode remoteclient.TransportMode
+	reconnected  int
+	closed       bool
+}
+
+func newFakeBackend() *fakeBackend {
+	return &fakeBackend{
+		events: make(chan remoteclient.StreamEvent, 16),
+		status: remoteclient.TransportStatus{
+			Mode: remoteclient.TransportAuto, Active: "webrtc", Route: "direct", Protocol: "udp", RTT: 12 * time.Millisecond, Connected: true,
+		},
+		sessions: []domain.SessionSnapshot{
+			{ID: "s1", Agent: domain.AgentClaude, Cwd: "/home/u/proj", Title: "Auth fix", Status: domain.StatusIdle, ActiveAt: time.Now()},
+		},
+	}
+}
+
+func (f *fakeBackend) Health(context.Context) error { return nil }
+func (f *fakeBackend) ListFolders(_ context.Context, dir string, _ bool) (app.FolderListing, error) {
+	if dir == "" {
+		dir = "/home/u"
+	}
+	return app.FolderListing{
+		Path: dir, Parent: "/home", Home: "/home/u",
+		Folders: []app.Folder{{Name: "proj", Path: "/home/u/proj", Repo: true}},
+	}, nil
+}
+func (f *fakeBackend) ListSessions(context.Context) ([]domain.SessionSnapshot, error) {
+	return f.sessions, nil
+}
+func (f *fakeBackend) GetSession(_ context.Context, id domain.SessionID) (domain.SessionSnapshot, error) {
+	for _, s := range f.sessions {
+		if s.ID == id {
+			return s, nil
+		}
+	}
+	return f.sessions[0], nil
+}
+func (f *fakeBackend) CreateSession(_ context.Context, p remoteclient.CreateSessionParams) (domain.SessionSnapshot, error) {
+	s := domain.SessionSnapshot{ID: "s-new", Agent: p.Agent, Cwd: p.Cwd, Model: p.Model, PermissionMode: p.PermissionMode, Status: domain.StatusIdle}
+	f.sessions = append(f.sessions, s)
+	return s, nil
+}
+func (f *fakeBackend) SessionEventsPage(_ context.Context, id domain.SessionID, before domain.Seq, _ int) (remoteclient.HistoryPage, error) {
+	if before > 0 {
+		return remoteclient.HistoryPage{
+			HasMore: false,
+			Events: []domain.Event{
+				{Seq: 1, SessionID: id, Type: domain.EventItemUpdated, Item: &domain.Item{ID: "old1", SessionID: id, Kind: domain.ItemUserMessage, Text: "older msg"}},
+			},
+		}, nil
+	}
+	return remoteclient.HistoryPage{
+		HasMore: true,
+		Events: []domain.Event{
+			{Seq: 5, SessionID: id, Type: domain.EventItemUpdated, Item: &domain.Item{ID: "u1", SessionID: id, Kind: domain.ItemUserMessage, Text: "Fix bug"}},
+			{Seq: 6, SessionID: id, Type: domain.EventItemUpdated, Item: &domain.Item{ID: "r1", SessionID: id, Kind: domain.ItemReasoning, Text: "thinking\nline2"}},
+			{Seq: 7, SessionID: id, Type: domain.EventItemUpdated, Item: &domain.Item{ID: "t1", SessionID: id, Kind: domain.ItemToolCall, Name: "Bash", Status: domain.ItemCompleted, Input: json.RawMessage(`{"command":"go test ./..."}`), Text: "ok"}},
+			{Seq: 8, SessionID: id, Type: domain.EventItemUpdated, Item: &domain.Item{ID: "fc1", SessionID: id, Kind: domain.ItemFileChange, Path: "a.go", Status: domain.ItemCompleted, Diff: "@@ -1 +1 @@\n-old\n+new"}},
+			{Seq: 9, SessionID: id, Type: domain.EventItemUpdated, Item: &domain.Item{ID: "a1", SessionID: id, Kind: domain.ItemAssistantMessage, Status: domain.ItemCompleted, Text: "# Done\n```go\nfmt.Println(1)\n```"}},
+		},
+	}, nil
+}
+func (f *fakeBackend) SessionEventsSince(context.Context, domain.SessionID, domain.Seq) ([]domain.Event, error) {
+	return nil, nil
+}
+func (f *fakeBackend) SendMessage(_ context.Context, _ domain.SessionID, text string) error {
+	f.sent = append(f.sent, text)
+	return nil
+}
+func (f *fakeBackend) Steer(_ context.Context, _ domain.SessionID, text string) error {
+	f.steered = append(f.steered, text)
+	return nil
+}
+func (f *fakeBackend) Interrupt(context.Context, domain.SessionID) error {
+	f.interrupted++
+	return nil
+}
+func (f *fakeBackend) Continue(context.Context, domain.SessionID) error { return nil }
+func (f *fakeBackend) Fork(_ context.Context, _ domain.SessionID) (domain.SessionSnapshot, error) {
+	return domain.SessionSnapshot{ID: "s-fork", Agent: domain.AgentClaude, Cwd: "/home/u/proj"}, nil
+}
+func (f *fakeBackend) SetModel(_ context.Context, id domain.SessionID, model, effort string) (domain.SessionSnapshot, error) {
+	return domain.SessionSnapshot{ID: id, Agent: domain.AgentClaude, Cwd: "/home/u/proj", Model: model, Effort: effort}, nil
+}
+func (f *fakeBackend) SetPermissionMode(_ context.Context, id domain.SessionID, mode string) (domain.SessionSnapshot, error) {
+	return domain.SessionSnapshot{ID: id, Agent: domain.AgentClaude, Cwd: "/home/u/proj", PermissionMode: mode}, nil
+}
+func (f *fakeBackend) ListModels(context.Context, domain.AgentKind, string) ([]app.ModelInfo, error) {
+	return []app.ModelInfo{{ID: "claude-opus-4", Name: "Opus 4"}}, nil
+}
+func (f *fakeBackend) PendingRequests(context.Context) ([]domain.Request, error) {
+	return f.pending, nil
+}
+func (f *fakeBackend) RespondRequest(_ context.Context, _ domain.SessionID, _ domain.RequestID, ans app.RequestAnswer) error {
+	f.answers = append(f.answers, ans)
+	return nil
+}
+func (f *fakeBackend) CompleteFiles(context.Context, domain.SessionID, string) ([]app.FileMatch, error) {
+	return []app.FileMatch{{Path: "internal/app/main.go"}}, nil
+}
+func (f *fakeBackend) ListCommands(context.Context, domain.SessionID) ([]app.Command, error) {
+	return []app.Command{{Name: "compact", Description: "compact"}}, nil
+}
+func (f *fakeBackend) ListQuotas(context.Context) ([]domain.QuotaSnapshot, error) {
+	return []domain.QuotaSnapshot{{Agent: domain.AgentClaude, Windows: []domain.QuotaWindow{{Name: "5h", UsedPct: 42}}}}, nil
+}
+func (f *fakeBackend) SetSubscribedSession(domain.SessionID)   {}
+func (f *fakeBackend) Events() <-chan remoteclient.StreamEvent { return f.events }
+func (f *fakeBackend) Status() remoteclient.TransportStatus    { return f.status }
+func (f *fakeBackend) SetTransportMode(_ context.Context, mode remoteclient.TransportMode) error {
+	f.switchedMode = mode
+	return nil
+}
+func (f *fakeBackend) Reconnect(context.Context) error { f.reconnected++; return nil }
+func (f *fakeBackend) Close() error                    { f.closed = true; return nil }
+
+type fakeDialer struct{ backend *fakeBackend }
+
+func (d fakeDialer) Connect(context.Context, remoteclient.ServerProfile, string) (remoteclient.Backend, error) {
+	return d.backend, nil
+}
+
+func keyMsg(s string) tea.KeyMsg {
+	switch s {
+	case "enter":
+		return tea.KeyMsg{Type: tea.KeyEnter}
+	case "esc":
+		return tea.KeyMsg{Type: tea.KeyEsc}
+	case "tab":
+		return tea.KeyMsg{Type: tea.KeyTab}
+	case "up":
+		return tea.KeyMsg{Type: tea.KeyUp}
+	case "down":
+		return tea.KeyMsg{Type: tea.KeyDown}
+	case "left":
+		return tea.KeyMsg{Type: tea.KeyLeft}
+	case "right":
+		return tea.KeyMsg{Type: tea.KeyRight}
+	case "pgup":
+		return tea.KeyMsg{Type: tea.KeyPgUp}
+	case "pgdown":
+		return tea.KeyMsg{Type: tea.KeyPgDown}
+	case "ctrl+o":
+		return tea.KeyMsg{Type: tea.KeyCtrlO}
+	case "ctrl+p":
+		return tea.KeyMsg{Type: tea.KeyCtrlP}
+	case "ctrl+q":
+		return tea.KeyMsg{Type: tea.KeyCtrlQ}
+	case "ctrl+j":
+		return tea.KeyMsg{Type: tea.KeyCtrlJ}
+	case " ":
+		return tea.KeyMsg{Type: tea.KeySpace, Runes: []rune{' '}}
+	default:
+		return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}
+	}
+}
+
+func TestEndToEndHeadlessTUIFlow(t *testing.T) {
+	store := &memStore{
+		cfg: remoteclient.Config{
+			DefaultServer: "home",
+			Servers: map[string]remoteclient.ServerProfile{
+				"home": {Name: "home", URL: "https://home.example.com", Token: "tok", Transport: remoteclient.TransportAuto},
+			},
+		},
+	}
+	fb := newFakeBackend()
+	m, err := NewModel(Options{Store: store, Dialer: fakeDialer{backend: fb}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 34})
+	if m.screen != screenConnecting {
+		t.Fatalf("initial screen = %v, want connecting", m.screen)
+	}
+	if !strings.Contains(m.View(), "Connecting to home") {
+		t.Fatalf("unexpected connecting view: %s", m.View())
+	}
+
+	// Simulate connection + folder load.
+	cmd := m.Init()
+	if cmd == nil {
+		t.Fatal("expected init connect cmd")
+	}
+	m.Update(cmd())
+	if m.screen != screenFolders {
+		t.Fatalf("post-connect screen = %v, want folders", m.screen)
+	}
+	m.Update(m.loadFoldersCmd("")())
+	folderView := m.View()
+	if !strings.Contains(folderView, "RTC direct") || !strings.Contains(folderView, "proj") {
+		t.Fatalf("folder view missing badge/proj: %s", folderView)
+	}
+
+	// Toggle hidden, type path, then open recent folder into Session Picker.
+	m.Update(keyMsg("h"))
+	m.Update(keyMsg("g"))
+	m.Update(keyMsg("esc"))
+	m.Update(keyMsg("enter")) // opens recent folder /home/u/proj
+	if m.screen != screenSessions {
+		t.Fatalf("screen = %v, want sessions", m.screen)
+	}
+	m.Update(m.loadSessionsCmd()())
+	if !strings.Contains(m.View(), "+ New session") || !strings.Contains(m.View(), "Auth fix") {
+		t.Fatalf("session view missing items: %s", m.View())
+	}
+
+	// Open New Session modal, step fields, then cancel back and attach s1.
+	m.Update(keyMsg("n"))
+	if m.modal != modalNewSession {
+		t.Fatalf("expected modalNewSession")
+	}
+	m.Update(keyMsg("right"))
+	m.Update(keyMsg("down"))
+	m.Update(keyMsg("right"))
+	if !strings.Contains(m.View(), "New Session") {
+		t.Fatalf("new session modal view missing title")
+	}
+	m.Update(keyMsg("esc"))
+
+	// Select existing session s1.
+	m.Update(keyMsg("down"))
+	_, attachCmd := m.Update(keyMsg("enter"))
+	m.Update(attachCmd())
+	if m.screen != screenChat || m.transcript == nil {
+		t.Fatalf("expected screenChat with transcript")
+	}
+
+	// Verify collapsed render vs expanded (Ctrl+O) with diff highlighting.
+	chatCollapsed := m.View()
+	if !strings.Contains(chatCollapsed, "▸ Reasoning") || !strings.Contains(chatCollapsed, "Quota: 42%") {
+		t.Fatalf("chat view missing collapsed reasoning/quota: %s", chatCollapsed)
+	}
+	m.Update(keyMsg("ctrl+o"))
+	chatExpanded := m.View()
+	if !strings.Contains(chatExpanded, "+new") || !strings.Contains(chatExpanded, "go test ./...") {
+		t.Fatalf("expanded chat view missing diff/tool input: %s", chatExpanded)
+	}
+
+	// Scroll up triggers older history pagination.
+	m.viewport.SetYOffset(0)
+	_, histCmd := m.Update(keyMsg("pgup"))
+	if histCmd != nil {
+		m.Update(histCmd())
+	}
+	if m.transcript.OldestSeq != 1 || m.transcript.HasMoreHistory {
+		t.Fatalf("pagination did not prepend older events: oldest=%d more=%v", m.transcript.OldestSeq, m.transcript.HasMoreHistory)
+	}
+
+	// Send normal message, then simulate running turn -> steer + Esc interrupt.
+	m.composer.SetValue("Hello agent")
+	_, sendCmd := m.Update(keyMsg("enter"))
+	m.Update(sendCmd())
+	if len(fb.sent) != 1 || fb.sent[0] != "Hello agent" {
+		t.Fatalf("sent = %v", fb.sent)
+	}
+	m.Update(streamMsg{ok: true, ev: remoteclient.StreamEvent{Event: &domain.Event{Seq: 10, SessionID: "s1", Type: domain.EventTurnStarted}}})
+	m.composer.SetValue("Change direction")
+	_, steerCmd := m.Update(keyMsg("enter"))
+	m.Update(steerCmd())
+	if len(fb.steered) != 1 || fb.steered[0] != "Change direction" {
+		t.Fatalf("steered = %v", fb.steered)
+	}
+	_, intCmd := m.Update(keyMsg("esc"))
+	m.Update(intCmd())
+	if fb.interrupted != 1 {
+		t.Fatalf("interrupted = %d, want 1", fb.interrupted)
+	}
+
+	// Permission request flow: payload toggle + allow for session.
+	m.Update(streamMsg{ok: true, ev: remoteclient.StreamEvent{Event: &domain.Event{
+		Seq: 11, SessionID: "s1", Type: domain.EventRequestOpened,
+		Request: &domain.Request{ID: "req1", SessionID: "s1", Kind: domain.RequestPermission, State: domain.RequestPending, Payload: json.RawMessage(`{"toolName":"Bash","input":{"command":"ls"}}`)},
+	}}})
+	if !m.reqPanel.active || !strings.Contains(m.View(), "PERMISSION REQUEST") {
+		t.Fatalf("expected active permission request panel")
+	}
+	m.Update(keyMsg("v"))
+	_, respCmd := m.Update(keyMsg("s"))
+	m.Update(respCmd())
+	if len(fb.answers) != 1 || !fb.answers[0].Allow || !fb.answers[0].AllowForSession {
+		t.Fatalf("permission answer = %+v", fb.answers)
+	}
+	m.Update(streamMsg{ok: true, ev: remoteclient.StreamEvent{Event: &domain.Event{
+		Seq: 12, SessionID: "s1", Type: domain.EventRequestResolved,
+		Request: &domain.Request{ID: "req1", SessionID: "s1", State: domain.RequestResolved},
+	}}})
+
+	// Multi-select question flow.
+	qPayload := json.RawMessage(`{"input":{"questions":[{"question":"Pick tools","multiSelect":true,"options":[{"label":"Go"},{"label":"TS"}]}]}}`)
+	m.Update(streamMsg{ok: true, ev: remoteclient.StreamEvent{Event: &domain.Event{
+		Seq: 13, SessionID: "s1", Type: domain.EventRequestOpened,
+		Request: &domain.Request{ID: "req2", SessionID: "s1", Kind: domain.RequestQuestion, State: domain.RequestPending, Payload: qPayload},
+	}}})
+	if !strings.Contains(m.View(), "Pick tools") {
+		t.Fatalf("question panel not rendered")
+	}
+	m.Update(keyMsg(" "))
+	_, qCmd := m.Update(keyMsg("enter"))
+	m.Update(qCmd())
+	if len(fb.answers) != 2 || len(fb.answers[1].Answers["Pick tools"]) != 1 {
+		t.Fatalf("question answer = %+v", fb.answers)
+	}
+	m.Update(streamMsg{ok: true, ev: remoteclient.StreamEvent{Event: &domain.Event{
+		Seq: 14, SessionID: "s1", Type: domain.EventRequestResolved,
+		Request: &domain.Request{ID: "req2", SessionID: "s1", State: domain.RequestResolved},
+	}}})
+
+	// Slash commands: /model, /mode, /transport, /help, /copy, /reconnect, /fork, /server, /quit.
+	for _, slash := range []string{"/model", "/mode", "/transport", "/help"} {
+		m.composer.SetValue(slash)
+		m.Update(keyMsg("enter"))
+		_ = m.View()
+		m.Update(keyMsg("esc"))
+	}
+	m.composer.SetValue("/transport http")
+	_, trCmd := m.Update(keyMsg("enter"))
+	m.Update(trCmd())
+	if fb.switchedMode != remoteclient.TransportHTTP {
+		t.Fatalf("switchedMode = %q, want http", fb.switchedMode)
+	}
+	m.composer.SetValue("/reconnect")
+	_, rcCmd := m.Update(keyMsg("enter"))
+	m.Update(rcCmd())
+	if fb.reconnected != 1 {
+		t.Fatalf("reconnected = %d", fb.reconnected)
+	}
+	m.composer.SetValue("/copy")
+	m.Update(keyMsg("enter"))
+
+	// Autocomplete popup for "/" and "@".
+	m.composer.SetValue("/se")
+	m.updateAutocomplete()
+	if !m.compActive || m.compKind != "/" {
+		t.Fatalf("expected slash autocomplete")
+	}
+	m.Update(keyMsg("tab"))
+	if m.compActive {
+		t.Fatalf("expected autocomplete to close after tab")
+	}
+	m.composer.SetValue("check @ma")
+	compCmd := m.updateAutocomplete()
+	if compCmd != nil {
+		m.Update(compCmd())
+	}
+	if !m.compActive || len(m.compItems) != 1 {
+		t.Fatalf("expected @file completion item")
+	}
+
+	// Quit closes backend cleanly.
+	m.Update(keyMsg("ctrl+q"))
+	if !fb.closed {
+		t.Fatal("expected backend to be closed on ctrl+q")
+	}
+}
+
+func TestFirstRunServerSetupForm(t *testing.T) {
+	store := &memStore{}
+	fb := newFakeBackend()
+	m, err := NewModel(Options{Store: store, Dialer: fakeDialer{backend: fb}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.screen != screenSetup {
+		t.Fatalf("empty config screen = %v, want setup", m.screen)
+	}
+	if !strings.Contains(m.View(), "Add Remote Server") {
+		t.Fatalf("setup view missing title")
+	}
+	m.setupInputs[0].SetValue("home")
+	m.setupInputs[1].SetValue("https://home.example.com")
+	m.setupInputs[2].SetValue("secret-tok")
+	m.setupInputs[3].SetValue("auto")
+	m.setupFocus = len(m.setupInputs) - 1
+	_, cmd := m.Update(keyMsg("enter"))
+	if cmd == nil || m.screen != screenConnecting {
+		t.Fatalf("expected setup save to start connecting, screen=%v err=%s", m.screen, m.setupErr)
+	}
+	if _, err := store.cfg.GetServer("home"); err != nil {
+		t.Fatalf("server not persisted: %v", err)
+	}
+}
+
+func TestRenderHelpersAndBadges(t *testing.T) {
+	st := defaultStyles()
+	for _, ts := range []remoteclient.TransportStatus{
+		{Active: "webrtc", Route: "direct", RTT: 10 * time.Millisecond, Connected: true},
+		{Active: "webrtc", Route: "relay", RTT: 40 * time.Millisecond, Connected: true},
+		{Active: "http", Connected: true},
+		{Active: "http", Connected: false},
+		{Active: "reconnecting"},
+		{Active: "connecting"},
+		{Active: "disconnected"},
+	} {
+		if FormatTransportBadge(ts, st) == "" {
+			t.Fatalf("empty badge for %+v", ts)
+		}
+	}
+	now := time.Now()
+	if FormatRelativeTime(now.Add(-10*time.Second), now) != "just now" {
+		t.Fatal("just now failed")
+	}
+	if FormatRelativeTime(now.Add(-5*time.Minute), now) != "5m ago" {
+		t.Fatal("minutes failed")
+	}
+	if FormatRelativeTime(now.Add(-3*time.Hour), now) != "3h ago" {
+		t.Fatal("hours failed")
+	}
+	if FormatRelativeTime(now.Add(-48*time.Hour), now) != "2d ago" {
+		t.Fatal("days failed")
+	}
+
+	// Render every item kind + diff + markdown + wrapping.
+	exit := 2
+	tr := remoteclient.NewTranscript(domain.SessionSnapshot{ID: "s1", Agent: domain.AgentClaude})
+	tr.SetAllExpanded(true)
+	tr.ApplyInitialPage(remoteclient.HistoryPage{
+		Events: []domain.Event{
+			{Seq: 1, SessionID: "s1", Type: domain.EventItemUpdated, Item: &domain.Item{ID: "p", Kind: domain.ItemPlan, Text: "## Plan\nStep 1"}},
+			{Seq: 2, SessionID: "s1", Type: domain.EventItemUpdated, Item: &domain.Item{ID: "d", Kind: domain.ItemDecision, Decision: domain.DecisionApproved, Name: "Bash", Text: "ok"}},
+			{Seq: 3, SessionID: "s1", Type: domain.EventItemUpdated, Item: &domain.Item{ID: "e", Kind: domain.ItemError, Text: "boom"}},
+			{Seq: 4, SessionID: "s1", Type: domain.EventItemUpdated, Item: &domain.Item{ID: "sub", Kind: domain.ItemSubagent, Name: "explore", Status: domain.ItemPending}},
+			{Seq: 5, SessionID: "s1", Type: domain.EventItemUpdated, Item: &domain.Item{ID: "hk", Kind: domain.ItemHook, Name: "Stop", Outcome: domain.HookSuccess}},
+			{Seq: 6, SessionID: "s1", Type: domain.EventItemUpdated, Item: &domain.Item{ID: "ctx", Kind: domain.ItemContext, Text: "ctx"}},
+			{Seq: 7, SessionID: "s1", Type: domain.EventItemUpdated, Item: &domain.Item{ID: "cmd", Kind: domain.ItemCommand, Status: domain.ItemFailed, ExitCode: &exit, Text: strings.Repeat("line\n", 50)}},
+			{Seq: 8, SessionID: "s1", Type: domain.EventItemUpdated, Item: &domain.Item{ID: "stp", Kind: domain.ItemToolCall, Status: domain.ItemStopped}},
+			{Seq: 9, SessionID: "s1", Type: domain.EventItemUpdated, Item: &domain.Item{ID: "as", Kind: domain.ItemAssistantMessage, Status: domain.ItemStreaming, Text: strings.Repeat("word ", 40) + "\n```\ncode\n```"}},
+		},
+	})
+	rendered := RenderTranscript(tr, 40, st)
+	if !strings.Contains(rendered, "PLAN") || !strings.Contains(rendered, "boom") || !strings.Contains(rendered, "exit code: 2") {
+		t.Fatalf("missing rendered item kinds: %s", rendered)
+	}
+	longDiff := "--- a\n+++ b\n@@ -1 +1 @@\n-old\n+new\n ctx\n" + strings.Repeat("+line\n", 85)
+	if !strings.Contains(RenderDiff(longDiff, 80, st), "more diff lines") {
+		t.Fatal("expected long diff truncation")
+	}
+}
+
+func TestModalsServerPickerRequestsAndStartupFlags(t *testing.T) {
+	store := &memStore{
+		cfg: remoteclient.Config{
+			DefaultServer: "home",
+			Servers: map[string]remoteclient.ServerProfile{
+				"home": {Name: "home", URL: "https://home.example.com", Token: "tok", Transport: remoteclient.TransportAuto, DefaultAgent: domain.AgentCodex},
+				"nat":  {Name: "nat", SignalingURL: "https://sig.example.com", Token: "tok", Transport: remoteclient.TransportWebRTC},
+			},
+		},
+		state: remoteclient.LocalState{
+			LastServer: "home",
+			Servers:    map[string]remoteclient.ServerState{"home": {LastDir: "/home/u/proj", LastSessionID: "s1"}},
+		},
+	}
+
+	// Startup with --last attaches directly to last session.
+	fb := newFakeBackend()
+	m, err := NewModel(Options{Store: store, Dialer: fakeDialer{backend: fb}, Last: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Update(m.Init()())
+	m.Update(m.attachSessionCmd("s1")())
+
+	// Startup with --new + --dir creates and attaches.
+	mNew, err := NewModel(Options{Store: store, Dialer: fakeDialer{backend: fb}, Dir: "/home/u/proj", NewSession: true, TransportOverride: remoteclient.TransportHTTP})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mNew.Update(mNew.Init()())
+	// Startup with --dir opens Session Picker.
+	mDir, err := NewModel(Options{Store: store, Dialer: fakeDialer{backend: fb}, Dir: "/home/u/proj"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mDir.Update(mDir.Init()())
+	if mDir.screen != screenSessions {
+		t.Fatalf("dir flag screen = %v, want sessions", mDir.screen)
+	}
+
+	// Exercise Server Picker: open via /server, navigate, add, delete, connect.
+	m.composer.SetValue("/server")
+	m.Update(keyMsg("enter"))
+	if m.screen != screenServers {
+		t.Fatalf("expected screenServers")
+	}
+	_ = m.View()
+	m.Update(keyMsg("down"))
+	m.Update(keyMsg("up"))
+	m.Update(keyMsg("a")) // open setup form
+	m.Update(keyMsg("tab"))
+	m.Update(keyMsg("esc")) // back to servers
+	m.Update(keyMsg("d"))   // delete server
+	m.Update(keyMsg("esc")) // return to chat
+
+	// Exercise Folder Picker: /folder, navigate into parent and subfolder, open current dir with 'o', type path with 'g'.
+	m.composer.SetValue("/folder")
+	m.Update(keyMsg("enter"))
+	m.Update(m.loadFoldersCmd("")())
+	m.Update(keyMsg("down"))
+	m.Update(keyMsg("down"))
+	m.Update(keyMsg("enter")) // descend
+	m.Update(keyMsg("g"))
+	m.pathInput.SetValue("/home/u/proj")
+	m.Update(keyMsg("enter"))
+	m.Update(keyMsg("o")) // open current dir -> sessions
+
+	// Session Picker: filter, toggle archived, create new session via modal.
+	m.Update(keyMsg("/"))
+	m.filterInput.SetValue("auth")
+	m.Update(keyMsg("enter"))
+	m.Update(keyMsg("a"))
+	m.Update(keyMsg("n"))
+	m.Update(m.loadModelsCmd(domain.AgentClaude, "/home/u/proj")())
+	m.Update(keyMsg("left"))
+	m.Update(keyMsg("down"))
+	m.Update(keyMsg("right"))
+	m.Update(keyMsg("down"))
+	m.Update(keyMsg("right"))
+	m.Update(keyMsg("down"))
+	m.Update(keyMsg("right"))
+	_, createCmd := m.Update(keyMsg("enter"))
+	m.Update(createCmd())
+	if m.screen != screenChat {
+		t.Fatalf("expected screenChat after create session")
+	}
+
+	// Modals: /model apply, /mode apply, /transport [1/2/3/r], /fork, /expand, /collapse, Ctrl+P.
+	m.composer.SetValue("/model")
+	m.Update(keyMsg("enter"))
+	m.Update(m.loadModelsCmd(domain.AgentClaude, "/home/u/proj")())
+	m.Update(keyMsg("down"))
+	m.Update(keyMsg("right"))
+	_, modCmd := m.Update(keyMsg("enter"))
+	m.Update(modCmd())
+
+	m.composer.SetValue("/mode")
+	m.Update(keyMsg("enter"))
+	m.Update(keyMsg("down"))
+	_, modeCmd := m.Update(keyMsg("enter"))
+	m.Update(modeCmd())
+
+	for _, k := range []string{"1", "2", "3", "r"} {
+		m.composer.SetValue("/transport")
+		m.Update(keyMsg("enter"))
+		_, tc := m.Update(keyMsg(k))
+		if tc != nil {
+			m.Update(tc())
+		}
+	}
+
+	m.composer.SetValue("/fork")
+	_, fkCmd := m.Update(keyMsg("enter"))
+	m.Update(fkCmd())
+	m.composer.SetValue("/expand")
+	m.Update(keyMsg("enter"))
+	m.composer.SetValue("/collapse")
+	m.Update(keyMsg("enter"))
+
+	// RequestPanel edge cases: permission deny with message, single-select question Other, elicitation JSON & decline.
+	rp := newRequestPanel()
+	rp.Sync([]domain.Request{{ID: "p1", Kind: domain.RequestPermission, State: domain.RequestPending, Title: "Bash"}})
+	rp.Update(keyMsg("r"))
+	rp.input.SetValue("not safe")
+	ans, done, _ := rp.Update(keyMsg("enter"))
+	if !done || ans.Allow || ans.Message != "not safe" {
+		t.Fatalf("deny reason = %+v done=%v", ans, done)
+	}
+	rp.Sync([]domain.Request{{ID: "p2", Kind: domain.RequestPermission, State: domain.RequestPending}})
+	if ans, done, _ := rp.Update(keyMsg("a")); !done || !ans.Allow {
+		t.Fatalf("allow = %+v %v", ans, done)
+	}
+	rp.Sync([]domain.Request{{ID: "p3", Kind: domain.RequestPermission, State: domain.RequestPending}})
+	if ans, done, _ := rp.Update(keyMsg("d")); !done || ans.Allow {
+		t.Fatalf("deny = %+v %v", ans, done)
+	}
+
+	// Single-select question with Other custom answer.
+	q2 := json.RawMessage(`{"questions":[{"question":"Env?","options":[{"label":"Dev","description":"local"}]}]}`)
+	rp.Sync([]domain.Request{{ID: "q2", Kind: domain.RequestQuestion, State: domain.RequestPending, Payload: q2}})
+	_ = rp.View(80, defaultStyles())
+	rp.Update(keyMsg("down")) // move to Other
+	rp.Update(keyMsg("enter"))
+	rp.input.SetValue("Staging")
+	if ans, done, _ := rp.Update(keyMsg("enter")); !done || ans.Answers["Env?"][0] != "Staging" {
+		t.Fatalf("other answer = %+v %v", ans, done)
+	}
+
+	// Elicitation submit + decline.
+	rp.Sync([]domain.Request{{ID: "e1", Kind: domain.RequestElicitation, State: domain.RequestPending, Title: "API key"}})
+	_ = rp.View(80, defaultStyles())
+	rp.input.SetValue(`{"key":"val"}`)
+	if ans, done, _ := rp.Update(keyMsg("enter")); !done || !ans.Allow || string(ans.Content) != `{"key":"val"}` {
+		t.Fatalf("elicitation json = %+v %v", ans, done)
+	}
+	rp.Sync([]domain.Request{{ID: "e2", Kind: domain.RequestElicitation, State: domain.RequestPending}})
+	if ans, done, _ := rp.Update(keyMsg("esc")); !done || ans.Allow {
+		t.Fatalf("elicitation decline = %+v %v", ans, done)
+	}
+
+	// Stream resync path, Ctrl+P switcher, PgDn follow, connectedMsg error, and setup token_file path.
+	_, resyncCmd := m.Update(streamMsg{ok: true, ev: remoteclient.StreamEvent{ResyncRequired: true}})
+	if resyncCmd != nil {
+		m.Update(resyncedMsg{events: []domain.Event{{Seq: 99, SessionID: m.transcript.Session.ID, Type: domain.EventTurnEnded}}})
+	}
+	m.Update(keyMsg("pgdown"))
+	m.Update(keyMsg("ctrl+p"))
+	if m.screen != screenSessions {
+		t.Fatalf("ctrl+p screen = %v, want sessions", m.screen)
+	}
+	m.Update(keyMsg("s"))
+	m.Update(keyMsg("enter")) // reconnect from server picker
+	m.Update(keyMsg("esc"))   // cancel connecting -> servers
+	m.Update(connectedMsg{profile: remoteclient.ServerProfile{Name: "home"}, err: context.DeadlineExceeded})
+	if m.screen != screenServers || m.errMsg == "" {
+		t.Fatalf("expected server picker with error on failed connect")
+	}
+	m.Update(keyMsg("a"))
+	m.Update(keyMsg("down"))
+	m.Update(keyMsg("up"))
+	m.setupInputs[0].SetValue("local")
+	m.setupInputs[1].SetValue("http://127.0.0.1:7777")
+	m.setupInputs[2].SetValue("~/.go-chamber/token")
+	m.setupInputs[3].SetValue("http")
+	m.setupFocus = len(m.setupInputs) - 1
+	m.Update(keyMsg("enter"))
+	if p, err := store.cfg.GetServer("local"); err != nil || p.TokenFile != "~/.go-chamber/token" {
+		t.Fatalf("expected token_file saved: %+v %v", p, err)
+	}
+}

@@ -18,6 +18,7 @@ import (
 	"github.com/igorzygin/go-chamber/internal/app/scheduler"
 	"github.com/igorzygin/go-chamber/internal/app/sessionio"
 	"github.com/igorzygin/go-chamber/internal/app/terminal"
+	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
 // RouteGroup mounts one bounded-context slice of HTTP routes onto mux.
@@ -296,9 +297,10 @@ func (g schedulerGroup) Mount(mux *http.ServeMux) {
 
 // TerminalsConfig holds dependencies for the terminals & WebRTC RouteGroup.
 type TerminalsConfig struct {
-	Terminals   Terminals
-	RTCSettings terminal.RTCSettingsRepo
-	Lifecycle   context.Context
+	Terminals            Terminals
+	RTCSettings          terminal.RTCSettingsRepo
+	OnRTCSettingsChanged func(domain.RTCSettings)
+	Lifecycle            context.Context
 }
 
 // TerminalsGroup mounts terminal REST/WS/v2/history and WebRTC routes and
@@ -311,9 +313,10 @@ func NewTerminalsGroup(cfg TerminalsConfig) *TerminalsGroup {
 	return &TerminalsGroup{
 		srv: &server{
 			cfg: Config{
-				Terminals:   cfg.Terminals,
-				RTCSettings: cfg.RTCSettings,
-				Lifecycle:   cfg.Lifecycle,
+				Terminals:            cfg.Terminals,
+				RTCSettings:          cfg.RTCSettings,
+				OnRTCSettingsChanged: cfg.OnRTCSettingsChanged,
+				Lifecycle:            cfg.Lifecycle,
 			},
 			started:  time.Now(),
 			rtcSlots: make(chan struct{}, 64),

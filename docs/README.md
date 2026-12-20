@@ -8,6 +8,8 @@
 | `go-chamber run [flags] [prompt]` | Headless CLI: одиночный ход с выводом `text`/`json`/`stream` и строгими exit codes | [cli.md](cli.md) |
 | `go-chamber acp [flags]` | ACP v1 NDJSON JSON-RPC 2.0 сервер over stdio | [acp.md](acp.md) |
 | `go-chamber rpc [flags]` | Версионируемый SDK JSON-RPC 2.0 over stdio (тот же контракт доступен на `POST /api/rpc`) | [sdk.md](sdk.md) |
+| `go-chamber signal [flags]` | Zero-trust stateless WebRTC rendezvous-брокер для удалённого подключения CLI | [chamber-cli.md](chamber-cli.md) |
+| `chamber [flags]` | Отдельный полноэкранный удалённый TUI/CLI клиент (мультисервер, WebRTC P2P + HTTP/WS fallback) | [chamber-cli.md](chamber-cli.md) |
 
 ## Карта документов
 
