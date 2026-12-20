@@ -58,6 +58,13 @@ test('Native todo_write, goal tools, schedule tools, background jobs, persistent
     await page.getByRole('button', { name: 'Allow', exact: true }).click()
     await expect(page.getByText(/job output result:[\s\S]*job-done/)).toBeVisible()
 
+    await box.fill('native automatic job probe')
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
+    await page.getByRole('button', { name: 'Allow', exact: true }).click()
+    await expect(page.getByText('automatic failure received', { exact: true })).toBeVisible()
+    await expect(page.getByLabel('Background jobs').getByText('failed', { exact: true })).toBeVisible()
+    await expect(page.getByText(/^Background job .*finished/)).toHaveCount(0)
+
     // 5. repeat-tool-reminder triggers after 3 identical ls calls.
     await box.fill('native repeat reminder probe')
     await page.getByRole('button', { name: 'Send', exact: true }).click()

@@ -289,6 +289,7 @@ func (r *NativeRuntime) send(ctx context.Context, turn domain.TurnID, text strin
 type steered struct {
 	text, notice string
 	directHuman  bool
+	jobResult    bool
 }
 
 func (r *NativeRuntime) Steer(ctx context.Context, text string) error {
@@ -298,6 +299,14 @@ func (r *NativeRuntime) Steer(ctx context.Context, text string) error {
 // SteerWithNotice queues input the runtime's owner produced, such as a
 // background agent's result, and shows notice in its place.
 func (r *NativeRuntime) SteerWithNotice(ctx context.Context, text, notice string) error {
+	return r.enqueueSteering(ctx, steered{text: text, notice: notice, directHuman: notice == "" && app.OriginOf(ctx) == ""})
+}
+
+func (r *NativeRuntime) SteerJobResult(ctx context.Context, text string) error {
+	return r.enqueueSteering(ctx, steered{text: text, jobResult: true})
+}
+
+func (r *NativeRuntime) enqueueSteering(ctx context.Context, input steered) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -306,7 +315,11 @@ func (r *NativeRuntime) SteerWithNotice(ctx context.Context, text, notice string
 	if !r.running || !r.acceptingSteer {
 		return errors.New("native turn is not running")
 	}
-	r.steering = append(r.steering, steered{text: text, notice: notice, directHuman: notice == "" && app.OriginOf(ctx) == ""})
+	if last := len(r.steering) - 1; input.jobResult && last >= 0 && r.steering[last].jobResult {
+		r.steering[last].text += "\n" + input.text
+	} else {
+		r.steering = append(r.steering, input)
+	}
 	if r.steerNotify != nil {
 		select {
 		case r.steerNotify <- struct{}{}:

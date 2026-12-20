@@ -467,8 +467,8 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 				runtime.Emit(domain.Event{Type: domain.EventJobs, Jobs: jobs})
 			},
 			TrackBackground: runtime.TrackBackgroundTask,
-			Deliver: func(text, notice string, done func()) {
-				go f.deliverJobNotice(runtime, text, notice, done)
+			Deliver: func(text string, done func()) {
+				go f.deliverJobNotice(runtime, text, done)
 			},
 		})
 	}
@@ -519,7 +519,7 @@ func (f *Factory) runtimeProfile(ctx context.Context, req app.StartRequest) (ext
 	return extensions.BuildRuntimeProfile(req.Preset, tools, hooks, commands, nil)
 }
 
-func (f *Factory) deliverJobNotice(runtime *nativecore.NativeRuntime, text, notice string, done func()) {
+func (f *Factory) deliverJobNotice(runtime *nativecore.NativeRuntime, text string, done func()) {
 	defer func() {
 		if done != nil {
 			done()
@@ -536,14 +536,13 @@ func (f *Factory) deliverJobNotice(runtime *nativecore.NativeRuntime, text, noti
 		if closed {
 			return
 		}
-		if runtime.SteerWithNotice(ctx, text, notice) == nil {
+		if runtime.SteerJobResult(ctx, text) == nil {
 			return
 		}
 		turn := domain.TurnID(rand.Text())
 		err := runtime.SendBackgroundResult(ctx, turn, text, done)
 		if err == nil {
 			done = nil
-			runtime.Emit(domain.Event{Type: domain.EventItemUpdated, Item: &domain.Item{ID: domain.ItemID(rand.Text()), SessionID: runtime.SessionID(), TurnID: turn, Kind: domain.ItemUserMessage, Status: domain.ItemCompleted, Text: notice}})
 			return
 		}
 		if !errors.Is(err, domain.ErrSessionBusy) {

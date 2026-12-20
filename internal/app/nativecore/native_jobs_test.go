@@ -11,6 +11,48 @@ import (
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
+func TestQueuedJobResultsAreSilentAndBatched(t *testing.T) {
+	r := NewNativeRuntime(NativeRuntimeConfig{})
+	defer r.cancel()
+	r.running, r.acceptingSteer = true, true
+	for _, result := range []string{"first", "second"} {
+		if err := r.SteerJobResult(t.Context(), result); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.drainSteering("turn")
+	msgs := r.cfg.Conversation.Messages
+	if len(msgs) != 1 || msgs[0].Text != "first\nsecond" || r.turnDirectHuman || len(r.Events()) != 0 {
+		t.Fatalf("unexpected job steering: %+v, events=%d", msgs, len(r.Events()))
+	}
+}
+
+func TestJobResultConsumesOnlyInlineOutput(t *testing.T) {
+	jobs := NewNativeJobs()
+	defer jobs.CloseAll()
+	delivered := make(chan string, 1)
+	jobs.RegisterOwner("s", JobsOwnerHooks{Deliver: func(text string, done func()) { delivered <- text }})
+	for _, output := range []string{"failed here", strings.Repeat("x", maxJobInlineNotice+1)} {
+		job, err := jobs.StartJob(t.Context(), JobSpec{Owner: "s", Kind: "bash", Label: "long command", Run: func(_ context.Context, sink *JobSink) JobOutcome {
+			sink.Append(output)
+			code := 1
+			return JobOutcome{Status: domain.JobFailed, ExitCode: &code}
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		msg := <-delivered
+		if !strings.HasPrefix(msg, `<job id="`+job.ID+`" status="failed" exitCode=1>`) || strings.Contains(msg, "long command") {
+			t.Errorf("unexpected notice: %s", msg)
+		}
+		out, terminal, err := jobs.Output(t.Context(), "s", job.ID, false, 0, nil)
+		inline := len(output) <= maxJobInlineNotice
+		if err != nil || !terminal || strings.Contains(msg, output) != inline || strings.Contains(out, output) == inline || strings.Contains(msg, "job_output") == inline {
+			t.Fatalf("inline=%v: notice=%q, output=%q err=%v", inline, msg, out, err)
+		}
+	}
+}
+
 func TestNativeJobsLifecycleOwnerFenceAndLimits(t *testing.T) {
 	jobs := NewNativeJobs()
 	defer jobs.CloseAll()
@@ -36,7 +78,7 @@ func TestNativeJobsLifecycleOwnerFenceAndLimits(t *testing.T) {
 				mu.Unlock()
 			}
 		},
-		Deliver: func(text, _ string, done func()) {
+		Deliver: func(text string, done func()) {
 			mu.Lock()
 			delivered = append(delivered, text)
 			mu.Unlock()
