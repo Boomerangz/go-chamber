@@ -19,6 +19,21 @@ Pi, OpenCode или Codex CLI. Старые адаптеры и сохранён
 Логин установленного Codex CLI не читается. Подписка Codex и OpenRouter имеют
 независимые credentials и оплату.
 
+Для Codex можно задать отдельный HTTPS-шлюз в **Settings → Agents & models →
+Open accounts & quotas → Native → Native Codex gateway**. Введите базовый URL
+(без `/responses`) и `X-Proxy-Token`. Установленный Codex CLI не нужен. Если
+активный профиль в `$CODEX_HOME/config.toml` (по умолчанию `~/.codex/config.toml`)
+использует `wire_api = "responses"`, `requires_openai_auth = true` и задаёт этот
+заголовок, UI покажет URL и предложит импортировать настройки. Импорт копирует
+URL и токен один раз, не меняет файл Codex и не читает его логин.
+
+Native отправляет свой OAuth access token и запросы к модели только на заданный
+шлюз (`POST /responses`, `GET /models`); используйте доверенный адрес. Device login
+и обновление OAuth остаются на `auth.openai.com`. Токен шлюза хранится в
+`<data>/native/codex-gateway.json` с правами `0600` и не возвращается в UI.
+Настройки применяются без перезапуска; **Use direct connection** удаляет их и
+возвращает прежний маршрут. На OpenRouter и агент Codex CLI это не влияет.
+
 ## Каталоги моделей
 
 Codex и OpenRouter запрашиваются по API, список ID не зашит в бинарник. Каталог

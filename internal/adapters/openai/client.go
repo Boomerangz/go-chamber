@@ -53,6 +53,7 @@ type Client struct {
 	BaseURL             string
 	Wire                Wire
 	Credentials         CredentialSource
+	Gateway             *CodexGatewayStore
 	HTTP                *http.Client
 	MaxAttempts         func(context.Context) int
 	Sleep               func(context.Context, time.Duration) error
@@ -98,7 +99,7 @@ func (c *Client) stream(ctx context.Context, in domain.ModelRequest, emit func(d
 	if err := ctx.Err(); err != nil {
 		return zero, err
 	}
-	endpoint, err := c.endpoint()
+	endpoint, proxyToken, err := c.modelEndpoint()
 	if err != nil {
 		return zero, err
 	}
@@ -171,6 +172,9 @@ func (c *Client) stream(ctx context.Context, in domain.ModelRequest, emit func(d
 		}
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Accept", "text/event-stream")
+		if proxyToken != "" {
+			r.Header.Set(codexGatewayHeader, proxyToken)
+		}
 		if auth.Token != "" {
 			r.Header.Set("Authorization", "Bearer "+auth.Token)
 		}
@@ -296,6 +300,20 @@ func retryDelay(status int, retryAfter string, now time.Time, base, maxDelay, ma
 		}
 	}
 	return equalJitterDelay(base, maxDelay, attempt), false
+}
+
+func (c *Client) modelEndpoint() (string, string, error) {
+	if c.Wire == Codex && c.Gateway != nil {
+		gateway, err := c.Gateway.load()
+		if err != nil {
+			return "", "", err
+		}
+		if gateway.BaseURL != "" {
+			return gateway.BaseURL + "/responses", gateway.Token, nil
+		}
+	}
+	endpoint, err := c.endpoint()
+	return endpoint, "", err
 }
 
 func (c *Client) endpoint() (string, error) {

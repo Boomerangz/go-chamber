@@ -22,7 +22,7 @@ const defaultCatalogClientVersion = "0.177.3"
 var _ app.InferenceModelCatalog = (*Client)(nil)
 
 func (c *Client) ListModels(ctx context.Context) ([]app.ModelInfo, error) {
-	endpoint, err := c.endpoint()
+	endpoint, proxyToken, err := c.modelEndpoint()
 	if err != nil {
 		return nil, err
 	}
@@ -53,6 +53,9 @@ func (c *Client) ListModels(ctx context.Context) ([]app.ModelInfo, error) {
 		return nil, errors.New("invalid catalog endpoint")
 	}
 	req.Header.Set("Accept", "application/json")
+	if proxyToken != "" {
+		req.Header.Set(codexGatewayHeader, proxyToken)
+	}
 	if auth.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+auth.Token)
 	}
@@ -83,7 +86,7 @@ func (c *Client) ListModels(ctx context.Context) ([]app.ModelInfo, error) {
 	if err != nil || len(raw) > maxEventBytes {
 		return nil, errors.New("invalid model catalog body")
 	}
-	return decodeModels(raw, c.Wire)
+	return decodeModels(raw, c.Wire, proxyToken != "")
 }
 
 func (c *Client) catalogVersion(ctx context.Context) string {
@@ -150,7 +153,7 @@ func (options routerReasoningOptions) apply(info *app.ModelInfo) {
 	}
 }
 
-func decodeModels(raw []byte, wire Wire) ([]app.ModelInfo, error) {
+func decodeModels(raw []byte, wire Wire, gateway bool) ([]app.ModelInfo, error) {
 	var envelope struct {
 		Models []catalogModel `json:"models"`
 		Data   []catalogModel `json:"data"`
@@ -159,7 +162,8 @@ func decodeModels(raw []byte, wire Wire) ([]app.ModelInfo, error) {
 		return nil, errors.New("invalid model catalog JSON")
 	}
 	models := envelope.Data
-	if wire == Codex {
+	codexCatalog := wire == Codex && (!gateway || envelope.Models != nil)
+	if codexCatalog {
 		models = envelope.Models
 	}
 	if models == nil {
@@ -173,7 +177,7 @@ func decodeModels(raw []byte, wire Wire) ([]app.ModelInfo, error) {
 		if wire == OpenRouter {
 			provider, _, _ = strings.Cut(id, "/")
 		}
-		if wire == Codex {
+		if codexCatalog {
 			if m.Visibility != "list" {
 				continue
 			}
@@ -189,7 +193,7 @@ func decodeModels(raw []byte, wire Wire) ([]app.ModelInfo, error) {
 		info := app.ModelInfo{ID: id, Name: name, Description: m.Description, Provider: provider, DefaultEffort: m.DefaultEffort}
 		info.StructuredOutput = wire == Codex || slices.Contains(m.Parameters, "structured_outputs")
 		info.ContextWindow = m.ContextLength
-		if wire == Codex {
+		if codexCatalog {
 			info.ContextWindow = m.ContextWindow
 		}
 		for _, effort := range m.Efforts {

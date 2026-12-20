@@ -16,6 +16,9 @@ func (s *server) nativeCredentialsRoutes() {
 	s.mux.HandleFunc("DELETE /api/settings/native/credentials/openrouter", s.deleteOpenRouterCredential)
 	s.mux.HandleFunc("POST /api/settings/native/credentials/openrouter/import", s.importOpenRouterCredential)
 	s.mux.HandleFunc("DELETE /api/settings/native/credentials/codex", s.deleteCodexCredential)
+	s.mux.HandleFunc("PUT /api/settings/native/credentials/codex/gateway", s.putCodexGateway)
+	s.mux.HandleFunc("POST /api/settings/native/credentials/codex/gateway/import", s.importCodexGateway)
+	s.mux.HandleFunc("DELETE /api/settings/native/credentials/codex/gateway", s.deleteCodexGateway)
 }
 
 func (s *server) getNativeCredentials(w http.ResponseWriter, r *http.Request) {
@@ -75,4 +78,46 @@ func (s *server) deleteCodexCredential(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, state)
+}
+
+func (s *server) putCodexGateway(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		BaseURL string `json:"baseUrl"`
+		Token   string `json:"token"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	state, err := s.cfg.NativeCredentials.SaveCodexGateway(r.Context(), body.BaseURL, body.Token)
+	s.writeCodexGatewayResult(w, state, err)
+}
+
+func (s *server) importCodexGateway(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		BaseURL string `json:"baseUrl"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	state, err := s.cfg.NativeCredentials.ImportCodexGateway(r.Context(), body.BaseURL)
+	s.writeCodexGatewayResult(w, state, err)
+}
+
+func (s *server) deleteCodexGateway(w http.ResponseWriter, r *http.Request) {
+	state, err := s.cfg.NativeCredentials.ClearCodexGateway(r.Context())
+	s.writeCodexGatewayResult(w, state, err)
+}
+
+func (s *server) writeCodexGatewayResult(w http.ResponseWriter, state nativecore.NativeCredentialState, err error) {
+	w.Header().Set("Cache-Control", "no-store")
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusOK, state)
+	case errors.Is(err, nativecore.ErrInvalidCodexGatewayURL), errors.Is(err, nativecore.ErrInvalidCodexGatewayToken):
+		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
+	case errors.Is(err, nativecore.ErrCodexGatewayImportUnavailable):
+		writeJSON(w, http.StatusConflict, errorBody{Error: err.Error()})
+	default:
+		s.fail(w, err)
+	}
 }

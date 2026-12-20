@@ -128,6 +128,14 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 		authPath = filepath.Join(dataDir, "native", "codex.json")
 	}
 	nativeAuth := &openai.CodexAuth{Path: authPath}
+	codexHome := os.Getenv("CODEX_HOME")
+	if codexHome == "" && home != "" {
+		codexHome = filepath.Join(home, ".codex")
+	}
+	codexGateway := &openai.CodexGatewayStore{Path: filepath.Join(dataDir, "native", "codex-gateway.json")}
+	if codexHome != "" {
+		codexGateway.ImportPath = filepath.Join(codexHome, "config.toml")
+	}
 	nativeRuntimeSettings := nativecore.NewNativeRuntimeSettings(store.NativeRuntimeSettings())
 	maxAttemptsFn := func(ctx context.Context) int {
 		n, err := nativeRuntimeSettings.RetryMaxAttempts(ctx)
@@ -138,6 +146,7 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 	}
 	nativeCodex := &openai.Client{
 		Wire: openai.Codex, BaseURL: opts.NativeCodexURL, Credentials: nativeAuth,
+		Gateway:             codexGateway,
 		CodexCLIVersion:     codexFactory.ClientVersion,
 		CodexReleaseVersion: (&codex.PublishedVersion{}).Version,
 		MaxAttempts:         maxAttemptsFn,
@@ -288,7 +297,7 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 		return p
 	})
 	nativeCredentials := nativecore.NewNativeCredentials(routerCredentials, nativeAuth, nativeFactory.InvalidateModels).
-		WithOnCodexLogout(accounts.CancelLogin)
+		WithOnCodexLogout(accounts.CancelLogin).WithCodexGateway(codexGateway)
 
 	runtimes := &router.Router{
 		Native:   nativeFactory,

@@ -21,6 +21,7 @@ import { useSessionStore } from '../../stores/session'
 import { icon } from '../icon'
 import { LoadFailed, LoadingLine } from '../ui/Loading'
 import { followConnection, useAccountChecks } from './checks'
+import NativeCodexGateway from './NativeCodexGateway'
 import './AccountPanel.css'
 
 const POLL_MS = 3000
@@ -394,6 +395,7 @@ function NativeCredentialsControl({ refreshKey, onUpdated }: { refreshKey: numbe
           </button>
         </div>
       )}
+      {state.codexGateway && <NativeCodexGateway settings={state.codexGateway} onUpdated={setState} />}
       {msg && <span className="error" role="alert">{msg}</span>}
     </div>
   )
