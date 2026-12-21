@@ -34,6 +34,11 @@ type Factory struct {
 	Instructions              func(string) (string, error)
 	ChatInstructions          func(string) (string, error)
 	SkillCommands             func(string) ([]app.Command, error)
+	SessionInstructions       func(ctx context.Context, sessionID domain.SessionID, cwd, project string, chatWorkspace domain.SessionID) (string, error)
+	SessionSkillCommands      func(ctx context.Context, sessionID domain.SessionID, cwd, project string) ([]app.Command, error)
+	SessionSettings           *nativecore.NativeSessionSettings
+	ProjectRoot               func(context.Context, string) (string, error)
+	HookFactory               extensions.PresetHookFactory
 	Accounts                  app.AccountManager
 	LoadImages                func(context.Context, []app.Image) ([]domain.ModelImage, error)
 	LoadWorkspaceFile         func(context.Context, string, string, int) (string, error)
@@ -268,16 +273,25 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 	if persona := strings.TrimSpace(profile.Instructions); persona != "" {
 		instructions += "\n\n" + persona
 	}
-	loadInstructions := f.Instructions
-	if req.ChatWorkspace != "" {
-		loadInstructions = f.ChatInstructions
-	}
-	if loadInstructions != nil {
-		extra, loadErr := loadInstructions(req.Cwd)
+	if f.SessionInstructions != nil {
+		project := f.projectFor(ctx, req.Cwd, req.WorktreeRepo, req.ChatWorkspace)
+		extra, loadErr := f.SessionInstructions(ctx, req.SessionID, req.Cwd, project, req.ChatWorkspace)
 		if loadErr != nil {
 			return nil, loadErr
 		}
 		instructions += "\n\n" + extra
+	} else {
+		loadInstructions := f.Instructions
+		if req.ChatWorkspace != "" {
+			loadInstructions = f.ChatInstructions
+		}
+		if loadInstructions != nil {
+			extra, loadErr := loadInstructions(req.Cwd)
+			if loadErr != nil {
+				return nil, loadErr
+			}
+			instructions += "\n\n" + extra
+		}
 	}
 	if conversation.Parent == "" && conversation.Depth == 0 {
 		var hints []string
@@ -444,7 +458,14 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 			},
 		}
 	}
-	runtime := nativecore.NewNativeRuntime(nativecore.NativeRuntimeConfig{OnTurnEnd: onTurnEnd, WorkflowAgents: workflowAgents, AgentPages: f.AgentPages, GoalAuditor: f.GoalAuditor, SessionID: req.SessionID, Conversation: conversation, Model: f.ModelClient(), ModelTurnContext: f.modelTurnContext, Tools: finalTools, PrepareTools: prepareTools, ReadOnlyShell: readOnlyShell, Repo: f.Repo, Instructions: instructions, Cwd: req.Cwd, ChatWorkspace: req.ChatWorkspace, Schedules: f.Schedules, Jobs: f.Jobs, Hooks: profile.Hooks, ToolPolicy: profile.ToolPolicy, Commands: profile.Commands, Preset: profile.Preset, ContextWindow: window, LoadTurnStepLimit: f.LoadTurnStepLimit, LoadImages: f.LoadImages, LoadWorkspaceFile: loadWorkspaceFile, LoadProjectPins: loadProjectPins, OfficeDir: officeDir, PermissionMode: conversation.PermissionMode, PermissionRule: checkPermission, OnInterrupt: func() { f.interruptChildren(id) }, StopTask: func(ctx context.Context, child string) error {
+	var loadCompaction func(context.Context) (domain.NativeCompactionConfig, error)
+	if f.SessionSettings != nil {
+		sessID := req.SessionID
+		loadCompaction = func(callCtx context.Context) (domain.NativeCompactionConfig, error) {
+			return f.SessionSettings.EffectiveCompaction(callCtx, sessID)
+		}
+	}
+	runtime := nativecore.NewNativeRuntime(nativecore.NativeRuntimeConfig{OnTurnEnd: onTurnEnd, WorkflowAgents: workflowAgents, AgentPages: f.AgentPages, GoalAuditor: f.GoalAuditor, SessionID: req.SessionID, Conversation: conversation, Model: f.ModelClient(), ModelTurnContext: f.modelTurnContext, Tools: finalTools, PrepareTools: prepareTools, ReadOnlyShell: readOnlyShell, Repo: f.Repo, Instructions: instructions, Cwd: req.Cwd, ChatWorkspace: req.ChatWorkspace, Schedules: f.Schedules, Jobs: f.Jobs, Hooks: profile.Hooks, ToolPolicy: profile.ToolPolicy, Commands: profile.Commands, Preset: profile.Preset, ContextWindow: window, LoadTurnStepLimit: f.LoadTurnStepLimit, LoadCompactionConfig: loadCompaction, LoadImages: f.LoadImages, LoadWorkspaceFile: loadWorkspaceFile, LoadProjectPins: loadProjectPins, OfficeDir: officeDir, PermissionMode: conversation.PermissionMode, PermissionRule: checkPermission, OnInterrupt: func() { f.interruptChildren(id) }, StopTask: func(ctx context.Context, child string) error {
 		args, _ := json.Marshal(map[string]string{"id": child})
 		_, err := finalTools.Execute(ctx, domain.ModelToolCall{Name: "stop_agent", Arguments: args})
 		return err
@@ -495,28 +516,73 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 	attached = true
 	return runtime, nil
 }
+func (f *Factory) projectFor(ctx context.Context, cwd, worktreeRepo string, chatWorkspace domain.SessionID) string {
+	if chatWorkspace != "" {
+		return ""
+	}
+	dir := cwd
+	if worktreeRepo != "" {
+		dir = worktreeRepo
+	}
+	if dir == "" {
+		return ""
+	}
+	if f.ProjectRoot != nil {
+		if root, err := f.ProjectRoot(ctx, dir); err == nil && root != "" {
+			return filepath.Clean(root)
+		}
+	}
+	return filepath.Clean(dir)
+}
+
 func (f *Factory) runtimeProfile(ctx context.Context, req app.StartRequest) (extensions.RuntimeProfile, error) {
 	ext := f.Extensions
+	var profile extensions.RuntimeProfile
+	var err error
 	if ext != nil && ext.Presets != nil {
 		if req.PresetID == "" && req.Preset.ID != "" {
-			return ext.Presets.ProfileOf(req.Preset)
+			profile, err = ext.Presets.ProfileOf(req.Preset)
+		} else {
+			snap := domain.SessionSnapshot{Agent: req.Agent, Cwd: req.Cwd, ChatWorkspace: req.ChatWorkspace, Preset: req.PresetID}
+			if req.WorktreeRepo != "" {
+				snap.Worktree = &domain.Worktree{Repo: req.WorktreeRepo, Path: req.Cwd}
+			}
+			profile, err = ext.Presets.Profile(ctx, snap, req.PresetID)
 		}
-		snap := domain.SessionSnapshot{Agent: req.Agent, Cwd: req.Cwd, ChatWorkspace: req.ChatWorkspace, Preset: req.PresetID}
-		if req.WorktreeRepo != "" {
-			snap.Worktree = &domain.Worktree{Repo: req.WorktreeRepo, Path: req.Cwd}
-		}
-		return ext.Presets.Profile(ctx, snap, req.PresetID)
-	}
-	if req.PresetID != "" && req.Preset.ID == "" {
+	} else if req.PresetID != "" && req.Preset.ID == "" {
 		return extensions.RuntimeProfile{}, fmt.Errorf("%w: %s", app.ErrPresetNotFound, req.PresetID)
+	} else {
+		var tools *extensions.ToolRegistry
+		var hooks *extensions.HookRunner
+		var commands *extensions.CommandRegistry
+		if ext != nil {
+			tools, hooks, commands = ext.Tools, ext.Hooks, ext.Commands
+		}
+		profile, err = extensions.BuildRuntimeProfile(req.Preset, tools, hooks, commands, f.HookFactory)
 	}
-	var tools *extensions.ToolRegistry
-	var hooks *extensions.HookRunner
-	var commands *extensions.CommandRegistry
-	if ext != nil {
-		tools, hooks, commands = ext.Tools, ext.Hooks, ext.Commands
+	if err != nil {
+		return extensions.RuntimeProfile{}, err
 	}
-	return extensions.BuildRuntimeProfile(req.Preset, tools, hooks, commands, nil)
+	if f.SessionSettings != nil && f.HookFactory != nil {
+		effectiveHooks, hookErr := f.SessionSettings.EffectiveCommandHooks(ctx, req.SessionID, req.Cwd, profile.Preset)
+		if hookErr != nil {
+			return extensions.RuntimeProfile{}, hookErr
+		}
+		baseHooks := extensions.NewHookRunner()
+		if ext != nil && ext.Hooks != nil {
+			baseHooks = ext.Hooks
+		}
+		if len(effectiveHooks) > 0 {
+			tail := make([]extensions.Hook, 0, len(effectiveHooks))
+			for _, h := range effectiveHooks {
+				tail = append(tail, f.HookFactory(h))
+			}
+			profile.Hooks = baseHooks.WithTail(tail...)
+		} else {
+			profile.Hooks = baseHooks
+		}
+	}
+	return profile, nil
 }
 
 func (f *Factory) deliverBackgroundResult(runtime *nativecore.NativeRuntime, text string, done func(), retryDelay time.Duration) {
@@ -617,6 +683,21 @@ var _ app.RuntimeFactory = (*Factory)(nil)
 var _ app.ModelCatalog = (*Factory)(nil)
 
 func (f *Factory) Commands(ctx context.Context, agent domain.AgentKind, cwd string) ([]app.Command, error) {
+	return f.commandsFor(ctx, agent, "", cwd, cwd, "")
+}
+
+// CommandsForSession implements app.SessionCommandCatalog so slash autocomplete
+// reflects per-project and per-session Native skill overrides.
+func (f *Factory) CommandsForSession(ctx context.Context, session domain.SessionSnapshot) ([]app.Command, error) {
+	worktreeRepo := ""
+	if session.Worktree != nil {
+		worktreeRepo = session.Worktree.Repo
+	}
+	project := f.projectFor(ctx, session.Cwd, worktreeRepo, session.ChatWorkspace)
+	return f.commandsFor(ctx, session.Agent, session.ID, session.Cwd, project, session.ChatWorkspace)
+}
+
+func (f *Factory) commandsFor(ctx context.Context, agent domain.AgentKind, sessionID domain.SessionID, cwd, project string, chatWorkspace domain.SessionID) ([]app.Command, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -628,8 +709,18 @@ func (f *Factory) Commands(ctx context.Context, agent domain.AgentKind, cwd stri
 		{Name: "goal", Insert: "/goal ", ArgumentHint: "<objective> | pause | resume | clear | budget <tokens>", Description: "Pursue an objective across continuations until an independent audit confirms it"},
 		{Name: "handoff-review", Insert: "/handoff-review", Description: "Prepare a handoff and start a separate review session"},
 	}
-	if f.SkillCommands != nil {
-		skills, err := f.SkillCommands(cwd)
+	skillCwd := cwd
+	if chatWorkspace != "" {
+		skillCwd = ""
+	}
+	if f.SessionSkillCommands != nil && sessionID != "" {
+		skills, err := f.SessionSkillCommands(ctx, sessionID, skillCwd, project)
+		if err != nil {
+			return nil, err
+		}
+		commands = append(commands, skills...)
+	} else if f.SkillCommands != nil {
+		skills, err := f.SkillCommands(skillCwd)
 		if err != nil {
 			return nil, err
 		}

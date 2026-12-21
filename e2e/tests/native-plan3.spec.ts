@@ -71,7 +71,7 @@ test('Native todo_write, goal tools, schedule tools, background jobs, persistent
     await expect(page.getByText('repeat reminder received', { exact: true })).toBeVisible()
 
     // 6. Persistent shell setting persists env across bash calls.
-    const dialog = await openSettingsCategory(page, 'Agents & models')
+    const dialog = await openSettingsCategory(page, 'Native agent')
     const psCheckbox = dialog.getByLabel('Persistent bash shell')
     await psCheckbox.check()
     await dialog.getByRole('button', { name: 'Save turn limit' }).click()

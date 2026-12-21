@@ -44,6 +44,18 @@ func (s *server) resolveSkillCwd(ctx context.Context, r *http.Request) (string, 
 	return cwd, nil
 }
 
+func (s *server) resolveSkillProject(ctx context.Context, cwd string) string {
+	if cwd == "" {
+		return ""
+	}
+	if s.cfg.ProjectRoot != nil {
+		if root, err := s.cfg.ProjectRoot(ctx, cwd); err == nil && root != "" {
+			return root
+		}
+	}
+	return cwd
+}
+
 func (s *server) listNativeSkills(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	cwd, err := s.resolveSkillCwd(ctx, r)
@@ -51,7 +63,13 @@ func (s *server) listNativeSkills(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	skills, err := s.cfg.NativeSkills.ListSkills(ctx, cwd)
+	project := s.resolveSkillProject(ctx, cwd)
+	var skills []extensions.Skill
+	if pm, ok := s.cfg.NativeSkills.(extensions.ProjectSkillManager); ok {
+		skills, err = pm.ListSkillsForProject(ctx, cwd, project)
+	} else {
+		skills, err = s.cfg.NativeSkills.ListSkills(ctx, cwd)
+	}
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -65,7 +83,7 @@ func (s *server) listNativeSkills(w http.ResponseWriter, r *http.Request) {
 		Skills        []extensions.Skill `json:"skills"`
 		PriorityOrder []string           `json:"priorityOrder"`
 	}{
-		Project:       cwd,
+		Project:       project,
 		Skills:        skills,
 		PriorityOrder: skillPriorityOrder,
 	})
@@ -151,13 +169,41 @@ func (s *server) toggleNativeSkill(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Enabled bool `json:"enabled"`
+		Enabled *bool  `json:"enabled"`
+		Scope   string `json:"scope,omitempty"` // personal (default) | project
 	}
 	if !decode(w, r, &body) {
 		return
 	}
-	if err := mgr.SetSkillEnabled(r.Context(), r.PathValue("name"), body.Enabled); err != nil {
-		s.failSkill(w, err)
+	name := r.PathValue("name")
+	switch body.Scope {
+	case "", "personal":
+		if body.Enabled == nil {
+			writeJSON(w, http.StatusBadRequest, errorBody{Error: "enabled must be a boolean for personal scope"})
+			return
+		}
+		if err := mgr.SetSkillEnabled(r.Context(), name, *body.Enabled); err != nil {
+			s.failSkill(w, err)
+			return
+		}
+	case "project":
+		pm, ok := s.cfg.NativeSkills.(extensions.ProjectSkillManager)
+		if !ok {
+			writeJSON(w, http.StatusNotImplemented, errorBody{Error: "project skill overrides not configured"})
+			return
+		}
+		cwd, err := s.resolveSkillCwd(r.Context(), r)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		project := s.resolveSkillProject(r.Context(), cwd)
+		if err := pm.SetProjectSkillEnabled(r.Context(), project, name, body.Enabled); err != nil {
+			s.failSkill(w, err)
+			return
+		}
+	default:
+		writeJSON(w, http.StatusBadRequest, errorBody{Error: "scope must be personal or project"})
 		return
 	}
 	s.listNativeSkills(w, r)

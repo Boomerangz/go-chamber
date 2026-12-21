@@ -1527,6 +1527,26 @@ export function removeNativeMCP(id: string | null, server: NativeMCPServer): Pro
   return request(`/api/native/mcp/${server.scope}/${encodeURIComponent(server.name)}${nativeMCPQuery(id)}`, { method: 'DELETE' })
 }
 
+export interface NativeMCPInspectTool {
+  name: string
+  description?: string
+}
+
+export interface NativeMCPInspectResult {
+  ok: boolean
+  serverName: string
+  durationMs: number
+  tools: NativeMCPInspectTool[]
+  error?: string
+}
+
+export function testNativeMCP(
+  id: string | null,
+  input: { scope?: string; name: string; server?: Omit<NativeMCPServer, 'scope' | 'enabled'> },
+): Promise<NativeMCPInspectResult> {
+  return request(`/api/native/mcp/test${nativeMCPQuery(id)}`, json(input))
+}
+
 export function startNativeMCPOAuth(
   id: string | null,
   name: string,
@@ -1555,11 +1575,127 @@ export interface PresetCommand {
 export type PresetHookEvent = 'turn.before' | 'turn.after' | 'step.before' | 'step.after' | 'tool.before' | 'tool.after'
 
 export interface PresetHook {
+  id?: string
   name?: string
   event: PresetHookEvent
   command: string
   args?: string[]
   timeoutSeconds?: number
+  tools?: string[]
+  enabled?: boolean
+}
+
+export interface NativeCompactionConfig {
+  enabled: boolean
+  thresholdPercent: number
+  clearToolOutputs: boolean
+}
+
+export interface NativeCompactionOverride {
+  enabled?: boolean
+  thresholdPercent?: number
+  clearToolOutputs?: boolean
+}
+
+export interface NativeCompactionView {
+  project?: string
+  defaults: NativeCompactionConfig
+  personal: NativeCompactionConfig
+  projectOverride?: NativeCompactionOverride
+  effective: NativeCompactionConfig
+}
+
+export interface NativeHook {
+  id: string
+  name?: string
+  event: PresetHookEvent
+  command: string
+  args?: string[]
+  timeoutSeconds?: number
+  tools?: string[]
+  enabled: boolean
+}
+
+export interface NativeHookEntry extends NativeHook {
+  scope: AgentPresetScope
+}
+
+export interface NativeHookList {
+  project?: string
+  hooks: NativeHookEntry[]
+}
+
+export interface NativeHookTestResult {
+  ok: boolean
+  event: PresetHookEvent
+  exitCode: number
+  durationMs: number
+  decision?: string
+  reason?: string
+  feedback?: string
+  instructions?: string
+  stdout?: string
+  stderr?: string
+  error?: string
+  skipped?: boolean
+}
+
+export interface NativeSessionOverrides {
+  compaction?: NativeCompactionOverride
+  skills?: Record<string, boolean>
+  mcp?: Record<string, boolean>
+  hooks?: Record<string, boolean>
+}
+
+export interface SessionCompactionView {
+  default: NativeCompactionConfig
+  override?: NativeCompactionOverride
+  effective: NativeCompactionConfig
+}
+
+export interface SessionSkillEntry {
+  name: string
+  description?: string
+  scope: string
+  source: string
+  defaultEnabled: boolean
+  sessionOverride?: boolean
+  enabled: boolean
+}
+
+export interface SessionMCPEntry {
+  name: string
+  scope: string
+  transport: 'local' | 'remote'
+  address: string
+  defaultEnabled: boolean
+  sessionOverride?: boolean
+  enabled: boolean
+}
+
+export interface SessionHookEntry {
+  key: string
+  id?: string
+  name: string
+  event: PresetHookEvent
+  command: string
+  tools?: string[]
+  source: 'personal' | 'project' | 'preset'
+  defaultEnabled: boolean
+  sessionOverride?: boolean
+  enabled: boolean
+}
+
+export interface NativeSessionSettingsView {
+  sessionId: string
+  project?: string
+  preset?: string
+  hasOverrides: boolean
+  overrides: NativeSessionOverrides
+  compaction: SessionCompactionView
+  skills: SessionSkillEntry[]
+  mcp: SessionMCPEntry[]
+  hooks: SessionHookEntry[]
 }
 
 export interface AgentPreset {
@@ -1627,6 +1763,42 @@ export function saveAgentPreset(scope: AgentPresetScope, preset: AgentPreset, lo
 
 export function removeAgentPreset(scope: AgentPresetScope, id: string, location?: PresetLocation): Promise<AgentPresetList> {
   return request<AgentPresetList>(`/api/agent-presets/${scope}/${encodeURIComponent(id)}${presetQuery(location)}`, { method: 'DELETE' })
+}
+
+export function getNativeCompaction(location?: PresetLocation, signal?: AbortSignal): Promise<NativeCompactionView> {
+  return request<NativeCompactionView>(`/api/native/compaction${presetQuery(location)}`, { signal })
+}
+
+export function saveNativeCompaction(scope: AgentPresetScope, override: NativeCompactionOverride, location?: PresetLocation): Promise<NativeCompactionView> {
+  return request<NativeCompactionView>(`/api/native/compaction/${scope}${presetQuery(location)}`, { ...json(override), method: 'PUT' })
+}
+
+export function listNativeHooks(location?: PresetLocation, signal?: AbortSignal): Promise<NativeHookList> {
+  return request<NativeHookList>(`/api/native/hooks${presetQuery(location)}`, { signal })
+}
+
+export function saveNativeHook(scope: AgentPresetScope, hook: NativeHook, location?: PresetLocation): Promise<NativeHookList> {
+  return request<NativeHookList>(`/api/native/hooks/${scope}/${encodeURIComponent(hook.id)}${presetQuery(location)}`, { ...json(hook), method: 'PUT' })
+}
+
+export function removeNativeHook(scope: AgentPresetScope, id: string, location?: PresetLocation): Promise<NativeHookList> {
+  return request<NativeHookList>(`/api/native/hooks/${scope}/${encodeURIComponent(id)}${presetQuery(location)}`, { method: 'DELETE' })
+}
+
+export function testNativeHook(hook: PresetHook, toolName?: string, location?: PresetLocation): Promise<NativeHookTestResult> {
+  return request<NativeHookTestResult>(`/api/native/hooks/test${presetQuery(location)}`, json({ hook, toolName: toolName || undefined }))
+}
+
+export function getSessionNativeSettings(sessionId: string, signal?: AbortSignal): Promise<NativeSessionSettingsView> {
+  return request<NativeSessionSettingsView>(`/api/sessions/${encodeURIComponent(sessionId)}/native-settings`, { signal })
+}
+
+export function saveSessionNativeSettings(sessionId: string, overrides: NativeSessionOverrides): Promise<NativeSessionSettingsView> {
+  return request<NativeSessionSettingsView>(`/api/sessions/${encodeURIComponent(sessionId)}/native-settings`, { ...json(overrides), method: 'PUT' })
+}
+
+export function resetSessionNativeSettings(sessionId: string): Promise<NativeSessionSettingsView> {
+  return request<NativeSessionSettingsView>(`/api/sessions/${encodeURIComponent(sessionId)}/native-settings`, { method: 'DELETE' })
 }
 
 export interface NativePermissionRule {
@@ -1732,6 +1904,8 @@ export interface NativeSkill {
   source: 'agents' | 'claude' | 'codex'
   bodySize: number
   enabled?: boolean
+  personalEnabled?: boolean
+  projectOverride?: boolean
   editable?: boolean
 }
 
@@ -1771,10 +1945,16 @@ export function deleteNativeSkill(scope: 'project' | 'user', name: string, locat
   return request<void>(`/api/native/skills/${scope}/${encodeURIComponent(name)}${presetQuery(location)}`, { method: 'DELETE' })
 }
 
-export function setNativeSkillEnabled(name: string, enabled: boolean, location?: PresetLocation): Promise<NativeSkillList> {
+export function setNativeSkillEnabled(
+  name: string,
+  enabled: boolean | null,
+  location?: PresetLocation,
+  scope?: 'personal' | 'project',
+): Promise<NativeSkillList> {
+  const body = scope ? { enabled, scope } : { enabled }
   return request<NativeSkillList>(
     `/api/native/skills/${encodeURIComponent(name)}/enabled${presetQuery(location)}`,
-    { ...json({ enabled }), method: 'PATCH' },
+    { ...json(body), method: 'PATCH' },
   )
 }
 

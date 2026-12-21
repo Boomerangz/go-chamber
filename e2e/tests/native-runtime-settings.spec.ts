@@ -8,7 +8,7 @@ test('saves the Native turn step limit and restores it after reload', async ({ p
   const url = '/api/settings/native'
   await page.goto(`/?token=${token}`)
   const openNativeSettings = async () => {
-    const dialog = await openSettingsCategory(page, 'Agents & models')
+    const dialog = await openSettingsCategory(page, 'Native agent')
     return dialog.getByRole('region', { name: 'Native turn limits' })
   }
   const settings = await openNativeSettings()

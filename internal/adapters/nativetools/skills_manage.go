@@ -13,48 +13,128 @@ import (
 
 	"github.com/igorzygin/go-chamber/internal/app"
 	"github.com/igorzygin/go-chamber/internal/app/extensions"
+	"github.com/igorzygin/go-chamber/internal/domain"
 	"go.yaml.in/yaml/v3"
 	"golang.org/x/sys/unix"
 )
 
 // SkillService provides safe SKILL.md CRUD (scoped via os.OpenRoot) and
-// personal enable/disable filtering for Native skills.
+// layered (personal -> project -> session) enable/disable filtering for Native skills.
 type SkillService struct {
-	ExtraRoots []string
-	UserRoot   string // ~/.agents/skills
-	Prefs      extensions.SkillPrefRepo
+	ExtraRoots       []string
+	UserRoot         string // ~/.agents/skills
+	Prefs            extensions.SkillPrefRepo
+	SessionOverrides func(ctx context.Context, id domain.SessionID) (map[string]bool, error)
+	OnChange         func(domain.SessionID)
 }
 
 func (s *SkillService) ListSkills(ctx context.Context, cwd string) ([]extensions.Skill, error) {
+	return s.ListSkillsForProject(ctx, cwd, cwd)
+}
+
+// ListSkillsForProject discovers skills in cwd and resolves personal + project enablement.
+func (s *SkillService) ListSkillsForProject(ctx context.Context, cwd, project string) ([]extensions.Skill, error) {
 	skills, err := DiscoverSkills(cwd, s.ExtraRoots)
 	if err != nil {
 		return nil, err
 	}
-	var disabled map[string]bool
-	if s.Prefs != nil {
-		disabled, err = s.Prefs.DisabledSkills(ctx)
-		if err != nil {
-			return nil, err
-		}
+	personalDisabled, projectPrefs, err := s.loadPrefs(ctx, project)
+	if err != nil {
+		return nil, err
 	}
 	if skills == nil {
 		skills = []extensions.Skill{}
 	}
 	for i := range skills {
-		skills[i].Enabled = !disabled[skills[i].Name]
+		name := skills[i].Name
+		personalOn := !personalDisabled[name]
+		skills[i].PersonalEnabled = &personalOn
+		eff := personalOn
+		if projVal, ok := projectPrefs[name]; ok {
+			v := projVal
+			skills[i].ProjectOverride = &v
+			eff = projVal
+		}
+		skills[i].Enabled = eff
 	}
 	return skills, nil
 }
 
+func (s *SkillService) loadPrefs(ctx context.Context, project string) (map[string]bool, map[string]bool, error) {
+	var personalDisabled map[string]bool
+	var projectPrefs map[string]bool
+	if s.Prefs != nil {
+		var err error
+		personalDisabled, err = s.Prefs.DisabledSkills(ctx)
+		if err != nil {
+			return nil, nil, err
+		}
+		if project != "" {
+			if scoped, ok := s.Prefs.(extensions.ScopedSkillPrefRepo); ok {
+				projectPrefs, err = scoped.ProjectSkillPrefs(ctx, project)
+				if err != nil {
+					return nil, nil, err
+				}
+			}
+		}
+	}
+	return personalDisabled, projectPrefs, nil
+}
+
+// EffectiveDisabled computes the effective disabled skill set for a project and optional session.
+func (s *SkillService) EffectiveDisabled(ctx context.Context, sessionID domain.SessionID, project string) (map[string]bool, error) {
+	personalDisabled, projectPrefs, err := s.loadPrefs(ctx, project)
+	if err != nil {
+		return nil, err
+	}
+	disabled := make(map[string]bool, len(personalDisabled))
+	for name, off := range personalDisabled {
+		if off {
+			disabled[name] = true
+		}
+	}
+	for name, enabled := range projectPrefs {
+		if enabled {
+			delete(disabled, name)
+		} else {
+			disabled[name] = true
+		}
+	}
+	if sessionID != "" && s.SessionOverrides != nil {
+		sessOv, err := s.SessionOverrides(ctx, sessionID)
+		if err != nil {
+			return nil, err
+		}
+		for name, enabled := range sessOv {
+			if enabled {
+				delete(disabled, name)
+			} else {
+				disabled[name] = true
+			}
+		}
+	}
+	return disabled, nil
+}
+
 // ListEnabledSkills returns only enabled skills for slash-command indexing and runtime prompts.
 func (s *SkillService) ListEnabledSkills(ctx context.Context, cwd string) ([]extensions.Skill, error) {
-	all, err := s.ListSkills(ctx, cwd)
+	return s.ListEnabledSkillsForSession(ctx, "", cwd, cwd)
+}
+
+// ListEnabledSkillsForSession returns skills enabled after applying personal, project, and session overrides.
+func (s *SkillService) ListEnabledSkillsForSession(ctx context.Context, sessionID domain.SessionID, cwd, project string) ([]extensions.Skill, error) {
+	all, err := s.ListSkillsForProject(ctx, cwd, project)
+	if err != nil {
+		return nil, err
+	}
+	disabled, err := s.EffectiveDisabled(ctx, sessionID, project)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]extensions.Skill, 0, len(all))
 	for _, sk := range all {
-		if sk.Enabled {
+		if !disabled[sk.Name] {
+			sk.Enabled = true
 			out = append(out, sk)
 		}
 	}
@@ -63,7 +143,12 @@ func (s *SkillService) ListEnabledSkills(ctx context.Context, cwd string) ([]ext
 
 // EnabledCommands returns slash commands for all currently enabled skills.
 func (s *SkillService) EnabledCommands(ctx context.Context, cwd string) ([]app.Command, error) {
-	skills, err := s.ListEnabledSkills(ctx, cwd)
+	return s.EnabledCommandsForSession(ctx, "", cwd, cwd)
+}
+
+// EnabledCommandsForSession returns slash commands for skills enabled in a specific session.
+func (s *SkillService) EnabledCommandsForSession(ctx context.Context, sessionID domain.SessionID, cwd, project string) ([]app.Command, error) {
+	skills, err := s.ListEnabledSkillsForSession(ctx, sessionID, cwd, project)
 	if err != nil {
 		return nil, err
 	}
@@ -80,26 +165,28 @@ func (s *SkillService) EnabledCommands(ctx context.Context, cwd string) ([]app.C
 
 // InstructionsWithSkills builds model instructions excluding personally disabled skills.
 func (s *SkillService) InstructionsWithSkills(ctx context.Context, cwd string) (string, error) {
-	var disabled map[string]bool
-	if s.Prefs != nil {
-		var err error
-		disabled, err = s.Prefs.DisabledSkills(ctx)
-		if err != nil {
-			return "", err
-		}
+	return s.InstructionsWithSkillsForSession(ctx, "", cwd, cwd)
+}
+
+// InstructionsWithSkillsForSession builds model instructions with personal, project, and session skill filters.
+func (s *SkillService) InstructionsWithSkillsForSession(ctx context.Context, sessionID domain.SessionID, cwd, project string) (string, error) {
+	disabled, err := s.EffectiveDisabled(ctx, sessionID, project)
+	if err != nil {
+		return "", err
 	}
 	return instructionsWithSkillsFiltered(cwd, s.ExtraRoots, disabled)
 }
 
 // ChatInstructionsWithSkills builds standalone chat instructions excluding personally disabled skills.
 func (s *SkillService) ChatInstructionsWithSkills(ctx context.Context, cwd string) (string, error) {
-	var disabled map[string]bool
-	if s.Prefs != nil {
-		var err error
-		disabled, err = s.Prefs.DisabledSkills(ctx)
-		if err != nil {
-			return "", err
-		}
+	return s.ChatInstructionsWithSkillsForSession(ctx, "", cwd)
+}
+
+// ChatInstructionsWithSkillsForSession builds standalone chat instructions with personal and session skill filters.
+func (s *SkillService) ChatInstructionsWithSkillsForSession(ctx context.Context, sessionID domain.SessionID, cwd string) (string, error) {
+	disabled, err := s.EffectiveDisabled(ctx, sessionID, "")
+	if err != nil {
+		return "", err
 	}
 	return workspaceInstructions(cwd, []string{cwd}, s.ExtraRoots, disabled)
 }
@@ -221,7 +308,33 @@ func (s *SkillService) SetSkillEnabled(ctx context.Context, name string, enabled
 	if s.Prefs == nil {
 		return fmt.Errorf("%w: skill preferences store is unavailable", extensions.ErrInvalidSkill)
 	}
-	return s.Prefs.SetSkillDisabled(ctx, name, !enabled)
+	if err := s.Prefs.SetSkillDisabled(ctx, name, !enabled); err != nil {
+		return err
+	}
+	if s.OnChange != nil {
+		s.OnChange("")
+	}
+	return nil
+}
+
+func (s *SkillService) SetProjectSkillEnabled(ctx context.Context, project, name string, enabled *bool) error {
+	if err := validateSkillName(name); err != nil {
+		return err
+	}
+	if strings.TrimSpace(project) == "" {
+		return fmt.Errorf("%w: open a project session to configure project skill overrides", extensions.ErrInvalidSkill)
+	}
+	scoped, ok := s.Prefs.(extensions.ScopedSkillPrefRepo)
+	if !ok {
+		return fmt.Errorf("%w: project skill preferences store is unavailable", extensions.ErrInvalidSkill)
+	}
+	if err := scoped.SetProjectSkillPref(ctx, project, name, enabled); err != nil {
+		return err
+	}
+	if s.OnChange != nil {
+		s.OnChange("")
+	}
+	return nil
 }
 
 func (s *SkillService) writableRoot(cwd, scope string) (string, error) {

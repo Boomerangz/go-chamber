@@ -77,6 +77,14 @@ func (r *Router) Commands(ctx context.Context, agent domain.AgentKind, cwd strin
 	return nil, app.ErrCommandsUnsupported
 }
 
+// CommandsForSession forwards session-scoped command lookup when supported.
+func (r *Router) CommandsForSession(ctx context.Context, session domain.SessionSnapshot) ([]app.Command, error) {
+	if catalog, ok := r.factory(session.Agent).(app.SessionCommandCatalog); ok {
+		return catalog.CommandsForSession(ctx, session)
+	}
+	return r.Commands(ctx, session.Agent, session.Cwd)
+}
+
 func (r *Router) factory(agent domain.AgentKind) app.RuntimeFactory {
 	switch agent {
 	case domain.AgentClaude:

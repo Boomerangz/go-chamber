@@ -123,3 +123,39 @@ func (r nativeSkillPrefRepo) SetSkillDisabled(ctx context.Context, name string, 
 		ON CONFLICT(name) DO UPDATE SET disabled = 1`, name)
 	return err
 }
+
+func (r nativeSkillPrefRepo) ProjectSkillPrefs(ctx context.Context, project string) (map[string]bool, error) {
+	if project == "" {
+		return map[string]bool{}, nil
+	}
+	rows, err := r.db.QueryContext(ctx, `SELECT name, enabled FROM native_skill_project_prefs WHERE project = ?`, project)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]bool{}
+	for rows.Next() {
+		var name string
+		var enabled int
+		if err := rows.Scan(&name, &enabled); err != nil {
+			return nil, err
+		}
+		out[name] = enabled != 0
+	}
+	return out, rows.Err()
+}
+
+func (r nativeSkillPrefRepo) SetProjectSkillPref(ctx context.Context, project, name string, enabled *bool) error {
+	if enabled == nil {
+		_, err := r.db.ExecContext(ctx, `DELETE FROM native_skill_project_prefs WHERE project = ? AND name = ?`, project, name)
+		return err
+	}
+	val := 0
+	if *enabled {
+		val = 1
+	}
+	_, err := r.db.ExecContext(ctx, `
+		INSERT INTO native_skill_project_prefs (project, name, enabled) VALUES (?, ?, ?)
+		ON CONFLICT(project, name) DO UPDATE SET enabled = excluded.enabled`, project, name, val)
+	return err
+}

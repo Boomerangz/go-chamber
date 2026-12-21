@@ -72,12 +72,35 @@ func (r *NativeRuntime) measure(usage domain.ModelUsage, count int) {
 	}
 }
 
-// needsCompaction is true once the context passes three fifths of the window,
-// and, after an attempt that did not help, only once it grew by a quarter
-// window more.
-func (r *NativeRuntime) needsCompaction(ctx context.Context) bool {
+func (r *NativeRuntime) compactionConfig(ctx context.Context) domain.NativeCompactionConfig {
+	def := domain.DefaultNativeCompactionConfig()
+	if r.cfg.LoadCompactionConfig == nil {
+		return def
+	}
+	cfg, err := r.cfg.LoadCompactionConfig(ctx)
+	if err != nil || cfg.Validate() != nil {
+		return def
+	}
+	return cfg
+}
+
+// atCompactionThreshold reports whether the context has passed the configured
+// percentage of the window (and retry backoff after a previous unsuccessful attempt).
+func (r *NativeRuntime) atCompactionThreshold(ctx context.Context, cfg domain.NativeCompactionConfig) bool {
 	size := r.contextTokens(ctx)
-	return size > turnModelWindowSize(app.NativeTurnModelFromContext(ctx, r.cfg.SessionID, r.cfg.Conversation.Model, r.cfg.Conversation.Effort, r.cfg.ContextWindow))*3/5 && size >= r.compactRetryAt
+	window := turnModelWindowSize(app.NativeTurnModelFromContext(ctx, r.cfg.SessionID, r.cfg.Conversation.Model, r.cfg.Conversation.Effort, r.cfg.ContextWindow))
+	return size > window*cfg.ThresholdPercent/100 && size >= r.compactRetryAt
+}
+
+// needsCompaction is true when auto-compaction is enabled and the context passes
+// the configured threshold (default 60%), and, after an attempt that did not help,
+// only once it grew by a quarter window more.
+func (r *NativeRuntime) needsCompaction(ctx context.Context) bool {
+	cfg := r.compactionConfig(ctx)
+	if !cfg.Enabled {
+		return false
+	}
+	return r.atCompactionThreshold(ctx, cfg)
 }
 
 // autoCompact compacts at the threshold. Only a stop ends the turn: when the

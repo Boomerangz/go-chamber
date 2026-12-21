@@ -29,6 +29,9 @@ func (s *server) nativeMCPRoutes() {
 	s.mux.HandleFunc("GET /api/native/mcp", s.listNativeMCP)
 	s.mux.HandleFunc("PUT /api/native/mcp/{scope}/{name}", s.changeNativeMCP)
 	s.mux.HandleFunc("DELETE /api/native/mcp/{scope}/{name}", s.changeNativeMCP)
+	if s.cfg.NativeMCPInspector != nil {
+		s.mux.HandleFunc("POST /api/native/mcp/test", s.testNativeMCP)
+	}
 	if s.cfg.NativeMCPOAuth != nil {
 		s.mux.HandleFunc("POST /api/native/mcp/{name}/oauth/start", s.startNativeMCPOAuth)
 		s.mux.HandleFunc("GET /api/native/mcp/{name}/oauth/callback", s.callbackNativeMCPOAuth)
@@ -184,4 +187,50 @@ func (s *server) disconnectNativeMCPOAuth(w http.ResponseWriter, r *http.Request
 		return
 	}
 	s.listNativeMCP(w, r)
+}
+
+func (s *server) testNativeMCP(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	sessionID := domain.SessionID(r.URL.Query().Get("session"))
+	var body struct {
+		Scope string                `json:"scope,omitempty"`
+		Name  string                `json:"name"`
+		Entry *domain.MCPConnection `json:"server,omitempty"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	var cfg domain.MCPConnection
+	if body.Entry != nil {
+		cfg = *body.Entry
+		if cfg.Name == "" {
+			cfg.Name = body.Name
+		}
+	} else {
+		list, err := s.cfg.NativeMCP.List(ctx, sessionID)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		found := false
+		for _, srv := range list.Servers {
+			if srv.Name == body.Name && (body.Scope == "" || srv.Scope == body.Scope) {
+				cfg = srv.MCPConnection
+				found = true
+				break
+			}
+		}
+		if !found {
+			writeJSON(w, http.StatusNotFound, errorBody{Error: "MCP server not found"})
+			return
+		}
+	}
+	cwd, err := s.resolveSkillCwd(ctx, r)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	res := s.cfg.NativeMCPInspector(ctx, cfg, cwd)
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, res)
 }

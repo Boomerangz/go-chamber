@@ -19,7 +19,8 @@ test('creates a preset in Settings, applies it on new session, keeps it after re
   const cwd = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gc-preset-')))
   try {
     await page.goto(`/?token=${token}`)
-    const dialog = await openSettingsCategory(page, 'Agents & models')
+    const dialog = await openSettingsCategory(page, 'Native agent')
+    await dialog.getByRole('tab', { name: 'Presets' }).click()
     const section = dialog.locator('[data-setting="agent-presets"]')
     await expect(section).toBeVisible()
     const builtin = dialog.getByRole('group', { name: 'Reviewer, builtin' })

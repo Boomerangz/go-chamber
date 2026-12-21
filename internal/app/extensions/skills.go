@@ -13,15 +13,17 @@ var (
 
 // Skill describes a discovered SKILL.md entry for Native sessions and UI inspection.
 type Skill struct {
-	Name        string `json:"name"`
-	Description string `json:"description,omitempty"`
-	Path        string `json:"path"`
-	Dir         string `json:"dir"`
-	Scope       string `json:"scope"`  // project | user
-	Source      string `json:"source"` // agents | claude | codex
-	BodySize    int    `json:"bodySize"`
-	Enabled     bool   `json:"enabled"`
-	Editable    bool   `json:"editable"`
+	Name            string `json:"name"`
+	Description     string `json:"description,omitempty"`
+	Path            string `json:"path"`
+	Dir             string `json:"dir"`
+	Scope           string `json:"scope"`  // project | user
+	Source          string `json:"source"` // agents | claude | codex
+	BodySize        int    `json:"bodySize"`
+	Enabled         bool   `json:"enabled"`
+	PersonalEnabled *bool  `json:"personalEnabled,omitempty"`
+	ProjectOverride *bool  `json:"projectOverride,omitempty"`
+	Editable        bool   `json:"editable"`
 }
 
 // SkillDetail includes the full SKILL.md contents and parsed body for editing.
@@ -57,6 +59,22 @@ type SkillManager interface {
 type SkillPrefRepo interface {
 	DisabledSkills(ctx context.Context) (map[string]bool, error)
 	SetSkillDisabled(ctx context.Context, name string, disabled bool) error
+}
+
+// ScopedSkillPrefRepo optionally extends SkillPrefRepo with project-level
+// enabled/disabled overrides. A nil value removes the project override.
+type ScopedSkillPrefRepo interface {
+	SkillPrefRepo
+	ProjectSkillPrefs(ctx context.Context, project string) (map[string]bool, error)
+	SetProjectSkillPref(ctx context.Context, project, name string, enabled *bool) error
+}
+
+// ProjectSkillManager optionally extends SkillManager with project-scoped
+// enable/disable overrides and session-scoped effective skill queries.
+type ProjectSkillManager interface {
+	SkillManager
+	SetProjectSkillEnabled(ctx context.Context, project, name string, enabled *bool) error
+	ListSkillsForProject(ctx context.Context, cwd, project string) ([]Skill, error)
 }
 
 // MCPOAuthToken stores an OAuth 2.0 token set for a remote HTTP MCP server.

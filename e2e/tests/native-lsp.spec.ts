@@ -31,7 +31,8 @@ test('PLAN4: configure stdio LSP server in Settings and query definition and hov
     await expect(page.getByText(/lsp def:.*unknown tool "lsp"/)).toHaveCount(1, { timeout: 15_000 })
 
     // 2. Configure project-scoped fake stdio LSP server via Settings UI
-    const dialog = await openSettingsCategory(page, 'Integrations & permissions')
+    const dialog = await openSettingsCategory(page, 'Native agent')
+    await dialog.getByRole('tab', { name: 'Permissions & Tools' }).click()
     await dialog.getByRole('button', { name: 'Add LSP server' }).click()
     await dialog.getByLabel('LSP server name').fill('fake-go')
     await dialog.getByLabel('LSP scope').selectOption('project')

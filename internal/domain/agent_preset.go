@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path"
 	"regexp"
 	"strings"
 )
@@ -49,6 +50,7 @@ const (
 	PresetCommandPromptMax = 16 << 10
 	PresetHooksMax         = 16
 	PresetHookArgsMax      = 32
+	PresetHookToolsMax     = 32
 	PresetHookTimeoutMax   = 60
 )
 
@@ -73,11 +75,72 @@ type PresetCommand struct {
 }
 
 type PresetHook struct {
+	ID             string    `json:"id,omitempty"`
 	Name           string    `json:"name,omitempty"`
 	Event          HookEvent `json:"event"`
 	Command        string    `json:"command"`
 	Args           []string  `json:"args,omitempty"`
 	TimeoutSeconds int       `json:"timeoutSeconds,omitempty"` // 1..60, default 10
+	Tools          []string  `json:"tools,omitempty"`          // optional glob filters for tool.before/tool.after
+	Enabled        *bool     `json:"enabled,omitempty"`        // nil = enabled
+}
+
+// IsEnabled reports whether the hook is active (nil defaults to true).
+func (h PresetHook) IsEnabled() bool {
+	return h.Enabled == nil || *h.Enabled
+}
+
+// MatchesTool reports whether a tool.before/tool.after hook applies to toolName.
+// An empty Tools list matches every tool.
+func (h PresetHook) MatchesTool(toolName string) bool {
+	if len(h.Tools) == 0 {
+		return true
+	}
+	for _, pattern := range h.Tools {
+		if matched, err := path.Match(pattern, toolName); err == nil && matched {
+			return true
+		}
+	}
+	return false
+}
+
+// ValidateHook checks the value invariants of a command hook definition.
+func ValidateHook(hook PresetHook) error {
+	if hook.ID != "" && !presetIDPattern.MatchString(hook.ID) {
+		return errors.New("id must use 1-32 lowercase letters, digits, hyphens or underscores")
+	}
+	if !hook.Event.Valid() {
+		return fmt.Errorf("unknown event %q", hook.Event)
+	}
+	if hook.Command == "" || strings.TrimSpace(hook.Command) != hook.Command {
+		return errors.New("needs a command without surrounding spaces")
+	}
+	if len(hook.Args) > PresetHookArgsMax {
+		return errors.New("too many arguments")
+	}
+	for _, arg := range hook.Args {
+		if len(arg) > 4096 || strings.ContainsRune(arg, 0) {
+			return errors.New("invalid argument")
+		}
+	}
+	if hook.TimeoutSeconds < 0 || hook.TimeoutSeconds > PresetHookTimeoutMax {
+		return fmt.Errorf("timeout must be 1-%d seconds", PresetHookTimeoutMax)
+	}
+	if len(hook.Name) > PresetNameLimit {
+		return errors.New("name is too long")
+	}
+	if len(hook.Tools) > PresetHookToolsMax {
+		return fmt.Errorf("at most %d tool patterns are allowed", PresetHookToolsMax)
+	}
+	for _, pattern := range hook.Tools {
+		if pattern == "" || strings.TrimSpace(pattern) != pattern || len(pattern) > 64 || strings.ContainsRune(pattern, '/') {
+			return fmt.Errorf("invalid tool pattern %q", pattern)
+		}
+		if _, err := path.Match(pattern, "tool"); err != nil {
+			return fmt.Errorf("invalid tool glob pattern %q: %w", pattern, err)
+		}
+	}
+	return nil
 }
 
 type AgentPreset struct {
@@ -145,25 +208,8 @@ func (p AgentPreset) Validate() error {
 		return fmt.Errorf("%w: at most %d hooks are allowed", ErrInvalidAgentPreset, PresetHooksMax)
 	}
 	for i, hook := range p.Hooks {
-		if !hook.Event.Valid() {
-			return fmt.Errorf("%w: hook %d has unknown event %q", ErrInvalidAgentPreset, i, hook.Event)
-		}
-		if hook.Command == "" || strings.TrimSpace(hook.Command) != hook.Command {
-			return fmt.Errorf("%w: hook %d needs a command without surrounding spaces", ErrInvalidAgentPreset, i)
-		}
-		if len(hook.Args) > PresetHookArgsMax {
-			return fmt.Errorf("%w: hook %d has too many arguments", ErrInvalidAgentPreset, i)
-		}
-		for _, arg := range hook.Args {
-			if len(arg) > 4096 || strings.ContainsRune(arg, 0) {
-				return fmt.Errorf("%w: hook %d has an invalid argument", ErrInvalidAgentPreset, i)
-			}
-		}
-		if hook.TimeoutSeconds < 0 || hook.TimeoutSeconds > PresetHookTimeoutMax {
-			return fmt.Errorf("%w: hook %d timeout must be 1-%d seconds", ErrInvalidAgentPreset, i, PresetHookTimeoutMax)
-		}
-		if len(hook.Name) > PresetNameLimit {
-			return fmt.Errorf("%w: hook %d name is too long", ErrInvalidAgentPreset, i)
+		if err := ValidateHook(hook); err != nil {
+			return fmt.Errorf("%w: hook %d %v", ErrInvalidAgentPreset, i, err)
 		}
 	}
 	raw, err := json.Marshal(p)

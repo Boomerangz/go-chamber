@@ -252,6 +252,9 @@ func (m *Manager) StartNativeChild(ctx context.Context, parentID domain.SessionI
 		return domain.SessionSnapshot{}, err
 	}
 	if agent == domain.AgentNative {
+		if m.cfg.CopyNativeOverrides != nil {
+			_ = m.cfg.CopyNativeOverrides(ctx, parentID, id)
+		}
 		if _, err := m.ensureRuntimeFor(ctx, child, req.ThreadID, true, false, nil); err != nil {
 			if cleanupErr := m.DeleteSession(context.WithoutCancel(ctx), id); cleanupErr != nil {
 				wt = nil // The surviving session still owns the worktree.

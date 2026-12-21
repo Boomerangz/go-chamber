@@ -17,9 +17,11 @@ import (
 	"github.com/igorzygin/go-chamber/internal/adapters/fsys"
 	"github.com/igorzygin/go-chamber/internal/adapters/git"
 	"github.com/igorzygin/go-chamber/internal/adapters/githost"
+	"github.com/igorzygin/go-chamber/internal/adapters/hooks"
 	"github.com/igorzygin/go-chamber/internal/adapters/hostmonitor"
 	httpapi "github.com/igorzygin/go-chamber/internal/adapters/http"
 	mcpapi "github.com/igorzygin/go-chamber/internal/adapters/mcp"
+	"github.com/igorzygin/go-chamber/internal/adapters/mcpclient"
 	"github.com/igorzygin/go-chamber/internal/adapters/oauth"
 	"github.com/igorzygin/go-chamber/internal/adapters/sdk"
 	"github.com/igorzygin/go-chamber/internal/adapters/sqlite"
@@ -237,19 +239,29 @@ func serve(ctx context.Context, args []string, out io.Writer) error {
 				ImagesDir:  imagesDir,
 			}),
 			httpapi.NewNativeGroup(httpapi.NativeConfig{
-				Sessions:              c.Manager,
-				ImagesDir:             imagesDir,
-				NativeMCP:             c.NativeMCP,
-				NativeMCPOAuth:        c.NativeMCPOAuth,
+				Sessions:       c.Manager,
+				ImagesDir:      imagesDir,
+				NativeMCP:      c.NativeMCP,
+				NativeMCPOAuth: c.NativeMCPOAuth,
+				NativeMCPInspector: func(callCtx context.Context, cfg domain.MCPConnection, cwd string) any {
+					return mcpclient.Inspect(callCtx, cfg, cwd, c.NativeMCPOAuth)
+				},
 				NativeLSP:             c.NativeLSP,
 				NativePermissionRules: c.NativePermissionRules,
 				Extensions:            c.Extensions,
 				NativeUsage:           c.NativeUsage,
 				NativeRuntimeSettings: c.NativeRuntimeSettings,
+				NativeCompaction:      c.NativeCompaction,
+				NativeHooks:           c.NativeHooks,
+				NativeHookTester: func(callCtx context.Context, hook domain.PresetHook, cwd, toolName string) any {
+					return hooks.Test(callCtx, hook, cwd, toolName)
+				},
+				NativeSessionSettings: c.NativeSessionSettings,
 				NativeModelSettings:   c.NativeModelSettings,
 				NativeCredentials:     c.NativeCredentials,
 				NativeWebSettings:     c.NativeWebSettings,
 				NativeSkills:          c.SkillService,
+				ProjectRoot:           git.Repo{}.ProjectRoot,
 				NativeHandoffs: nativecore.NewNativeHandoffs(c.Manager, c.Worktrees, git.Repo{}, c.Store.HandoffSources()).
 					WithOfficeAttachments(c.OfficeDir, c.SessionFiles.CopyAvailableOfficeAttachments),
 				TeamBoards: c.TeamBoards,

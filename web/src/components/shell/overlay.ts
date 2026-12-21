@@ -4,7 +4,23 @@ import { create } from 'zustand'
 // shortcut list or the settings.
 export type Overlay = 'switcher' | 'help' | 'settings' | 'multi-run' | 'new-session' | 'new-chat' | 'scheduled-tasks' | 'project-knowledge' | 'requests' | 'app-menu' | 'accounts' | null
 
-export const useOverlay = create<{ overlay: Overlay; accountsVisited?: boolean; newSessionFolder?: string; multiRunFolder: string; multiRunSource?: string; multiRunGroup?: string; knowledgeFolder?: string; knowledgeEntry?: string }>(
+export interface SettingsTarget {
+  page: string
+  tab?: string
+  setting?: string
+}
+
+export const useOverlay = create<{
+  overlay: Overlay
+  settingsTarget?: SettingsTarget
+  accountsVisited?: boolean
+  newSessionFolder?: string
+  multiRunFolder: string
+  multiRunSource?: string
+  multiRunGroup?: string
+  knowledgeFolder?: string
+  knowledgeEntry?: string
+}>(
   () => ({ overlay: null, multiRunFolder: '' }),
 )
 
@@ -15,7 +31,12 @@ export function openShortcuts(): void {
 
 // openSettings shows the settings, as a comma does.
 export function openSettings(): void {
-  useOverlay.setState({ overlay: 'settings' })
+  useOverlay.setState({ overlay: 'settings', settingsTarget: undefined })
+}
+
+// openSettingsAt jumps directly to a specific Settings page, tab, or setting.
+export function openSettingsAt(target: SettingsTarget): void {
+  useOverlay.setState({ overlay: 'settings', settingsTarget: target })
 }
 
 export function openRequests(): void {

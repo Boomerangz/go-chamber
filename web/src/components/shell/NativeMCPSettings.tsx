@@ -18,8 +18,16 @@ const emptyDraft: Draft = { fixed: false, name: '', scope: 'personal', enabled: 
 
 function editDraft(server: api.NativeMCPServer, scope: api.NativeMCPScope): Draft {
   const env = Object.entries(server.env ?? server.headerEnv ?? {}).map(([name, source]) => `${name}=${source}`).join('\n')
-  return { fixed: true, scope, name: server.name, enabled: server.enabled, type: server.url ? 'remote' : 'local',
-    address: server.url ?? server.command ?? '', args: (server.args ?? []).join('\n'), env }
+  return {
+    fixed: true,
+    scope,
+    name: server.name,
+    enabled: server.enabled,
+    type: server.url ? 'remote' : 'local',
+    address: server.url ?? server.command ?? '',
+    args: (server.args ?? []).join('\n'),
+    env,
+  }
 }
 
 function references(input: string): Record<string, string> {
@@ -36,13 +44,9 @@ function references(input: string): Record<string, string> {
 
 export default function NativeMCPSettings() {
   const id = useSessionStore((s) => s.activeId)
-  const [expanded, setExpanded] = useState(false)
   return (
-    <section aria-label="MCP settings" className="settings-mcp">
-      <h4 className="section-title">
-        <button type="button" className="btn btn-xs" data-setting="mcp" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>MCP servers</button>
-      </h4>
-      {expanded && <ServerSettings key={id ?? ''} id={id} />}
+    <section aria-label="MCP settings" className="settings-mcp" data-setting="mcp" tabIndex={-1}>
+      <ServerSettings key={id ?? ''} id={id} />
     </section>
   )
 }
@@ -54,6 +58,8 @@ function ServerSettings({ id }: { id: string | null }) {
   const [saving, setSaving] = useState(false)
   const [retry, setRetry] = useState(0)
   const [draft, setDraft] = useState<Draft | null>(null)
+  const [testingKey, setTestingKey] = useState<string | null>(null)
+  const [inspected, setInspected] = useState<Record<string, api.NativeMCPInspectResult>>({})
 
   useEffect(() => {
     let alive = true
@@ -89,13 +95,30 @@ function ServerSettings({ id }: { id: string | null }) {
     }
   }
 
-  const mutate = async (op: Promise<api.NativeMCPSettings>, close = false) => {
+  const inspectServer = async (server: api.NativeMCPServer) => {
+    const key = `${server.scope}:${server.name}`
+    setTestingKey(key)
+    setError('')
+    try {
+      const res = await api.testNativeMCP(id, { scope: server.scope, name: server.name })
+      setInspected((prev) => ({ ...prev, [key]: res }))
+    } catch (err) {
+      setError(describeError(err))
+    } finally {
+      setTestingKey(null)
+    }
+  }
+
+  const mutate = async (op: Promise<api.NativeMCPSettings>, close = false, optimistic?: api.NativeMCPSettings) => {
+    const prev = state
+    if (optimistic) setState(optimistic)
     setSaving(true)
     setError('')
     try {
       setState(await op)
       if (close) setDraft(null)
     } catch (err) {
+      if (optimistic) setState(prev)
       setError(describeError(err))
     } finally {
       setSaving(false)
@@ -115,52 +138,119 @@ function ServerSettings({ id }: { id: string | null }) {
     }
   }
 
-  if (loading) return <p className="settings-label" role="status">Loading MCP servers…</p>
+  if (loading) return <p className="settings-detail" role="status">Loading MCP servers…</p>
   if (!state) {
     return <div role="alert">{error} <button type="button" className="btn btn-xs" onClick={() => { setLoading(true); setRetry(retry + 1) }}>Retry</button></div>
   }
   return (
     <>
-      {state.project && <p className="settings-label mcp-project">Project <code>{state.project}</code></p>}
-      {!state.servers.length && <p className="settings-label">No MCP servers configured</p>}
-      {state.servers.map((server) => {
-        const scope = server.scope
-        const oauthConnected = Boolean(state.oauthConnected?.[`${scope}:${server.name}`])
-        return (
-          <div className="mcp-server" key={`${scope}:${server.name}`} aria-label={`${server.name}, ${scope}`} role="group">
-            <div>
-              <strong>{server.name}</strong>{' '}
-              <span className="settings-label">
-                {scope} · {server.enabled ? 'enabled' : 'disabled'}
-                {server.url ? (oauthConnected ? ' · OAuth connected' : '') : ''}
-              </span>
-            </div>
-            <code className="mcp-address">{server.url ?? server.command}</code>
-            {scope !== 'startup' && (
-              <div className="mcp-actions">
-                <button type="button" className="btn btn-xs" disabled={saving} onClick={() => void mutate(api.saveNativeMCP(id, { ...server, enabled: !server.enabled }))}>{server.enabled ? 'Disable' : 'Enable'}</button>
-                <button type="button" className="btn btn-xs" disabled={saving} onClick={() => { setDraft(editDraft(server, scope)); setError('') }}>Edit</button>
-                {server.url && (
-                  <button type="button" className="btn btn-xs" disabled={saving} onClick={() => void connectOAuth(server)}>
-                    {oauthConnected ? 'Re-authorize OAuth' : 'Connect OAuth'}
+      <div className="native-section-head">
+        <div>
+          <h4 className="section-title">MCP servers</h4>
+          <p className="settings-detail">
+            Connect external Model Context Protocol servers to expose tools to Native.
+            {state.project ? <> Project: <code>{state.project}</code>.</> : null}
+          </p>
+        </div>
+        {!draft && (
+          <button type="button" className="btn btn-xs btn-primary" disabled={saving} onClick={() => { setDraft(emptyDraft); setError('') }}>
+            Add MCP server
+          </button>
+        )}
+      </div>
+      {!state.servers.length && !draft && <p className="settings-detail">No MCP servers configured.</p>}
+      {state.servers.length > 0 && (
+        <div className="native-entity-list">
+          {state.servers.map((server) => {
+            const scope = server.scope
+            const key = `${scope}:${server.name}`
+            const oauthConnected = Boolean(state.oauthConnected?.[key])
+            const inspect = inspected[key]
+            return (
+              <div className="native-entity-card mcp-server" key={key} aria-label={`${server.name}, ${scope}`} role="group">
+                <div className="native-entity-top">
+                  <div className="native-entity-meta">
+                    <div className="native-entity-title">
+                      <strong>{server.name}</strong>
+                      <span className="settings-badge">{scope}</span>
+                      <span className="settings-badge">{server.url ? 'remote' : 'local'}</span>
+                      {server.url && oauthConnected && <span className="settings-badge">OAuth connected</span>}
+                    </div>
+                    <code className="mcp-address">{server.url ?? server.command}</code>
+                  </div>
+                  {scope !== 'startup' ? (
+                    <input
+                      type="checkbox"
+                      className="settings-switch"
+                      aria-label={`Enable ${server.name}`}
+                      checked={server.enabled}
+                      disabled={saving}
+                      onChange={(e) => {
+                        const nextEnabled = e.target.checked
+                        const optimistic: api.NativeMCPSettings = {
+                          ...state,
+                          servers: state.servers.map((s) => (s.scope === server.scope && s.name === server.name ? { ...s, enabled: nextEnabled } : s)),
+                        }
+                        void mutate(api.saveNativeMCP(id, { ...server, enabled: nextEnabled }), false, optimistic)
+                      }}
+                    />
+                  ) : (
+                    <span className="settings-badge">startup</span>
+                  )}
+                </div>
+                <div className="mcp-actions">
+                  <button
+                    type="button"
+                    className="btn btn-xs"
+                    disabled={saving || testingKey === key}
+                    onClick={() => void inspectServer(server)}
+                  >
+                    {testingKey === key ? 'Testing…' : 'Test & inspect tools'}
                   </button>
+                  {scope !== 'startup' && (
+                    <>
+                      <button type="button" className="btn btn-xs" disabled={saving} onClick={() => { setDraft(editDraft(server, scope)); setError('') }}>Edit</button>
+                      {server.url && (
+                        <button type="button" className="btn btn-xs" disabled={saving} onClick={() => void connectOAuth(server)}>
+                          {oauthConnected ? 'Re-authorize OAuth' : 'Connect OAuth'}
+                        </button>
+                      )}
+                      {server.url && oauthConnected && (
+                        <button type="button" className="btn btn-xs" disabled={saving} onClick={() => void mutate(api.disconnectNativeMCPOAuth(id, server.name, scope))}>
+                          Disconnect OAuth
+                        </button>
+                      )}
+                      <button type="button" className="btn btn-xs" disabled={saving} onClick={() => void mutate(api.removeNativeMCP(id, server), true)}>Remove</button>
+                    </>
+                  )}
+                </div>
+                {inspect && (
+                  <div className={`hook-test-result${inspect.ok ? ' is-ok' : ' is-err'}`} role="status" aria-label={`MCP inspect result for ${server.name}`}>
+                    <div className="hook-test-head">
+                      <strong>{inspect.ok ? `Connected · ${inspect.tools.length} tool${inspect.tools.length === 1 ? '' : 's'}` : 'Connection failed'}</strong>
+                      <span>{inspect.durationMs} ms</span>
+                    </div>
+                    {inspect.error && <p className="settings-error">{inspect.error}</p>}
+                    {inspect.ok && inspect.tools.length > 0 && (
+                      <ul className="mcp-tools-preview">
+                        {inspect.tools.map((tool) => (
+                          <li key={tool.name}>
+                            <code>{tool.name}</code>
+                            {tool.description && <span> — {tool.description}</span>}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
                 )}
-                {server.url && oauthConnected && (
-                  <button type="button" className="btn btn-xs" disabled={saving} onClick={() => void mutate(api.disconnectNativeMCPOAuth(id, server.name, scope))}>
-                    Disconnect OAuth
-                  </button>
-                )}
-                <button type="button" className="btn btn-xs" disabled={saving} onClick={() => void mutate(api.removeNativeMCP(id, server), true)}>Remove</button>
               </div>
-            )}
-          </div>
-        )
-      })}
-      {error && <p role="alert">{error}</p>}
-      {draft ? (
+            )
+          })}
+        </div>
+      )}
+      {error && <p role="alert" className="settings-error">{error}</p>}
+      {draft && (
         <ServerForm draft={draft} change={setDraft} project={Boolean(state.project)} saving={saving} onSave={(e) => save(e, draft)} onCancel={() => { setDraft(null); setError('') }} />
-      ) : (
-        <div><button type="button" className="btn btn-xs" disabled={saving} onClick={() => { setDraft(emptyDraft); setError('') }}>Add MCP server</button></div>
       )}
     </>
   )

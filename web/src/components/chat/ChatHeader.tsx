@@ -11,6 +11,7 @@ import { ContextGauge } from './NativeContext'
 import ModelPicker from '../models/ModelPicker'
 import PermissionModeSelect from '../models/PermissionModeSelect'
 import PresetSelect from '../models/PresetSelect'
+import NativeSettingsPopover from './NativeSettingsPopover'
 import EditableTitle from '../title/EditableTitle'
 import PathText from '../ui/PathText'
 import { icon } from '../icon'
@@ -41,6 +42,7 @@ export function SessionRunControls({ session }: { session: Session }) {
       </span>
       {caps.permissionModes && <PermissionModeSelect session={session} />}
       <PresetSelect session={session} />
+      <NativeSettingsPopover session={session} />
       <ApprovalReviewerSelect session={session} />
       {session.agent === 'codex' && (
         <span className="permission-timing" title="Permission and reviewer changes apply to the next turn.">

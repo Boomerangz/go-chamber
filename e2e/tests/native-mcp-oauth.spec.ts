@@ -85,10 +85,10 @@ test('PLAN11.4: connect remote HTTP MCP server via OAuth 2.0 PKCE + DCR in Setti
     const session = await res.json()
 
     await page.goto(`/s/${session.id}?token=${token}`)
-    const dialog = await openSettingsCategory(page, 'Integrations & permissions')
+    const dialog = await openSettingsCategory(page, 'Native agent')
+    await dialog.getByRole('tab', { name: 'MCP' }).click()
 
-    // Expand MCP servers section and add remote HTTP MCP server
-    await dialog.getByRole('button', { name: 'MCP servers' }).click()
+    // Add remote HTTP MCP server
     await dialog.getByRole('button', { name: 'Add MCP server' }).click()
     await dialog.getByLabel('Server name').fill('oauth-demo')
     await dialog.getByLabel('Scope').selectOption('project')

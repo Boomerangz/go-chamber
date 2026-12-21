@@ -40,34 +40,35 @@ const (
 )
 
 type NativeRuntimeConfig struct {
-	SessionID         domain.SessionID
-	Conversation      domain.Conversation
-	Model             app.ModelClient
-	ModelTurnContext  func(context.Context, string) context.Context
-	Tools             app.NativeTools
-	PrepareTools      func(context.Context) ([]string, error)
-	ReadOnlyShell     app.NativeReadOnlyShell
-	Repo              ConversationRepo
-	Instructions      string
-	Cwd               string
-	ChatWorkspace     domain.SessionID
-	Schedules         NativeScheduleService
-	Jobs              *NativeJobs
-	Hooks             *extensions.HookRunner
-	ToolPolicy        extensions.ToolPolicy
-	Commands          *extensions.CommandRegistry
-	Preset            domain.AgentPreset
-	ContextWindow     int
-	LoadTurnStepLimit func(context.Context) (int, error)
-	LoadImages        func(context.Context, []app.Image) ([]domain.ModelImage, error)
-	LoadWorkspaceFile func(context.Context, string, int) (string, error)
-	LoadProjectPins   func(context.Context) ([]domain.ProjectEntry, error)
-	OfficeDir         string
-	PermissionMode    string
-	PermissionRule    func(context.Context, domain.ModelToolCall) (domain.NativePermissionEffect, error)
-	StopTask          func(context.Context, string) error
-	OnClose           func()
-	OnInterrupt       func()
+	SessionID            domain.SessionID
+	Conversation         domain.Conversation
+	Model                app.ModelClient
+	ModelTurnContext     func(context.Context, string) context.Context
+	Tools                app.NativeTools
+	PrepareTools         func(context.Context) ([]string, error)
+	ReadOnlyShell        app.NativeReadOnlyShell
+	Repo                 ConversationRepo
+	Instructions         string
+	Cwd                  string
+	ChatWorkspace        domain.SessionID
+	Schedules            NativeScheduleService
+	Jobs                 *NativeJobs
+	Hooks                *extensions.HookRunner
+	ToolPolicy           extensions.ToolPolicy
+	Commands             *extensions.CommandRegistry
+	Preset               domain.AgentPreset
+	ContextWindow        int
+	LoadTurnStepLimit    func(context.Context) (int, error)
+	LoadCompactionConfig func(context.Context) (domain.NativeCompactionConfig, error)
+	LoadImages           func(context.Context, []app.Image) ([]domain.ModelImage, error)
+	LoadWorkspaceFile    func(context.Context, string, int) (string, error)
+	LoadProjectPins      func(context.Context) ([]domain.ProjectEntry, error)
+	OfficeDir            string
+	PermissionMode       string
+	PermissionRule       func(context.Context, domain.ModelToolCall) (domain.NativePermissionEffect, error)
+	StopTask             func(context.Context, string) error
+	OnClose              func()
+	OnInterrupt          func()
 	// GoalAuditor names the model that audits goal progress; empty means
 	// the conversation's own model.
 	GoalAuditor string

@@ -40,14 +40,21 @@ type NativeMCPRepo interface {
 }
 
 type NativeMCPSettings struct {
-	repo        NativeMCPRepo
-	sessions    app.SessionRepo
-	projectRoot func(context.Context, string) (string, error)
-	startup     []domain.MCPConnection
+	repo             NativeMCPRepo
+	sessions         app.SessionRepo
+	projectRoot      func(context.Context, string) (string, error)
+	startup          []domain.MCPConnection
+	sessionOverrides NativeSessionOverridesRepo
 }
 
 func NewNativeMCPSettings(repo NativeMCPRepo, sessions app.SessionRepo, projectRoot func(context.Context, string) (string, error), startup []domain.MCPConnection) *NativeMCPSettings {
 	return &NativeMCPSettings{repo: repo, sessions: sessions, projectRoot: projectRoot, startup: startup}
+}
+
+// WithSessionOverrides attaches per-session enable/disable overrides to MCP resolution.
+func (s *NativeMCPSettings) WithSessionOverrides(repo NativeSessionOverridesRepo) *NativeMCPSettings {
+	s.sessionOverrides = repo
+	return s
 }
 
 func (s *NativeMCPSettings) List(ctx context.Context, id domain.SessionID) (NativeMCPList, error) {
@@ -85,17 +92,26 @@ func (s *NativeMCPSettings) Effective(ctx context.Context, id domain.SessionID) 
 	if err != nil {
 		return nil, err
 	}
-	byName := make(map[string]domain.MCPConnection)
+	allByName := make(map[string]domain.MCPConnection)
+	enabledByName := make(map[string]bool)
 	for _, entry := range list.Servers {
-		if entry.Enabled {
-			byName[entry.Name] = entry.MCPConnection
-		} else {
-			delete(byName, entry.Name)
+		allByName[entry.Name] = entry.MCPConnection
+		enabledByName[entry.Name] = entry.Enabled
+	}
+	if id != "" && s.sessionOverrides != nil {
+		if overrides, err := s.sessionOverrides.LoadNativeSessionOverrides(ctx, id); err == nil {
+			for name, enabled := range overrides.MCP {
+				if _, exists := allByName[name]; exists {
+					enabledByName[name] = enabled
+				}
+			}
 		}
 	}
-	result := make([]domain.MCPConnection, 0, len(byName))
-	for _, cfg := range byName {
-		result = append(result, cfg)
+	result := make([]domain.MCPConnection, 0, len(allByName))
+	for name, cfg := range allByName {
+		if enabledByName[name] {
+			result = append(result, cfg)
+		}
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].Name < result[j].Name })
 	return result, nil

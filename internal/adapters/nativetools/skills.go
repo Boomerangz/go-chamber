@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/igorzygin/go-chamber/internal/app"
 	"github.com/igorzygin/go-chamber/internal/app/extensions"
 	"github.com/igorzygin/go-chamber/internal/domain"
 	"go.yaml.in/yaml/v3"
@@ -210,8 +211,9 @@ func truncateRunes(s string, limit int) string {
 
 // SkillsProvider supplies the `skill` tool (skills group).
 type SkillsProvider struct {
-	ExtraRoots []string
-	Prefs      extensions.SkillPrefRepo
+	ExtraRoots  []string
+	Prefs       extensions.SkillPrefRepo
+	DisabledFor func(ctx context.Context, req app.StartRequest) (map[string]bool, error)
 }
 
 func (SkillsProvider) Name() string { return "skills" }
@@ -219,13 +221,15 @@ func (SkillsProvider) Name() string { return "skills" }
 func (p SkillsProvider) Build(_ context.Context, build extensions.ToolBuild) (extensions.ToolBinding, error) {
 	cwd := build.Request.Cwd
 	roots := append([]string(nil), p.ExtraRoots...)
-	return skillBinding{cwd: cwd, extraRoots: roots, prefs: p.Prefs}, nil
+	return skillBinding{cwd: cwd, req: build.Request, extraRoots: roots, prefs: p.Prefs, disabledFor: p.DisabledFor}, nil
 }
 
 type skillBinding struct {
-	cwd        string
-	extraRoots []string
-	prefs      extensions.SkillPrefRepo
+	cwd         string
+	req         app.StartRequest
+	extraRoots  []string
+	prefs       extensions.SkillPrefRepo
+	disabledFor func(ctx context.Context, req app.StartRequest) (map[string]bool, error)
 }
 
 func (b skillBinding) Tools() []extensions.Tool {
@@ -263,7 +267,9 @@ func (b skillBinding) execute(ctx context.Context, call domain.ModelToolCall) (s
 		return "", err
 	}
 	var disabled map[string]bool
-	if b.prefs != nil {
+	if b.disabledFor != nil {
+		disabled, _ = b.disabledFor(ctx, b.req)
+	} else if b.prefs != nil {
 		disabled, _ = b.prefs.DisabledSkills(ctx)
 	}
 	var matched *extensions.Skill

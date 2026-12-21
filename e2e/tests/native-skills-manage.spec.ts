@@ -23,14 +23,15 @@ test('PLAN11.4: create, edit, toggle, and delete Native SKILL.md with immediate 
     await expect(box).toBeVisible()
 
     // 1. Create a project skill via Settings UI
-    const dialog = await openSettingsCategory(page, 'Integrations & permissions')
+    const dialog = await openSettingsCategory(page, 'Native agent')
+    await dialog.getByRole('tab', { name: 'Skills' }).click()
     await dialog.getByRole('button', { name: 'New skill' }).click()
     await dialog.getByLabel('Skill name').fill(skillName)
     await dialog.getByLabel('Skill scope').selectOption('project')
     await dialog.getByLabel('Skill description').fill('Verify release readiness')
     await dialog.getByLabel('Skill instructions').fill('1. Run make check\n2. Verify migrations\n')
     await dialog.getByRole('button', { name: 'Save skill' }).click()
-    const item = dialog.locator('li.settings-list-item', { has: page.getByText(`/${skillName}`, { exact: true }) })
+    const item = dialog.locator('.native-entity-card', { has: page.getByText(`/${skillName}`, { exact: true }) })
     await expect(item).toBeVisible()
     expect(fs.existsSync(path.join(cwd, '.agents', 'skills', skillName, 'SKILL.md'))).toBe(true)
 
@@ -41,12 +42,12 @@ test('PLAN11.4: create, edit, toggle, and delete Native SKILL.md with immediate 
     expect(comp1Json.some((c: { name: string }) => c.name === skillName)).toBe(true)
 
     // 3. Disable skill -> disappears from / completion, then re-enable -> reappears
-    await item.getByRole('button', { name: 'Disable skill' }).click()
+    await item.getByRole('checkbox', { name: `Disable skill ${skillName}` }).uncheck()
     await expect(item.getByText(/project · agents · disabled/)).toBeVisible()
     const comp2 = await page.request.get(`/api/sessions/${session.id}/commands`, { headers })
     const comp2Json = await comp2.json()
     expect(comp2Json.some((c: { name: string }) => c.name === skillName)).toBe(false)
-    await item.getByRole('button', { name: 'Enable skill' }).click()
+    await item.getByRole('checkbox', { name: `Enable skill ${skillName}` }).check()
     await expect(item.getByText(/project · agents · enabled/)).toBeVisible()
 
     // 4. Delete skill with confirmation -> removed from disk & list

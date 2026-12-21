@@ -74,6 +74,7 @@ func (s *Store) EraseSession(ctx context.Context, id domain.SessionID) error {
 		`DELETE FROM team_tasks WHERE root_session_id = ?`,
 		`DELETE FROM team_boards WHERE root_session_id = ?`,
 		`DELETE FROM agent_pages WHERE session_id = ?`,
+		`DELETE FROM native_session_overrides WHERE session_id = ?`,
 		`DELETE FROM native_conversations WHERE id = (SELECT native_id FROM sessions WHERE id = ?)`,
 		`DELETE FROM sessions WHERE id = ?`,
 	} {

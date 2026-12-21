@@ -57,6 +57,9 @@ type core struct {
 	SkillService          *nativetools.SkillService
 	NativePermissionRules *nativecore.NativePermissionRules
 	NativeRuntimeSettings *nativecore.NativeRuntimeSettings
+	NativeCompaction      *nativecore.NativeCompactionSettings
+	NativeHooks           *nativecore.NativeHooksSettings
+	NativeSessionSettings *nativecore.NativeSessionSettings
 	NativeModelSettings   *nativecore.NativeModelSettings
 	NativeCredentials     *nativecore.NativeCredentials
 	NativeWebSettings     *nativecore.NativeWebSettings
@@ -185,7 +188,17 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 		}
 	}
 
-	nativeMCPSettings := nativecore.NewNativeMCPSettings(store.NativeMCP(), store.Sessions(), git.Repo{}.ProjectRoot, mcpServers)
+	var manager *app.Manager
+	reloadNative := func(id domain.SessionID) {
+		if manager != nil {
+			manager.ReloadNativeRuntime(id)
+		}
+	}
+	nativeMCPSettings := nativecore.NewNativeMCPSettings(store.NativeMCP(), store.Sessions(), git.Repo{}.ProjectRoot, mcpServers).
+		WithSessionOverrides(store.NativeSessionOverrides())
+	nativeCompactionSettings := nativecore.NewNativeCompactionSettings(store.NativeCompaction(), store.Sessions(), git.Repo{}.ProjectRoot)
+	nativeHooksSettings := nativecore.NewNativeHooksSettings(store.NativeHooks(), store.Sessions(), git.Repo{}.ProjectRoot).
+		WithOnChange(reloadNative)
 	nativePermissionRules := nativecore.NewNativePermissionRules(store.NativePermissionRules(), store.Sessions(), git.Repo{}.ProjectRoot, filepath.EvalSymlinks).
 		WithProjectFile(fsys.ReadNativePermissionFile, git.Repo{}.Toplevel)
 	nativeWebSettings := nativecore.NewNativeWebSettings(store.NativeWebSettings())
@@ -246,8 +259,34 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 		ExtraRoots: skillRoots,
 		UserRoot:   filepath.Join(home, ".agents", "skills"),
 		Prefs:      store.NativeSkillPrefs(),
+		SessionOverrides: func(callCtx context.Context, id domain.SessionID) (map[string]bool, error) {
+			ov, err := store.NativeSessionOverrides().LoadNativeSessionOverrides(callCtx, id)
+			if err != nil {
+				return nil, err
+			}
+			return ov.Skills, nil
+		},
+		OnChange: reloadNative,
 	}
-	if err := toolRegistry.RegisterProvider(nativetools.SkillsProvider{ExtraRoots: skillRoots, Prefs: store.NativeSkillPrefs()}); err != nil {
+	if err := toolRegistry.RegisterProvider(nativetools.SkillsProvider{
+		ExtraRoots: skillRoots,
+		Prefs:      store.NativeSkillPrefs(),
+		DisabledFor: func(callCtx context.Context, req app.StartRequest) (map[string]bool, error) {
+			project := ""
+			if req.ChatWorkspace == "" {
+				dir := req.Cwd
+				if req.WorktreeRepo != "" {
+					dir = req.WorktreeRepo
+				}
+				if root, err := (git.Repo{}).ProjectRoot(callCtx, dir); err == nil && root != "" {
+					project = root
+				} else if dir != "" {
+					project = filepath.Clean(dir)
+				}
+			}
+			return skillService.EffectiveDisabled(callCtx, req.SessionID, project)
+		},
+	}); err != nil {
 		_ = store.Close()
 		_ = lock.Close()
 		return nil, err
@@ -281,7 +320,30 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 		WithCommands(commandRegistry).WithHooks(hookRunner).WithHookFactory(hooks.New).
 		WithLogger(func(format string, args ...any) { _, _ = fmt.Fprintf(errOut, format+"\n", args...) })
 	extensions := &appext.Extensions{Tools: toolRegistry, Hooks: hookRunner, Commands: commandRegistry, Presets: agentPresets}
+	nativeSessionSettings := nativecore.NewNativeSessionSettings(nativecore.NativeSessionSettingsConfig{
+		Repo:        store.NativeSessionOverrides(),
+		Sessions:    store.Sessions(),
+		ProjectRoot: git.Repo{}.ProjectRoot,
+		Compaction:  nativeCompactionSettings,
+		Hooks:       nativeHooksSettings,
+		MCP:         nativeMCPSettings,
+		Skills:      skillService,
+		Presets:     agentPresets,
+		OnChange:    reloadNative,
+	})
 	nativeFactory.Extensions = extensions
+	nativeFactory.SessionSettings = nativeSessionSettings
+	nativeFactory.ProjectRoot = git.Repo{}.ProjectRoot
+	nativeFactory.HookFactory = hooks.New
+	nativeFactory.SessionInstructions = func(callCtx context.Context, sessionID domain.SessionID, cwd, project string, chatWorkspace domain.SessionID) (string, error) {
+		if chatWorkspace != "" {
+			return skillService.ChatInstructionsWithSkillsForSession(callCtx, sessionID, cwd)
+		}
+		return skillService.InstructionsWithSkillsForSession(callCtx, sessionID, cwd, project)
+	}
+	nativeFactory.SessionSkillCommands = func(callCtx context.Context, sessionID domain.SessionID, cwd, project string) ([]app.Command, error) {
+		return skillService.EnabledCommandsForSession(callCtx, sessionID, cwd, project)
+	}
 	nativeFactory.ChatInstructions = func(cwd string) (string, error) {
 		return skillService.ChatInstructionsWithSkills(ctx, cwd)
 	}
@@ -313,29 +375,31 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 	}
 
 	titler := &claude.Titler{}
-	manager := app.NewManager(app.ManagerConfig{
-		Presets:          agentPresets,
-		NativeGoals:      store.NativeGoals(),
-		NativeJobs:       nativeJobs,
-		Repo:             store.Sessions(),
-		Transcripts:      fsys.TranscriptFiles{Root: dataDir},
-		ChatFolders:      fsys.ChatFolders{Root: filepath.Join(dataDir, "chats")},
-		ChatDefaults:     store.ChatDefaults(),
-		Runtimes:         runtimes,
-		Accounts:         runtimes,
-		Quotas:           store.Quotas(),
-		QuotaProvider:    runtimes,
-		Bus:              events,
-		History:          events,
-		Models:           runtimes,
-		IdleTimeout:      opts.IdleTimeout,
-		CodexIdleTimeout: opts.CodexIdleTimeout,
-		Logf:             func(format string, args ...any) { _, _ = fmt.Fprintf(errOut, format+"\n", args...) },
-		Titlers:          map[domain.AgentKind]app.Titler{domain.AgentClaude: titler, domain.AgentCodex: titler},
-		Eraser:           app.Erasers{sessionFiles, store},
-		Folders:          fsys.Reader{},
-		CLIs:             fsys.PathCLIs{},
-		Terminals:        terminals,
+	manager = app.NewManager(app.ManagerConfig{
+		Presets:               agentPresets,
+		CopyNativeOverrides:   nativeSessionSettings.Copy,
+		DeleteNativeOverrides: nativeSessionSettings.Delete,
+		NativeGoals:           store.NativeGoals(),
+		NativeJobs:            nativeJobs,
+		Repo:                  store.Sessions(),
+		Transcripts:           fsys.TranscriptFiles{Root: dataDir},
+		ChatFolders:           fsys.ChatFolders{Root: filepath.Join(dataDir, "chats")},
+		ChatDefaults:          store.ChatDefaults(),
+		Runtimes:              runtimes,
+		Accounts:              runtimes,
+		Quotas:                store.Quotas(),
+		QuotaProvider:         runtimes,
+		Bus:                   events,
+		History:               events,
+		Models:                runtimes,
+		IdleTimeout:           opts.IdleTimeout,
+		CodexIdleTimeout:      opts.CodexIdleTimeout,
+		Logf:                  func(format string, args ...any) { _, _ = fmt.Fprintf(errOut, format+"\n", args...) },
+		Titlers:               map[domain.AgentKind]app.Titler{domain.AgentClaude: titler, domain.AgentCodex: titler},
+		Eraser:                app.Erasers{sessionFiles, store},
+		Folders:               fsys.Reader{},
+		CLIs:                  fsys.PathCLIs{},
+		Terminals:             terminals,
 	})
 	worktrees := app.NewWorktrees(app.WorktreesConfig{
 		Sessions:  manager,
@@ -393,6 +457,9 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 		SkillService:          skillService,
 		NativePermissionRules: nativePermissionRules,
 		NativeRuntimeSettings: nativeRuntimeSettings,
+		NativeCompaction:      nativeCompactionSettings,
+		NativeHooks:           nativeHooksSettings,
+		NativeSessionSettings: nativeSessionSettings,
 		NativeModelSettings:   nativeModelSettings,
 		NativeCredentials:     nativeCredentials,
 		NativeWebSettings:     nativeWebSettings,

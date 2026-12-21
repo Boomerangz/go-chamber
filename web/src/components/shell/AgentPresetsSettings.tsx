@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import * as api from '../../lib/api'
 import { useSessionStore } from '../../stores/session'
 import { describeError } from '../../stores/notices'
+import HookListEditor from './HookListEditor'
 
 interface Draft {
   editing: boolean
@@ -12,13 +13,13 @@ interface Draft {
   toolSets: string[]
   excludeTools: string
   commands: api.PresetCommand[]
-  hooks: string
+  hooks: api.PresetHook[]
   scope: api.AgentPresetScope
 }
 
 const emptyDraft: Draft = {
   editing: false, id: '', name: '', description: '', instructions: '',
-  toolSets: ['default'], excludeTools: '', commands: [], hooks: '[]', scope: 'personal',
+  toolSets: ['default'], excludeTools: '', commands: [], hooks: [], scope: 'personal',
 }
 
 function draftFrom(entry: api.AgentPresetEntry): Draft {
@@ -27,7 +28,7 @@ function draftFrom(entry: api.AgentPresetEntry): Draft {
     instructions: entry.instructions ?? '', toolSets: entry.toolSets ?? [],
     excludeTools: (entry.excludeTools ?? []).join('\n'),
     commands: (entry.commands ?? []).map((command) => ({ ...command })),
-    hooks: JSON.stringify(entry.hooks ?? [], null, 2),
+    hooks: (entry.hooks ?? []).map((hook) => ({ ...hook, args: hook.args ? [...hook.args] : undefined, tools: hook.tools ? [...hook.tools] : undefined })),
     scope: entry.scope === 'project' ? 'project' : 'personal',
   }
 }
@@ -75,15 +76,18 @@ export default function AgentPresetsSettings() {
     event.preventDefault()
     if (!draft || !list || saving) return
     setError('')
-    let hooks: api.PresetHook[]
-    try {
-      const parsed: unknown = JSON.parse(draft.hooks.trim() || '[]')
-      if (!Array.isArray(parsed)) throw new Error('Hooks must be a JSON array.')
-      hooks = parsed as api.PresetHook[]
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Hooks must be valid JSON.')
-      return
-    }
+    const hooks: api.PresetHook[] = draft.hooks
+      .map((hook) => ({
+        id: hook.id?.trim() || undefined,
+        name: hook.name?.trim() || undefined,
+        event: hook.event,
+        command: hook.command.trim(),
+        args: hook.args?.length ? hook.args : undefined,
+        timeoutSeconds: hook.timeoutSeconds || undefined,
+        tools: hook.tools?.length ? hook.tools : undefined,
+        enabled: hook.enabled === false ? false : undefined,
+      }))
+      .filter((hook) => hook.command)
     const preset: api.AgentPreset = {
       id: draft.id.trim(),
       name: draft.name.trim(),
@@ -231,9 +235,12 @@ export default function AgentPresetsSettings() {
               ))}
               <div><button type="button" className="btn btn-xs" onClick={() => setDraft({ ...draft, commands: [...draft.commands, { name: '', prompt: '' }] })}>Add command</button></div>
             </div>
-            <label>Hooks (JSON array of {'{'}name?, event, command, args?, timeoutSeconds?{'}'})
-              <textarea className="field field-sm" rows={3} spellCheck={false} value={draft.hooks} onChange={(event) => setDraft({ ...draft, hooks: event.target.value })} />
-            </label>
+            <HookListEditor
+              hooks={draft.hooks}
+              onChange={(nextHooks) => setDraft({ ...draft, hooks: nextHooks })}
+              disabled={saving}
+              location={location}
+            />
             <p className="settings-label">Hooks run local commands with the session folder as cwd. Only configure trusted commands; they can run arbitrary code.</p>
             <div className="agent-presets-actions">
               <button type="submit" className="btn btn-xs btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save preset'}</button>

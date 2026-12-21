@@ -60,7 +60,8 @@ func clearToolOutputs(history []domain.ModelMessage, protect, least int) ([]doma
 // clearOldToolOutputs runs at the compaction threshold, before any summary:
 // dropping old outputs costs no model call and often is enough on its own.
 func (r *NativeRuntime) clearOldToolOutputs(ctx context.Context) error {
-	if !r.needsCompaction(ctx) {
+	cfg := r.compactionConfig(ctx)
+	if !cfg.ClearToolOutputs || !r.atCompactionThreshold(ctx, cfg) {
 		return nil
 	}
 	window := turnModelWindowSize(r.modelFor(ctx))

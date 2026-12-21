@@ -133,12 +133,25 @@ func (m *Manager) ForkTo(ctx context.Context, id domain.SessionID, agent domain.
 	m.mu.Lock()
 	m.sessions[fork.ID()] = fork
 	m.mu.Unlock()
+	copiedOverrides := false
+	if !crossAgent && fork.Agent() == domain.AgentNative && m.cfg.CopyNativeOverrides != nil {
+		if err := m.cfg.CopyNativeOverrides(ctx, source.ID, fork.ID()); err != nil {
+			return domain.SessionSnapshot{}, m.discardFork(ctx, fork, false, err)
+		}
+		copiedOverrides = true
+	}
 	hasFiles := crossAgent || len(office) > 0
 	if _, err := m.ensureRuntimeFor(ctx, fork, native, false, !crossAgent, office); err != nil {
+		if copiedOverrides && m.cfg.DeleteNativeOverrides != nil {
+			_ = m.cfg.DeleteNativeOverrides(context.WithoutCancel(ctx), fork.ID())
+		}
 		return domain.SessionSnapshot{}, m.discardFork(ctx, fork, hasFiles, err)
 	}
 	snap, err := m.save(ctx, fork)
 	if err != nil {
+		if copiedOverrides && m.cfg.DeleteNativeOverrides != nil {
+			_ = m.cfg.DeleteNativeOverrides(context.WithoutCancel(ctx), fork.ID())
+		}
 		return domain.SessionSnapshot{}, m.discardFork(ctx, fork, hasFiles, err)
 	}
 	m.cfg.Bus.Publish(domain.Event{SessionID: snap.ID, Type: domain.EventSessionState, Session: &snap})

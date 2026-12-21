@@ -90,16 +90,22 @@ type Config struct {
 	MessageQueue            *app.MessageQueue
 	NativeMCP               *nativecore.NativeMCPSettings
 	NativeMCPOAuth          MCPOAuthService
+	NativeMCPInspector      NativeMCPInspector
 	NativeLSP               *nativecore.NativeLSPSettings
 	DevPreview              DevPreview
 	NativePermissionRules   *nativecore.NativePermissionRules
 	Extensions              *extensions.Extensions
 	NativeUsage             *nativecore.NativeUsage
 	NativeRuntimeSettings   *nativecore.NativeRuntimeSettings
+	NativeCompaction        *nativecore.NativeCompactionSettings
+	NativeHooks             *nativecore.NativeHooksSettings
+	NativeHookTester        NativeHookTester
+	NativeSessionSettings   *nativecore.NativeSessionSettings
 	NativeModelSettings     *nativecore.NativeModelSettings
 	NativeCredentials       *nativecore.NativeCredentials
 	NativeWebSettings       *nativecore.NativeWebSettings
 	NativeSkills            extensions.SkillCatalog
+	ProjectRoot             func(context.Context, string) (string, error)
 	ProjectKnowledge        *knowledge.ProjectKnowledge
 	ProjectKnowledgeRuns    *knowledge.ProjectKnowledgeRuns
 	MultiRuns               *multirun.MultiRuns
@@ -205,15 +211,21 @@ func NewServer(cfg Config) http.Handler {
 			ImagesDir:             cfg.ImagesDir,
 			NativeMCP:             cfg.NativeMCP,
 			NativeMCPOAuth:        cfg.NativeMCPOAuth,
+			NativeMCPInspector:    cfg.NativeMCPInspector,
 			NativeLSP:             cfg.NativeLSP,
 			NativePermissionRules: cfg.NativePermissionRules,
 			Extensions:            cfg.Extensions,
 			NativeUsage:           cfg.NativeUsage,
 			NativeRuntimeSettings: cfg.NativeRuntimeSettings,
+			NativeCompaction:      cfg.NativeCompaction,
+			NativeHooks:           cfg.NativeHooks,
+			NativeHookTester:      cfg.NativeHookTester,
+			NativeSessionSettings: cfg.NativeSessionSettings,
 			NativeModelSettings:   cfg.NativeModelSettings,
 			NativeCredentials:     cfg.NativeCredentials,
 			NativeWebSettings:     cfg.NativeWebSettings,
 			NativeSkills:          cfg.NativeSkills,
+			ProjectRoot:           cfg.ProjectRoot,
 			NativeHandoffs:        cfg.NativeHandoffs,
 			TeamBoards:            cfg.TeamBoards,
 			AgentPages:            cfg.AgentPages,

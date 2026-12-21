@@ -7,7 +7,7 @@ import { resetTerminals, useTerminalStore } from '../../stores/terminals'
 import * as fonts from '../../lib/fonts'
 import * as api from '../../lib/api'
 import SettingsDialog from './SettingsDialog'
-import { pageIds, settingsPages } from './settingsCatalog'
+import { nativeTabs, pageIds, settingsPages } from './settingsCatalog'
 
 beforeEach(() => {
   localStorage.clear()
@@ -204,10 +204,23 @@ it.each(pageIds)('provides a visible anchor for each search result on %s', async
   render(<SettingsDialog onClose={() => {}} />)
   await category(title)
   expect(screen.getByRole('heading', { name: title })).toHaveFocus()
-  const page = screen.getByRole('heading', { name: title }).closest('.settings-page')
-  const anchors = Array.from(page?.querySelectorAll<HTMLElement>('[data-setting]') ?? [])
-  expect(anchors.map((anchor) => anchor.dataset.setting).sort()).toEqual(items.map(([key]) => key).sort())
-  for (const anchor of anchors) expect(anchor).toBeVisible()
+  const page = screen.getByRole('heading', { name: title }).closest<HTMLElement>('.settings-page')!
+  const found = new Set<string>()
+  const collectVisible = () => {
+    for (const anchor of Array.from(page.querySelectorAll<HTMLElement>('[data-setting]'))) {
+      expect(anchor).toBeVisible()
+      if (anchor.dataset.setting) found.add(anchor.dataset.setting)
+    }
+  }
+  if (id === 'native') {
+    for (const tab of nativeTabs) {
+      await userEvent.click(within(page).getByRole('tab', { name: tab.label }))
+      collectVisible()
+    }
+  } else {
+    collectVisible()
+  }
+  expect(Array.from(found).sort()).toEqual(items.map(([key]) => key).sort())
 })
 
 it('finds WebRTC settings, rejects malformed ICE JSON and saves a valid configuration', async () => {

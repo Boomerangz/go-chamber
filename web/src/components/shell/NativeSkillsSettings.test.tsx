@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../../lib/api'
@@ -53,9 +53,14 @@ describe('NativeSkillsSettings', () => {
     expect(await screen.findByText(/Check diffs/)).toBeTruthy()
     await userEvent.click(screen.getByRole('button', { name: 'Close preview' }))
 
-    // Toggle disabled
-    await userEvent.click(screen.getByRole('button', { name: 'Disable skill' }))
+    // Toggle disabled via switch (Personal scope)
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Disable skill code-review' }))
     expect(toggleSpy).toHaveBeenCalledWith('code-review', false, undefined)
+
+    // Switch to Project override scope and toggle
+    await userEvent.click(within(screen.getByRole('radiogroup', { name: 'Skill toggle scope' })).getByRole('radio', { name: 'Project' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Enable skill code-review' }))
+    expect(toggleSpy).toHaveBeenCalledWith('code-review', true, undefined, 'project')
 
     // Create new skill
     await userEvent.click(screen.getByRole('button', { name: 'New skill' }))

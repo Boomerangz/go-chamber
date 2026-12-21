@@ -12,6 +12,8 @@ interface SkillDraft {
   body: string
 }
 
+type Filter = 'all' | 'project' | 'user' | 'enabled'
+
 export default function NativeSkillsSettings() {
   const activeSessionId = useSessionStore((state) => state.activeId)
   const location = activeSessionId ? { session: activeSessionId } : undefined
@@ -25,6 +27,9 @@ export default function NativeSkillsSettings() {
   const [draft, setDraft] = useState<SkillDraft | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
+  const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<Filter>('all')
+  const [toggleScope, setToggleScope] = useState<'personal' | 'project'>('personal')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -32,13 +37,14 @@ export default function NativeSkillsSettings() {
       if (controller.signal.aborted) return
       setSkills(res.skills)
       setProject(res.project)
+      if (!res.project && toggleScope === 'project') setToggleScope('personal')
       if (res.priorityOrder?.length) setPriority(res.priorityOrder)
       setLoaded(true)
     }, (err: unknown) => {
       if (!controller.signal.aborted) setError(describeError(err))
     })
     return () => controller.abort()
-  }, [activeSessionId, reload])
+  }, [activeSessionId, reload]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const openDetail = async (skill: api.NativeSkill, edit: boolean) => {
     setBusy(true)
@@ -65,14 +71,36 @@ export default function NativeSkillsSettings() {
     }
   }
 
-  const toggleEnabled = async (skill: api.NativeSkill) => {
+  const toggleEnabled = async (skill: api.NativeSkill, nextEnabled: boolean | null, scopeOverride?: 'personal' | 'project') => {
+    const effectiveScope = scopeOverride ?? (project ? toggleScope : 'personal')
+    const prevSkills = skills
+    setSkills((cur) => cur.map((sk) => {
+      if (sk.name !== skill.name) return sk
+      if (effectiveScope === 'project') {
+        const personalOn = sk.personalEnabled ?? sk.enabled !== false
+        return {
+          ...sk,
+          projectOverride: nextEnabled ?? undefined,
+          enabled: nextEnabled ?? personalOn,
+        }
+      }
+      const nextPersonal = nextEnabled ?? true
+      return {
+        ...sk,
+        personalEnabled: nextPersonal,
+        enabled: sk.projectOverride ?? nextPersonal,
+      }
+    }))
     setBusy(true)
     setError('')
     try {
-      const res = await api.setNativeSkillEnabled(skill.name, skill.enabled === false, location)
+      const res = effectiveScope === 'project'
+        ? await api.setNativeSkillEnabled(skill.name, nextEnabled, location, 'project')
+        : await api.setNativeSkillEnabled(skill.name, nextEnabled, location)
       setSkills(res.skills)
       forgetAllCommands()
     } catch (err) {
+      setSkills(prevSkills)
       setError(describeError(err))
     } finally {
       setBusy(false)
@@ -117,62 +145,134 @@ export default function NativeSkillsSettings() {
     }
   }
 
+  const normalizedQuery = query.trim().toLowerCase()
+  const filtered = skills.filter((skill) => {
+    if (filter === 'project' && skill.scope !== 'project') return false
+    if (filter === 'user' && skill.scope !== 'user') return false
+    if (filter === 'enabled' && skill.enabled === false) return false
+    if (!normalizedQuery) return true
+    return skill.name.toLowerCase().includes(normalizedQuery) || (skill.description ?? '').toLowerCase().includes(normalizedQuery)
+  })
+
   return (
     <section aria-label="Native skills" data-setting="skills" tabIndex={-1}>
-      <h3 className="settings-group-title">Native skills</h3>
-      <p className="settings-note">
-        Manage <code>SKILL.md</code> skills{project ? ` (${project})` : ''}. Priority: <code>{priority.join(' > ')}</code>.
-      </p>
-      {error && <p role="alert">{error}</p>}
-      {loaded && skills.length === 0 && !error && !draft && (
-        <p className="settings-empty">No skills found. Create a skill below or add a <code>SKILL.md</code> file in <code>.agents/skills/&lt;name&gt;/</code>.</p>
-      )}
+      <div className="native-section-head">
+        <div>
+          <h4 className="section-title">Native skills</h4>
+          <p className="settings-detail">
+            Manage <code>SKILL.md</code> skills{project ? <> ({project})</> : ''}. Priority: <code>{priority.join(' > ')}</code>.
+          </p>
+        </div>
+        {!draft && (
+          <button
+            type="button"
+            className="btn btn-xs btn-primary"
+            disabled={busy}
+            onClick={() => {
+              setViewing(null)
+              setDraft({ fixed: false, scope: project ? 'project' : 'user', name: '', description: '', body: '' })
+            }}
+          >
+            New skill
+          </button>
+        )}
+      </div>
+
       {skills.length > 0 && (
-        <ul className="settings-list">
-          {skills.map((skill) => {
-            const enabled = skill.enabled !== false
+        <div className="native-filter-bar">
+          <input
+            type="search"
+            className="field field-sm"
+            aria-label="Filter skills"
+            placeholder="Search skills…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <div className="segmented" role="radiogroup" aria-label="Skill filter">
+            {([['all', 'All'], ['project', 'Project'], ['user', 'User'], ['enabled', 'Enabled']] as const).map(([val, label]) => (
+              <button key={val} type="button" role="radio" aria-checked={filter === val} onClick={() => setFilter(val)}>{label}</button>
+            ))}
+          </div>
+          {project && (
+            <div className="segmented" role="radiogroup" aria-label="Skill toggle scope">
+              <button type="button" role="radio" aria-checked={toggleScope === 'personal'} onClick={() => setToggleScope('personal')}>Personal</button>
+              <button type="button" role="radio" aria-checked={toggleScope === 'project'} onClick={() => setToggleScope('project')}>Project</button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {error && <p role="alert" className="settings-error">{error}</p>}
+      {loaded && skills.length === 0 && !error && !draft && (
+        <p className="settings-detail">No skills found. Create a skill above or add a <code>SKILL.md</code> file in <code>.agents/skills/&lt;name&gt;/</code>.</p>
+      )}
+      {skills.length > 0 && filtered.length === 0 && (
+        <p className="settings-detail">No skills match the current filter.</p>
+      )}
+      {filtered.length > 0 && (
+        <div className="native-entity-list">
+          {filtered.map((skill) => {
+            const effectiveEnabled = skill.enabled !== false
+            const personalEnabled = skill.personalEnabled ?? effectiveEnabled
+            const checked = toggleScope === 'project' && project ? effectiveEnabled : personalEnabled
+            const hasProjectOverride = skill.projectOverride !== undefined
             const editable = skill.editable ?? skill.source === 'agents'
             const key = `${skill.scope}:${skill.source}:${skill.name}`
             return (
-              <li key={key} className="settings-list-item">
-                <div className="settings-list-main">
-                  <strong>/{skill.name}</strong>{' '}
-                  <span className="settings-badge">{skill.scope} · {skill.source} · {enabled ? 'enabled' : 'disabled'}</span>
-                  {skill.description && <p>{skill.description}</p>}
-                  <small>{skill.path} ({skill.bodySize} B)</small>
-                  <div className="chat-defaults-actions">
-                    <button type="button" className="btn btn-xs" disabled={busy} onClick={() => void openDetail(skill, false)}>
-                      View SKILL.md
-                    </button>
-                    {editable && (
-                      <button type="button" className="btn btn-xs" disabled={busy} onClick={() => void openDetail(skill, true)}>
-                        Edit skill
-                      </button>
-                    )}
-                    <button type="button" className="btn btn-xs" disabled={busy} onClick={() => void toggleEnabled(skill)}>
-                      {enabled ? 'Disable skill' : 'Enable skill'}
-                    </button>
-                    {editable && confirmDelete !== key && (
-                      <button type="button" className="btn btn-xs" disabled={busy} onClick={() => setConfirmDelete(key)}>
-                        Delete skill
-                      </button>
-                    )}
-                    {editable && confirmDelete === key && (
-                      <>
-                        <button type="button" className="btn btn-xs btn-danger" disabled={busy} onClick={() => void removeSkill(skill)}>
-                          Confirm delete
-                        </button>
-                        <button type="button" className="btn btn-xs" disabled={busy} onClick={() => setConfirmDelete(null)}>
-                          Cancel
-                        </button>
-                      </>
-                    )}
+              <div key={key} className="native-entity-card">
+                <div className="native-entity-top">
+                  <div className="native-entity-meta">
+                    <div className="native-entity-title">
+                      <strong>/{skill.name}</strong>
+                      <span className="settings-badge">{skill.scope} · {skill.source} · {effectiveEnabled ? 'enabled' : 'disabled'}</span>
+                      {hasProjectOverride && <span className="settings-badge">project override</span>}
+                    </div>
+                    {skill.description && <p className="settings-detail">{skill.description}</p>}
+                    <small className="settings-detail">{skill.path} ({skill.bodySize} B)</small>
                   </div>
+                  <input
+                    type="checkbox"
+                    className="settings-switch"
+                    aria-label={`${checked ? 'Disable' : 'Enable'} skill ${skill.name}`}
+                    checked={checked}
+                    disabled={busy}
+                    onChange={(e) => void toggleEnabled(skill, e.target.checked)}
+                  />
                 </div>
-              </li>
+                <div className="chat-defaults-actions">
+                  <button type="button" className="btn btn-xs" disabled={busy} onClick={() => void openDetail(skill, false)}>
+                    View SKILL.md
+                  </button>
+                  {editable && (
+                    <button type="button" className="btn btn-xs" disabled={busy} onClick={() => void openDetail(skill, true)}>
+                      Edit skill
+                    </button>
+                  )}
+                  {project && hasProjectOverride && (
+                    <button type="button" className="btn btn-xs" disabled={busy} onClick={() => void toggleEnabled(skill, null, 'project')}>
+                      Reset project override
+                    </button>
+                  )}
+                  {editable && confirmDelete !== key && (
+                    <button type="button" className="btn btn-xs" disabled={busy} onClick={() => setConfirmDelete(key)}>
+                      Delete skill
+                    </button>
+                  )}
+                  {editable && confirmDelete === key && (
+                    <>
+                      <button type="button" className="btn btn-xs btn-danger" disabled={busy} onClick={() => void removeSkill(skill)}>
+                        Confirm delete
+                      </button>
+                      <button type="button" className="btn btn-xs" disabled={busy} onClick={() => setConfirmDelete(null)}>
+                        Cancel
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
             )
           })}
-        </ul>
+        </div>
       )}
 
       {viewing && (
@@ -183,7 +283,7 @@ export default function NativeSkillsSettings() {
         </div>
       )}
 
-      {draft ? (
+      {draft && (
         <form aria-label="Skill editor" className="chat-defaults-form permission-rule" onSubmit={(e) => void saveDraft(e)}>
           <label className="settings-row">
             Skill name
@@ -241,20 +341,6 @@ export default function NativeSkillsSettings() {
             <button type="button" className="btn btn-xs" disabled={busy} onClick={() => setDraft(null)}>Cancel</button>
           </div>
         </form>
-      ) : (
-        <div>
-          <button
-            type="button"
-            className="btn btn-xs"
-            disabled={busy}
-            onClick={() => {
-              setViewing(null)
-              setDraft({ fixed: false, scope: project ? 'project' : 'user', name: '', description: '', body: '' })
-            }}
-          >
-            New skill
-          </button>
-        </div>
       )}
     </section>
   )

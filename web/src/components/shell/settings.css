@@ -160,6 +160,103 @@
   .settings-stack .scheme-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+/* Native agent settings hub */
+.native-tabs {
+  display: flex; flex-wrap: wrap; gap: 4px;
+  padding: 4px; border: 1px solid var(--rule); border-radius: calc(var(--r) + 2px);
+  background: var(--paper-2);
+}
+.native-tab {
+  border: 0; background: transparent; color: var(--ink-2);
+  padding: 5px 11px; border-radius: var(--r);
+  font-size: var(--t-meta); font-weight: 500; cursor: pointer;
+  transition: background var(--dur-fast), color var(--dur-fast), box-shadow var(--dur-fast);
+}
+.native-tab[aria-selected='true'] {
+  background: var(--paper); color: var(--ink); font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+@media (hover: hover) {
+  .native-tab:hover:not([aria-selected='true']) { color: var(--ink); background: var(--paper-3); }
+}
+
+.native-section-head {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 12px; flex-wrap: wrap;
+}
+.native-section-head .section-title {
+  margin: 0 0 4px; padding: 0; border-bottom: 0;
+}
+
+.native-threshold-control {
+  display: flex; align-items: center; gap: 10px;
+}
+.native-threshold-control input[type='range'] {
+  width: 120px; accent-color: var(--ink);
+}
+.native-threshold-num {
+  display: inline-flex; align-items: center; gap: 4px;
+}
+.native-threshold-num input { width: 64px; text-align: right; }
+
+.native-filter-bar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+}
+.native-filter-bar input[type='search'] { flex: 1; min-width: 160px; }
+
+.native-entity-list { display: grid; gap: 10px; }
+.native-entity-card {
+  display: grid; gap: 8px; padding: 11px 13px;
+  border: 1px solid var(--rule); border-radius: var(--r);
+  background: var(--paper-2);
+}
+.native-entity-top {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+}
+.native-entity-meta { display: grid; gap: 3px; min-width: 0; flex: 1; }
+.native-entity-title {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+  font-size: var(--t-small);
+}
+.settings-badge {
+  display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 999px;
+  background: var(--paper); border: 1px solid var(--rule);
+  color: var(--ink-3); font-size: var(--t-mark); font-weight: 500;
+}
+
+.hook-list-editor { display: grid; gap: 8px; }
+.hook-list-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hook-card {
+  display: grid; gap: 8px; padding: 10px;
+  border: 1px solid var(--rule); border-radius: var(--r);
+  background: var(--paper-2);
+}
+.hook-card-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.hook-card-row > input, .hook-card-row > select { flex: 1; min-width: 140px; }
+.hook-timeout-input { flex: 0 0 76px !important; min-width: 64px !important; }
+.hook-inline-toggle { display: inline-flex; align-items: center; }
+.hook-form-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px;
+}
+.hook-editor-form label { display: grid; gap: 4px; font-size: var(--t-meta); color: var(--ink-2); }
+
+.hook-test-result {
+  display: grid; gap: 4px; padding: 8px 10px; border-radius: var(--r);
+  border: 1px solid var(--rule); background: var(--paper); font-size: var(--t-meta);
+}
+.hook-test-result.is-ok { border-color: var(--act); }
+.hook-test-result.is-err { border-color: var(--bad); }
+.hook-test-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.hook-test-io {
+  margin: 0; padding: 6px 8px; border-radius: 4px;
+  background: var(--paper-2); font-size: 11px; white-space: pre-wrap; word-break: break-word;
+}
+.mcp-tools-preview {
+  margin: 4px 0 0; padding-left: 16px; display: grid; gap: 3px;
+  max-height: 160px; overflow: auto;
+}
+.mcp-tools-preview li { font-size: var(--t-meta); color: var(--ink-2); }
+
 .settings-page [data-setting] { scroll-margin: 12px; }
 .settings-font { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .settings-font-size, .settings-status-control { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }

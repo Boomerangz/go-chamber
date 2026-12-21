@@ -129,15 +129,21 @@ type NativeConfig struct {
 	ImagesDir             string
 	NativeMCP             *nativecore.NativeMCPSettings
 	NativeMCPOAuth        MCPOAuthService
+	NativeMCPInspector    NativeMCPInspector
 	NativeLSP             *nativecore.NativeLSPSettings
 	NativePermissionRules *nativecore.NativePermissionRules
 	Extensions            *extensions.Extensions
 	NativeUsage           *nativecore.NativeUsage
 	NativeRuntimeSettings *nativecore.NativeRuntimeSettings
+	NativeCompaction      *nativecore.NativeCompactionSettings
+	NativeHooks           *nativecore.NativeHooksSettings
+	NativeHookTester      NativeHookTester
+	NativeSessionSettings *nativecore.NativeSessionSettings
 	NativeModelSettings   *nativecore.NativeModelSettings
 	NativeCredentials     *nativecore.NativeCredentials
 	NativeWebSettings     *nativecore.NativeWebSettings
 	NativeSkills          extensions.SkillCatalog
+	ProjectRoot           func(context.Context, string) (string, error)
 	NativeHandoffs        NativeHandoffLauncher
 	TeamBoards            *nativecore.TeamBoards
 	AgentPages            *nativecore.AgentPages
@@ -157,15 +163,21 @@ func (g nativeGroup) Mount(mux *http.ServeMux) {
 			ImagesDir:             g.cfg.ImagesDir,
 			NativeMCP:             g.cfg.NativeMCP,
 			NativeMCPOAuth:        g.cfg.NativeMCPOAuth,
+			NativeMCPInspector:    g.cfg.NativeMCPInspector,
 			NativeLSP:             g.cfg.NativeLSP,
 			NativePermissionRules: g.cfg.NativePermissionRules,
 			Extensions:            g.cfg.Extensions,
 			NativeUsage:           g.cfg.NativeUsage,
 			NativeRuntimeSettings: g.cfg.NativeRuntimeSettings,
+			NativeCompaction:      g.cfg.NativeCompaction,
+			NativeHooks:           g.cfg.NativeHooks,
+			NativeHookTester:      g.cfg.NativeHookTester,
+			NativeSessionSettings: g.cfg.NativeSessionSettings,
 			NativeModelSettings:   g.cfg.NativeModelSettings,
 			NativeCredentials:     g.cfg.NativeCredentials,
 			NativeWebSettings:     g.cfg.NativeWebSettings,
 			NativeSkills:          g.cfg.NativeSkills,
+			ProjectRoot:           g.cfg.ProjectRoot,
 			NativeHandoffs:        g.cfg.NativeHandoffs,
 			TeamBoards:            g.cfg.TeamBoards,
 			AgentPages:            g.cfg.AgentPages,
@@ -188,6 +200,7 @@ func (g nativeGroup) Mount(mux *http.ServeMux) {
 	s.nativeJobRoutes()
 	s.nativeUsageRoutes()
 	s.nativeRuntimeSettingsRoutes()
+	s.nativeSettingsRoutes()
 	s.nativeModelSettingsRoutes()
 	s.nativeCredentialsRoutes()
 	s.nativeHandoffRoutes()

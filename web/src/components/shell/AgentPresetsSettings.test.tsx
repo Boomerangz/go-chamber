@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { resetStore, useSessionStore } from '../../stores/session'
@@ -71,13 +71,11 @@ it('lists presets, keeps builtin read-only, and creates edits and deletes person
   await user.type(screen.getByLabelText('Persona / instructions'), 'Be strict')
   await user.click(screen.getByLabelText(/read-only/))
   await user.type(screen.getByLabelText('Exclude tools, one per line'), 'write\nbash')
-  // Invalid hooks JSON is rejected in the form without a request.
-  const hooks = screen.getByLabelText(/Hooks/)
-  await user.clear(hooks)
-  await user.type(hooks, 'not json')
-  await user.click(screen.getByRole('button', { name: 'Save preset' }))
-  expect(await screen.findByRole('alert')).toHaveTextContent('Unexpected token')
-  fireEvent.change(hooks, { target: { value: '[]' } })
+  // Add a structured command hook with tool filter
+  await user.click(screen.getByRole('button', { name: 'Add hook' }))
+  await user.type(screen.getByLabelText('Hook 1 name'), 'Guard bash')
+  await user.type(screen.getByLabelText('Hook 1 command'), '/bin/true')
+  await user.type(screen.getByLabelText('Hook 1 tool filter'), 'bash, mcp_*')
   await user.click(screen.getByRole('button', { name: 'Add command' }))
   await user.type(screen.getByLabelText('Command 1 name'), 'explain')
   await user.type(screen.getByLabelText('Command 1 prompt'), 'Explain $ARGUMENTS')
@@ -88,7 +86,8 @@ it('lists presets, keeps builtin read-only, and creates edits and deletes person
   expect(JSON.parse(String(put?.[1]?.body))).toMatchObject({
     id: 'review2', name: 'Review two', agent: 'native', instructions: 'Be strict',
     toolSets: ['default', 'read-only'], excludeTools: ['write', 'bash'],
-    commands: [{ name: 'explain', prompt: 'Explain $ARGUMENTS' }], hooks: [],
+    commands: [{ name: 'explain', prompt: 'Explain $ARGUMENTS' }],
+    hooks: [{ name: 'Guard bash', event: 'tool.before', command: '/bin/true', timeoutSeconds: 10, tools: ['bash', 'mcp_*'] }],
   })
 
   await user.click(within(screen.getByRole('group', { name: 'Custom, personal' })).getByRole('button', { name: 'Edit' }))

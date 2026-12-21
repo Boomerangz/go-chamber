@@ -382,9 +382,14 @@ func BuildRuntimeProfile(preset domain.AgentPreset, tools *ToolRegistry, hooks *
 	if hookFactory != nil && len(preset.Hooks) > 0 {
 		tail := make([]Hook, 0, len(preset.Hooks))
 		for _, hook := range preset.Hooks {
+			if !hook.IsEnabled() {
+				continue
+			}
 			tail = append(tail, hookFactory(hook))
 		}
-		hooks = hooks.WithTail(tail...)
+		if len(tail) > 0 {
+			hooks = hooks.WithTail(tail...)
+		}
 	}
 	effective, err := EffectiveCommands(commands, preset)
 	if err != nil {

@@ -35,6 +35,12 @@ type CommandCatalog interface {
 	Commands(ctx context.Context, agent domain.AgentKind, cwd string) ([]Command, error)
 }
 
+// SessionCommandCatalog optionally overrides command listing with session-scoped
+// filtering (e.g., per-session enabled Native skills).
+type SessionCommandCatalog interface {
+	CommandsForSession(ctx context.Context, session domain.SessionSnapshot) ([]Command, error)
+}
+
 // FileLister lists the files under root as slash-separated relative paths.
 type FileLister interface {
 	ListFiles(ctx context.Context, root string) ([]string, error)
@@ -75,7 +81,12 @@ func (c *Completer) Commands(ctx context.Context, id domain.SessionID) ([]Comman
 	if err != nil {
 		return nil, err
 	}
-	cmds, err := c.cfg.Commands.Commands(ctx, s.Agent, s.Cwd)
+	var cmds []Command
+	if sc, ok := c.cfg.Commands.(SessionCommandCatalog); ok {
+		cmds, err = sc.CommandsForSession(ctx, s)
+	} else {
+		cmds, err = c.cfg.Commands.Commands(ctx, s.Agent, s.Cwd)
+	}
 	if errors.Is(err, ErrCommandsUnsupported) || (err == nil && cmds == nil) {
 		cmds = []Command{}
 		err = nil

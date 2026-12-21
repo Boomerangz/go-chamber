@@ -33,8 +33,8 @@ test('Native settings apply personal and project MCP servers to existing session
     const settings = page.getByRole('dialog', { name: 'Settings' })
     const openMCP = async () => {
       await showPane(page, 'Sessions')
-      await openSettingsCategory(page, 'Integrations & permissions')
-      await settings.getByRole('button', { name: 'MCP servers' }).click()
+      await openSettingsCategory(page, 'Native agent')
+      await settings.getByRole('tab', { name: 'MCP' }).click()
     }
     const closeMCP = async () => {
       await settings.getByRole('button', { name: 'Close', exact: true }).click()
@@ -81,8 +81,8 @@ test('Native settings apply personal and project MCP servers to existing session
     await expect(other).not.toContainText(`mcp_${project}_lookup`)
     await open(sessionId)
     await openMCP()
-    await projectRow.getByRole('button', { name: 'Disable' }).click()
-    await expect(projectRow.getByRole('button', { name: 'Enable', exact: true })).toBeVisible()
+    await projectRow.getByRole('checkbox', { name: `Enable ${project}` }).uncheck()
+    await expect(projectRow.getByRole('checkbox', { name: `Enable ${project}` })).not.toBeChecked()
     await closeMCP()
     await send('native list mcp disabled settings')
     const disabled = page.getByText(/^native list mcp disabled settings:/)

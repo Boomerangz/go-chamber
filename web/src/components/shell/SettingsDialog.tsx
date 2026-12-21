@@ -2,9 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeft, ChevronRight, Search, X } from 'lucide-react'
 import { useMedia } from '../chat/useMedia'
 import { icon } from '../icon'
-import { openAccounts } from './overlay'
+import { openAccounts, useOverlay } from './overlay'
 import SettingsPage from './SettingsPages'
-import { pageIds, searchSettings, settingsPages, type SettingsPageId } from './settingsCatalog'
+import { pageIds, searchSettings, settingsPages, type NativeSettingsTab, type SettingsPageId } from './settingsCatalog'
 import './shell.css'
 import './settings.css'
 
@@ -12,7 +12,14 @@ const NARROW = '(max-width: 720px)'
 const FIELD = 'input:not(:disabled), select:not(:disabled), button:not(:disabled)'
 const CHECKED = '[role="radio"][aria-checked="true"]'
 
-interface Destination { page: SettingsPageId; setting?: string }
+interface Destination { page: SettingsPageId; setting?: string; tab?: NativeSettingsTab }
+
+function initialDestination(): { dest: Destination | null; tab: NativeSettingsTab } {
+  const target = useOverlay.getState().settingsTarget
+  if (!target || !(target.page in settingsPages)) return { dest: null, tab: 'runtime' }
+  const tab = (target.tab as NativeSettingsTab | undefined) ?? 'runtime'
+  return { dest: { page: target.page as SettingsPageId, setting: target.setting, tab }, tab }
+}
 
 export default function SettingsDialog({ onClose }: { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -20,8 +27,13 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
   const settingsNav = useRef<HTMLElement>(null)
   const searchInput = useRef<HTMLInputElement>(null)
   const narrow = useMedia(NARROW)
-  const [destination, setDestination] = useState<Destination | null>(null)
-  const [visited, setVisited] = useState<SettingsPageId[]>(['appearance'])
+  const initial = initialDestination()
+  const [destination, setDestination] = useState<Destination | null>(initial.dest)
+  const [nativeTab, setNativeTab] = useState<NativeSettingsTab>(initial.tab)
+  const [visited, setVisited] = useState<SettingsPageId[]>(() => {
+    const p = initial.dest?.page
+    return p && p !== 'appearance' ? ['appearance', p] : ['appearance']
+  })
   const [query, setQuery] = useState('')
   const page = destination?.page ?? (narrow ? null : 'appearance')
   const searching = query.trim() !== ''
@@ -30,6 +42,9 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     const element = dialog.current
     if (element && !element.open) element.showModal()
+    if (useOverlay.getState().settingsTarget) {
+      useOverlay.setState({ settingsTarget: undefined })
+    }
   }, [])
 
   useLayoutEffect(() => {
@@ -47,6 +62,7 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
   }, [destination])
 
   function open(next: Destination) {
+    if (next.tab) setNativeTab(next.tab)
     setVisited((previous) => previous.includes(next.page) ? previous : [...previous, next.page])
     setDestination(next)
     setQuery('')
@@ -74,7 +90,7 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
           <form role="search" className="settings-search" onSubmit={(event) => {
             event.preventDefault()
             const first = results[0]
-            if (first) open({ page: first.page, setting: first.id })
+            if (first) open({ page: first.page, setting: first.id, tab: first.tab })
           }}>
             <div className="settings-search-box">
               <Search {...icon(14)} className="icon" />
@@ -91,7 +107,7 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
           {searching ? <div className="settings-results" role="region" aria-label="Search results">
             {results.length === 0 ? <p role="status">No settings found.</p> : results.map((result) => <button
               type="button" className="settings-nav-item settings-result-item" key={result.id} aria-label={result.label}
-              onClick={() => open({ page: result.page, setting: result.id })}>
+              onClick={() => open({ page: result.page, setting: result.id, tab: result.tab })}>
               <span className="settings-result-label">{result.label}</span>
               <span className="settings-result-cat">{settingsPages[result.page].title}</span>
             </button>)}
@@ -116,7 +132,7 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
               </div>
               <p>{settingsPages[id].description}</p>
             </header>
-            <SettingsPage page={id} onAccounts={openAccounts} />
+            <SettingsPage page={id} onAccounts={openAccounts} nativeTab={nativeTab} onNativeTab={setNativeTab} />
           </div>)}
         </div>
       </div>

@@ -23,7 +23,8 @@ test('Native permission rules block writes in the selected project and can be re
     const settings = page.getByRole('dialog', { name: 'Settings' })
     const openRules = async () => {
       await showPane(page, 'Sessions')
-      await openSettingsCategory(page, 'Integrations & permissions')
+      await openSettingsCategory(page, 'Native agent')
+      await settings.getByRole('tab', { name: 'Permissions & Tools' }).click()
       await settings.getByRole('button', { name: 'Native permission rules', exact: true }).click({ timeout: 3_000 })
     }
     const closeRules = async () => {
@@ -98,8 +99,9 @@ test('Native imports reviewed repository rules into linked worktrees', async ({ 
     await send(1)
     await rm(output)
     await showPane(page, 'Sessions')
-    await openSettingsCategory(page, 'Integrations & permissions')
+    await openSettingsCategory(page, 'Native agent')
     const settings = page.getByRole('dialog', { name: 'Settings' })
+    await settings.getByRole('tab', { name: 'Permissions & Tools' }).click()
     await settings.getByRole('button', { name: 'Native permission rules', exact: true }).click()
     const review = settings.getByRole('button', { name: 'Review repository rules' })
     const apply = settings.getByRole('button', { name: 'Apply repository rules' })

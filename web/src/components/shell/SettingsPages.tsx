@@ -11,6 +11,8 @@ import NativeLSPSettings from './NativeLSPSettings'
 import NativePermissionSettings from './NativePermissionSettings'
 import NativeUsageSettings from './NativeUsageSettings'
 import NativeRuntimeSettings from './NativeRuntimeSettings'
+import NativeCompactionSettings from './NativeCompactionSettings'
+import NativeHooksSettings from './NativeHooksSettings'
 import NativeModelSettings from './NativeModelSettings'
 import NativeSkillsSettings from './NativeSkillsSettings'
 import NativeWebSettings from './NativeWebSettings'
@@ -23,7 +25,7 @@ import { WalkthroughDefaults } from '../changes/WalkthroughModel'
 import NotifyToggle from '../notify/NotifyToggle'
 import SoundToggle from '../notify/SoundToggle'
 import { openShortcuts } from './overlay'
-import type { SettingsPageId } from './settingsCatalog'
+import { nativeTabs, type NativeSettingsTab, type SettingsPageId } from './settingsCatalog'
 
 const modes: [Theme, string][] = [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]
 const sizes: [TextSize, string][] = [['small', 'Small'], ['default', 'Default'], ['large', 'Large']]
@@ -272,19 +274,57 @@ const pages = {
     return <>
       <ChatDefaultsSettings />
       <section>
-        <h4 className="section-title">Native runtime</h4>
-        <NativeRuntimeSettings />
+        <h4 className="section-title">Native models</h4>
         <NativeModelSettings />
-      </section>
-      <section>
-        <h4 className="section-title">Agent presets</h4>
-        <AgentPresetsSettings />
       </section>
       <section>
         <h4 className="section-title">Accounts &amp; usage</h4>
         <div><button type="button" className="btn" data-setting="accounts" onClick={onAccounts}>Open accounts &amp; quotas</button></div>
         <NativeUsageSettings />
       </section>
+    </>
+  },
+  native: function NativeAgent({ nativeTab = 'runtime', onNativeTab }: PageActions) {
+    return <>
+      <div className="native-tabs" role="tablist" aria-label="Native agent settings sections">
+        {nativeTabs.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={nativeTab === tab.id}
+            className="native-tab"
+            onClick={() => onNativeTab?.(tab.id)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+      {nativeTab === 'runtime' && (
+        <>
+          <section>
+            <h4 className="section-title">Native runtime</h4>
+            <NativeRuntimeSettings />
+          </section>
+          <NativeCompactionSettings />
+        </>
+      )}
+      {nativeTab === 'skills' && <NativeSkillsSettings />}
+      {nativeTab === 'mcp' && <NativeMCPSettings />}
+      {nativeTab === 'hooks' && <NativeHooksSettings />}
+      {nativeTab === 'presets' && (
+        <section>
+          <h4 className="section-title">Agent presets</h4>
+          <AgentPresetsSettings />
+        </section>
+      )}
+      {nativeTab === 'integrations' && (
+        <>
+          <NativePermissionSettings />
+          <NativeWebSettings />
+          <NativeLSPSettings />
+        </>
+      )}
     </>
   },
   terminal: TerminalAndKeyboard,
@@ -303,14 +343,15 @@ const pages = {
   projects: function Projects() {
     return <><GoalDefaults /><WalkthroughDefaults /></>
   },
-  integrations: function Integrations() {
-    return <><NativeMCPSettings /><NativeLSPSettings /><NativePermissionSettings /><NativeWebSettings /><NativeSkillsSettings /></>
-  },
 } satisfies Record<SettingsPageId, ComponentType<PageActions>>
 
-interface PageActions { onAccounts: () => void }
+interface PageActions {
+  onAccounts: () => void
+  nativeTab?: NativeSettingsTab
+  onNativeTab?: (tab: NativeSettingsTab) => void
+}
 
-export default function SettingsPage({ page, onAccounts }: PageActions & { page: SettingsPageId }) {
+export default function SettingsPage({ page, onAccounts, nativeTab, onNativeTab }: PageActions & { page: SettingsPageId }) {
   const Content = pages[page]
-  return <Content onAccounts={onAccounts} />
+  return <Content onAccounts={onAccounts} nativeTab={nativeTab} onNativeTab={onNativeTab} />
 }

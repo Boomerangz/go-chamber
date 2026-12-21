@@ -22,14 +22,16 @@ test('toggles Native web settings and views Native skills in Settings', async ({
     const session = await res.json()
 
     await page.goto(`/s/${session.id}?token=${token}`)
-    const dialog = await openSettingsCategory(page, 'Integrations & permissions')
+    const dialog = await openSettingsCategory(page, 'Native agent')
 
     // Verify skills catalog shows the project skill.
+    await dialog.getByRole('tab', { name: 'Skills' }).click()
     const skillsSection = dialog.locator('[data-setting="skills"]')
     await expect(skillsSection.getByText('/web-e2e-skill', { exact: true })).toBeVisible()
     await expect(skillsSection.getByText('Visible in settings', { exact: true })).toBeVisible()
 
     // Enable web_search (searxng) + web_fetch and save.
+    await dialog.getByRole('tab', { name: 'Permissions & Tools' }).click()
     const webSection = dialog.locator('[data-setting="web"]')
     await webSection.getByLabel('Enable web_search').check()
     await webSection.getByLabel('Enable web_fetch').check()
@@ -47,7 +49,8 @@ test('toggles Native web settings and views Native skills in Settings', async ({
 
     // Reload preserves settings, then disable them again.
     await page.reload()
-    const reloadedDialog = await openSettingsCategory(page, 'Integrations & permissions')
+    const reloadedDialog = await openSettingsCategory(page, 'Native agent')
+    await reloadedDialog.getByRole('tab', { name: 'Permissions & Tools' }).click()
     const reloadedWeb = reloadedDialog.locator('[data-setting="web"]')
     await expect(reloadedWeb.getByLabel('Enable web_search')).toBeChecked()
     await expect(reloadedWeb.getByLabel('Enable web_fetch')).toBeChecked()

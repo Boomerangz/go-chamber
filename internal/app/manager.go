@@ -63,6 +63,11 @@ type ManagerConfig struct {
 	Logf func(format string, args ...any)
 	// Presets resolves and validates Native agent presets when configured.
 	Presets PresetResolver
+	// CopyNativeOverrides optionally copies per-session Native overrides when
+	// forking a Native session or spawning a Native subagent.
+	CopyNativeOverrides func(ctx context.Context, from, to domain.SessionID) error
+	// DeleteNativeOverrides optionally cleans up per-session Native overrides on discard.
+	DeleteNativeOverrides func(ctx context.Context, id domain.SessionID) error
 }
 
 // ShellUnbinder forgets the sessions shells were opened for.
@@ -349,6 +354,28 @@ func (m *Manager) SetPreset(ctx context.Context, id domain.SessionID, presetID s
 	return snap, nil
 }
 
+// ReloadNativeRuntime schedules a clean runtime refresh before the next turn
+// so updated Native settings, skills, or hooks take effect without disrupting
+// idle or running sessions. When id is empty, all active Native runtimes are
+// marked for refresh.
+func (m *Manager) ReloadNativeRuntime(id domain.SessionID) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	mark := func(sid domain.SessionID, s *domain.Session) {
+		if s == nil || s.Agent() != domain.AgentNative || m.runtimes[sid] == nil {
+			return
+		}
+		m.restart[sid] = true
+	}
+	if id != "" {
+		mark(id, m.sessions[id])
+		return
+	}
+	for sid := range m.runtimes {
+		mark(sid, m.sessions[sid])
+	}
+}
+
 func (m *Manager) registerSession(ctx context.Context, s *domain.Session) (domain.SessionSnapshot, error) {
 	m.chatMu.Lock()
 	defer m.chatMu.Unlock()
@@ -615,12 +642,16 @@ func (m *Manager) sendInput(ctx context.Context, id domain.SessionID, text strin
 	m.mu.Lock()
 	// A running turn keeps its runtime; the restart waits for the next turn.
 	var stale []*domain.Request
+	var retired AgentRuntime
 	// A pending restart waits for background work; a quota-cut turn's agent
 	// goes at once, or its late end would finish this turn.
 	if s.Status() != domain.StatusRunning && (m.quotaCut[id] || (m.restart[id] && s.Snapshot().BackgroundTasks == 0)) {
-		stale = m.retire(s)
+		retired, stale = m.detachRuntime(s)
 	}
 	m.mu.Unlock()
+	if retired != nil {
+		_ = retired.Close()
+	}
 	m.publishStale(id, stale)
 	rt, err := m.ensureRuntime(ctx, s)
 	if err != nil {
@@ -980,12 +1011,12 @@ func (m *Manager) SetModel(ctx context.Context, id domain.SessionID, model, effo
 // requests the runtime left open can't be answered any more: they are
 // returned stale for the caller to publish (see publishStale) once it lets
 // go of m.mu. Its unfinished items are stopped as it closes (see detach).
-func (m *Manager) retire(s *domain.Session) []*domain.Request {
+func (m *Manager) detachRuntime(s *domain.Session) (AgentRuntime, []*domain.Request) {
 	delete(m.restart, s.ID())
 	delete(m.quotaCut, s.ID())
 	rt := m.runtimes[s.ID()]
 	if rt == nil {
-		return nil
+		return nil, nil
 	}
 	delete(m.runtimes, s.ID())
 	s.RuntimeExited(domain.ExitIdleTimeout)
@@ -993,7 +1024,14 @@ func (m *Manager) retire(s *domain.Session) []*domain.Request {
 	for _, req := range stale {
 		req.MarkStale()
 	}
-	go func() { _ = rt.Close() }()
+	return rt, stale
+}
+
+func (m *Manager) retire(s *domain.Session) []*domain.Request {
+	rt, stale := m.detachRuntime(s)
+	if rt != nil {
+		go func() { _ = rt.Close() }()
+	}
 	return stale
 }
 
@@ -1251,6 +1289,9 @@ func (m *Manager) spawnSubagent(parent *domain.Session, sp *domain.SubagentSpawn
 	}
 	if err := m.cfg.Repo.Save(ctx, child.Snapshot()); err != nil {
 		return
+	}
+	if parent.Agent() == domain.AgentNative && m.cfg.CopyNativeOverrides != nil {
+		_ = m.cfg.CopyNativeOverrides(ctx, parent.ID(), id)
 	}
 	m.mu.Lock()
 	m.sessions[id] = child

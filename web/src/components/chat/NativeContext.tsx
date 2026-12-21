@@ -1,10 +1,12 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Gauge, X } from 'lucide-react'
-import type { NativeContext } from '../../lib/api'
+import { getSessionNativeSettings, type NativeCompactionConfig, type NativeContext } from '../../lib/api'
 import { compactCount } from '../../lib/format'
 import { useLayoutStore } from '../../stores/layout'
+import { describeError, notify } from '../../stores/notices'
 import { useSessionStore } from '../../stores/session'
 import { icon } from '../icon'
+import { openSettingsAt } from '../shell/overlay'
 import GitContextSources from './GitContextSources'
 import { useMedia } from './useMedia'
 import './NativeContext.css'
@@ -55,10 +57,29 @@ export function ContextGauge() {
 export function ContextPanel({ mobile = false, onClose }: { mobile?: boolean; onClose?: React.MouseEventHandler<HTMLButtonElement> }) {
   const context = useSessionStore((s) => s.chat.usage?.context)
   const session = useSessionStore((s) => s.sessions.find((entry) => entry.id === s.activeId))
+  const sessionId = session?.agent === 'native' ? session.id : null
+  const [compactionState, setCompactionState] = useState<{ sessionId: string; config: NativeCompactionConfig } | null>(null)
+  useEffect(() => {
+    if (!sessionId) return
+    const controller = new AbortController()
+    void getSessionNativeSettings(sessionId, controller.signal).then(
+      (res) => { if (!controller.signal.aborted) setCompactionState({ sessionId, config: res.compaction.effective }) },
+      () => {},
+    )
+    return () => controller.abort()
+  }, [sessionId])
+  const compaction = compactionState?.sessionId === sessionId ? compactionState.config : null
   const close = () => {
     if (mobile) useSessionStore.getState().setPane('chat')
     else useLayoutStore.getState().toggleDock('context')
     requestAnimationFrame(() => document.querySelector<HTMLElement>('.native-context-gauge')?.focus())
+  }
+  const canCompact = Boolean(session && session.agent === 'native' && session.status !== 'running' && !session.archivedAt && !session.folderGone)
+  const compactNow = () => {
+    if (!canCompact) return
+    void useSessionStore.getState().send('/compact').catch((err: unknown) => {
+      notify({ kind: 'error', title: 'Compaction failed', text: describeError(err) })
+    })
   }
   const modelId = context?.model || session?.model || 'Default model'
   return <section className="native-context-panel panel" aria-label="Context details">
@@ -70,6 +91,26 @@ export function ContextPanel({ mobile = false, onClose }: { mobile?: boolean; on
     </header>
     <div className="native-context-body">
       {context ? <ContextMetrics context={context} /> : <p className="native-context-empty">Context measurements appear after the next Native turn.</p>}
+      {session?.agent === 'native' && (
+        <section className="native-context-card" aria-label="Compaction">
+          <div className="native-context-hero-top">
+            <h3>Compaction</h3>
+            {compaction && (
+              <span className="native-context-msgs">
+                {compaction.enabled ? `Auto at ${compaction.thresholdPercent}%` : 'Auto-compact off'}
+              </span>
+            )}
+          </div>
+          <div className="chat-defaults-actions">
+            <button type="button" className="btn btn-xs" disabled={!canCompact} onClick={compactNow}>
+              Compact now
+            </button>
+            <button type="button" className="btn btn-ghost btn-xs" onClick={() => openSettingsAt({ page: 'native', tab: 'runtime' })}>
+              Settings
+            </button>
+          </div>
+        </section>
+      )}
       <section className="native-context-card" aria-label="Session info">
         <dl>
           <div>
