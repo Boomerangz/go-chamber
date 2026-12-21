@@ -167,6 +167,7 @@ func (r *NativeRuntime) stopAtGoalBudget(turn domain.TurnID, goal *domain.Goal) 
 // stream charges every model request made while pursuing a goal, including
 // audits and compaction. The provider may report usage even if the request fails.
 func (r *NativeRuntime) stream(ctx context.Context, request domain.ModelRequest, emit func(domain.ModelDelta) error) (domain.ModelResult, error) {
+	request.GoalActive = r.cfg.Conversation.Goal.Active()
 	request.Messages = r.messagesForModel(request.Messages, request.Model)
 	result, err := r.cfg.Model.Stream(ctx, request, emit)
 	if errors.Is(err, app.ErrModelReplayStale) {

@@ -54,6 +54,62 @@ data: {"type":"response.completed","response":{"status":"completed","output":[{"
 	}
 }
 
+func TestGoalHTTP500RetriesUntilCanceled(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var calls, waits int
+	c := &Client{
+		BaseURL: "https://example.com", Wire: Responses,
+		MaxAttempts: func(context.Context) int { return 1 },
+		HTTP: &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+			calls++
+			return &http.Response{StatusCode: 500, Body: io.NopCloser(strings.NewReader("private"))}, nil
+		})},
+		Sleep: func(ctx context.Context, d time.Duration) error {
+			upper := []time.Duration{4, 8, 16, 30}[min(waits, 3)] * time.Second
+			if d < upper/2 || d > upper {
+				t.Fatalf("delay %d: %v", waits, d)
+			}
+			waits++
+			if waits == 100 {
+				cancel()
+			}
+			return ctx.Err()
+		},
+	}
+	_, err := c.Stream(ctx, domain.ModelRequest{Model: "m", GoalActive: true}, nil)
+	if !errors.Is(err, context.Canceled) || calls != 100 || waits != calls {
+		t.Fatalf("calls=%d waits=%d err=%v", calls, waits, err)
+	}
+}
+
+func TestGoalRetriesOnlyHTTP500BeyondLimit(t *testing.T) {
+	for _, status := range []int{401, 503, 200} {
+		calls := 0
+		c := &Client{
+			BaseURL: "https://example.com", Wire: Responses,
+			HTTP: &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				calls++
+				if calls <= 5 {
+					return &http.Response{StatusCode: 500, Body: io.NopCloser(strings.NewReader(""))}, nil
+				}
+				stream := "data: {\"type\":\"response.output_text.delta\",\"delta\":\"partial\"}\n\n"
+				return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: io.NopCloser(strings.NewReader(stream))}, nil
+			})},
+			Sleep: func(context.Context, time.Duration) error {
+				if calls > 5 {
+					t.Fatalf("retried status %d beyond limit", status)
+				}
+				return nil
+			},
+		}
+		_, err := c.Stream(t.Context(), domain.ModelRequest{Model: "m", GoalActive: true}, nil)
+		if err == nil || calls != 6 {
+			t.Fatalf("status=%d calls=%d err=%v", status, calls, err)
+		}
+	}
+}
+
 func TestHTTP500RetryLimits(t *testing.T) {
 	for _, limit := range []int{1, 3, 5} {
 		var calls, waits int

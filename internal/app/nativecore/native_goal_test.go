@@ -108,6 +108,16 @@ func notices(events []domain.Event) string {
 	return b.String()
 }
 
+func TestGoalRetryPolicyOnlyWhileActive(t *testing.T) {
+	model := &goalModel{verdict: func(int) (string, error) {
+		return `{"verdict":"complete","note":"done"}`, nil
+	}}
+	goalRun(t, model, "ordinary", "/goal check", "follow-up")
+	if len(model.agent) != 3 || len(model.audits) != 1 || model.agent[0].GoalActive || !model.agent[1].GoalActive || !model.audits[0].GoalActive || model.agent[2].GoalActive {
+		t.Fatal("only active goal requests and their audits should keep retrying")
+	}
+}
+
 func TestGoalContinuesInOneTurnUntilTheAuditConfirms(t *testing.T) {
 	model := &goalModel{verdict: func(n int) (string, error) {
 		if n == 1 {

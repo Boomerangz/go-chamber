@@ -55,7 +55,8 @@ type ModelRequest struct {
 	SessionID    SessionID
 	Instructions string
 	Effort       string
-	StepLimit    int `json:"stepLimit,omitempty"`
+	StepLimit    int  `json:"stepLimit,omitempty"`
+	GoalActive   bool `json:"-"`
 	Messages     []ModelMessage
 	Tools        []ModelTool
 	OutputSchema json.RawMessage

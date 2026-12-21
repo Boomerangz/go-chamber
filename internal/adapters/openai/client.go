@@ -160,7 +160,10 @@ func (c *Client) stream(ctx context.Context, in domain.ModelRequest, emit func(d
 	var totalSlept time.Duration
 	turn, _ := ctx.Value(codexTurnKey{c}).(*atomic.Pointer[codexTurnState])
 
-	for attempt := 1; attempt <= maxAttempts; attempt++ {
+	for attempt := 1; ; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return zero, err
+		}
 		var wrote atomic.Bool
 		trace := &httptrace.ClientTrace{
 			WroteRequest: func(httptrace.WroteRequestInfo) { wrote.Store(true) },
@@ -214,6 +217,13 @@ func (c *Client) stream(ctx context.Context, in domain.ModelRequest, emit func(d
 			retryAfterHeader := resp.Header.Get("Retry-After")
 			status := resp.StatusCode
 			_ = resp.Body.Close()
+			if in.GoalActive && status == http.StatusInternalServerError {
+				delay := equalJitterDelay(4*time.Second, 30*time.Second, min(attempt, 4))
+				if err := sleepFn(ctx, delay); err != nil {
+					return zero, err
+				}
+				continue
+			}
 			httpErr := &HTTPError{Status: status}
 			if isRetryableStatus(status) && attempt < maxAttempts {
 				delay, overCap := retryDelay(status, retryAfterHeader, nowFn(), retryBaseDelay, retryMaxDelay, retryMaxTotal, attempt)
@@ -254,7 +264,6 @@ func (c *Client) stream(ctx context.Context, in domain.ModelRequest, emit func(d
 		_ = resp.Body.Close()
 		return res, serr
 	}
-	return zero, errors.New("model request failed")
 }
 
 func isRetryableStatus(status int) bool {

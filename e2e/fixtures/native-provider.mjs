@@ -31,10 +31,11 @@ http.createServer(async (req, res) => {
  const msgs=body.messages
  const userIndex=msgs.findLastIndex(m=>m.role==='user')
  const text=msgs[userIndex]?.content ?? ''
- if(typeof text==='string' && text.startsWith('native retry 500 probe ')) {
+ const goalRetry = typeof text==='string' && text.startsWith('Work toward the active session goal.') && text.includes('native goal retry 500 probe ') && text.includes('Continuations used: 0 ')
+ if(goalRetry || (typeof text==='string' && text.startsWith('native retry 500 probe '))) {
   const attempts=(retryAttempts.get(text) ?? 0)+1
   retryAttempts.set(text,attempts)
-  if(attempts<=2){res.writeHead(500).end('temporarily unavailable');return}
+  if(attempts<=(goalRetry ? 3 : 2)){res.writeHead(500).end('temporarily unavailable');return}
   retryAttempts.delete(text)
  }
  const results=msgs.slice(userIndex+1).filter(m=>m.role==='tool')
