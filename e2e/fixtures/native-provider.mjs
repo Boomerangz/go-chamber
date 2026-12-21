@@ -499,6 +499,18 @@ http.createServer(async (req, res) => {
   delta={content:'Earlier context summarized'}
   usage={prompt_tokens:120,completion_tokens:12}
  }
+ if(typeof text==='string' && text.startsWith('native checkpoint probe')) {
+  if(!results.length && toolNames.includes('context_status')) call('context_status', {})
+  else if(results.length===1 && JSON.parse(results[0].content).window===64000 && toolNames.includes('context_compact')) {
+   call('context_compact', {prompt:'Preserve paths per task'})
+  }
+ }
+ if(system.startsWith('Summarize the conversation') && text.includes('Preserve paths per task') && !toolNames.length) {
+  delta={content:'Checkpoint: parser.go'}
+ }
+ if(typeof text==='string' && text.includes('Checkpoint: parser.go') && results.length===1 && JSON.parse(results[0].content).compacted) {
+  delta={content:'Continued from parser checkpoint'}
+ }
  if(system.startsWith('Explain the Git diff')) {
   const files = JSON.parse(text)
   delta = {content: JSON.stringify({steps: [

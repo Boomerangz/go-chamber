@@ -71,6 +71,19 @@ func TestNativeSummaryCarriesTheFilesAndThePlanVerbatim(t *testing.T) {
 	}
 }
 
+func TestNativeSummaryTracksAppliedPatchPaths(t *testing.T) {
+	history := []domain.ModelMessage{
+		call("read", "read", `{"path":"a.go"}`), result("read", "package a"),
+		call("ok", "apply_patch", `{"input":"*** Begin Patch\n*** Update File: a.go\n*** Move to: b.go\n*** Add File: c.go\n+package c\n*** Delete File: d.go\n*** End Patch"}`), result("ok", "R a.go -> b.go (+0 -0)\nA c.go\nD d.go"),
+		call("dry", "apply_patch", `{"input":"*** Begin Patch\n*** Delete File: dry.go\n*** End Patch","dry_run":true}`), result("dry", "preview"),
+		call("fail", "apply_patch", `{"input":"*** Begin Patch\n*** Delete File: failed.go\n*** End Patch"}`), result("fail", "Tool error: denied"),
+	}
+	state := carryForward(nil, history)
+	if len(state.Read) != 0 || !slices.Equal(state.Modified, []string{"a.go", "b.go", "c.go", "d.go"}) {
+		t.Fatalf("unexpected files: %+v", state)
+	}
+}
+
 func TestNativeSummaryUpdatesTheEarlierOne(t *testing.T) {
 	earlier := &domain.CompactionState{Notes: "## Objective\nShip the parser.", Read: []string{"go.mod", "lexer.go"}, Modified: []string{"parser.go"}, Plan: "- [ ] **Ship**\n"}
 	history := []domain.ModelMessage{

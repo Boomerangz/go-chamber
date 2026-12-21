@@ -363,6 +363,21 @@ test('Native plans, waits for delegated work and pursues a goal until audited', 
   rmSync(cwd, { recursive: true, force: true })
  }
 })
+test('Native checks context and requests a focused checkpoint within one turn', async ({ page }) => {
+ const response = await page.request.post('/api/sessions', {
+  headers, data: { agent: 'native', cwd: process.cwd(), model: 'openrouter:test/native' },
+ })
+ expect(response.ok()).toBe(true)
+ const session = await response.json()
+ await page.goto(`/s/${session.id}?token=${token}`)
+ await page.getByLabel('Message', { exact: true }).fill('native checkpoint probe ' + 'earlier details '.repeat(140))
+ await page.getByRole('button', { name: 'Send', exact: true }).click()
+ const reply = page.getByText('Continued from parser checkpoint', { exact: true })
+ await expect(reply).toBeVisible()
+ await page.reload()
+ await expect(reply).toBeVisible()
+})
+
 test('Native shows model context, usage and compaction in the context panel', async ({ page }) => {
  const response = await page.request.post('/api/sessions', {
   headers, data: { agent: 'native', cwd: process.cwd(), model: 'openrouter:test/native' },

@@ -130,8 +130,14 @@ func (r *NativeRuntime) todoReminder() string {
 
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "%s for %d steps. Reconcile it with actual progress or invoke todo_write with the entire replacement array. If tracking adds no value, clear the list with todos: [].\n\nCurrent todo list:\n", todoReminderPrefix, stepsSince)
+	writeCurrentTodos(&sb, r.cfg.Conversation.Todos)
+	sb.WriteString("</system-reminder>")
+	return sb.String()
+}
+
+func writeCurrentTodos(sb *strings.Builder, todos []domain.TodoItem) {
 	firstOpen := 0
-	for i, item := range r.cfg.Conversation.Todos {
+	for i, item := range todos {
 		if item.Status != domain.TodoCompleted {
 			firstOpen = i
 			break
@@ -139,9 +145,9 @@ func (r *NativeRuntime) todoReminder() string {
 	}
 	startIdx := max(0, firstOpen-3)
 	if startIdx > 0 {
-		fmt.Fprintf(&sb, "... (%d completed items omitted)\n", startIdx)
+		fmt.Fprintf(sb, "... (%d completed items omitted)\n", startIdx)
 	}
-	for _, item := range r.cfg.Conversation.Todos[startIdx:] {
+	for _, item := range todos[startIdx:] {
 		mark := "[ ]"
 		switch item.Status {
 		case domain.TodoCompleted:
@@ -156,6 +162,4 @@ func (r *NativeRuntime) todoReminder() string {
 		}
 		sb.WriteString(line)
 	}
-	sb.WriteString("</system-reminder>")
-	return sb.String()
 }

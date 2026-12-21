@@ -89,7 +89,7 @@ func (f *fakeWorkflowAgents) InterruptWorkflowChild(_ context.Context, id domain
 }
 
 func TestParseWorkflowSpecValidation(t *testing.T) {
-	avail := map[string]bool{"read": true, "bash": true, "workflow": true, "spawn_agent": true}
+	avail := map[string]bool{"read": true, "bash": true, "workflow": true, "spawn_agent": true, "context_status": true, "context_compact": true}
 
 	valid := `{"name":"audit-files","steps":[{"id":"s1","kind":"agent","prompt":"Inspect ${args.target}"},{"id":"s2","kind":"tool","tool":"read","arguments":{"path":"README.md"}}]}`
 	spec, err := parseWorkflowSpec(json.RawMessage(valid), avail)
@@ -107,6 +107,8 @@ func TestParseWorkflowSpecValidation(t *testing.T) {
 		{"dup step id", `{"name":"a","steps":[{"id":"s1","kind":"agent","prompt":"x"},{"id":"s1","kind":"agent","prompt":"y"}]}`},
 		{"disallowed orchestration tool", `{"name":"a","steps":[{"id":"s1","kind":"tool","tool":"spawn_agent"}]}`},
 		{"disallowed recursive workflow", `{"name":"a","steps":[{"id":"s1","kind":"tool","tool":"workflow"}]}`},
+		{"context mutations", `{"name":"a","steps":[{"id":"s1","kind":"tool","tool":"context_compact"}]}`},
+		{"context snapshot", `{"name":"a","steps":[{"id":"s1","kind":"tool","tool":"context_status"}]}`},
 		{"unknown tool", `{"name":"a","steps":[{"id":"s1","kind":"tool","tool":"nonexistent"}]}`},
 		{"agent missing prompt", `{"name":"a","steps":[{"id":"s1","kind":"agent"}]}`},
 		{"bad concurrency", `{"name":"a","steps":[{"id":"s1","kind":"agent","prompt":"x","concurrency":5}]}`},

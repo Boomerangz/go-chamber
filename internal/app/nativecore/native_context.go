@@ -14,6 +14,12 @@ func (r *NativeRuntime) appendContextMessage(message domain.ModelMessage) {
 }
 
 func (r *NativeRuntime) reportContext(ctx context.Context) {
+	snapshot := r.contextSnapshot(ctx)
+	usage := domain.Usage{Context: &snapshot}
+	r.Emit(domain.Event{Type: domain.EventUsage, Usage: &usage})
+}
+
+func (r *NativeRuntime) contextSnapshot(ctx context.Context) domain.NativeContext {
 	profile := app.NativeTurnModelFromContext(ctx, r.cfg.SessionID, r.cfg.Conversation.Model, r.cfg.Conversation.Effort, r.cfg.ContextWindow)
 	history := r.messagesForModel(r.cfg.Conversation.Messages, profile.Model)
 	snapshot := domain.NativeContext{
@@ -44,6 +50,5 @@ func (r *NativeRuntime) reportContext(ctx context.Context) {
 	}
 	snapshot.Used = max(used+overhead, r.contextTokens(ctx))
 	snapshot.Other += snapshot.Used - used
-	usage := domain.Usage{Context: &snapshot}
-	r.Emit(domain.Event{Type: domain.EventUsage, Usage: &usage})
+	return snapshot
 }

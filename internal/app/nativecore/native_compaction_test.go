@@ -55,7 +55,7 @@ func TestNativeCompactsWithinLongSingleTaskWithoutOrphanToolResults(t *testing.T
 	})
 	r := NewNativeRuntime(NativeRuntimeConfig{Conversation: domain.Conversation{ID: "n", Messages: history}, Model: model, Repo: &nativeMemory{}, Tools: &nativeTestTools{}})
 	defer func() { _ = r.Close() }()
-	if err := r.compact(context.Background(), manualCut(history)); err != nil {
+	if err := r.compact(context.Background(), manualCut(history), ""); err != nil {
 		t.Fatal(err)
 	}
 	got := r.cfg.Conversation.Messages

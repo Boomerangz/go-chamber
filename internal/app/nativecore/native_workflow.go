@@ -51,6 +51,8 @@ var (
 		"ask_user":         true,
 		"update_plan":      true,
 		"todo_write":       true,
+		"context_status":   true,
+		"context_compact":  true,
 		"team_task_create": true,
 		"team_task_list":   true,
 		"team_task_get":    true,
