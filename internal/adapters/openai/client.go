@@ -279,6 +279,9 @@ func equalJitterDelay(base, maxDelay time.Duration, attempt int) time.Duration {
 }
 
 func retryDelay(status int, retryAfter string, now time.Time, base, maxDelay, maxTotal time.Duration, attempt int) (time.Duration, bool) {
+	if status == http.StatusInternalServerError {
+		return equalJitterDelay(4*time.Second, 16*time.Second, attempt), false
+	}
 	if (status == 429 || status == 503) && strings.TrimSpace(retryAfter) != "" {
 		raw := strings.TrimSpace(retryAfter)
 		if secs, err := strconv.Atoi(raw); err == nil && secs >= 0 {

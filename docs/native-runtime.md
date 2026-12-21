@@ -1270,7 +1270,7 @@ provider:model` задаёт отдельную (обычно более деш�
 
 ## Model Profiles, Retries & Write-Only Credentials
 
-- **Bounded Retries**: `openai.Client.Stream` retries transient connection failures (before request write) and HTTP `408`/`429`/`500`/`502`/`503`/`504`/`529` (respecting `Retry-After` up to 30s and equal-jitter backoff) up to `retryMaxAttempts` (1–5, default 3, configured in `GET/PUT /api/settings/native`). Non-retryable 4xx/SSE errors are never retried.
+- **Bounded Retries**: `openai.Client.Stream` retries transient connection failures (before request write) and HTTP `408`/`429`/`500`/`502`/`503`/`504`/`529` up to `retryMaxAttempts` (1–5 including the initial request, default 3, configured in `GET/PUT /api/settings/native`). HTTP `500` uses exponential backoff with jitter: 2–4s, 4–8s, then 8–16s per retry. HTTP `429` and `503` honor `Retry-After`. Retries stop if the next wait would push total sleep past 30s. Non-retryable 4xx and SSE errors are never retried.
 - **Model Profiles & Defaults**: Named profiles (`GET /api/settings/native/models`, `PUT/DELETE /api/settings/native/profiles/{id}`, `POST /api/sessions/{id}/profile`) and scoped defaults (`personal`, `project`, `chat`) support per-session `stepLimit` and fresh-catalog fallback.
 - **Write-Only Credentials**: `GET/PUT/DELETE /api/settings/native/credentials/openrouter`, `POST .../openrouter/import`, and `DELETE .../codex` manage `<data>/native/openrouter.key` (`0600`) and `<data>/native/codex.json` without exposing secrets.
 

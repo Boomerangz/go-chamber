@@ -7,6 +7,20 @@ import { token } from '../playwright.config'
 import { openNewSession, showPane, showSessionDetails, openSettingsCategory } from './pane'
 const headers = { Authorization: `Bearer ${token}` }
 
+test('Native retries HTTP 500 twice within one turn', async ({ page }) => {
+ const response = await page.request.post('/api/sessions', {
+  headers, data: { agent: 'native', cwd: process.cwd(), model: 'openrouter:test/native' },
+ })
+ expect(response.ok()).toBe(true)
+ const session = await response.json()
+ const prompt = `native retry 500 probe ${session.id}`
+ await page.goto(`/s/${session.id}?token=${token}`)
+ await page.getByLabel('Message', { exact: true }).fill(prompt)
+ await page.getByRole('button', { name: 'Send', exact: true }).click()
+ await expect(page.getByText(`native: ${prompt}`, { exact: true })).toBeVisible({ timeout: 20_000 })
+ await expect(page.getByText('model endpoint returned HTTP 500', { exact: true })).toHaveCount(0)
+})
+
 test('Native shows evaluation in progress and one final goal notice', async ({ page }) => {
  const response = await page.request.post('/api/sessions', {
   headers, data: { agent: 'native', cwd: process.cwd(), model: 'openrouter:test/native' },

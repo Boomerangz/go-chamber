@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { reply } from './native-mcp-rpc.mjs'
 const port = Number(process.argv[2])
 let generation = 0
+const retryAttempts = new Map()
 http.createServer(async (req, res) => {
  if(req.url === '/health'){res.end('ok');return}
  if(req.url === '/fake-mcp') {
@@ -30,6 +31,12 @@ http.createServer(async (req, res) => {
  const msgs=body.messages
  const userIndex=msgs.findLastIndex(m=>m.role==='user')
  const text=msgs[userIndex]?.content ?? ''
+ if(typeof text==='string' && text.startsWith('native retry 500 probe ')) {
+  const attempts=(retryAttempts.get(text) ?? 0)+1
+  retryAttempts.set(text,attempts)
+  if(attempts<=2){res.writeHead(500).end('temporarily unavailable');return}
+  retryAttempts.delete(text)
+ }
  const results=msgs.slice(userIndex+1).filter(m=>m.role==='tool')
  if(text==='native slow'){await new Promise(resolve=>{const timer=setTimeout(resolve,10000);res.on('close',()=>{clearTimeout(timer);resolve()})});if(res.destroyed)return}
  if(typeof text==='string' && text.startsWith('Work toward the active session goal.') && text.includes('native paused goal probe')){

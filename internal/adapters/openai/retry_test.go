@@ -16,6 +16,72 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
+func TestCodexHTTP500Backoff(t *testing.T) {
+	var calls int
+	var slept []time.Duration
+	var body, text string
+	c := &Client{
+		BaseURL: "https://example.com", Wire: Codex, Credentials: StaticCredentials{Token: "t", AccountID: "a"},
+		HTTP: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			defer r.Body.Close()
+			data, err := io.ReadAll(r.Body)
+			if err != nil || len(data) == 0 || calls > 0 && body != string(data) {
+				t.Fatal("retry changed request body")
+			}
+			body = string(data)
+			calls++
+			if calls < 3 {
+				return &http.Response{StatusCode: 500, Body: io.NopCloser(strings.NewReader("private"))}, nil
+			}
+			const stream = `data: {"type":"response.output_text.delta","delta":"ok"}
+
+data: {"type":"response.completed","response":{"status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"ok"}]}]}}
+
+`
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(stream))}, nil
+		})},
+		Sleep: func(_ context.Context, d time.Duration) error {
+			slept = append(slept, d)
+			return nil
+		},
+	}
+	res, err := c.Stream(t.Context(), domain.ModelRequest{Model: "m"}, func(d domain.ModelDelta) error { text += d.Text; return nil })
+	if err != nil || calls != 3 || text != "ok" || res.Message.Text != "ok" || len(slept) != 2 {
+		t.Fatalf("calls=%d text=%q result=%+v slept=%v err=%v", calls, text, res, slept, err)
+	}
+	if slept[0] < 2*time.Second || slept[0] > 4*time.Second || slept[1] < 4*time.Second || slept[1] > 8*time.Second {
+		t.Fatalf("expected 2–4s then 4–8s, got %v", slept)
+	}
+}
+
+func TestHTTP500RetryLimits(t *testing.T) {
+	for _, limit := range []int{1, 3, 5} {
+		var calls, waits int
+		var total time.Duration
+		c := &Client{
+			BaseURL: "https://example.com", Wire: Responses,
+			MaxAttempts: func(context.Context) int { return limit },
+			HTTP: &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				calls++
+				return &http.Response{StatusCode: 500, Body: io.NopCloser(strings.NewReader("private"))}, nil
+			})},
+			Sleep: func(_ context.Context, d time.Duration) error {
+				upper := min(4*time.Second<<waits, 16*time.Second)
+				if d < upper/2 || d > upper {
+					t.Errorf("delay %d: %v", waits, d)
+				}
+				waits++
+				total += d
+				return nil
+			},
+		}
+		_, err := c.Stream(t.Context(), domain.ModelRequest{Model: "m"}, nil)
+		if err == nil || err.Error() != "model endpoint returned HTTP 500" || calls < min(4, limit) || calls > limit || waits != calls-1 || total > 30*time.Second {
+			t.Fatalf("limit=%d calls=%d waits=%d total=%v err=%v", limit, calls, waits, total, err)
+		}
+	}
+}
+
 func TestStreamRetryPoliciesAndRetryAfter(t *testing.T) {
 	t.Run("429 retry-after succeeds on second attempt", func(t *testing.T) {
 		var calls int
