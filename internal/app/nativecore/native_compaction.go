@@ -51,17 +51,17 @@ func turnModelWindowSize(profile app.NativeTurnModel) int {
 	return app.DefaultContextWindow
 }
 
-// contextTokens is the conversation's size in tokens: the estimate, or what
-// the provider reported for the last request (instructions and tool schemas
-// included) plus the estimate of what came after it, whichever is larger.
+func (r *NativeRuntime) hasMeasurement(model string, count int) bool {
+	return r.measuredModel == model && r.measured > 0 && r.measuredAt <= count
+}
+
 func (r *NativeRuntime) contextTokens(ctx context.Context) int {
-	model := app.NativeTurnModelFromContext(ctx, r.cfg.SessionID, r.cfg.Conversation.Model, r.cfg.Conversation.Effort, r.cfg.ContextWindow).Model
-	history := r.messagesForModel(r.cfg.Conversation.Messages, model)
-	size := estimateTokens(history) + len(r.projectReferences)/4
-	if r.measuredModel == model && r.measured > 0 && r.measuredAt <= len(history) {
-		size = max(size, r.measured+estimateTokens(history[r.measuredAt:]))
+	model := r.modelFor(ctx).Model
+	history := r.cfg.Conversation.Messages
+	if r.hasMeasurement(model, len(history)) {
+		return r.measured + estimateTokens(r.messagesForModel(history[r.measuredAt:], model))
 	}
-	return size
+	return estimateTokens(r.messagesForModel(history, model)) + len(r.projectReferences)/4
 }
 
 // measure records what the provider counted for a request over the first

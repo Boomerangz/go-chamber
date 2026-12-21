@@ -28,6 +28,7 @@ type shellOutput struct {
 	mu      sync.Mutex
 	dir     string
 	limit   int
+	onCut   func()
 	data    []byte // Everything up to the limit, which is then the start.
 	tail    []byte // The latest bytes: at least half a limit once past it.
 	total   int
@@ -35,6 +36,17 @@ type shellOutput struct {
 	file    *os.File
 	path    string
 	saved   int
+}
+
+func (t *Tools) foregroundOutput(command string, limit int) *shellOutput {
+	out := &shellOutput{dir: t.OutputDir, limit: limit}
+	if t.subagent {
+		if previous := t.lastCut.Swap(nil); previous == nil || *previous != command {
+			out.limit = shellOutputLimit
+		}
+		out.onCut = func() { t.lastCut.Store(&command) }
+	}
+	return out
 }
 
 func (o *shellOutput) Write(p []byte) (int, error) {
@@ -121,6 +133,9 @@ func (o *shellOutput) text() string {
 	o.close()
 	if o.total <= o.limit {
 		return string(o.data)
+	}
+	if o.onCut != nil {
+		o.onCut()
 	}
 	half := o.limit / 2
 	head := o.data[:half]

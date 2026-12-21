@@ -89,6 +89,9 @@ func (f *fakeWorkflowAgents) InterruptWorkflowChild(_ context.Context, id domain
 }
 
 func TestParseWorkflowSpecValidation(t *testing.T) {
+	if strings.Contains(string(workflowTool.Parameters), `"auto"`) {
+		t.Error("workflow advertises auto")
+	}
 	avail := map[string]bool{"read": true, "bash": true, "workflow": true, "spawn_agent": true, "context_status": true, "context_compact": true}
 
 	valid := `{"name":"audit-files","steps":[{"id":"s1","kind":"agent","prompt":"Inspect ${args.target}"},{"id":"s2","kind":"tool","tool":"read","arguments":{"path":"README.md"}}]}`
@@ -111,6 +114,7 @@ func TestParseWorkflowSpecValidation(t *testing.T) {
 		{"context snapshot", `{"name":"a","steps":[{"id":"s1","kind":"tool","tool":"context_status"}]}`},
 		{"unknown tool", `{"name":"a","steps":[{"id":"s1","kind":"tool","tool":"nonexistent"}]}`},
 		{"agent missing prompt", `{"name":"a","steps":[{"id":"s1","kind":"agent"}]}`},
+		{"interactive mode", `{"name":"a","steps":[{"id":"s1","kind":"agent","prompt":"x","permission_mode":"auto"}]}`},
 		{"bad concurrency", `{"name":"a","steps":[{"id":"s1","kind":"agent","prompt":"x","concurrency":5}]}`},
 		{"bad maxAgents", `{"name":"a","maxAgents":99,"steps":[{"id":"s1","kind":"agent","prompt":"x"}]}`},
 	}

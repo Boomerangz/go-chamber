@@ -11,6 +11,42 @@ import (
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
+func TestProviderCountReplacesEstimatedPrefix(t *testing.T) {
+	replay := `[{"encrypted_content":"` + strings.Repeat("x", 40000) + `"}]`
+	history := []domain.ModelMessage{
+		{Role: "user", Text: "inspect"},
+		{Role: "assistant", Replay: domain.ModelReplay{Data: []byte(replay)}},
+		{Role: "tool", Text: strings.Repeat("a", 2000)},
+		{Role: "assistant", Text: "next"},
+		{Role: "tool", Text: strings.Repeat("b", 400)},
+	}
+	r := NewNativeRuntime(NativeRuntimeConfig{Conversation: domain.Conversation{Model: "m", Messages: history}, Instructions: strings.Repeat("s", 1000), ContextWindow: 10000})
+	t.Cleanup(func() { _ = r.Close() })
+	ctx := t.Context()
+	r.measuredModel = "m"
+	if !r.needsCompaction(ctx) {
+		t.Fatal("missing fallback before first measurement")
+	}
+	for _, input := range []int{2000, 12, 6100} {
+		r.measure(domain.ModelUsage{Input: int64(input)}, 3)
+		want := input + estimateTokens(history[3:])
+		s := r.contextSnapshot(ctx)
+		if s.Used != want || r.contextTokens(ctx) != want || r.needsCompaction(ctx) != (want > 6000) {
+			t.Fatalf("want %d including new messages, got %+v", want, s)
+		}
+		if s.User+s.Assistant+s.Tools+s.Other != want || min(s.User, s.Assistant, s.Tools, s.Other) < 0 || s.Tools < 104 || input == 2000 && s.Tools != 608 {
+			t.Fatalf("invalid breakdown: %+v", s)
+		}
+	}
+	if string(history[1].Replay.Data) != replay {
+		t.Fatal("provider replay changed")
+	}
+	r.measuredModel = "other"
+	if r.contextTokens(ctx) != estimateTokens(history) || r.contextSnapshot(ctx).Used <= estimateTokens(history) {
+		t.Fatal("used a measurement from a different model")
+	}
+}
+
 func TestNativeContextStatusUsesPanelEstimate(t *testing.T) {
 	var output string
 	model := nativeModelFunc(func(_ context.Context, req domain.ModelRequest, _ func(domain.ModelDelta) error) (domain.ModelResult, error) {

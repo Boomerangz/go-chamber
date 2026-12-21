@@ -106,7 +106,7 @@ func (t *Tools) runPersistentShell(ctx context.Context, command string, seconds,
 	runCtx, cancel := context.WithTimeout(ctx, time.Duration(seconds)*time.Second)
 	defer cancel()
 
-	output := shellOutput{dir: t.OutputDir, limit: limit}
+	output := t.foregroundOutput(command, limit)
 	started := false
 
 	for {

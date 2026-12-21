@@ -404,13 +404,15 @@ http.createServer(async (req, res) => {
   else if(results.length===1)call('wait_agent',{id:JSON.parse(results[0].content).id})
  }
  if(text==='native executor check') {
-  if(!results.length) call('spawn_agent',{task:'native leaf executor check',title:'Leaf executor'})
-  else delta={content: `child relayed: ${results[0].content}`}
+  if(!results.length) call('spawn_agent',{task:'native leaf executor check',permission_mode:'auto'})
+  else if(results.length===1 && results[0].content.includes('auto is unavailable')) call('spawn_agent',{task:'native leaf executor check',title:'Leaf executor'})
+  else delta={content: `child relayed: ${results.at(-1).content}`}
  }
  if(text==='native leaf executor check') {
   const canSpawn=body.tools?.some(t=>t.function?.name==='spawn_agent')
   const instructions=msgs.filter(m=>m.role==='system'||m.role==='developer').map(m=>m.content).join('\n')
-  delta={content: !canSpawn && instructions.includes('Complete the assigned task yourself') ? 'executor boundary verified' : 'executor boundary missing'}
+  if(!results.length) call('bash',{command:"printf '%016384d' 1",max_output_bytes:16384})
+  else delta={content: !canSpawn && instructions.includes('Complete the assigned task yourself') && results[0].content.includes('8192 bytes omitted') ? 'executor boundary verified' : 'executor boundary missing'}
  }
  if(text==='native spawn'){
   if(!results.length)call('spawn_agent',{task:'child task',title:'Native child'})
@@ -426,7 +428,7 @@ http.createServer(async (req, res) => {
   else if(results.length===1) {
    let model
    try { model=JSON.parse(results[0].content).models[0].id } catch {}
-   if(model)call('spawn_agent',{task:'native worktree implementation',title:'Isolated implementation',model,permission_mode:'auto',worktree:true})
+   if(model)call('spawn_agent',{task:'native worktree implementation',title:'Isolated implementation',model,permission_mode:'safety-net',worktree:true})
    else delta={content:'model lookup failed'}
   } else {
    let child
@@ -505,7 +507,7 @@ http.createServer(async (req, res) => {
  if(text==='native usage unpriced') usage={prompt_tokens:600,completion_tokens:20}
  if(typeof text==='string' && text.startsWith('native context probe')) {
   delta={content:'Context probe reply'}
-  usage={prompt_tokens:12000,completion_tokens:40,cost:0.0024,prompt_tokens_details:{cached_tokens:500},completion_tokens_details:{reasoning_tokens:20}}
+  usage={prompt_tokens:24000,completion_tokens:40,cost:0.0024,prompt_tokens_details:{cached_tokens:500},completion_tokens_details:{reasoning_tokens:20}}
  }
  if(system.startsWith('Summarize the conversation') && msgs.some(m=>typeof m.content==='string' && m.content.startsWith('native context probe'))) {
   delta={content:'Earlier context summarized'}
