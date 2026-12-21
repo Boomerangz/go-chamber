@@ -489,6 +489,18 @@ http.createServer(async (req, res) => {
  }
  const system=msgs.filter(m=>m.role==='system'||m.role==='developer').map(m=>m.content).join('\n')
  let usage
+ if(text==='native output budget probe') {
+  const command=`printf '%032768d' ${results.length}`
+  if(!results.length) call('grep',{pattern:'needle'})
+  else if(results.length===1 && results[0].content==='sample.txt\n1:needle\n3:needle\n') call('bash',{command})
+  else if(results.length===2 && results[1].content.includes('24576 bytes omitted')) call('bash',{command,max_output_bytes:32768})
+  else if((results.length===3 || results.length===4) && results.at(-1).content.length===32768) {
+   call('bash',{command,max_output_bytes:32768})
+   if(results.length===4) usage={prompt_tokens:40000,completion_tokens:20}
+  } else if(results.length===5 && results[1].content.includes('Earlier tool output cleared') && results[4].content.length===32768) {
+   delta={content:'Output budget verified'}
+  }
+ }
  if(text==='native usage priced') usage={prompt_tokens:800,completion_tokens:43,cost:0.0123,prompt_tokens_details:{cached_tokens:100},completion_tokens_details:{reasoning_tokens:15}}
  if(text==='native usage unpriced') usage={prompt_tokens:600,completion_tokens:20}
  if(typeof text==='string' && text.startsWith('native context probe')) {

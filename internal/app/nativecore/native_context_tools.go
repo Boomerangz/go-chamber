@@ -46,8 +46,10 @@ func (r *NativeRuntime) executeContextTool(ctx context.Context, call domain.Mode
 	}
 	snapshot := r.contextSnapshot(ctx)
 	if call.Name == contextStatusTool.Name {
-		return fmt.Sprintf(`{"used":%d,"window":%d,"remaining":%d,"percent":%.1f,"estimatedWindow":%t}`,
-			snapshot.Used, snapshot.Window, max(0, snapshot.Window-snapshot.Used), 100*float64(snapshot.Used)/float64(snapshot.Window), snapshot.EstimatedWindow), nil
+		u := snapshot.Accounting
+		return fmt.Sprintf(`{"used":%d,"window":%d,"remaining":%d,"percent":%.1f,"estimatedWindow":%t,"toolClearings":%d,"clearedToolOutputs":%d,"freedToolTokens":%d}`,
+			snapshot.Used, snapshot.Window, max(0, snapshot.Window-snapshot.Used), 100*float64(snapshot.Used)/float64(snapshot.Window), snapshot.EstimatedWindow,
+			u.ToolClearings, u.ClearedToolOutputs, u.FreedToolTokens), nil
 	}
 	history := r.cfg.Conversation.Messages
 	cut := len(history) - 2

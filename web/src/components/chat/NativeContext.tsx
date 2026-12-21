@@ -134,6 +134,9 @@ function ContextMetrics({ context }: { context: NativeContext }) {
       <dl>
         <div><dt>Model requests</dt><dd>{count(accounting.requests)}</dd></div>
         <div><dt>Context messages</dt><dd>{count(accounting.messages)}</dd></div>
+        <div><dt>Automatic clearings</dt><dd>{count(accounting.toolClearings)}</dd></div>
+        <div><dt>Tool outputs cleared</dt><dd>{count(accounting.clearedToolOutputs)}</dd></div>
+        <div><dt>Estimated tokens freed</dt><dd>{count(accounting.freedToolTokens)}</dd></div>
         <div><dt>Total input</dt><dd>{count(accounting.inputTokens)}</dd></div>
         <div><dt>Total output</dt><dd>{count(accounting.outputTokens)}</dd></div>
         <div><dt>Cost</dt><dd>{cost}</dd></div>

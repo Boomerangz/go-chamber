@@ -14,7 +14,8 @@ import (
 const (
 	// shellOutputLimit bounds what a command returns to the model: its start
 	// and its end, where errors usually are, half each.
-	shellOutputLimit = 32 << 10
+	shellOutputLimit    = 8 << 10
+	maxShellOutputLimit = 32 << 10
 	// savedOutputLimit bounds a saved full output; read opens files this big.
 	savedOutputLimit = 4 << 20
 	// savedOutputs is how many saved outputs a session keeps.
@@ -26,6 +27,7 @@ const (
 type shellOutput struct {
 	mu      sync.Mutex
 	dir     string
+	limit   int
 	data    []byte // Everything up to the limit, which is then the start.
 	tail    []byte // The latest bytes: at least half a limit once past it.
 	total   int
@@ -40,14 +42,14 @@ func (o *shellOutput) Write(p []byte) (int, error) {
 	defer o.mu.Unlock()
 	before := o.total
 	o.total += len(p)
-	if room := shellOutputLimit - len(o.data); room > 0 {
+	if room := o.limit - len(o.data); room > 0 {
 		o.data = append(o.data, p[:min(len(p), room)]...)
 	}
 	o.tail = append(o.tail, p...)
-	if half := shellOutputLimit / 2; len(o.tail) > 2*half {
-		o.tail = append(o.tail[:0], o.tail[len(o.tail)-half:]...)
+	if len(o.tail) > o.limit {
+		o.tail = append(o.tail[:0], o.tail[len(o.tail)-(o.limit+1)/2:]...)
 	}
-	if o.total > shellOutputLimit && o.dir != "" {
+	if o.total > o.limit && o.dir != "" {
 		if !o.started {
 			o.started = true
 			o.open()
@@ -117,10 +119,10 @@ func (o *shellOutput) text() string {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.close()
-	if o.total <= shellOutputLimit {
+	if o.total <= o.limit {
 		return string(o.data)
 	}
-	half := shellOutputLimit / 2
+	half := o.limit / 2
 	head := o.data[:half]
 	for cut := len(head); cut > max(0, len(head)-utf8.UTFMax); cut-- {
 		if utf8.RuneStart(o.data[cut]) {
@@ -128,7 +130,7 @@ func (o *shellOutput) text() string {
 			break
 		}
 	}
-	tail := o.tail[len(o.tail)-half:]
+	tail := o.tail[len(o.tail)-(o.limit-half):]
 	for i := 0; i < utf8.UTFMax && len(tail) > 0 && !utf8.RuneStart(tail[0]); i++ {
 		tail = tail[1:]
 	}

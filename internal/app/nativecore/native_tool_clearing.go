@@ -21,7 +21,7 @@ var keptToolOutputs = map[string]bool{"ask_user": true, planTool.Name: true}
 // newest results worth protect tokens whole. It clears only when that frees
 // at least least tokens, so the cached prompt prefix changes rarely. The
 // caller's history is left untouched.
-func clearToolOutputs(history []domain.ModelMessage, protect, least int) ([]domain.ModelMessage, bool) {
+func clearToolOutputs(history []domain.ModelMessage, protect, least int) ([]domain.ModelMessage, int, int) {
 	names := map[string]string{}
 	for _, message := range history {
 		for _, call := range message.ToolCalls {
@@ -48,13 +48,13 @@ func clearToolOutputs(history []domain.ModelMessage, protect, least int) ([]doma
 		freed += size - note
 	}
 	if freed <= 0 || freed < least {
-		return history, false
+		return history, 0, 0
 	}
 	cleared := slices.Clone(history)
 	for _, i := range clear {
 		cleared[i].Text, cleared[i].Cleared = clearedToolOutput, true
 	}
-	return cleared, true
+	return cleared, len(clear), freed
 }
 
 // clearOldToolOutputs runs at the compaction threshold, before any summary:
@@ -65,13 +65,18 @@ func (r *NativeRuntime) clearOldToolOutputs(ctx context.Context) error {
 	}
 	window := turnModelWindowSize(r.modelFor(ctx))
 	history := r.cfg.Conversation.Messages
-	cleared, ok := clearToolOutputs(history, window/4, window/20)
-	if !ok {
+	cleared, count, freed := clearToolOutputs(history, window/4, window/20)
+	if count == 0 {
 		return nil
 	}
+	before := r.cfg.Conversation.Usage
 	r.cfg.Conversation.Messages = cleared
+	r.cfg.Conversation.Usage.ToolClearings++
+	r.cfg.Conversation.Usage.ClearedToolOutputs += count
+	r.cfg.Conversation.Usage.FreedToolTokens += freed
 	if err := r.persist(); err != nil {
 		r.cfg.Conversation.Messages = history
+		r.cfg.Conversation.Usage = before
 		return err
 	}
 	// The provider counted the outputs that are gone now.

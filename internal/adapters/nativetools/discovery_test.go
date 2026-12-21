@@ -127,9 +127,22 @@ func TestChatShellDoesNotDiscoverParentRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	tools := &Tools{Cwd: chat, StandaloneChat: true}
-	output, err := tools.shell(t.Context(), "git rev-parse --show-toplevel", 0, false)
+	output, err := tools.shell(t.Context(), "git rev-parse --show-toplevel", 0, shellOutputLimit, false)
 	if err == nil || !strings.Contains(output, "not a git repository") {
 		t.Fatalf("git discovered parent repository: %q, %v", output, err)
+	}
+}
+
+func TestGrepGroupsMatchingLinesByFile(t *testing.T) {
+	tools := &Tools{Cwd: t.TempDir()}
+	for name, text := range map[string]string{"a.go": "needle\nother\n  needle\n", "b.go": "other", "c.go": "needle:2"} {
+		if err := os.WriteFile(filepath.Join(tools.Cwd, name), []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := tools.Execute(t.Context(), domain.ModelToolCall{Name: "grep", Arguments: []byte(`{"pattern":"needle"}`)})
+	if err != nil || got != "a.go\n1:needle\n3:  needle\nc.go\n1:needle:2\n" {
+		t.Fatalf("grep: %q %v", got, err)
 	}
 }
 
@@ -149,7 +162,7 @@ func TestDiscoveryAndWorkspaceInstructions(t *testing.T) {
 		t.Fatalf("%s %v", instructions, err)
 	}
 	tools := &Tools{Cwd: root}
-	for _, tc := range []struct{ name, args, want string }{{"ls", `{"path":"."}`, "main.go"}, {"find", `{"pattern":"*.go"}`, "main.go"}, {"grep", `{"pattern":"needle"}`, "main.go:2:"}} {
+	for _, tc := range []struct{ name, args, want string }{{"ls", `{"path":"."}`, "main.go"}, {"find", `{"pattern":"*.go"}`, "main.go"}, {"grep", `{"pattern":"needle"}`, "main.go\n2:"}} {
 		out, err := tools.Execute(context.Background(), domain.ModelToolCall{Name: tc.name, Arguments: json.RawMessage(tc.args)})
 		if err != nil || !strings.Contains(out, tc.want) {
 			t.Fatalf("%s: %s %v", tc.name, out, err)

@@ -363,6 +363,30 @@ test('Native plans, waits for delegated work and pursues a goal until audited', 
   rmSync(cwd, { recursive: true, force: true })
  }
 })
+test('Native limits shell output, groups grep hits and records automatic clearing', async ({ page }) => {
+ const cwd = realpathSync(mkdtempSync(path.join(tmpdir(), 'native-budget-')))
+ try {
+  writeFileSync(path.join(cwd, 'sample.txt'), 'needle\nother\nneedle\n')
+  const response = await page.request.post('/api/sessions', {
+   headers, data: { agent: 'native', cwd, model: 'openrouter:test/native', permissionMode: 'full-access' },
+  })
+  expect(response.ok()).toBe(true)
+  const session = await response.json()
+  await page.goto(`/s/${session.id}?token=${token}`)
+  await page.getByLabel('Message', { exact: true }).fill('native output budget probe')
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(page.getByText('Output budget verified', { exact: true })).toBeVisible()
+  await page.reload()
+  await page.getByRole('button', { name: 'Open context', exact: true }).click()
+  const panel = page.getByRole('region', { name: 'Recorded session usage' })
+  await expect(panel).toContainText('Automatic clearings1')
+  await expect(panel).toContainText('Tool outputs cleared2')
+  await expect(panel).toContainText(/Estimated tokens freed10,\d{3}/)
+ } finally {
+  rmSync(cwd, { recursive: true, force: true })
+ }
+})
+
 test('Native checks context and requests a focused checkpoint within one turn', async ({ page }) => {
  const response = await page.request.post('/api/sessions', {
   headers, data: { agent: 'native', cwd: process.cwd(), model: 'openrouter:test/native' },
