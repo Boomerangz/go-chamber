@@ -399,13 +399,14 @@ func (g workspaceGroup) Mount(mux *http.ServeMux) {
 	s.imageRoutes()
 }
 
-// SystemConfig holds dependencies for health, WS, diagnostics, push, MCP, RPC, and OAuth.
+// SystemConfig holds dependencies for health, WS, diagnostics, push, MCP, RPC, OAuth, and CLI env settings.
 type SystemConfig struct {
 	Version   string
 	Monitor   app.ServerMonitor
 	Events    *hub.Hub
 	Sessions  Sessions
 	Terminals Terminals
+	CLIEnv    *app.CLIEnvSettings
 	Push      PushSubscriptions
 	Presence  PresenceTracker
 	MCP       http.Handler
@@ -436,6 +437,7 @@ func (g *systemGroup) Mount(mux *http.ServeMux) {
 			Events:    g.cfg.Events,
 			Sessions:  g.cfg.Sessions,
 			Terminals: g.cfg.Terminals,
+			CLIEnv:    g.cfg.CLIEnv,
 			Push:      g.cfg.Push,
 			Presence:  g.cfg.Presence,
 			MCP:       g.cfg.MCP,
@@ -449,6 +451,7 @@ func (g *systemGroup) Mount(mux *http.ServeMux) {
 	}
 	s.diagnosticsRoutes()
 	mux.HandleFunc("GET /api/server", s.serverMetrics)
+	s.cliEnvRoutes()
 	s.pushRoutes()
 	if s.cfg.MCP != nil {
 		mux.Handle("/api/mcp", s.cfg.MCP)

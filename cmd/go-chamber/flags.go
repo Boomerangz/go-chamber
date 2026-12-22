@@ -20,6 +20,7 @@ type runtimeOptions struct {
 	IdleTimeout         time.Duration
 	NoClaude            bool
 	NoOpenCode          bool
+	NoAntigravity       bool
 }
 
 func defaultRuntimeOptions() runtimeOptions {
@@ -41,7 +42,8 @@ func registerRuntimeFlags(fl *flag.FlagSet, opts *runtimeOptions) {
 	fl.StringVar(&opts.NativeGoalAuditor, "native-goal-auditor", opts.NativeGoalAuditor, "provider:model that audits /goal progress; defaults to the session's model")
 	fl.StringVar(&opts.NativeRouterKey, "native-openrouter-key-file", opts.NativeRouterKey, "OpenRouter key file (otherwise OPENROUTER_API_KEY)")
 	fl.DurationVar(&opts.CodexIdleTimeout, "codex-idle-timeout", opts.CodexIdleTimeout, "unload idle Codex threads after this long (0 keeps them)")
-	fl.DurationVar(&opts.IdleTimeout, "idle-timeout", opts.IdleTimeout, "close idle Claude processes after this long (0 keeps them)")
+	fl.DurationVar(&opts.IdleTimeout, "idle-timeout", opts.IdleTimeout, "close idle Claude and Antigravity processes after this long (0 keeps them)")
 	fl.BoolVar(&opts.NoClaude, "no-claude", opts.NoClaude, "disable the Claude agent: its processes are never started")
 	fl.BoolVar(&opts.NoOpenCode, "no-opencode", opts.NoOpenCode, "disable the OpenCode agent: its server is never started")
+	fl.BoolVar(&opts.NoAntigravity, "no-antigravity", opts.NoAntigravity, "disable the Antigravity agent: its processes are never started")
 }

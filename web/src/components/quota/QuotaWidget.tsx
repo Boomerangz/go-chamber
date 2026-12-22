@@ -3,6 +3,7 @@ import { icon } from '../icon'
 import AgentAvatar from '../AgentAvatar'
 import { useCallback, useState } from 'react'
 import { refreshQuota, type AgentKind, type QuotaWindow } from '../../lib/api'
+import { useCLIs } from '../../lib/clis'
 import { hasReset, resetLabel, windowLabel } from '../../lib/format'
 import { useNow } from '../../lib/now'
 import { usePending } from '../../lib/pending'
@@ -14,7 +15,7 @@ import { useAccountChecks } from '../account/checks'
 import './QuotaWidget.css'
 import { failedTo } from '../../lib/failed'
 
-const agentName: Record<string, string> = { claude: 'Claude', codex: 'Codex' }
+const agentName: Record<string, string> = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity' }
 
 // QuotaWidget shows subscription rate-limit bars for every known agent.
 export default function QuotaWidget() {
@@ -22,6 +23,10 @@ export default function QuotaWidget() {
   const status = useSessionStore((s) => s.quotasStatus)
   const loadError = useSessionStore((s) => s.quotasError)
   const loadQuotas = useSessionStore((s) => s.loadQuotas)
+  const clis = useCLIs((s) => s.clis)
+  const refreshableAgents: AgentKind[] = clis.length > 0
+    ? clis.filter((c) => c.found && (c.capabilities ? c.capabilities.quotas : c.agent !== 'native' && c.agent !== 'opencode')).map((c) => c.agent)
+    : ['claude', 'codex', 'antigravity']
   const now = useNow(60_000)
   const [error, setError] = useState<string | null>(null)
   // With an account check failed too, the accounts line says both.
@@ -35,7 +40,7 @@ export default function QuotaWidget() {
     return (
       <div className="quotas-none">
         <span>no quotas reported yet</span>
-        <RefreshButton agents={['claude', 'codex']} label="Refresh quotas" onError={setError} />
+        <RefreshButton agents={refreshableAgents.length > 0 ? refreshableAgents : ['claude', 'codex', 'antigravity']} label="Refresh quotas" onError={setError} />
         {error && <span className="error" role="alert">{error}</span>}
       </div>
     )

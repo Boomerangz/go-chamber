@@ -25,7 +25,7 @@ func runHeadlessCommand(ctx context.Context, args []string, stdin io.Reader, std
 	var agentStr, cwd, sessionID, model, effort, preset, permMode, output, reqPolicy string
 	var stepLimit int
 	var timeout time.Duration
-	fl.StringVar(&agentStr, "agent", "", "agent kind (claude, codex, opencode, native)")
+	fl.StringVar(&agentStr, "agent", "", "agent kind (claude, codex, opencode, antigravity, native)")
 	fl.StringVar(&cwd, "cwd", "", "working directory for a new session")
 	fl.StringVar(&sessionID, "session", "", "resume an existing session ID")
 	fl.StringVar(&model, "model", "", "model override")

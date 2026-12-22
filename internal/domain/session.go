@@ -27,14 +27,20 @@ type SessionID string
 type AgentKind string
 
 const (
-	AgentClaude   AgentKind = "claude"
-	AgentCodex    AgentKind = "codex"
-	AgentOpenCode AgentKind = "opencode"
-	AgentNative   AgentKind = "native"
+	AgentClaude      AgentKind = "claude"
+	AgentCodex       AgentKind = "codex"
+	AgentOpenCode    AgentKind = "opencode"
+	AgentAntigravity AgentKind = "antigravity"
+	AgentNative      AgentKind = "native"
 )
 
 func (k AgentKind) Valid() bool {
-	return k == AgentClaude || k == AgentCodex || k == AgentOpenCode || k == AgentNative
+	return k == AgentClaude || k == AgentCodex || k == AgentOpenCode || k == AgentAntigravity || k == AgentNative
+}
+
+// IsCLI reports whether k is backed by an external CLI subprocess.
+func (k AgentKind) IsCLI() bool {
+	return k == AgentClaude || k == AgentCodex || k == AgentOpenCode || k == AgentAntigravity
 }
 
 type SessionStatus string

@@ -98,7 +98,7 @@ function rank(e: SwitcherEntry): number {
 // what was archived.
 const section = (e: SwitcherEntry) => (e.archived ? 2 : e.kind === 'new' || e.kind === 'create' ? 1 : 0)
 
-const agentName: Record<AgentKind, string> = { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode', native: 'Native' }
+const agentName: Record<AgentKind, string> = { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity', native: 'Native' }
 
 export interface SwitcherOptions {
   activeId?: string | null

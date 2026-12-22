@@ -22,7 +22,7 @@ type CLIStatus struct {
 	Hint         string            `json:"hint,omitempty"`
 }
 
-var allAgents = []domain.AgentKind{domain.AgentClaude, domain.AgentCodex, domain.AgentOpenCode, domain.AgentNative}
+var allAgents = []domain.AgentKind{domain.AgentClaude, domain.AgentCodex, domain.AgentOpenCode, domain.AgentAntigravity, domain.AgentNative}
 
 // AgentCapabilities describes the controls an agent runtime supports.
 type AgentCapabilities struct {
@@ -49,6 +49,10 @@ func agentDescription(agent domain.AgentKind) (string, AgentCapabilities) {
 	case domain.AgentCodex:
 		c.PermissionModes, c.ApprovalReviewer, c.Login, c.Quotas, c.HistoryImport = true, true, true, true, true
 		return "Codex", c
+	case domain.AgentAntigravity:
+		c.Steer = false
+		c.PermissionModes, c.Quotas = true, true
+		return "Antigravity", c
 	default:
 		return "OpenCode", c
 	}

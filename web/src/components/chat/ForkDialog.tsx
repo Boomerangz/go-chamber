@@ -1,7 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { AgentKind, Session } from '../../lib/api'
-import { missingCLIs, useCapabilities, useCLIs } from '../../lib/clis'
+import { isAgentEnabled, missingCLIs, useCapabilities, useCLIs } from '../../lib/clis'
+
+const FORK_AGENTS: [AgentKind, string][] = [
+  ['claude', 'Claude'],
+  ['codex', 'Codex'],
+  ['native', 'Native'],
+  ['opencode', 'OpenCode'],
+  ['antigravity', 'Antigravity'],
+]
 
 export default function ForkDialog({ session, onFork, onClose }: {
   session: Session
@@ -27,10 +35,9 @@ export default function ForkDialog({ session, onFork, onClose }: {
         <p>Create a separate session in the same working directory. File changes are shared.</p>
         <label>Agent
           <select className="field" aria-label="Fork agent" value={agent} onChange={(e) => setAgent(e.target.value as AgentKind)} autoFocus>
-            <option value="claude" disabled={missing.includes('claude')}>Claude</option>
-            <option value="codex" disabled={missing.includes('codex')}>Codex</option>
-            <option value="native">Native</option>
-            <option value="opencode" disabled={missing.includes('opencode')}>OpenCode</option>
+            {FORK_AGENTS.filter(([id]) => id === session.agent || isAgentEnabled(clis, id)).map(([id, label]) => (
+              <option key={id} value={id} disabled={id !== 'native' && missing.includes(id)}>{label}</option>
+            ))}
           </select>
         </label>
         {agent !== session.agent && <p>The new agent will receive a transcript file to continue from.</p>}

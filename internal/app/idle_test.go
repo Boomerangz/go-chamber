@@ -43,6 +43,26 @@ func TestIdleClaudeRuntimeIsDetachedAndResumed(t *testing.T) {
 	}
 }
 
+func TestIdleAntigravityRuntimeIsDetachedAndResumed(t *testing.T) {
+	m, repo, factory := newIdleManager(t, 20*time.Millisecond)
+	t.Cleanup(m.Close)
+	ctx := context.Background()
+	snap, err := m.CreateSession(ctx, domain.AgentAntigravity, "/tmp/agy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, second := newFakeRuntime("agy-1"), newFakeRuntime("agy-1")
+	factory.runtimes = []*fakeRuntime{first, second}
+	if err := m.SendMessage(ctx, snap.ID, "hi"); err != nil {
+		t.Fatal(err)
+	}
+	first.events <- domain.Event{SessionID: snap.ID, Type: domain.EventTurnEnded}
+	eventually(t, "idle antigravity runtime closed and session detached", func() bool {
+		s, _ := repo.Get(ctx, snap.ID)
+		return first.isClosed() && s.Status == domain.StatusDetached
+	})
+}
+
 func TestIdleTimerRestartsWithEachTurn(t *testing.T) {
 	m, _, factory := newIdleManager(t, 80*time.Millisecond)
 	snap := createClaude(t, m)

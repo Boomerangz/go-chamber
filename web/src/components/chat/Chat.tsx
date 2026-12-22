@@ -338,6 +338,7 @@ export default function Chat() {
   const pendingSend = outbox.some((out) => out.state !== 'sent')
   const queueMessageNow = !goalArmed && (queueMode || (imageCards.length > 0 && (busy || pendingSend)))
   const caps = useCapabilities(session?.agent ?? 'claude')
+  const steerBlocked = !queueMessageNow && (busy || pendingSend) && !caps.steer
   const models = useSessionStore((s) => session ? s.models?.[modelCatalogKey(session.agent, session.agent === 'opencode' ? session.cwd : undefined)] : undefined)
   const canAttach = caps.images && supportsImages(session?.agent ?? 'claude', models, session?.model ?? '')
   const attachmentsLocked = (busy && !nativeImages && !queueMessageNow) || !canAttach
@@ -557,7 +558,7 @@ export default function Chat() {
   useEffect(() => (sessionId ? registerDispatch(sessionId, (out) => dispatchRef.current(out)) : undefined), [sessionId])
 
   const submit = () => {
-    if (!sessionId || waitingReferences || oversizedDiffs || oversizedLocalText || imageModelBlocked) return
+    if (!sessionId || steerBlocked || waitingReferences || oversizedDiffs || oversizedLocalText || imageModelBlocked) return
     const plain = text.trim()
     const value = messageWithGitReferences(plain, references.items)
     if (!goalArmed && session?.agent === 'native' && !session.archivedAt && value === '/handoff-review') {
@@ -669,7 +670,7 @@ export default function Chat() {
   const announcement = useAnnouncement(chat, history, status)
 
   const empty = goalArmed ? !text.trim() || goalBudget === undefined || busy || queueMode : !text.trim() && (attachmentsLocked || draftImageIDs.length === 0)
-  const sendAction = queueMessageNow ? 'Queue message' : goalArmed ? 'Start goal' : busy ? 'Steer' : 'Send'
+  const sendAction = queueMessageNow ? 'Queue message' : goalArmed ? 'Start goal' : busy && caps.steer ? 'Steer' : 'Send'
   const sendLabel = uploadBlocking ? 'Uploading…' : submitting && queueMessageNow ? 'Queueing…'
     : inFlight === 'steer' ? 'Steering…' : inFlight === 'send' ? 'Sending…' : sendAction
   const sendBusy = submitting || uploadBlocking
@@ -677,7 +678,7 @@ export default function Chat() {
   const mobileStop = narrow && busy && empty && !sendBusy
   const mod = isMac() ? '⌘' : 'Ctrl+'
   const composerShown = !notFound && !gone && !folderGone && !cliMissing
-  const placeholder = shown === 'waiting' ? 'Respond in the request above' : queueMessageNow ? 'Queue a follow-up…' : busy ? 'Steer the running turn…' : 'Message the agent…'
+  const placeholder = shown === 'waiting' ? 'Respond in the request above' : queueMessageNow ? 'Queue a follow-up…' : busy ? (caps.steer ? 'Steer the running turn…' : 'Wait for the turn to finish…') : 'Message the agent…'
   // A long message says how long it is; the box itself stops growing.
   const lines = text ? text.split('\n').length : 0
   const multiline = useMultiline(input, text)
@@ -907,7 +908,7 @@ export default function Chat() {
           <div className="composer-actions">
             {!narrow && !touch && (
               <span className="composer-hint" aria-hidden="true">
-                {queueMessageNow ? '↵ queue' : busy ? '↵ steer' : '↵ send'}
+                {queueMessageNow ? '↵ queue' : busy ? (caps.steer ? '↵ steer' : 'wait or stop') : '↵ send'}
               </span>
             )}
             {lines > LONG_DRAFT_LINES && <span className="composer-note composer-lines">{lines} lines</span>}
@@ -916,7 +917,7 @@ export default function Chat() {
               type="submit"
               className="btn btn-primary"
               aria-busy={sendBusy}
-              disabled={waitingReferences || oversizedDiffs || oversizedLocalText || imageModelBlocked || (empty && !sendBusy)}
+              disabled={steerBlocked || waitingReferences || oversizedDiffs || oversizedLocalText || imageModelBlocked || (empty && !sendBusy)}
               title={`${sendAction} (${touch ? `${mod}↵` : '↵'})`}
               aria-keyshortcuts={touch ? (isMac() ? 'Meta+Enter' : 'Control+Enter') : 'Enter'}
             >

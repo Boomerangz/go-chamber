@@ -219,7 +219,7 @@ function PermissionCard({ request, agent, position, acting, error, answer }: Car
   const input = request.payload?.input as { plan?: unknown; command?: unknown } | undefined
   const bashCommand = agent === 'native' && toolName === 'bash' && typeof input?.command === 'string' ? input.command : null
   const plan = toolName === 'ExitPlanMode' && typeof input?.plan === 'string' ? input.plan : null
-  const perSession = request.payload?.suggestions != null || agent === 'codex' || agent === 'native'
+  const perSession = request.payload?.suggestions != null || agent === 'codex' || agent === 'native' || agent === 'antigravity'
   const grants = describeSuggestions(request.payload?.suggestions)
   const keys = useLayoutStore((s) => s.characterShortcuts)
   const allowing = acting === 'allow' || acting === 'session'

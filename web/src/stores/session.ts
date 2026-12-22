@@ -387,7 +387,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
 
   async loadModels(agent, cwd, refresh = false) {
     const key = modelCatalogKey(agent, cwd)
-    const serverCache = agent === 'native' || agent === 'codex'
+    const serverCache = agent === 'native' || agent === 'codex' || agent === 'antigravity'
     if (!serverCache && !refresh && get().models[key] && !modelsFailed.has(key)) return
     if (get().modelsStatus[key] === 'loading') return
     set({ modelsStatus: { ...get().modelsStatus, [key]: 'loading' } })

@@ -19,6 +19,7 @@ import NativeWebSettings from './NativeWebSettings'
 import AgentPresetsSettings from './AgentPresetsSettings'
 import RTCSettings from './RTCSettings'
 import ChatDefaultsSettings from './ChatDefaultsSettings'
+import CLIAgentEnvSettings from './CLIAgentEnvSettings'
 import { GoalDefaults } from '../chat/NativeGoal'
 import { OfficeDefaults } from '../composer/OfficeDocuments'
 import { WalkthroughDefaults } from '../changes/WalkthroughModel'
@@ -273,6 +274,7 @@ const pages = {
   agents: function Agents({ onAccounts }: PageActions) {
     return <>
       <ChatDefaultsSettings />
+      <CLIAgentEnvSettings />
       <section>
         <h4 className="section-title">Native models</h4>
         <NativeModelSettings />

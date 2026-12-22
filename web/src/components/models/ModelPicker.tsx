@@ -9,7 +9,7 @@ import { LoadFailed, LoadingLine } from '../ui/Loading'
 import { openMultiRun } from '../shell/overlay'
 import './ModelPicker.css'
 
-const agentConfig = { claude: 'Claude settings', codex: 'Codex config', opencode: 'OpenCode config', native: 'Native providers' } as const
+const agentConfig = { claude: 'Claude settings', codex: 'Codex config', opencode: 'OpenCode config', antigravity: 'Antigravity subscription', native: 'Native providers' } as const
 
 function shortModelId(m: ModelInfo): string {
   if (!m.provider) return m.id
@@ -34,7 +34,7 @@ export default function ModelPicker({ session }: { session: Session }) {
   const cwd = session.agent === 'opencode' ? session.cwd : undefined
   const key = modelCatalogKey(session.agent, cwd)
   const searchable = session.agent === 'opencode' || session.agent === 'native'
-  const refreshable = searchable || session.agent === 'codex'
+  const refreshable = searchable || session.agent === 'codex' || session.agent === 'antigravity'
   const [search, setSearch] = useState('')
   const models = useSessionStore((s) => s.models[key])
   const status = useSessionStore((s) => s.modelsStatus[key])

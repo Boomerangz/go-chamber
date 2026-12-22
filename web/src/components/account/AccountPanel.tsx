@@ -29,12 +29,14 @@ const POLL_MS = 3000
 const CODE_TTL_MS = 15 * 60_000
 const COPIED_MS = 1500
 
-const agentName: Record<AgentKind, string> = { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode', native: 'Native' }
+const agentName: Record<AgentKind, string> = { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity', native: 'Native' }
 
 const installHint: Record<AgentKind, string> = {
   claude: 'npm install -g @anthropic-ai/claude-code',
   codex: 'npm install -g @openai/codex',
-  opencode: 'npm install -g opencode-ai', native: '',
+  opencode: 'npm install -g opencode-ai',
+  antigravity: 'curl -fsSL https://antigravity.google/cli/install.sh | bash',
+  native: '',
 }
 
 // Accounts shows each agent's login on its own line, whichever agent the
@@ -221,11 +223,12 @@ export default function AccountPanel({ agent, quietFailure = false }: { agent: A
           <span className="account-agent">{name}</span>
           {account.email
             ? ` Signed in as ${account.email} (${account.plan || account.authMode})`
-            : ` Signed in with the ${account.authMode === 'cli' ? 'CLI login' : account.authMode || 'CLI login'}`}
+            : ` Signed in with the ${account.authMode === 'cli' ? 'CLI login' : account.authMode || 'CLI login'}${account.plan ? ` (${account.plan})` : ''}`}
         </span>
       ) : agent !== 'codex' && agent !== 'native' ? (
         <span className="signed-in">
-          <span className="account-agent">{name}</span> not signed in · sign in with its CLI
+          <span className="account-agent">{name}</span>{' '}
+          {agent === 'antigravity' ? <>not signed in · run <code>agy login</code></> : 'not signed in · sign in with its CLI'}
         </span>
       ) : expired ? (
         <span className="code-expired">

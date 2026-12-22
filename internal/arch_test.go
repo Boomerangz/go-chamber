@@ -139,6 +139,7 @@ func TestChamberCLIDoesNotImportServerAdapters(t *testing.T) {
 		modulePrefix + "internal/adapters/claude",
 		modulePrefix + "internal/adapters/codex",
 		modulePrefix + "internal/adapters/opencode",
+		modulePrefix + "internal/adapters/antigravity",
 		modulePrefix + "internal/adapters/native",
 		modulePrefix + "internal/adapters/mcp",
 		modulePrefix + "internal/adapters/oauth",

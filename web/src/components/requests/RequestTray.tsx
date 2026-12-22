@@ -190,7 +190,7 @@ function TrayLine({
   const respond = useSessionStore((s) => s.respond)
   const arrive = enter(useReducedMotion() ?? false, 'margin')
   const nativeScope = session?.agent === 'native' && r.kind === 'permission' ? r.prompt : undefined
-  const perSession = r.payload?.suggestions != null || session?.agent === 'codex' || !!nativeScope
+  const perSession = r.payload?.suggestions != null || session?.agent === 'codex' || session?.agent === 'antigravity' || !!nativeScope
   const [acting, setActing] = useState<Action | null>(null)
   const [error, setError] = useState<string | null>(null)
   // Deny takes a second step here as on the request's own block: a reason

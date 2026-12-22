@@ -1,9 +1,9 @@
 # go-chamber
 
-Локальный однопользовательский веб-UI для Claude Code, Codex CLI, OpenCode и нативного Go-агента.
+Локальный однопользовательский веб-UI для Claude Code, Codex CLI, OpenCode, Antigravity (`agy`) и нативного Go-агента.
 Go-бэкенд (один бинарник, фронт встроен через `embed`) + React/Vite/TS в `web/`.
 CLI-адаптеры запускают штатные процессы: `claude -p` (stream-json), `codex app-server`
-(JSON-RPC), OpenCode. Их токены подписки не читаем — используется логин самого CLI.
+(JSON-RPC), OpenCode, `agy acp` (ACP JSON-RPC). Их токены подписки не читаем — используется логин самого CLI.
 Native работает напрямую через OpenAI-compatible протоколы: собственный device OAuth
 Codex (отдельный credential file) и API key OpenRouter. Контекст хранится в SQLite;
 настройка, каталоги моделей и границы возможностей описаны в `docs/native-runtime.md`.
@@ -23,7 +23,7 @@ Codex (отдельный credential file) и API key OpenRouter. Контекс
   `terminal`, `nativecore`. Границы и ацикличность проверяет `internal/arch_test.go`.
   Зависит только от `domain`.
 - `internal/adapters/*` — реализации портов:
-  - агенты и рантаймы: `claude`, `codex`, `opencode`, `native`, `openai`, `router`;
+  - агенты и рантаймы: `claude`, `codex`, `opencode`, `antigravity`, `native`, `openai`, `router`;
   - инструменты и расширения Native: `nativetools`, `nettools`, `office`, `hooks`, `mcpclient`, `lsp`;
   - хранилище, ФС, Git и терминалы: `sqlite`, `fsys`, `git`, `githost`, `pty`, `terminalscreen`, `command`, `hostmonitor`;
   - транспорт и поверхности: `http` (модульные `RouteGroup` в `routes.go`), `hub`, `oauth`, `webpush`, `mcp`, `acp`, `headless`, `sdk`, `jsonrpc`, `sessionwait`.

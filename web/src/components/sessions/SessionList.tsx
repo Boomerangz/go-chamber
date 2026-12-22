@@ -37,7 +37,7 @@ import { openMultiRunGroup, openNewChatDraft, openProjectKnowledge, useOverlay }
 
 const RECENT = 5
 
-const agentName: Record<AgentKind, string> = { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode', native: 'Native' }
+const agentName: Record<AgentKind, string> = { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity', native: 'Native' }
 const rowPinned = (node: ProjectSessionNode) => node.multiRun?.pinned ?? !!node.session.pinned
 const failedIn = (node: SessionNode): boolean => sessionFailed(node.session) || node.children.some(failedIn)
 const rowKey = (node: ProjectSessionNode) => node.multiRun ? `run:${node.multiRun.id}` : node.session.id

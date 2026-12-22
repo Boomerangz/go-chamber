@@ -30,6 +30,7 @@ export const settingsPages = {
   ) },
   agents: { title: 'Agents & models', description: 'Defaults, models, accounts and usage', scope: 'This server', icon: Bot, items: items(
     ['chat-defaults', 'Chat defaults', 'new agent model provider reasoning effort'],
+    ['cli-env', 'CLI environment variables', 'cli environment variables env proxy base url token api key secret claude codex opencode antigravity'],
     ['native-model-profiles', 'Native model profiles', 'native model profiles preferred step limit'],
     ['native-model-defaults', 'Native model defaults', 'native model defaults personal project'],
     ['accounts', 'Accounts & quotas', 'connect sign in login providers cli subscription native codex gateway proxy'],

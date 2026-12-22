@@ -11,16 +11,22 @@ const autonomy: Partial<Record<Session['agent'], AutonomyPreset>>[] = [
   {
     claude: ['plan', 'Plan only', 'Inspect the project and propose a plan'],
     codex: ['read-only', 'Read only', 'Inspect files in the read-only sandbox'],
+    antigravity: ['plan', 'Plan only', 'Plan carefully before executing a task'],
     native: ['read-only', 'Read only', 'Use read-only tools'],
   },
   {
     claude: ['default', 'Ask before changes', 'Ask for approval when Claude requires it'],
+    antigravity: ['default', 'Ask before changes', 'Ask before edits and commands, per your permission settings'],
     native: ['auto', 'Ask before changes', 'Ask before running tools that require approval'],
   },
   {
     claude: ['acceptEdits', 'Allow edits', 'Accept edits automatically and keep other approval checks'],
     codex: ['auto', 'Workspace', 'Allow workspace writes and ask for escalated access'],
+    antigravity: ['accept-edits', 'Allow edits', 'Approve file edits in the workspace without asking'],
     native: ['safety-net', 'Safety Net', 'Auto-allow workspace edits and safe commands; prompt for risky operations'],
+  },
+  {
+    antigravity: ['auto', 'Auto', 'Approve edits and safe commands; ask before irreversible actions'],
   },
   {
     claude: ['bypassPermissions', 'Full access', 'Skip Claude permission checks'],
@@ -50,7 +56,7 @@ export default function PermissionModeSelect({ session }: { session: Session }) 
   const presets = autonomy.flatMap((level) => level[session.agent] ? [level[session.agent]!] : [])
   const selected = presets.find(([mode]) => mode === value)
   const label = (mode: string) => presets.find(([v]) => v === mode)?.[1] ?? mode
-  const config = { claude: 'Claude', codex: 'Codex', native: 'Native', opencode: 'OpenCode' }[session.agent]
+  const config = { claude: 'Claude', codex: 'Codex', native: 'Native', opencode: 'OpenCode', antigravity: 'Antigravity' }[session.agent]
 
   const change = async (mode: string) => {
     const ticket = ++latest.current

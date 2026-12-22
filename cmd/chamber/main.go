@@ -44,7 +44,7 @@ func execute(args []string, stdout, stderr io.Writer, runTUI tuiRunner, dialer r
 	last := fl.Bool("last", false, "resume the last active server and session")
 	fl.BoolVar(last, "l", false, "shorthand for -last")
 	newSess := fl.Bool("new", false, "create a new session in -dir and attach immediately")
-	agent := fl.String("agent", "", "agent for -new (claude, codex, opencode, native)")
+	agent := fl.String("agent", "", "agent for -new (claude, codex, opencode, antigravity, native)")
 	model := fl.String("model", "", "model override for -new")
 	effort := fl.String("effort", "", "reasoning effort override for -new")
 	mode := fl.String("mode", "", "permission mode override for -new")

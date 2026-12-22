@@ -113,7 +113,8 @@ type Config struct {
 	// History lists and imports sessions recorded outside go-chamber when non-nil.
 	History HistoryService
 	// Push registers browsers for notifications when non-nil.
-	Push PushSubscriptions
+	Push   PushSubscriptions
+	CLIEnv *app.CLIEnvSettings
 	// Files serves files agents mention inside their session folder when non-nil.
 	Files SessionFiles
 	// Presence learns where the owner is from the event socket when non-nil.
@@ -270,6 +271,7 @@ func NewServer(cfg Config) http.Handler {
 			Events:    cfg.Events,
 			Sessions:  cfg.Sessions,
 			Terminals: cfg.Terminals,
+			CLIEnv:    cfg.CLIEnv,
 			Push:      cfg.Push,
 			Presence:  cfg.Presence,
 			MCP:       cfg.MCP,

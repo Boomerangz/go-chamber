@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/igorzygin/go-chamber/internal/adapters/antigravity"
 	"github.com/igorzygin/go-chamber/internal/adapters/claude"
 	"github.com/igorzygin/go-chamber/internal/adapters/codex"
 	"github.com/igorzygin/go-chamber/internal/adapters/fsys"
@@ -47,8 +48,10 @@ type core struct {
 	Store                 *sqlite.Store
 	EventLog              httpapi.MessageSearch
 	Events                *hub.Hub
+	CLIEnv                *app.CLIEnvSettings
 	CodexFactory          *codex.Factory
 	OpenCodeFactory       *opencode.Factory
+	AntigravityFactory    *antigravity.Factory
 	NativeFactory         *native.Factory
 	NativeJobs            *nativecore.NativeJobs
 	NativeMCP             *nativecore.NativeMCPSettings
@@ -123,8 +126,32 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 	events := hub.NewLogged(eventLog, func(err error) {
 		_, _ = fmt.Fprintln(errOut, "event log:", err)
 	})
+	var claudeFactory *claude.Factory
 	codexFactory := &codex.Factory{}
 	openCodeFactory := &opencode.Factory{}
+	antigravityFactory := &antigravity.Factory{}
+	cliEnv := app.NewCLIEnvSettings(store.CLIEnv()).WithOnChange(func(agent domain.AgentKind) {
+		switch agent {
+		case domain.AgentClaude:
+			if claudeFactory != nil {
+				claudeFactory.InvalidateEnv()
+			}
+		case domain.AgentCodex:
+			codexFactory.RecycleIdle()
+		case domain.AgentOpenCode:
+			openCodeFactory.RecycleIdle()
+		case domain.AgentAntigravity:
+			antigravityFactory.InvalidateEnv()
+		}
+	})
+	if err := cliEnv.Warm(ctx); err != nil {
+		_ = store.Close()
+		_ = lock.Close()
+		return nil, err
+	}
+	codexFactory.EnvSource = func() []string { return cliEnv.Env(domain.AgentCodex) }
+	openCodeFactory.EnvSource = func() []string { return cliEnv.Env(domain.AgentOpenCode) }
+	antigravityFactory.EnvSource = func() []string { return cliEnv.Env(domain.AgentAntigravity) }
 
 	authPath := opts.NativeAuthPath
 	if authPath == "" {
@@ -370,13 +397,21 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 		Quotas:   codexFactory,
 	}
 	if !opts.NoClaude {
-		runtimes.Claude = &claude.Factory{}
+		claudeFactory = &claude.Factory{
+			EnvSource: func() []string { return cliEnv.Env(domain.AgentClaude) },
+		}
+		runtimes.Claude = claudeFactory
 	}
 	if !opts.NoOpenCode {
 		runtimes.OpenCode = openCodeFactory
 	}
+	if !opts.NoAntigravity {
+		runtimes.Antigravity = antigravityFactory
+	}
 
-	titler := &claude.Titler{}
+	titler := &claude.Titler{
+		EnvSource: func() []string { return cliEnv.Env(domain.AgentClaude) },
+	}
 	manager = app.NewManager(app.ManagerConfig{
 		Presets:               agentPresets,
 		CopyNativeOverrides:   nativeSessionSettings.Copy,
@@ -449,8 +484,10 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 		Store:                 store,
 		EventLog:              eventLog,
 		Events:                events,
+		CLIEnv:                cliEnv,
 		CodexFactory:          codexFactory,
 		OpenCodeFactory:       openCodeFactory,
+		AntigravityFactory:    antigravityFactory,
 		NativeFactory:         nativeFactory,
 		NativeJobs:            nativeJobs,
 		NativeMCP:             nativeMCPSettings,

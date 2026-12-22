@@ -265,6 +265,34 @@
 .rtc-settings-field { display: grid; gap: 5px; }
 .rtc-settings-form textarea.field { height: auto; padding: 8px 10px; resize: vertical; font-family: var(--font-mono); }
 
+.cli-env-form, .cli-env-list { display: grid; gap: 10px; min-width: 0; }
+.cli-env-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 0.85fr) minmax(160px, 1.35fr) auto auto;
+  align-items: center;
+  gap: 8px;
+}
+.cli-env-name { font-family: var(--font-mono); }
+.cli-env-value-wrap, .cli-env-secret-saved {
+  display: flex; align-items: center; gap: 6px; min-width: 0;
+}
+.cli-env-value-wrap .cli-env-value { flex: 1; min-width: 0; font-family: var(--font-mono); }
+.cli-env-secret-saved {
+  min-height: 30px; padding: 0 8px; border-radius: var(--r);
+  border: 1px dashed var(--rule); background: var(--paper-2);
+  justify-content: space-between;
+}
+.cli-env-secret-toggle { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.cli-env-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+@container (max-width: 560px) {
+  .cli-env-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--rule);
+  }
+  .cli-env-name, .cli-env-value-wrap, .cli-env-secret-saved { grid-column: 1 / -1; }
+}
+
 @container (max-width: 480px) {
   .settings-page .settings-row,
   .settings-page .settings-row:has(> select, > input.field, > .settings-font, > .settings-font-size) {

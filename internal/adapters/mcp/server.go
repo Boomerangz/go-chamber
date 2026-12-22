@@ -81,7 +81,7 @@ type Server struct {
 	updated func(ctx context.Context, uri string)
 }
 
-const instructions = `Drive go-chamber agent sessions (Claude, Codex, OpenCode).
+const instructions = `Drive go-chamber agent sessions (Claude, Codex, OpenCode, Antigravity, Native).
 Loop: start_session or list_sessions -> send_message -> wait with the since_seq it returned.
 While wait says "running", call wait again with the seq it returned.
 On "needs_answer", call answer_request, then wait again.
@@ -237,7 +237,7 @@ func within(path, folder string) bool {
 }
 
 type startIn struct {
-	Agent            string `json:"agent" jsonschema:"claude, codex or opencode"`
+	Agent            string `json:"agent" jsonschema:"claude, codex, opencode, antigravity or native"`
 	Cwd              string `json:"cwd" jsonschema:"absolute folder the agent works in"`
 	Branch           string `json:"branch,omitempty" jsonschema:"create a git worktree on this new branch and work there"`
 	Model            string `json:"model,omitempty"`
@@ -260,6 +260,11 @@ func (s *Server) startSession(ctx context.Context, _ *sdk.CallToolRequest, in st
 	}
 	if err := s.mayDrive(agent, in.PermissionMode, in.Cwd); err != nil {
 		return nil, startOut{}, err
+	}
+	if !s.cfg.AllowApprovals && agent == domain.AgentAntigravity && in.PermissionMode == "" {
+		// Pin unprivileged MCP sessions to "default" so a user's personal agy
+		// config ("auto" or "accept-edits") never grants unasked execution.
+		in.PermissionMode = "default"
 	}
 	reviewer := domain.ApprovalReviewer(in.ApprovalReviewer)
 	if reviewer != domain.ReviewerDefault {

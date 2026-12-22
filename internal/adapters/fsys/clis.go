@@ -17,7 +17,11 @@ type PathCLIs struct {
 func (c PathCLIs) FindCLI(agent domain.AgentKind) (string, bool) {
 	name := c.Binaries[agent]
 	if name == "" {
-		name = string(agent)
+		if agent == domain.AgentAntigravity {
+			name = "agy"
+		} else {
+			name = string(agent)
+		}
 	}
 	path, err := exec.LookPath(name)
 	if err != nil {

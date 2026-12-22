@@ -12,11 +12,11 @@ go-chamber acp [flags]
 
 | Flag | Default | Description |
 |---|---|---|
-| `-agent` | `native` | Default agent for `session/new` (`native`, `claude`, `codex`, `opencode`). |
+| `-agent` | `native` | Default agent for `session/new` (`native`, `claude`, `codex`, `opencode`, `antigravity`). |
 | `-model` | `""` | Default model for `session/new`. |
 | `-effort` | `""` | Default reasoning effort for `session/new`. |
 | `-permission-mode` | `""` | Default permission mode for `session/new`. |
-| `-data` | `~/.go-chamber` | Data directory (plus standard runtime flags: `-no-claude`, `-no-opencode`, `-native-codex-auth`, `-native-mcp`, `-idle-timeout`, `-codex-idle-timeout`). |
+| `-data` | `~/.go-chamber` | Data directory (plus standard runtime flags: `-no-claude`, `-no-opencode`, `-no-antigravity`, `-native-codex-auth`, `-native-mcp`, `-idle-timeout`, `-codex-idle-timeout`). |
 
 ## Supported Methods
 

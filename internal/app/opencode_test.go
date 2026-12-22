@@ -21,11 +21,14 @@ func TestOpenCodeCapabilitiesAndFolderModels(t *testing.T) {
 	f := &folderCatalog{}
 	m := NewManager(ManagerConfig{Models: f})
 	clis := m.CLIs()
-	if len(clis) != 4 {
+	if len(clis) != 5 {
 		t.Fatalf("agents = %+v", clis)
 	}
 	if clis[2].Name != "OpenCode" || !clis[2].Capabilities.Steer || clis[2].Capabilities.Login || clis[2].Capabilities.PermissionModes {
 		t.Fatalf("capabilities = %+v", clis[2])
+	}
+	if clis[3].Agent != domain.AgentAntigravity || clis[3].Name != "Antigravity" || clis[3].Capabilities.Steer || !clis[3].Capabilities.Quotas || !clis[3].Capabilities.PermissionModes || !clis[3].Capabilities.Images || !clis[3].Capabilities.Fork {
+		t.Fatalf("antigravity capabilities = %+v", clis[3])
 	}
 	models, err := m.ModelsInFolder(context.Background(), "opencode", "/project")
 	if err != nil || len(models) != 1 || models[0].ID != "project" || f.cwd != "/project" {

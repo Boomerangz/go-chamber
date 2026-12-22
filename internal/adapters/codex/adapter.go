@@ -24,6 +24,7 @@ type Factory struct {
 	Binary      string
 	Args        []string
 	Env         []string
+	EnvSource   func() []string
 	Stderr      io.Writer
 	InitTimeout time.Duration
 	// RestartBackoff is the first delay before restarting a crashed
@@ -36,8 +37,41 @@ type Factory struct {
 	server *Server
 	closed bool
 
-	catalogOnce sync.Once
-	catalog     *app.ModelCache
+	catalogMu sync.Mutex
+	catalog   *app.ModelCache
+}
+
+func (f *Factory) environ() []string {
+	var dynamic []string
+	if f.EnvSource != nil {
+		dynamic = f.EnvSource()
+	}
+	return append(append(os.Environ(), f.Env...), dynamic...)
+}
+
+// RecycleIdle resets the model cache and closes the shared app-server when no
+// threads are currently attached, so updated environment variables apply immediately.
+func (f *Factory) RecycleIdle() {
+	f.catalogMu.Lock()
+	f.catalog = nil
+	f.catalogMu.Unlock()
+
+	f.mu.Lock()
+	srv := f.server
+	if srv != nil {
+		srv.mu.Lock()
+		idle := len(srv.threads) == 0
+		srv.mu.Unlock()
+		if idle {
+			f.server = nil
+		} else {
+			srv = nil
+		}
+	}
+	f.mu.Unlock()
+	if srv != nil {
+		_ = srv.Close()
+	}
 }
 
 func (f *Factory) binary() string {
@@ -187,7 +221,7 @@ func (f *Factory) supervise(dead *Server) {
 
 func (f *Factory) startServer(ctx context.Context) (*Server, error) {
 	cmd := exec.Command(f.binary(), append([]string{"app-server"}, f.Args...)...)
-	cmd.Env = append(os.Environ(), f.Env...)
+	cmd.Env = f.environ()
 	// Its own process group, so closing it also ends the commands it runs.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	stdin, err := cmd.StdinPipe()

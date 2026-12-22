@@ -219,9 +219,16 @@ func TestExternalChildDelegationApprovalAndBackgroundDelivery(t *testing.T) {
 	if !tools.NeedsApproval(domain.ModelToolCall{Name: "spawn_agent", Arguments: []byte(`{"agent":"codex","task":"fix"}`)}) {
 		t.Fatal("codex auto under auto parent must require approval")
 	}
-	// Claude auto under auto parent maps to default (asks itself), no extra spawn approval
+	// Claude and Antigravity auto under auto parent map to default (ask themselves), no extra spawn approval
 	if tools.NeedsApproval(domain.ModelToolCall{Name: "spawn_agent", Arguments: []byte(`{"agent":"claude","task":"fix"}`)}) {
 		t.Fatal("claude auto under auto parent should not require spawn approval")
+	}
+	if tools.NeedsApproval(domain.ModelToolCall{Name: "spawn_agent", Arguments: []byte(`{"agent":"antigravity","task":"fix"}`)}) {
+		t.Fatal("antigravity auto under auto parent should not require spawn approval")
+	}
+	defs := tools.Definitions()
+	if len(defs) == 0 || !strings.Contains(string(defs[0].Parameters), `"antigravity"`) {
+		t.Fatalf("spawn_agent schema missing antigravity: %s", defs[0].Parameters)
 	}
 	// OpenCode under auto parent rejected
 	if _, err := tools.Execute(ctx, domain.ModelToolCall{Name: "spawn_agent", Arguments: []byte(`{"agent":"opencode","task":"fix"}`)}); err == nil {

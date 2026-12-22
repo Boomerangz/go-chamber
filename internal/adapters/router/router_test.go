@@ -206,4 +206,59 @@ func TestRouterListsOnlyConfiguredAgents(t *testing.T) {
 	if got := m.CLIs(); len(got) != 4 {
 		t.Fatalf("CLIs = %+v, want OpenCode restored", got)
 	}
+	r.Antigravity = &stubFactory{name: "agy"}
+	if got := m.CLIs(); len(got) != 5 {
+		t.Fatalf("CLIs = %+v, want Antigravity enabled", got)
+	}
+}
+
+type antigravityFullFactory struct {
+	stubFactory
+	account app.AccountInfo
+	quota   domain.QuotaSnapshot
+	models  []app.ModelInfo
+}
+
+func (f *antigravityFullFactory) Account(context.Context, domain.AgentKind) (app.AccountInfo, error) {
+	return f.account, nil
+}
+func (f *antigravityFullFactory) StartLogin(context.Context, domain.AgentKind) (app.LoginChallenge, error) {
+	return app.LoginChallenge{}, app.ErrAccountsUnsupported
+}
+func (f *antigravityFullFactory) RateLimits(context.Context, domain.AgentKind) (domain.QuotaSnapshot, error) {
+	return f.quota, nil
+}
+func (f *antigravityFullFactory) Models(context.Context, domain.AgentKind) ([]app.ModelInfo, error) {
+	return f.models, nil
+}
+func (f *antigravityFullFactory) RefreshModels(context.Context, domain.AgentKind) ([]app.ModelInfo, error) {
+	return f.models, nil
+}
+
+func TestRouterDispatchesAntigravityRuntimeAccountsQuotasAndModels(t *testing.T) {
+	f := &antigravityFullFactory{
+		stubFactory: stubFactory{name: "agy-sess"},
+		account:     app.AccountInfo{Agent: domain.AgentAntigravity, LoggedIn: true, AuthMode: "cli", Plan: "Google AI Ultra"},
+		quota:       domain.QuotaSnapshot{Agent: domain.AgentAntigravity, Plan: "Google AI Ultra"},
+		models:      []app.ModelInfo{{ID: "gemini-4-neon", Name: "Gemini Neon"}},
+	}
+	r := &Router{Antigravity: f}
+	ctx := context.Background()
+
+	rt, err := r.Start(ctx, app.StartRequest{Agent: domain.AgentAntigravity})
+	if err != nil || rt.NativeID() != "agy-sess" {
+		t.Fatalf("Start = %v, %v", rt, err)
+	}
+	acc, err := r.Account(ctx, domain.AgentAntigravity)
+	if err != nil || !acc.LoggedIn || acc.Plan != "Google AI Ultra" {
+		t.Fatalf("Account = %+v, %v", acc, err)
+	}
+	q, err := r.RateLimits(ctx, domain.AgentAntigravity)
+	if err != nil || q.Plan != "Google AI Ultra" {
+		t.Fatalf("RateLimits = %+v, %v", q, err)
+	}
+	models, err := r.RefreshModels(ctx, domain.AgentAntigravity)
+	if err != nil || len(models) != 1 || models[0].ID != "gemini-4-neon" {
+		t.Fatalf("RefreshModels = %+v, %v", models, err)
+	}
 }

@@ -14,14 +14,14 @@ host machine, or driving sessions programmatically via MCP, ACP, Headless CLI, a
 
 ## Product Purpose
 A local, single-user web UI, multi-agent supervisor, and built-in Native Go agent harness for
-running Claude Code, Codex CLI, OpenCode, and Native (Codex OAuth / OpenRouter) under one roof.
+running Claude Code, Codex CLI, OpenCode, Antigravity (`agy`), and Native (Codex OAuth / OpenRouter) under one roof.
 It streams agent turns, surfaces agent requests (permissions, questions, elicitations) for an
 answer, shows subagents, hooks, quotas, model and effort, and hosts terminals, worktrees, Git
 reviews, and project knowledge.
 Success: the owner can drive, inspect, and supervise all agents without dropping into raw CLIs.
 
 ## Positioning
-One place for Claude Code, Codex CLI, OpenCode, and Native, with one vocabulary
+One place for Claude Code, Codex CLI, OpenCode, Antigravity, and Native, with one vocabulary
 (Session / Turn / Item / Request / Quota) across agents, reachable from desktop, phone, remote
 browser, and automation protocols (MCP with OAuth 2.0, ACP v1, Headless CLI, JSON-RPC SDK).
 Stock CLIs run with the user's own login — no CLI tokens read or stored; one self-contained Go
@@ -29,7 +29,7 @@ binary with an offline embedded frontend.
 
 ## Operating Context
 - Served by the local Go binary; frontend embedded; must work offline (no CDN assets).
-- Stock CLI adapters: `claude -p` (stream-json), `codex app-server` (JSON-RPC), `opencode`.
+- Stock CLI adapters: `claude -p` (stream-json), `codex app-server` (JSON-RPC), `opencode`, `agy acp` (ACP JSON-RPC).
 - Native Go runtime: direct OpenAI-compatible Codex device OAuth and OpenRouter API key
   (separate write-only credentials, SQLite context storage).
 - Additional launch surfaces: `go-chamber run` (headless CLI), `go-chamber acp` (ACP v1),
@@ -64,7 +64,7 @@ No testimonials, customers or metrics exist; do not fabricate any.
 
 ## Product Principles
 1. Supervision first: what the agent is doing and what it needs from me must be obvious at a glance.
-2. Agent-neutral: Claude, Codex, OpenCode, and Native are peers; none is styled as the default.
+2. Agent-neutral: Claude, Codex, OpenCode, Antigravity, and Native are peers; none is styled as the default.
 3. Dense but calm: long sessions, lots of text — reduce fatigue, not information.
 4. Same tool on every screen: desktop, phone and remote browser are equal citizens.
 

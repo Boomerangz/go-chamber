@@ -55,3 +55,8 @@ choose a configured provider/model, verify an answer, read/edit a disposable fil
 answer a native permission, restart the backend, and verify context continuation.
 Confirm provider/model in the session's stored messages (`/api/session/{id}/message`),
 including the `:free` suffix when using a free model. Use native project/agent permissions and a bounded output limit.
+
+## Antigravity (`agy`)
+
+See [Antigravity setup and protocol notes](antigravity.md). In an isolated instance after `agy login`:
+start an Antigravity session on a lightweight model (`Gemini Hydrogen` + `low`), verify streamed response and automatic title, refresh Antigravity quotas in **Accounts & quotas**, trigger a shell command permission card and approve/deny it, then fork or restart `go-chamber` and confirm context continuation.

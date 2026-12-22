@@ -20,11 +20,28 @@ type Factory struct {
 	Args []string
 	// Env are extra environment variables (KEY=VALUE).
 	Env []string
+	// EnvSource returns dynamically configured environment variables at spawn time.
+	EnvSource func() []string
 	// Stderr receives the process stderr; defaults to os.Stderr.
 	Stderr io.Writer
 
 	commandsMu sync.Mutex
 	commands   map[string]cachedCommands
+}
+
+func (f *Factory) environ() []string {
+	var dynamic []string
+	if f.EnvSource != nil {
+		dynamic = f.EnvSource()
+	}
+	return append(append(os.Environ(), f.Env...), dynamic...)
+}
+
+// InvalidateEnv clears cached CLI probes so future calls run with updated env vars.
+func (f *Factory) InvalidateEnv() {
+	f.commandsMu.Lock()
+	f.commands = nil
+	f.commandsMu.Unlock()
 }
 
 func defaultArgs() []string {

@@ -3,7 +3,6 @@ package codex
 import (
 	"context"
 	"fmt"
-	"os"
 	"os/exec"
 	"regexp"
 	"strings"
@@ -21,7 +20,7 @@ func (f *Factory) ClientVersion(ctx context.Context) string {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, f.binary(), "--version")
-	cmd.Env = append(os.Environ(), f.Env...)
+	cmd.Env = f.environ()
 	out, err := cmd.Output()
 	if err != nil {
 		return ""
@@ -41,14 +40,20 @@ func (f *Factory) RefreshModels(ctx context.Context, agent domain.AgentKind) ([]
 	return f.models(ctx, agent, true)
 }
 
+func (f *Factory) modelCatalog() *app.ModelCache {
+	f.catalogMu.Lock()
+	defer f.catalogMu.Unlock()
+	if f.catalog == nil {
+		f.catalog = app.NewModelCache(f, 0, nil)
+	}
+	return f.catalog
+}
+
 func (f *Factory) models(ctx context.Context, agent domain.AgentKind, force bool) ([]app.ModelInfo, error) {
 	if agent != domain.AgentCodex {
 		return nil, fmt.Errorf("codex: unsupported agent %q", agent)
 	}
-	f.catalogOnce.Do(func() {
-		f.catalog = app.NewModelCache(f, 0, nil)
-	})
-	snapshot, err := f.catalog.List(ctx, force)
+	snapshot, err := f.modelCatalog().List(ctx, force)
 	if err != nil && snapshot.UpdatedAt.IsZero() {
 		return nil, err
 	}

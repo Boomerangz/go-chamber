@@ -303,7 +303,7 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 			hints = append(hints, "Use todo_write to track multi-step session tasks across turns.")
 		}
 		if profile.Selection.Allows("agents", "spawn_agent") {
-			hints = append(hints, fmt.Sprintf("Delegate with spawn_agent only when a task is independent and bounded, and never have two agents, yourself included, change the same files at once. You may delegate to depth %d; at most %d active descendants share this tree; pass agent=\"claude\"|\"codex\"|\"opencode\" for external CLIs and use list_agents to inspect children.", domain.NativeSubagentMaxDepth, domain.NativeSubagentMaxActive))
+			hints = append(hints, fmt.Sprintf("Delegate with spawn_agent only when a task is independent and bounded, and never have two agents, yourself included, change the same files at once. You may delegate to depth %d; at most %d active descendants share this tree; pass agent=\"claude\"|\"codex\"|\"opencode\"|\"antigravity\" for external CLIs and use list_agents to inspect children.", domain.NativeSubagentMaxDepth, domain.NativeSubagentMaxActive))
 		}
 		if profile.ToolPolicy.Allows("workflow") {
 			hints = append(hints, "Use workflow only for structured fan-out or multi-step pipelines; prefer spawn_agent for 1-2 simple delegations.")

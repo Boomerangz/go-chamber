@@ -1,10 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { getChatDefaults, saveChatDefaults, type AgentKind, type ChatDefaults } from '../../lib/api'
-import { missingCLIs, useCLIs } from '../../lib/clis'
+import { isAgentEnabled, missingCLIs, useCLIs } from '../../lib/clis'
 import { describeError } from '../../stores/notices'
 import { modelCatalogKey, useSessionStore } from '../../stores/session'
 
-const agents: [AgentKind, string][] = [['native', 'Native'], ['claude', 'Claude'], ['codex', 'Codex'], ['opencode', 'OpenCode']]
+const agents: [AgentKind, string][] = [['native', 'Native'], ['claude', 'Claude'], ['codex', 'Codex'], ['opencode', 'OpenCode'], ['antigravity', 'Antigravity']]
 
 export default function ChatDefaultsSettings() {
   const [saved, setSaved] = useState<ChatDefaults>()
@@ -14,7 +14,8 @@ export default function ChatDefaultsSettings() {
   const [notice, setNotice] = useState('')
   const [modelQuery, setModelQuery] = useState('')
   const [reload, setReload] = useState(0)
-  const unavailable = missingCLIs(useCLIs((s) => s.clis))
+  const clis = useCLIs((s) => s.clis)
+  const unavailable = missingCLIs(clis)
   const agent = draft?.agent
   const key = agent && modelCatalogKey(agent)
   const models = useSessionStore((s) => key ? s.models[key] : undefined)
@@ -77,7 +78,7 @@ export default function ChatDefaultsSettings() {
             setModelQuery('')
             update({ agent: event.target.value as AgentKind, model: '', effort: '' })
           }}>
-          {agents.map(([id, name]) => <option key={id} value={id} disabled={unavailable.includes(id)}>{name}</option>)}
+          {agents.filter(([id]) => id === draft.agent || isAgentEnabled(clis, id)).map(([id, name]) => <option key={id} value={id} disabled={unavailable.includes(id)}>{name}</option>)}
         </select>
       </label>
       {!!models?.length && <label className="settings-row">

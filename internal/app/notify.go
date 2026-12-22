@@ -216,6 +216,8 @@ func agentName(a domain.AgentKind) string {
 		return "Codex"
 	case domain.AgentOpenCode:
 		return "OpenCode"
+	case domain.AgentAntigravity:
+		return "Antigravity"
 	case domain.AgentNative:
 		return "Native"
 	}

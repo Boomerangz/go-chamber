@@ -190,6 +190,36 @@ func TestForkStartsANewSessionFromTheParent(t *testing.T) {
 	}
 }
 
+func TestAntigravitySameAgentForkCopiesParentHistoryItems(t *testing.T) {
+	m, _, bus, factory, _ := newTestManager(t)
+	t.Cleanup(m.Close)
+	m.cfg.History = forkHistory{bus}
+	ctx := context.Background()
+
+	parent, err := m.CreateSession(ctx, domain.AgentAntigravity, "/project")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := newFakeRuntime("agy-1")
+	startWith(t, m, factory, parent.ID, rt)
+	endTurn(t, m, rt, parent.ID)
+
+	factory.next = newFakeRuntime("agy-fork-2")
+	fork, err := m.Fork(ctx, parent.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copied := 0
+	for _, ev := range (forkHistory{bus}).History(fork.ID, 0) {
+		if ev.Type == domain.EventItemUpdated && ev.Item != nil {
+			copied++
+		}
+	}
+	if copied == 0 {
+		t.Fatalf("expected parent history items copied into Antigravity fork, got 0 events")
+	}
+}
+
 func TestForkStartFailureKeepsNoSession(t *testing.T) {
 	m, repo, _, factory, _ := newTestManager(t)
 	parent := createClaude(t, m)

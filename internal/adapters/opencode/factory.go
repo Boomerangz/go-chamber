@@ -29,11 +29,41 @@ type Factory struct {
 	Binary      string
 	Args        []string
 	Env         []string
+	EnvSource   func() []string
 	Stderr      io.Writer
 	InitTimeout time.Duration
 	mu          sync.Mutex
 	server      *server
 	closed      bool
+}
+
+func (f *Factory) environ() []string {
+	var dynamic []string
+	if f.EnvSource != nil {
+		dynamic = f.EnvSource()
+	}
+	return append(append(os.Environ(), f.Env...), dynamic...)
+}
+
+// RecycleIdle stops the managed opencode server when no sessions are attached
+// so subsequent operations restart it with updated environment variables.
+func (f *Factory) RecycleIdle() {
+	f.mu.Lock()
+	s := f.server
+	if s != nil {
+		s.mu.Lock()
+		idle := len(s.runtimes) == 0
+		s.mu.Unlock()
+		if idle {
+			f.server = nil
+		} else {
+			s = nil
+		}
+	}
+	f.mu.Unlock()
+	if s != nil {
+		s.stop()
+	}
 }
 type server struct {
 	base, password string
@@ -76,7 +106,7 @@ func (f *Factory) ensure(ctx context.Context) (*server, error) {
 	s := &server{password: hex.EncodeToString(b), client: &http.Client{Timeout: 2 * time.Minute}, runtimes: map[string]*Runtime{}, orphans: map[string][]event{}, processDone: make(chan struct{})}
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	s.cmd = exec.Command(binary, append([]string{"serve", "--hostname", "127.0.0.1", "--port", "0"}, f.Args...)...)
-	s.cmd.Env = append(append(os.Environ(), f.Env...), "OPENCODE_SERVER_USERNAME=opencode", "OPENCODE_SERVER_PASSWORD="+s.password)
+	s.cmd.Env = append(f.environ(), "OPENCODE_SERVER_USERNAME=opencode", "OPENCODE_SERVER_PASSWORD="+s.password)
 	s.cmd.Stderr = f.Stderr
 	if s.cmd.Stderr == nil {
 		s.cmd.Stderr = io.Discard

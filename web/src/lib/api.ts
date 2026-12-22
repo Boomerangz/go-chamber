@@ -1,6 +1,6 @@
 export type Health = 'online' | 'offline' | 'unauthorized'
 
-export type AgentKind = 'claude' | 'codex' | 'opencode' | 'native'
+export type AgentKind = 'claude' | 'codex' | 'opencode' | 'antigravity' | 'native'
 export type SessionStatus = 'detached' | 'idle' | 'running' | 'interrupted'
 
 export interface Interruption {
@@ -454,6 +454,41 @@ export function getChatDefaults(): Promise<ChatDefaults> {
 
 export function saveChatDefaults(defaults: ChatDefaults): Promise<ChatDefaults> {
   return request<ChatDefaults>('/api/settings/chats', { ...json(defaults), method: 'PUT' })
+}
+
+export type CLIAgentKind = Exclude<AgentKind, 'native'>
+
+export interface CLIEnvVarView {
+  name: string
+  value?: string
+  secret?: boolean
+  hasValue?: boolean
+}
+
+export interface CLIEnvVarInput {
+  name: string
+  value?: string
+  secret?: boolean
+}
+
+export interface CLIEnvSettingsResponse {
+  agents: Record<CLIAgentKind, CLIEnvVarView[]>
+}
+
+export interface CLIEnvSaveResponse {
+  agent: CLIAgentKind
+  variables: CLIEnvVarView[]
+}
+
+export function getCLIEnvSettings(signal?: AbortSignal): Promise<CLIEnvSettingsResponse> {
+  return request<CLIEnvSettingsResponse>('/api/settings/cli-env', { signal })
+}
+
+export function saveCLIEnvSettings(agent: CLIAgentKind, variables: CLIEnvVarInput[]): Promise<CLIEnvSaveResponse> {
+  return request<CLIEnvSaveResponse>(`/api/settings/cli-env/${encodeURIComponent(agent)}`, {
+    ...json({ variables }),
+    method: 'PUT',
+  })
 }
 
 export interface RTCSettings {

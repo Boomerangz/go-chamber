@@ -50,7 +50,7 @@ test('Accounts only checks Codex and Native when Claude and OpenCode are disable
   await page.route('**/api/agents', async (route) => {
     const response = await route.fetch()
     const agents = await response.json() as { agent: string }[]
-    await route.fulfill({ json: agents.filter((agent) => agent.agent !== 'claude' && agent.agent !== 'opencode') })
+    await route.fulfill({ json: agents.filter((agent) => agent.agent !== 'claude' && agent.agent !== 'opencode' && agent.agent !== 'antigravity') })
   })
   const checks: string[] = []
   page.on('request', (request) => {
@@ -63,5 +63,6 @@ test('Accounts only checks Codex and Native when Claude and OpenCode are disable
   await expect(page.locator('.accounts')).not.toContainText('checking')
   await expect(page.locator('.accounts')).not.toContainText('Claude')
   await expect(page.locator('.accounts')).not.toContainText('OpenCode')
+  await expect(page.locator('.accounts')).not.toContainText('Antigravity')
   expect([...new Set(checks)].sort()).toEqual(['codex', 'native'])
 })

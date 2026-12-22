@@ -192,4 +192,24 @@ describe('QuotaWidget', () => {
     await userEvent.click(button)
     await waitFor(() => expect(screen.queryByText('codex is offline')).toBeNull())
   })
+
+  it('displays Antigravity subscription quotas including Workspace shared buckets without reset timers', () => {
+    useSessionStore.setState({
+      quotasStatus: 'ready',
+      quotas: [{
+        agent: 'antigravity',
+        plan: 'Google AI Ultra',
+        updatedAt: '2026-10-06T11:58:00Z',
+        windows: [
+          { name: 'Gemini · weekly', usedPct: 64, resetsAt: '2099-10-09T12:00:00Z' },
+          { name: 'Team Quota', usedPct: 28 },
+        ],
+      }],
+    })
+    render(<QuotaWidget />)
+    expect(screen.getAllByText('Antigravity').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText('Google AI Ultra')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Refresh Antigravity quotas', hidden: true })).toBeInTheDocument()
+    expect(screen.getByText('Team Quota')).toBeInTheDocument()
+  })
 })

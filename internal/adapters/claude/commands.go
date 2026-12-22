@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"os/exec"
 	"time"
 
@@ -53,7 +52,7 @@ func (f *Factory) probeCommands(ctx context.Context, cwd string) ([]app.Command,
 		"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
 		"--no-session-persistence", "--settings", `{"disableAllHooks":true}`)
 	cmd.Dir = cwd
-	cmd.Env = append(os.Environ(), f.Env...)
+	cmd.Env = f.environ()
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err

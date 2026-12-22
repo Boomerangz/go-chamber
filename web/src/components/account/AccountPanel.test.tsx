@@ -307,3 +307,14 @@ it('offers native Codex login while showing the connected OpenRouter provider', 
  expect(api.startLogin).toHaveBeenCalledWith('native')
  expect(await screen.findByText('ABCD')).toBeInTheDocument()
 })
+
+it('shows Antigravity CLI subscription status and agy login hint when signed out', async () => {
+  vi.mocked(api.getAccount).mockResolvedValueOnce({ agent: 'antigravity', loggedIn: true, authMode: 'cli', plan: 'Google AI Ultra' })
+  const { unmount } = render(<AccountPanel agent="antigravity" />)
+  expect(await screen.findByText(/Signed in with the CLI login \(Google AI Ultra\)/)).toBeInTheDocument()
+  unmount()
+
+  vi.mocked(api.getAccount).mockResolvedValueOnce({ agent: 'antigravity', loggedIn: false, authMode: 'cli' })
+  render(<AccountPanel agent="antigravity" />)
+  expect(await screen.findByText('agy login')).toBeInTheDocument()
+})

@@ -102,9 +102,9 @@ func (m *Manager) ForkTo(ctx context.Context, id domain.SessionID, agent domain.
 		return domain.SessionSnapshot{}, err
 	}
 	crossAgent := fork.Agent() != source.Agent
-	// Codex replays its own history. Claude and Native use the app's snapshots.
+	// Codex and OpenCode replay their own history. Claude, Antigravity, and Native use the app's snapshots.
 	var items []domain.Item
-	if !crossAgent && m.cfg.History != nil && (source.Agent == domain.AgentClaude || source.Agent == domain.AgentNative) {
+	if !crossAgent && m.cfg.History != nil && (source.Agent == domain.AgentClaude || source.Agent == domain.AgentAntigravity || source.Agent == domain.AgentNative) {
 		items = forkItems(m.cfg.History.History(id, 0))
 	}
 	var office []string

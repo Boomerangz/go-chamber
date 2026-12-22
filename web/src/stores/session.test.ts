@@ -1543,6 +1543,16 @@ it('revalidates the Codex catalog on reopening and can bypass its server cache',
   expect(api.listModels).toHaveBeenLastCalledWith('codex', undefined, true)
 })
 
+it('bypasses the Antigravity server cache on explicit refresh and retains models on error', async () => {
+  const initial = [{ id: 'gemini-4-neon', name: 'Gemini Neon' }]
+  vi.mocked(api.listModels).mockResolvedValueOnce(initial).mockRejectedValueOnce(new Error('offline'))
+  await store().loadModels('antigravity')
+  await store().loadModels('antigravity', undefined, true)
+  expect(api.listModels).toHaveBeenLastCalledWith('antigravity', undefined, true)
+  expect(store().models.antigravity).toEqual(initial)
+  expect(store().modelsStatus.antigravity).toBe('error')
+})
+
 
 describe('agent preset session state', () => {
   it('sends the preset when creating a Native session', async () => {

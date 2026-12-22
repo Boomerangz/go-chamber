@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -13,9 +14,10 @@ var ErrDelegateUnchecked = errors.New("the agent would act unchecked")
 
 // editsUnasked are the modes in which the agent changes files in its folder
 // without asking.
-var editsUnasked = map[AgentKind]string{
-	AgentClaude: "acceptEdits",
-	AgentCodex:  "auto",
+var editsUnasked = map[AgentKind][]string{
+	AgentClaude:      {"acceptEdits"},
+	AgentCodex:       {"auto"},
+	AgentAntigravity: {"accept-edits", "auto"},
 }
 
 // DelegateMayDrive reports whether someone who may not grant permissions
@@ -35,7 +37,12 @@ func DelegateMayDrive(agent AgentKind, mode, cwd, home string) error {
 	if UnboundedPermissionMode(mode) {
 		return fmt.Errorf("%w: permission mode %q", ErrDelegateUnchecked, mode)
 	}
-	if home != "" && mode != "" && editsUnasked[agent] == mode && containsPath(cwd, home) {
+	effective := mode
+	if agent == AgentAntigravity && effective == "" {
+		// An empty mode defers to agy's settings.json, which may auto-approve edits.
+		effective = "auto"
+	}
+	if home != "" && effective != "" && slices.Contains(editsUnasked[agent], effective) && containsPath(cwd, home) {
 		return fmt.Errorf("%w: %q edits files unasked, and %s holds the home directory", ErrDelegateUnchecked, mode, cwd)
 	}
 	return nil

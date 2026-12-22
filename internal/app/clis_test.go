@@ -37,6 +37,7 @@ func TestCLIsReportsEachAgent(t *testing.T) {
 		{Agent: domain.AgentClaude, Found: true, Path: "/usr/local/bin/claude"},
 		{Agent: domain.AgentCodex, Found: false, Hint: "npm install -g @openai/codex"},
 		{Agent: domain.AgentOpenCode, Found: false, Hint: "npm install -g opencode-ai"},
+		{Agent: domain.AgentAntigravity, Found: false, Hint: "curl -fsSL https://antigravity.google/cli/install.sh | bash"},
 		{Agent: domain.AgentNative, Found: true},
 	}
 	for i := range want {
@@ -50,8 +51,8 @@ func TestCLIsReportsEachAgent(t *testing.T) {
 func TestCLIsWithoutAFinderAssumesInstalled(t *testing.T) {
 	m := NewManager(ManagerConfig{Repo: newMemRepo(), Runtimes: &fakeFactory{}, Bus: newFakeBus()})
 	all := m.CLIs()
-	if len(all) != 4 {
-		t.Fatalf("CLIs = %+v, want both agents", all)
+	if len(all) != 5 {
+		t.Fatalf("CLIs = %+v, want five agents", all)
 	}
 	for _, s := range all {
 		if !s.Found {
@@ -158,8 +159,8 @@ func (*selectiveFactory) AgentEnabled(agent domain.AgentKind) bool {
 func TestCLIsOmitsDisabledAgents(t *testing.T) {
 	m := NewManager(ManagerConfig{Runtimes: &selectiveFactory{}})
 	got := m.CLIs()
-	if len(got) != 3 {
-		t.Fatalf("CLIs = %+v, want three enabled agents", got)
+	if len(got) != 4 {
+		t.Fatalf("CLIs = %+v, want four enabled agents", got)
 	}
 	for _, status := range got {
 		if status.Agent == domain.AgentOpenCode {

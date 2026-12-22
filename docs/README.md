@@ -23,6 +23,7 @@
 - [native-runtime.md](native-runtime.md) — Native Go-агент: авторизация, каталоги, инструменты, цели, расписания, документы, траектории, профили моделей.
 - [extensions.md](extensions.md) — `ToolRegistry`, `HookRunner`, внешние command hooks, `CommandRegistry` и `AgentPresets`.
 - [opencode.md](opencode.md) — интеграция с OpenCode CLI.
+- [antigravity.md](antigravity.md) — интеграция с Google Antigravity CLI (`agy`).
 - [native-openchamber-parity.md](native-openchamber-parity.md) — карта паритета возможностей с OpenChamber.
 
 ### Протоколы, хранение и эксплуатация

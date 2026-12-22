@@ -1587,7 +1587,7 @@ func (m *Manager) armIdle(s *domain.Session, rt AgentRuntime) {
 			return // Unloaded with its root; see retireIdle.
 		}
 		timeout = m.cfg.CodexIdleTimeout
-	} else if s.Agent() != domain.AgentClaude {
+	} else if s.Agent() != domain.AgentClaude && s.Agent() != domain.AgentAntigravity {
 		return
 	}
 	if timeout <= 0 {

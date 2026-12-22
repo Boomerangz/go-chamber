@@ -29,16 +29,21 @@ func InstallHint(agent AgentKind) string {
 		return "npm install -g @openai/codex"
 	case AgentOpenCode:
 		return "npm install -g opencode-ai"
+	case AgentAntigravity:
+		return "curl -fsSL https://antigravity.google/cli/install.sh | bash"
 	}
 	return ""
 }
 
 func cliName(agent AgentKind) string {
-	if agent == AgentOpenCode {
+	switch agent {
+	case AgentOpenCode:
 		return "OpenCode"
-	}
-	if agent == AgentClaude {
+	case AgentAntigravity:
+		return "Antigravity"
+	case AgentClaude:
 		return "Claude Code"
+	default:
+		return "Codex"
 	}
-	return "Codex"
 }

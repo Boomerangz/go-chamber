@@ -27,6 +27,9 @@ func TestStartSessionRefusesUnaskedEditsOverTheHomeDirectory(t *testing.T) {
 	for _, c := range []struct{ agent, mode, cwd string }{
 		{"claude", "acceptEdits", "/home/me"},
 		{"codex", "auto", "/home"},
+		{"antigravity", "", "/home/me"},
+		{"antigravity", "accept-edits", "/home/me"},
+		{"antigravity", "auto", "/home"},
 	} {
 		f := newFixture(t, mcpapi.Config{Home: "/home/me"}, nil)
 		res, _ := f.call(t, "start_session", map[string]any{"agent": c.agent, "cwd": c.cwd, "permission_mode": c.mode})
@@ -37,6 +40,18 @@ func TestStartSessionRefusesUnaskedEditsOverTheHomeDirectory(t *testing.T) {
 	f := newFixture(t, mcpapi.Config{Home: "/home/me"}, nil)
 	f.mustCall(t, "start_session", map[string]any{"agent": "claude", "cwd": "/home/me/project", "permission_mode": "acceptEdits"})
 	f.mustCall(t, "start_session", map[string]any{"agent": "claude", "cwd": "/home/me", "permission_mode": "plan"})
+	f.mustCall(t, "start_session", map[string]any{"agent": "antigravity", "cwd": "/home/me", "permission_mode": "default"})
+	f.mustCall(t, "start_session", map[string]any{"agent": "antigravity", "cwd": "/home/me/project"})
+	// Verify empty permission_mode over unprivileged MCP pins Antigravity to "default" so user settings.json cannot silently run auto/accept-edits.
+	foundPinned := false
+	for _, call := range f.sessions.recorded() {
+		if strings.Contains(call, "mode") && strings.Contains(call, "default") {
+			foundPinned = true
+		}
+	}
+	if !foundPinned {
+		t.Fatalf("expected Antigravity empty mode to be pinned to default, calls = %q", f.sessions.recorded())
+	}
 }
 
 func TestSendMessageRefusesAnOpenCodeSessionWithoutApprovals(t *testing.T) {

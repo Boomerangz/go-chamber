@@ -15,6 +15,18 @@ import (
 type Titler struct {
 	// Binary is the CLI to run; defaults to "claude".
 	Binary string
+	// Env are extra environment variables (KEY=VALUE).
+	Env []string
+	// EnvSource returns dynamically configured environment variables at spawn time.
+	EnvSource func() []string
+}
+
+func (t *Titler) environ() []string {
+	var dynamic []string
+	if t.EnvSource != nil {
+		dynamic = t.EnvSource()
+	}
+	return append(append(os.Environ(), t.Env...), dynamic...)
 }
 
 const (
@@ -35,6 +47,7 @@ func (t *Titler) Title(ctx context.Context, firstMessage, reply string) (string,
 	cmd := exec.CommandContext(ctx, bin, "-p", "--model", "haiku", "--no-session-persistence",
 		"--tools", "", "--disable-slash-commands", "--settings", `{"disableAllHooks":true}`)
 	cmd.Dir = os.TempDir()
+	cmd.Env = t.environ()
 	cmd.Stdin = strings.NewReader("<conversation>\nUser message:\n" + clip(firstMessage) +
 		"\n\nAssistant reply:\n" + clip(reply) + "\n</conversation>\n\n" +
 		"Do not continue the conversation. Give it a short name: a noun phrase of at most 5 words, " +

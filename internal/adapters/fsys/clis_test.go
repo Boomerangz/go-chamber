@@ -14,6 +14,10 @@ func TestPathCLIsFindsOnlyInstalledCLIs(t *testing.T) {
 	if err := os.WriteFile(codex, []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	agy := filepath.Join(dir, "agy")
+	if err := os.WriteFile(agy, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	// Not executable: a CLI that can't run is not installed.
 	if err := os.WriteFile(filepath.Join(dir, "claude"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
@@ -22,6 +26,9 @@ func TestPathCLIsFindsOnlyInstalledCLIs(t *testing.T) {
 	var clis PathCLIs
 	if path, ok := clis.FindCLI(domain.AgentCodex); !ok || path != codex {
 		t.Fatalf("codex = %q, %v", path, ok)
+	}
+	if path, ok := clis.FindCLI(domain.AgentAntigravity); !ok || path != agy {
+		t.Fatalf("antigravity = %q, %v", path, ok)
 	}
 	if path, ok := clis.FindCLI(domain.AgentClaude); ok || path != "" {
 		t.Fatalf("claude = %q, %v", path, ok)

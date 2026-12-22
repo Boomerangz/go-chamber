@@ -6,6 +6,7 @@ BROWSER_COVER_PROFILE := $(abspath bin/coverage/browser.out)
 FAKE_CLAUDE := bin/fakes/claude
 FAKE_CODEX := bin/fakes/codex
 FAKE_OPENCODE := bin/fakes/opencode
+FAKE_AGY := bin/fakes/agy
 
 .PHONY: all dev build build-cli web test test-web test-protocol-tools go-cover cover-gate mutate mutate-go mutate-web lint e2e browser-cover check clean restart
 
@@ -34,6 +35,10 @@ $(FAKE_CODEX): testutil/fakecodex/main.go
 $(FAKE_OPENCODE): testutil/fakeopencode/main.go
 	@mkdir -p $(dir $@)
 	go build -o $@ ./testutil/fakeopencode
+
+$(FAKE_AGY): testutil/fakeagy/main.go
+	@mkdir -p $(dir $@)
+	go build -o $@ ./testutil/fakeagy
 
 # Two processes: Go backend on :7777 and Vite with HMR proxying /api to it.
 dev: web/node_modules
@@ -68,10 +73,10 @@ lint: web/node_modules
 	golangci-lint run ./...
 	cd web && npm run lint && npm run typecheck
 
-e2e: build $(FAKE_CLAUDE) $(FAKE_CODEX) $(FAKE_OPENCODE) e2e/.installed
+e2e: build $(FAKE_CLAUDE) $(FAKE_CODEX) $(FAKE_OPENCODE) $(FAKE_AGY) e2e/.installed
 	cd e2e && npx playwright test
 
-browser-cover: web $(FAKE_CLAUDE) $(FAKE_CODEX) $(FAKE_OPENCODE) e2e/.installed
+browser-cover: web $(FAKE_CLAUDE) $(FAKE_CODEX) $(FAKE_OPENCODE) $(FAKE_AGY) e2e/.installed
 	go build -tags embedweb -cover -covermode=atomic -coverpkg=./cmd/go-chamber,$(GO_COVER_PACKAGES) -o $(BIN)-coverage ./cmd/go-chamber
 	@mkdir -p "$(dir $(BROWSER_COVER_PROFILE))"
 	@set -eu; \

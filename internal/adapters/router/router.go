@@ -12,12 +12,13 @@ import (
 
 // Router is an app.RuntimeFactory that delegates by agent kind.
 type Router struct {
-	Claude   app.RuntimeFactory
-	Codex    app.RuntimeFactory
-	OpenCode app.RuntimeFactory
-	Native   app.RuntimeFactory
+	Claude      app.RuntimeFactory
+	Codex       app.RuntimeFactory
+	OpenCode    app.RuntimeFactory
+	Antigravity app.RuntimeFactory
+	Native      app.RuntimeFactory
 	// Accounts handles login for agents that support it (Codex). Claude
-	// manages its own login through `claude login`.
+	// and Antigravity manage their own login through their CLIs.
 	Accounts app.AccountManager
 	// Quotas fetches live rate limits for agents that expose them (Codex).
 	Quotas app.QuotaProvider
@@ -25,6 +26,9 @@ type Router struct {
 
 // RateLimits implements app.QuotaProvider.
 func (r *Router) RateLimits(ctx context.Context, agent domain.AgentKind) (domain.QuotaSnapshot, error) {
+	if provider, ok := r.factory(agent).(app.QuotaProvider); ok {
+		return provider.RateLimits(ctx, agent)
+	}
 	if agent == domain.AgentCodex && r.Quotas != nil {
 		return r.Quotas.RateLimits(ctx, agent)
 	}
@@ -33,10 +37,10 @@ func (r *Router) RateLimits(ctx context.Context, agent domain.AgentKind) (domain
 
 // Account implements app.AccountManager.
 func (r *Router) Account(ctx context.Context, agent domain.AgentKind) (app.AccountInfo, error) {
-	if agent == domain.AgentOpenCode || agent == domain.AgentNative {
-		if accounts, ok := r.factory(agent).(app.AccountManager); ok {
-			return accounts.Account(ctx, agent)
-		}
+	if accounts, ok := r.factory(agent).(app.AccountManager); ok {
+		return accounts.Account(ctx, agent)
+	}
+	if agent == domain.AgentOpenCode || agent == domain.AgentNative || agent == domain.AgentAntigravity {
 		return app.AccountInfo{}, app.ErrAccountsUnsupported
 	}
 	if agent == domain.AgentCodex {
@@ -50,10 +54,8 @@ func (r *Router) Account(ctx context.Context, agent domain.AgentKind) (app.Accou
 
 // StartLogin implements app.AccountManager.
 func (r *Router) StartLogin(ctx context.Context, agent domain.AgentKind) (app.LoginChallenge, error) {
-	if agent == domain.AgentNative {
-		if manager, ok := r.Native.(app.AccountManager); ok {
-			return manager.StartLogin(ctx, agent)
-		}
+	if manager, ok := r.factory(agent).(app.AccountManager); ok {
+		return manager.StartLogin(ctx, agent)
 	}
 	if agent == domain.AgentCodex && r.Accounts != nil {
 		return r.Accounts.StartLogin(ctx, agent)
@@ -93,6 +95,8 @@ func (r *Router) factory(agent domain.AgentKind) app.RuntimeFactory {
 		return r.Codex
 	case domain.AgentOpenCode:
 		return r.OpenCode
+	case domain.AgentAntigravity:
+		return r.Antigravity
 	case domain.AgentNative:
 		return r.Native
 	}

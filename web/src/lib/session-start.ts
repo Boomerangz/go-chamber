@@ -26,7 +26,7 @@ export function rememberSessionDestination(destination: SessionDestination): voi
   writePreference('gc.lastSessionDestination', destination)
 }
 
-export const sessionAgents: [AgentKind, string][] = [['claude', 'Claude'], ['codex', 'Codex'], ['opencode', 'OpenCode'], ['native', 'Native']]
+export const sessionAgents: [AgentKind, string][] = [['claude', 'Claude'], ['codex', 'Codex'], ['opencode', 'OpenCode'], ['antigravity', 'Antigravity'], ['native', 'Native']]
 
 export function lastAgent(): AgentKind {
   const saved = readPreference('gc.lastAgent')

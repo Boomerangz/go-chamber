@@ -19,7 +19,7 @@ func runACPCommand(ctx context.Context, args []string, stdin io.Reader, stdout, 
 	registerRuntimeFlags(fl, &opts)
 
 	var agentStr, model, effort, permMode string
-	fl.StringVar(&agentStr, "agent", string(domain.AgentNative), "default agent for session/new (native, claude, codex, opencode)")
+	fl.StringVar(&agentStr, "agent", string(domain.AgentNative), "default agent for session/new (native, claude, codex, opencode, antigravity)")
 	fl.StringVar(&model, "model", "", "default model for session/new")
 	fl.StringVar(&effort, "effort", "", "default effort for session/new")
 	fl.StringVar(&permMode, "permission-mode", "", "default permission mode for session/new")

@@ -307,6 +307,7 @@ func serve(ctx context.Context, args []string, out io.Writer) error {
 				Events:    c.Events,
 				Sessions:  c.Manager,
 				Terminals: terminals,
+				CLIEnv:    c.CLIEnv,
 				Push:      push,
 				Presence:  presence,
 				MCP:       mcp.Handler(),

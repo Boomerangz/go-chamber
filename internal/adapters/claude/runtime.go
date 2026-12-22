@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -71,7 +70,7 @@ func start(ctx context.Context, cfg *Factory, req app.StartRequest) (*Runtime, e
 	}
 	cmd := exec.Command(cfg.binary(), cfg.argsFor(req, native)...)
 	cmd.Dir = req.Cwd
-	cmd.Env = append(os.Environ(), cfg.Env...)
+	cmd.Env = cfg.environ()
 	// Its own process group, so Close also ends what the CLI started.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 

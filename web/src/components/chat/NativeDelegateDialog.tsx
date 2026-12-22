@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { delegateNativeTask, type AgentKind, type Session } from '../../lib/api'
-import { useCLIs } from '../../lib/clis'
+import { isAgentEnabled, useCLIs } from '../../lib/clis'
 import { useIsRepo } from '../../lib/useIsRepo'
 import { describeError } from '../../stores/notices'
 import { useSessionStore } from '../../stores/session'
@@ -10,6 +10,7 @@ const AGENT_OPTIONS: { value: AgentKind; label: string }[] = [
   { value: 'native', label: 'Native' },
   { value: 'claude', label: 'Claude Code' },
   { value: 'codex', label: 'Codex' },
+  { value: 'antigravity', label: 'Antigravity' },
   { value: 'opencode', label: 'OpenCode' },
 ]
 
@@ -73,7 +74,7 @@ export default function NativeDelegateDialog({ session, onClose }: { session: Se
         <h3>Delegate task</h3>
         <label>Agent <select className="field" value={agent} disabled={pending}
           onChange={(event) => handleAgentChange(event.target.value as AgentKind)}>
-          {AGENT_OPTIONS.map((opt) => (
+          {AGENT_OPTIONS.filter((opt) => isAgentEnabled(clis, opt.value)).map((opt) => (
             <option
               key={opt.value}
               value={opt.value}
@@ -94,12 +95,12 @@ export default function NativeDelegateDialog({ session, onClose }: { session: Se
         <label>Permissions <select className="field" value={permissionMode} disabled={pending || agent === 'opencode'}
           onChange={(event) => setPermissionMode(event.target.value)}>
           <option value="">Parent permissions</option>
-          <option value="read-only">Read only{agent === 'claude' ? ' (plan)' : ''}</option>
-          {session.permissionMode !== 'read-only' && <option value="auto">Ask before changes{agent === 'claude' ? ' (default)' : ''}</option>}
+          <option value="read-only">Read only{agent === 'claude' || agent === 'antigravity' ? ' (plan)' : ''}</option>
+          {session.permissionMode !== 'read-only' && <option value="auto">Ask before changes{agent === 'claude' || agent === 'antigravity' ? ' (default)' : ''}</option>}
           {(session.permissionMode === 'safety-net' || session.permissionMode === 'full-access') && (
-            <option value="safety-net">Safety Net{agent === 'claude' ? ' (acceptEdits)' : agent === 'codex' ? ' (auto)' : ''}</option>
+            <option value="safety-net">Safety Net{agent === 'claude' ? ' (acceptEdits)' : agent === 'antigravity' ? ' (accept-edits)' : agent === 'codex' ? ' (auto)' : ''}</option>
           )}
-          {session.permissionMode === 'full-access' && <option value="full-access">Full access{agent === 'claude' ? ' (bypassPermissions)' : ''}</option>}
+          {session.permissionMode === 'full-access' && <option value="full-access">Full access{agent === 'claude' ? ' (bypassPermissions)' : agent === 'antigravity' ? ' (auto)' : ''}</option>}
         </select></label>
         {agent === 'opencode' && !opencodeAllowed && (
           <p role="note">OpenCode delegation requires a full-access parent session.</p>

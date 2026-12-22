@@ -303,8 +303,8 @@ func NewModel(opts Options) (*Model, error) {
 		filterInput:  fi,
 		folderFilter: ff,
 		paletteInput: pal,
-		newAgents:    []domain.AgentKind{domain.AgentClaude, domain.AgentCodex, domain.AgentOpenCode, domain.AgentNative},
-		effortOpts:   []string{"", "low", "medium", "high"},
+		newAgents:    []domain.AgentKind{domain.AgentClaude, domain.AgentCodex, domain.AgentOpenCode, domain.AgentAntigravity, domain.AgentNative},
+		effortOpts:   []string{"", "low", "medium", "high", "xhigh"},
 		quotas:       make(map[domain.AgentKind]domain.QuotaSnapshot),
 	}
 	m.initSetupInputs(remoteclient.ServerProfile{Transport: remoteclient.TransportAuto})
@@ -1134,6 +1134,8 @@ func permissionModesFor(agent domain.AgentKind) []string {
 		return []string{"", "default", "acceptEdits", "plan", "bypassPermissions"}
 	case domain.AgentCodex:
 		return []string{"", "read-only", "auto", "full-access"}
+	case domain.AgentAntigravity:
+		return []string{"", "plan", "default", "accept-edits", "auto"}
 	case domain.AgentNative:
 		return []string{"", "read-only", "auto", "safety-net", "full-access"}
 	default:

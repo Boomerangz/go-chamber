@@ -179,6 +179,7 @@ func TestAnAnsweredRequestClosesItsNotificationEverywhere(t *testing.T) {
 func TestAgentNameNamesEveryAgent(t *testing.T) {
 	for agent, want := range map[domain.AgentKind]string{
 		domain.AgentClaude: "Claude", domain.AgentCodex: "Codex", domain.AgentOpenCode: "OpenCode",
+		domain.AgentAntigravity: "Antigravity", domain.AgentNative: "Native",
 	} {
 		if got := agentName(agent); got != want {
 			t.Errorf("%s: %q, want %q", agent, got, want)
