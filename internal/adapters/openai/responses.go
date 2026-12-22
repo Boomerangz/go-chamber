@@ -20,7 +20,9 @@ func readResponses(ctx context.Context, r io.Reader, source string, codex bool, 
 			Index    int             `json:"output_index"`
 			Item     json.RawMessage `json:"item"`
 			Delta    string          `json:"delta"`
+			Error    json.RawMessage `json:"error"`
 			Response struct {
+				Error  json.RawMessage   `json:"error"`
 				Status string            `json:"status"`
 				Output []json.RawMessage `json:"output"`
 				Usage  *struct {
@@ -49,6 +51,10 @@ func readResponses(ctx context.Context, r io.Reader, source string, codex bool, 
 		case "response.reasoning_summary_text.delta":
 			return false, emit(domain.ModelDelta{Reasoning: event.Delta})
 		case "response.failed", "response.incomplete", "response.cancelled", "error":
+			if event.Type == "response.failed" && transientStreamError(event.Response.Error) ||
+				event.Type == "error" && (transientStreamError(data) || transientStreamError(event.Error)) {
+				return false, errSSETransient
+			}
 			return false, errors.New("model response did not complete: " + event.Type)
 		case "response.output_item.done":
 			if event.Index < 0 || event.Index >= 256 || len(event.Item) == 0 {

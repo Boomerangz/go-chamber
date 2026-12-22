@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/igorzygin/go-chamber/internal/app"
@@ -106,6 +107,71 @@ func notices(events []domain.Event) string {
 		}
 	}
 	return b.String()
+}
+
+type retryMeterRepo struct {
+	NativeUsageRepo
+	total NativeUsageTotals
+}
+
+func (m *retryMeterRepo) RecordNativeUsage(_ context.Context, row NativeUsageBucket) error {
+	m.total = m.total.add(row.NativeUsageTotals)
+	return nil
+}
+
+func TestGoalRetryResetsDisplayAndChargesBudget(t *testing.T) {
+	for _, budget := range []int64{5, 12} {
+		repo := &nativeMemory{}
+		continued := false
+		model := nativeModelFunc(func(_ context.Context, _ domain.ModelRequest, emit func(domain.ModelDelta) error) (domain.ModelResult, error) {
+			if err := emit(domain.ModelDelta{Text: "discard", Reasoning: "draft"}); err != nil {
+				return domain.ModelResult{}, err
+			}
+			spent := domain.ModelUsage{Input: 5}
+			if err := emit(domain.ModelDelta{Retry: &spent}); err != nil {
+				return domain.ModelResult{Usage: spent}, err
+			}
+			continued = true
+			if err := emit(domain.ModelDelta{Text: "fresh"}); err != nil {
+				return domain.ModelResult{}, err
+			}
+			return domain.ModelResult{Message: domain.ModelMessage{Text: "fresh"}, Usage: domain.ModelUsage{Input: 7}}, nil
+		})
+		meter := &retryMeterRepo{}
+		r := nativeTestRuntime(t, NewNativeUsage(meter, time.Now, nil).Meter(model), &nativeTestTools{}, repo)
+		r.cfg.Conversation.Model = "codex:test"
+		if err := r.SendGoal(t.Context(), "t", app.GoalCommand{Kind: "set", Objective: "check", Budget: budget}, nil); err != nil {
+			t.Fatal(err)
+		}
+		events := nativeEnd(t, r)
+		for i, ev := range events {
+			if ev.Delta != nil && ev.Delta.Text == "fresh" {
+				for _, item := range domain.Fold(events[:i+1]).Items() {
+					if strings.Contains(item.Text, "discard") || item.Text == "draft" {
+						t.Fatalf("stale display: %q", item.Text)
+					}
+				}
+			}
+		}
+		saved, _ := repo.LoadConversation(t.Context(), "native")
+		if continued != (budget > 5) || saved.Goal.Status != domain.GoalBudgetLimited || saved.Goal.TokensUsed != budget || saved.Usage.InputTokens != budget {
+			t.Fatalf("budget=%d continued=%v goal=%+v usage=%+v", budget, continued, saved.Goal, saved.Usage)
+		}
+		result := events[len(events)-1].Result
+		if result.IsError || result.InputTokens != budget || meter.total.InputTokens != budget || meter.total.Requests != int64(saved.Usage.Requests) {
+			t.Errorf("budget=%d result=%+v meter=%+v", budget, result, meter.total)
+		}
+	}
+}
+
+func TestGoalRetryPolicyOnlyWhileActive(t *testing.T) {
+	model := &goalModel{verdict: func(int) (string, error) {
+		return `{"verdict":"complete","note":"done"}`, nil
+	}}
+	goalRun(t, model, "ordinary", "/goal check", "follow-up")
+	if len(model.agent) != 3 || len(model.audits) != 1 || model.agent[0].GoalActive || !model.agent[1].GoalActive || !model.audits[0].GoalActive || model.agent[2].GoalActive {
+		t.Fatal("only active goal requests and their audits should keep retrying")
+	}
 }
 
 func TestGoalContinuesInOneTurnUntilTheAuditConfirms(t *testing.T) {

@@ -59,7 +59,7 @@ func (t *Tools) Close() error {
 	return nil
 }
 
-func (t *Tools) runPersistentShell(ctx context.Context, command string, seconds int) (string, error) {
+func (t *Tools) runPersistentShell(ctx context.Context, command string, seconds, limit int) (string, error) {
 	if command == "" {
 		return "", errors.New("command required")
 	}
@@ -106,8 +106,7 @@ func (t *Tools) runPersistentShell(ctx context.Context, command string, seconds 
 	runCtx, cancel := context.WithTimeout(ctx, time.Duration(seconds)*time.Second)
 	defer cancel()
 
-	var output shellOutput
-	output.dir = t.OutputDir
+	output := t.foregroundOutput(command, limit)
 	started := false
 
 	for {

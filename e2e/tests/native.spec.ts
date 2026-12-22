@@ -7,6 +7,36 @@ import { token } from '../playwright.config'
 import { openNewSession, showPane, showSessionDetails, openSettingsCategory } from './pane'
 const headers = { Authorization: `Bearer ${token}` }
 
+test('Native retries HTTP 500 twice within one turn', async ({ page }) => {
+ const response = await page.request.post('/api/sessions', {
+  headers, data: { agent: 'native', cwd: process.cwd(), model: 'openrouter:test/native' },
+ })
+ expect(response.ok()).toBe(true)
+ const session = await response.json()
+ const prompt = `native retry 500 probe ${session.id}`
+ await page.goto(`/s/${session.id}?token=${token}`)
+ await page.getByLabel('Message', { exact: true }).fill(prompt)
+ await page.getByRole('button', { name: 'Send', exact: true }).click()
+ await expect(page.getByText(`native: ${prompt}`, { exact: true })).toBeVisible({ timeout: 20_000 })
+ await expect(page.getByText('model endpoint returned HTTP 500', { exact: true })).toHaveCount(0)
+})
+
+test('Native active goal recovers from HTTP 500, interrupted SSE and HTTP 503 beyond the ordinary retry limit', async ({ page }) => {
+ test.setTimeout(50_000)
+ const response = await page.request.post('/api/sessions', {
+  headers, data: { agent: 'native', cwd: process.cwd(), model: 'openrouter:test/native' },
+ })
+ expect(response.ok()).toBe(true)
+ const session = await response.json()
+ await page.goto(`/s/${session.id}?token=${token}`)
+ await page.getByLabel('Message', { exact: true }).fill(`/goal native goal retry 500 probe ${session.id}`)
+ await page.getByRole('button', { name: 'Send', exact: true }).click()
+ const strip = page.getByRole('region', { name: 'Session goal' })
+ await expect(strip.getByText('Complete', { exact: true })).toBeVisible({ timeout: 40_000 })
+ await expect(page.getByText('goal step 1', { exact: true })).toHaveCount(1)
+ await expect(page.getByText('discard this partial answer')).toHaveCount(0)
+})
+
 test('Native shows evaluation in progress and one final goal notice', async ({ page }) => {
  const response = await page.request.post('/api/sessions', {
   headers, data: { agent: 'native', cwd: process.cwd(), model: 'openrouter:test/native' },
@@ -171,11 +201,10 @@ test('Native delegates to another model with narrower permissions in a new workt
    .filter((s: { parentId?: string }) => s.parentId === parent.id)
   await expect.poll(async () => (await children()).length).toBe(1)
   const [child] = await children()
-  expect(child).toMatchObject({ model: 'openrouter:test/reviewer', permissionMode: 'auto', worktree: { repo: cwd } })
+  expect(child).toMatchObject({ model: 'openrouter:test/reviewer', permissionMode: 'safety-net', worktree: { repo: cwd } })
   expect(child.cwd).toBe(child.worktree.path)
   expect(child.cwd).not.toBe(cwd)
   await page.goto(`/s/${child.id}?token=${token}`)
-  await page.locator('.chat .request.permission').getByRole('button', { name: 'Allow', exact: true }).click()
   await expect(page.getByText('finished on test/reviewer', { exact: true })).toBeVisible()
   expect(readFileSync(path.join(child.cwd, 'child.txt'), 'utf8')).toBe('model test/reviewer read committed')
   expect(existsSync(path.join(cwd, 'child.txt'))).toBe(false)
@@ -295,7 +324,7 @@ test('Native completes slash skills and reads the selected instructions', async 
 test('Native delegates up to two levels and stops at leaf', async ({ page }) => {
  const cwd = realpathSync(mkdtempSync(path.join(tmpdir(), 'native-depth-')))
  try {
-  const response = await page.request.post('/api/sessions', { headers, data: { agent: 'native', cwd, model: 'openrouter:test/native' } })
+  const response = await page.request.post('/api/sessions', { headers, data: { agent: 'native', cwd, model: 'openrouter:test/native', permissionMode: 'full-access' } })
   expect(response.ok()).toBe(true)
   const parent = await response.json()
   await page.goto(`/s/${parent.id}?token=${token}`)
@@ -307,6 +336,7 @@ test('Native delegates up to two levels and stops at leaf', async ({ page }) => 
   expect(children).toHaveLength(1)
   const grandchildren = sessions.filter((s: { parentId?: string }) => s.parentId === children[0].id)
   expect(grandchildren).toHaveLength(1)
+  expect(grandchildren[0]).toMatchObject({ title: 'Leaf executor', permissionMode: 'full-access' })
   expect(sessions.filter((s: { parentId?: string }) => s.parentId === grandchildren[0].id)).toHaveLength(0)
   await page.goto(`/s/${grandchildren[0].id}?token=${token}`)
   await expect(page.getByText('executor boundary verified', { exact: true })).toBeVisible()
@@ -363,6 +393,45 @@ test('Native plans, waits for delegated work and pursues a goal until audited', 
   rmSync(cwd, { recursive: true, force: true })
  }
 })
+test('Native limits shell output, groups grep hits and records automatic clearing', async ({ page }) => {
+ const cwd = realpathSync(mkdtempSync(path.join(tmpdir(), 'native-budget-')))
+ try {
+  writeFileSync(path.join(cwd, 'sample.txt'), 'needle\nother\nneedle\n')
+  const response = await page.request.post('/api/sessions', {
+   headers, data: { agent: 'native', cwd, model: 'openrouter:test/native', permissionMode: 'full-access' },
+  })
+  expect(response.ok()).toBe(true)
+  const session = await response.json()
+  await page.goto(`/s/${session.id}?token=${token}`)
+  await page.getByLabel('Message', { exact: true }).fill('native output budget probe')
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(page.getByText('Output budget verified', { exact: true })).toBeVisible()
+  await page.reload()
+  await page.getByRole('button', { name: 'Open context', exact: true }).click()
+  const panel = page.getByRole('region', { name: 'Recorded session usage' })
+  await expect(panel).toContainText('Automatic clearings1')
+  await expect(panel).toContainText('Tool outputs cleared2')
+  await expect(panel).toContainText(/Estimated tokens freed10,\d{3}/)
+ } finally {
+  rmSync(cwd, { recursive: true, force: true })
+ }
+})
+
+test('Native checks context and requests a focused checkpoint within one turn', async ({ page }) => {
+ const response = await page.request.post('/api/sessions', {
+  headers, data: { agent: 'native', cwd: process.cwd(), model: 'openrouter:test/native' },
+ })
+ expect(response.ok()).toBe(true)
+ const session = await response.json()
+ await page.goto(`/s/${session.id}?token=${token}`)
+ await page.getByLabel('Message', { exact: true }).fill('native checkpoint probe ' + 'earlier details '.repeat(140))
+ await page.getByRole('button', { name: 'Send', exact: true }).click()
+ const reply = page.getByText('Continued from parser checkpoint', { exact: true })
+ await expect(reply).toBeVisible()
+ await page.reload()
+ await expect(reply).toBeVisible()
+})
+
 test('Native shows model context, usage and compaction in the context panel', async ({ page }) => {
  const response = await page.request.post('/api/sessions', {
   headers, data: { agent: 'native', cwd: process.cwd(), model: 'openrouter:test/native' },
@@ -374,7 +443,7 @@ test('Native shows model context, usage and compaction in the context panel', as
   await page.getByLabel('Message', { exact: true }).fill(text)
   await page.getByRole('button', { name: 'Send', exact: true }).click()
  }
- await send('native context probe ' + 'earlier conversation '.repeat(140))
+ await send('native context probe ' + 'earlier conversation '.repeat(5000))
  await expect(page.getByText('Context probe reply', { exact: true })).toHaveCount(1)
  await send('native context probe follow-up')
  await expect(page.getByText('Context probe reply', { exact: true })).toHaveCount(2)
@@ -384,9 +453,10 @@ test('Native shows model context, usage and compaction in the context panel', as
  const meter = panel.getByRole('meter')
  await expect(meter).toHaveAttribute('max', '64000')
  const before = Number(await meter.getAttribute('value'))
- expect(before).toBeGreaterThanOrEqual(12000)
+ expect(before).toBeGreaterThanOrEqual(24000)
+ expect(before).toBeLessThan(24100)
  const last = panel.getByRole('region', { name: 'Last model reply' })
- await expect(last).toContainText('12,000')
+ await expect(last).toContainText('24,000')
  await expect(last).toContainText('500')
  await expect(last).toContainText('20')
  await expect(panel.getByText('$0.0048', { exact: true })).toBeVisible()
@@ -395,7 +465,7 @@ test('Native shows model context, usage and compaction in the context panel', as
  await expect(page.getByText('Context compacted.', { exact: true })).toBeVisible()
  await open.click()
  await expect.poll(async () => Number(await meter.getAttribute('value'))).toBeLessThan(before)
- await expect(last).toContainText('12,000')
+ await expect(last).toContainText('24,000')
  await expect(panel.getByText('$0.0048 reported', { exact: true })).toBeVisible()
  await page.reload()
  if (!(await panel.isVisible())) await open.click()

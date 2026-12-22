@@ -105,8 +105,15 @@ preset не откатывается к более мощному `default`: з�
   - Persistent bash shell (включается в **Settings → Agents & models → Maximum steps per turn / Persistent bash shell**, по умолчанию выключен): сохраняет `cwd`, переменные окружения и функции между вызовами `bash`, сбрасывается при `exit`, таймауте или отмене; в `read-only`/review не используется (всегда одноразовый Seatbelt).
   - Кооперативные таймауты инструментов (60 с для локальных файловых/skill инструментов, 30 с для state-инструментов) и встроенный `repeat-tool-reminder` (предупреждение `<system-reminder>` на 3, 5 и 8 одинаковых повторах).
   - Сессионный список задач `todo_write` (хранится в истории, отображается в свёртываемой панели чата, напоминает каждые 20 шагов при открытых пунктах), модельные инструменты целей (`get_goal`, `create_goal`, `update_goal`) и расписаний (`schedule_list`, `schedule_view`, `schedule_create`, `schedule_edit`) с проверкой direct-human authority и одобрением мутаций.
-  Длинный вывод `bash` (больше 32 KB) приходит модели как начало и конец по 16 KB
-  с пометкой о пропущенной середине. Полный вывод, до 4 MiB, сохраняется в
+  - `grep` выводит путь один раз на файл, затем совпадения в формате `номер:текст`.
+  - Обычный `bash` по умолчанию возвращает до 8 КиБ вывода. Для одной команды
+  можно указать `max_output_bytes` от 8192 до 32768. Лимит не меняет `job_output`.
+  Для Native-субагента первый вызов ограничен 8 КиБ даже при запросе большего
+  объёма. Повысить лимит можно, только если предыдущая команда переднего плана
+  была обрезана и её текст повторён без изменений. Команды автоматически не
+  повторяются. Чтобы не повторять побочные эффекты, открывайте сохранённый вывод.
+  При превышении лимита модель получает начало и конец поровну (по умолчанию
+  по 4 КиБ) и пометку о пропущенной середине сверх лимита. Полный вывод, до 4 MiB, сохраняется в
   `outputs/<session>` каталога данных; путь стоит в пометке, `read` открывает его,
   `write` и `edit` — нет. Сессия хранит 20 последних таких файлов, при удалении
   сессии они удаляются.
@@ -135,12 +142,16 @@ preset не откатывается к более мощному `default`: з�
   исхода каждого вызова **до** его выполнения; незавершённые действия не повторяются
   автоматически после перезапуска.
 - Субагенты с отдельной историей: spawn/wait/send/stop, максимум четыре активные
-  дочерние задачи, один уровень вложенности. Родительская отмена распространяется
+  дочерние задачи на всё дерево, два уровня вложенности. Родительская отмена распространяется
   на потомков, включая ещё не подключённые задачи.
 - В `spawn_agent` можно задать `model` в формате `provider:model` (поиск через
   `list_models`), `permission_mode` и `worktree: true`. По умолчанию дочерняя
   сессия наследует модель, права и рабочую папку. Она может получить более узкие
   права, например `read-only`, и не наследует отдельные одобрения родителя.
+  Для `spawn_agent` и шагов `workflow` модель не может выбрать `auto` (Ask before
+  changes). У родителя с `auto` или без заданного режима Native-субагент по
+  умолчанию получает `read-only`. На обоих уровнях действуют ограничения
+  родителя. При ручном запуске через **Delegate task** можно выбрать `auto`.
   Новый worktree создаётся на ветке `chamber/native-…` от текущего коммита
   родительской сессии. Незакоммиченные правки остаются в исходной папке.
   Перед запуском проверяются актуальные права родителя. Если после одобрения
@@ -461,11 +472,35 @@ preset не откатывается к более мощному `default`: з�
   Свои ответы можно редактировать и удалять. После обрыва связи
   **Check publication** читает сохранённый результат без повторной отправки.
 - План работы (`update_plan`) и долгие цели (`/goal`) — см. разделы ниже.
+- Во время хода Native может сам проверить и сжать контекст. `context_status {}`
+  показывает ту же оценку, что панель Context: `used`, `window`, `remaining` в
+  токенах и `percent` заполнения. `estimatedWindow` означает, что точный лимит
+  модели неизвестен. Это не расход токенов за сессию и не бюджет `/goal`.
+  `context_status` и **Context → Recorded session usage** также показывают
+  число успешных автоматических очисток (`toolClearings`), количество заменённых
+  результатов (`clearedToolOutputs`) и оценку освобождённых токенов за сессию
+  (`freedToolTokens`). Счётчики учитывают только замену старых выводов пометками,
+  а не суммаризацию или обрезку нового вывода. Это не экономия по счёту провайдера.
+  После крупного этапа агент может отдельным шагом вызвать, например,
+  `context_compact {"prompt":"Для каждого завершённого пункта оставь результат и пути изменённых файлов. Опусти логи сборок."}`.
+  Подсказка необязательна (до 2000 символов), относится к одному сжатию и не
+  заменяет требования к резюме. Связь файлов с пунктами описывает модель.
+  История до вызова сворачивается, но последние сообщения пользователя без
+  ответа и сам вызов с результатом остаются целыми. Агент продолжает тот же ход.
+  При успехе возвращаются оценки `before` и `used`; если сворачивать нечего или
+  нет выигрыша, возвращается `compacted: false`. Сжатие требует отдельного
+  запроса к модели, поэтому `todo_write` не запускает его автоматически.
+  Оба инструмента входят в наборы `context`, `default`, `coding`, `orchestration`;
+  в `read-only` доступен только `context_status`.
 - `/compact` и автоматическое сжатие: summary заменяет старый контекст только после
   успешного ответа и сохранения; последние пары вызовов/результатов остаются целыми.
   Автоматическое сжатие начинается, когда контекст превышает 3/5 окна модели в токенах
-  (оценка ~4 байта на токен, картинка ~1500 токенов; если провайдер сообщил число
-  входных токенов последнего запроса, берётся большее). Сначала, без вызова модели,
+  (оценка ~4 байта на токен, картинка ~1500 токенов). Если провайдер сообщил
+  число входных токенов для текущей модели, оно заменяет оценку уже отправленной
+  истории вместе с инструкциями и схемами инструментов. К нему прибавляется
+  оценка только новых сообщений. Панель Context показывает ту же сумму;
+  разбивка по категориям приблизительная. Содержимое Replay не меняется.
+  Сначала, без вызова модели,
   старые выводы инструментов заменяются короткой пометкой: вызов остаётся, его можно
   повторить. Целыми остаются самые свежие выводы на четверть окна, выводы меньше
   ~250 токенов и ответы `ask_user`/`update_plan`. Замена делается, только если
@@ -474,7 +509,9 @@ preset не откатывается к более мощному `default`: з�
   Summary состоит из разделов: цель, ограничения, решения, сделанное, проверки,
   оставшаяся работа. Списки изменённых и прочитанных файлов (до 100 последних
   в каждом) и последний `update_plan` берутся из вызовов инструментов, а не из
-  пересказа модели. План не показывается, если в несжатой части есть более новый.
+  пересказа модели. Учитываются и пути из `apply_patch` без ошибки и без `dry_run`.
+  При наличии открытых todo к резюме добавляется короткий снимок списка.
+  План не показывается, если в несжатой части есть более новый.
   Повторное сжатие обновляет прежний summary, а не пересказывает его заново:
   модель получает прежние разделы и новые сообщения, списки файлов дополняются.
   Дословно остаются последние
@@ -1017,13 +1054,10 @@ Native предлагает локальные и пользовательски
 
 ### Граница делегирования
 
-Только основной Native-агент может вызывать `spawn_agent`. Субагенты выполняют
-поручения самостоятельно: инструмент создания агентов им не предлагается,
+Основной Native-агент и его непосредственные дети могут вызывать `spawn_agent`.
+На втором уровне вложенности инструмент создания агентов уже не предлагается,
 а прямой вызов отклоняется по `Parent`/`Depth` сохранённого conversation.
-Лимит четырёх одновременно работающих дочерних агентов сохраняется.
-Старые вложенные сессии и история остаются доступны, но создавать новых
-потомков они больше не могут. Управление уже существующими детьми
-(`wait_agent`, `send_agent`, `stop_agent`) остаётся доступным.
+Одновременно во всём дереве могут работать до четырёх дочерних агентов.
 
 `spawn_agent` по умолчанию синхронный: родитель ждёт завершения ребёнка и получает
 его итоговый ответ как результат вызова. `background: true` возвращает ID сразу.
@@ -1236,7 +1270,8 @@ provider:model` задаёт отдельную (обычно более деш�
 
 ## Model Profiles, Retries & Write-Only Credentials
 
-- **Bounded Retries**: `openai.Client.Stream` retries transient connection failures (before request write) and HTTP `408`/`429`/`500`/`502`/`503`/`504`/`529` (respecting `Retry-After` up to 30s and equal-jitter backoff) up to `retryMaxAttempts` (1–5, default 3, configured in `GET/PUT /api/settings/native`). Non-retryable 4xx/SSE errors are never retried.
+- **Retries**: `openai.Client.Stream` retries transient connection failures (before request write) and HTTP `408`/`429`/`500`/`502`/`503`/`504`/`529` up to `retryMaxAttempts` (1–5 including the initial request, default 3, configured in `GET/PUT /api/settings/native`). HTTP `500` uses exponential backoff with jitter: 2–4s, 4–8s, then 8–16s per retry. HTTP `429` and `503` honor `Retry-After`. Retries stop if the next wait would push total sleep past 30s. Non-retryable 4xx and SSE errors are never retried.
+- **Active goal exception**: The same inference request (including audits and compaction) is retried without an attempt or total sleep limit on the HTTP statuses above, temporary connection failures, timeouts, SSE read failures, premature EOF and explicit transient stream error codes (`server_error`, `timeout`, `overloaded_error`, `rate_limit_exceeded` or numeric retryable HTTP status). Five minutes without headers or new bytes cancels that attempt, not the entire turn. Backoff is 2–4s, 4–8s, 8–16s, then 15–30s; a longer `Retry-After` on `429`/`503` takes precedence. Stop or pause interrupts the request or wait. Invalid events, authentication failures and unknown provider errors are not retried. A retry clears the interrupted text and reasoning, charges reported usage against the goal budget and discards partial tool calls. Only a completed response can execute tools; the turn and previous tools are never restarted. Retrying a request already sent may incur additional provider charges.
 - **Model Profiles & Defaults**: Named profiles (`GET /api/settings/native/models`, `PUT/DELETE /api/settings/native/profiles/{id}`, `POST /api/sessions/{id}/profile`) and scoped defaults (`personal`, `project`, `chat`) support per-session `stepLimit` and fresh-catalog fallback.
 - **Write-Only Credentials**: `GET/PUT/DELETE /api/settings/native/credentials/openrouter`, `POST .../openrouter/import`, and `DELETE .../codex` manage `<data>/native/openrouter.key` (`0600`) and `<data>/native/codex.json` without exposing secrets.
 

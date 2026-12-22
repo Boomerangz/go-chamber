@@ -158,9 +158,20 @@ func (c *Client) stream(ctx context.Context, in domain.ModelRequest, emit func(d
 		retryMaxTotal  = 30 * time.Second
 	)
 	var totalSlept time.Duration
+	var goalRetryAfter time.Duration
 	turn, _ := ctx.Value(codexTurnKey{c}).(*atomic.Pointer[codexTurnState])
 
-	for attempt := 1; attempt <= maxAttempts; attempt++ {
+	for attempt := 1; ; attempt++ {
+		if in.GoalActive && attempt > 1 && ctx.Err() == nil {
+			delay := equalJitterDelay(4*time.Second, 30*time.Second, min(attempt-1, 4))
+			if err := sleepFn(ctx, max(delay, goalRetryAfter)); err != nil {
+				return zero, err
+			}
+			goalRetryAfter = 0
+		}
+		if err := ctx.Err(); err != nil {
+			return zero, err
+		}
 		var wrote atomic.Bool
 		trace := &httptrace.ClientTrace{
 			WroteRequest: func(httptrace.WroteRequestInfo) { wrote.Store(true) },
@@ -192,12 +203,21 @@ func (c *Client) stream(ctx context.Context, in domain.ModelRequest, emit func(d
 			}
 		}
 
-		resp, derr := client.Do(r)
+		var resp *http.Response
+		var derr error
+		if in.GoalActive {
+			resp, derr = doGoalRequest(&client, r)
+		} else {
+			resp, derr = client.Do(r)
+		}
 		if derr != nil {
 			if ctx.Err() != nil {
 				return zero, ctx.Err()
 			}
-			if !wrote.Load() && attempt < maxAttempts {
+			if in.GoalActive && transientTransport(derr) {
+				continue
+			}
+			if !in.GoalActive && !wrote.Load() && attempt < maxAttempts {
 				delay := equalJitterDelay(retryBaseDelay, retryMaxDelay, attempt)
 				if totalSlept+delay <= retryMaxTotal {
 					if serr := sleepFn(ctx, delay); serr != nil {
@@ -214,6 +234,10 @@ func (c *Client) stream(ctx context.Context, in domain.ModelRequest, emit func(d
 			retryAfterHeader := resp.Header.Get("Retry-After")
 			status := resp.StatusCode
 			_ = resp.Body.Close()
+			if in.GoalActive && isRetryableStatus(status) {
+				goalRetryAfter, _ = retryAfterDelay(status, retryAfterHeader, nowFn())
+				continue
+			}
 			httpErr := &HTTPError{Status: status}
 			if isRetryableStatus(status) && attempt < maxAttempts {
 				delay, overCap := retryDelay(status, retryAfterHeader, nowFn(), retryBaseDelay, retryMaxDelay, retryMaxTotal, attempt)
@@ -252,9 +276,17 @@ func (c *Client) stream(ctx context.Context, in domain.ModelRequest, emit func(d
 			res, serr = readResponses(ctx, resp.Body, source, c.Wire == Codex, emit)
 		}
 		_ = resp.Body.Close()
+		if in.GoalActive && (serr == errSSERead || serr == errSSETruncated || serr == errSSETransient) {
+			if err := ctx.Err(); err != nil {
+				return res, err
+			}
+			if err := emit(domain.ModelDelta{Retry: &res.Usage}); err != nil {
+				return res, err
+			}
+			continue
+		}
 		return res, serr
 	}
-	return zero, errors.New("model request failed")
 }
 
 func isRetryableStatus(status int) bool {
@@ -279,27 +311,27 @@ func equalJitterDelay(base, maxDelay time.Duration, attempt int) time.Duration {
 }
 
 func retryDelay(status int, retryAfter string, now time.Time, base, maxDelay, maxTotal time.Duration, attempt int) (time.Duration, bool) {
-	if (status == 429 || status == 503) && strings.TrimSpace(retryAfter) != "" {
-		raw := strings.TrimSpace(retryAfter)
-		if secs, err := strconv.Atoi(raw); err == nil && secs >= 0 {
-			d := time.Duration(secs) * time.Second
-			if d > maxTotal {
-				return 0, true
-			}
-			return d, false
-		}
-		if t, err := http.ParseTime(raw); err == nil {
-			d := t.Sub(now)
-			if d < 0 {
-				d = 0
-			}
-			if d > maxTotal {
-				return 0, true
-			}
-			return d, false
-		}
+	if status == http.StatusInternalServerError {
+		return equalJitterDelay(4*time.Second, 16*time.Second, attempt), false
+	}
+	if d, ok := retryAfterDelay(status, retryAfter, now); ok {
+		return d, d > maxTotal
 	}
 	return equalJitterDelay(base, maxDelay, attempt), false
+}
+
+func retryAfterDelay(status int, header string, now time.Time) (time.Duration, bool) {
+	if status != 429 && status != 503 {
+		return 0, false
+	}
+	raw := strings.TrimSpace(header)
+	if secs, err := strconv.ParseUint(raw, 10, 63); err == nil {
+		return time.Duration(min(secs, uint64((1<<63-1)/time.Second))) * time.Second, true
+	}
+	if t, err := http.ParseTime(raw); err == nil {
+		return max(0, t.Sub(now)), true
+	}
+	return 0, false
 }
 
 func (c *Client) modelEndpoint() (string, string, error) {

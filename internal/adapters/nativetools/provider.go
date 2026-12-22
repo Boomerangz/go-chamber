@@ -30,6 +30,7 @@ func (p Provider) Build(_ context.Context, build extensions.ToolBuild) (extensio
 		return nil, errors.New("workspace tools provider returned no tools")
 	}
 	tools.DisableReadImage = !build.ModelSupportsImages
+	tools.subagent = build.Conversation.Parent != "" || build.Conversation.Depth > 0
 	if tools.SessionID == "" {
 		tools.SessionID = build.Request.SessionID
 	}

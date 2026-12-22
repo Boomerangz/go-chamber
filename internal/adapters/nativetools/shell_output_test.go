@@ -27,6 +27,41 @@ func runShell(t *testing.T, tools *Tools, command string) string {
 // noisyBuild prints a start line, filler and a failure at the very end.
 const noisyBuild = `echo "BUILD START"; for i in $(seq 1 4000); do echo "compiling unit $i of a long build"; done; echo "FAIL: the error at the end"`
 
+func TestShellOutputBudget(t *testing.T) {
+	for _, persistent := range []bool{false, true} {
+		tools := &Tools{Cwd: t.TempDir(), OutputDir: t.TempDir(), UsePersistentShell: func(context.Context) (bool, error) { return persistent, nil }}
+		t.Cleanup(func() { _ = tools.Close() })
+		for _, limit := range []int{0, 32768, 12001, 0} {
+			args := map[string]any{"command": `printf '%032768d' 0`}
+			if limit != 0 {
+				args["max_output_bytes"] = limit
+			} else {
+				limit = 8192
+			}
+			raw, _ := json.Marshal(args)
+			out, err := tools.Execute(t.Context(), domain.ModelToolCall{Name: "bash", Arguments: raw})
+			if err != nil {
+				t.Fatal(err)
+			}
+			head, note, cut := strings.Cut(out, "\n[...")
+			_, tail, _ := strings.Cut(note, "...]\n")
+			if cut != (limit < 32768) || len(head)+len(tail) != limit || cut && (!strings.Contains(note, "saved to") || len(head) != limit/2) {
+				t.Fatalf("persistent=%v limit=%d head=%d tail=%d cut=%v", persistent, limit, len(head), len(tail), cut)
+			}
+		}
+	}
+}
+
+func TestShellRejectsInvalidOutputBudget(t *testing.T) {
+	tools := &Tools{Cwd: t.TempDir()}
+	for _, value := range []string{"0", "8191", "32769", "8192.5"} {
+		_, err := tools.Execute(t.Context(), domain.ModelToolCall{Name: "bash", Arguments: []byte(`{"command":"true","max_output_bytes":` + value + `}`)})
+		if err == nil || !strings.Contains(err.Error(), "max_output_bytes") {
+			t.Fatalf("value %s: %v", value, err)
+		}
+	}
+}
+
 func TestShellKeepsTheStartAndTheEndOfLongOutput(t *testing.T) {
 	out := runShell(t, &Tools{Cwd: t.TempDir()}, noisyBuild)
 	if !strings.HasPrefix(out, "BUILD START") || !strings.HasSuffix(strings.TrimSpace(out), "FAIL: the error at the end") {

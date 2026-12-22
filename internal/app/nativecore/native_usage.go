@@ -77,12 +77,28 @@ type nativeUsageMeter struct {
 }
 
 func (m nativeUsageMeter) Stream(ctx context.Context, request domain.ModelRequest, emit func(domain.ModelDelta) error) (domain.ModelResult, error) {
-	result, err := m.client.Stream(ctx, request, emit)
-	provider, model, ok := strings.Cut(request.Model, ":")
-	if !ok || provider == "" || model == "" || (err != nil && result.Usage == (domain.ModelUsage{})) {
-		return result, err
+	result, err := m.client.Stream(ctx, request, func(delta domain.ModelDelta) error {
+		if emit != nil {
+			if err := emit(delta); err != nil {
+				return err
+			}
+		}
+		if delta.Retry != nil && *delta.Retry != (domain.ModelUsage{}) {
+			m.record(ctx, request.Model, *delta.Retry)
+		}
+		return nil
+	})
+	if err == nil || result.Usage != (domain.ModelUsage{}) {
+		m.record(ctx, request.Model, result.Usage)
 	}
-	used := result.Usage
+	return result, err
+}
+
+func (m nativeUsageMeter) record(ctx context.Context, name string, used domain.ModelUsage) {
+	provider, model, ok := strings.Cut(name, ":")
+	if !ok || provider == "" || model == "" {
+		return
+	}
 	entry := NativeUsageBucket{
 		Day: m.usage.now().UTC().Format(time.DateOnly), Provider: provider, Model: model,
 		NativeUsageTotals: NativeUsageTotals{InputTokens: used.Input, OutputTokens: used.Output,
@@ -98,7 +114,6 @@ func (m nativeUsageMeter) Stream(ctx context.Context, request domain.ModelReques
 	if saveErr := m.usage.repo.RecordNativeUsage(persist, entry); saveErr != nil && m.usage.log != nil {
 		m.usage.log(saveErr)
 	}
-	return result, err
 }
 
 func (u *NativeUsage) Report(ctx context.Context, days int) (NativeUsageReport, error) {

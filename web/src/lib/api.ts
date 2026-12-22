@@ -973,6 +973,9 @@ export interface NativeContext {
     costReports: number
     requests: number
     messages: number
+    toolClearings?: number
+    clearedToolOutputs?: number
+    freedToolTokens?: number
     last: { input?: number; output?: number; cachedInput?: number; reasoning?: number; costUsd?: number }
   }
 }

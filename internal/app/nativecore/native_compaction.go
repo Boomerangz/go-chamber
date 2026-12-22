@@ -51,17 +51,17 @@ func turnModelWindowSize(profile app.NativeTurnModel) int {
 	return app.DefaultContextWindow
 }
 
-// contextTokens is the conversation's size in tokens: the estimate, or what
-// the provider reported for the last request (instructions and tool schemas
-// included) plus the estimate of what came after it, whichever is larger.
+func (r *NativeRuntime) hasMeasurement(model string, count int) bool {
+	return r.measuredModel == model && r.measured > 0 && r.measuredAt <= count
+}
+
 func (r *NativeRuntime) contextTokens(ctx context.Context) int {
-	model := app.NativeTurnModelFromContext(ctx, r.cfg.SessionID, r.cfg.Conversation.Model, r.cfg.Conversation.Effort, r.cfg.ContextWindow).Model
-	history := r.messagesForModel(r.cfg.Conversation.Messages, model)
-	size := estimateTokens(history) + len(r.projectReferences)/4
-	if r.measuredModel == model && r.measured > 0 && r.measuredAt <= len(history) {
-		size = max(size, r.measured+estimateTokens(history[r.measuredAt:]))
+	model := r.modelFor(ctx).Model
+	history := r.cfg.Conversation.Messages
+	if r.hasMeasurement(model, len(history)) {
+		return r.measured + estimateTokens(r.messagesForModel(history[r.measuredAt:], model))
 	}
-	return size
+	return estimateTokens(r.messagesForModel(history, model)) + len(r.projectReferences)/4
 }
 
 // measure records what the provider counted for a request over the first
@@ -109,9 +109,8 @@ func (r *NativeRuntime) autoCompact(ctx context.Context, turn domain.TurnID) err
 	profile := app.NativeTurnModelFromContext(ctx, r.cfg.SessionID, r.cfg.Conversation.Model, r.cfg.Conversation.Effort, r.cfg.ContextWindow)
 	window := turnModelWindowSize(profile)
 	history := r.messagesForModel(r.cfg.Conversation.Messages, profile.Model)
-	err := r.compact(ctx, autoCut(history, window/4, window/10))
+	err := r.compact(ctx, autoCut(history, window/4, window/10), "")
 	if err == nil {
-		r.compactRetryAt = 0
 		return nil
 	}
 	if ctxErr := ctx.Err(); ctxErr != nil {
@@ -171,12 +170,14 @@ func autoCut(history []domain.ModelMessage, keep, least int) int {
 // An earlier summary at the start is updated rather than summarized again.
 // The replacement is committed only after a valid summary that is shorter
 // than what it replaces, and once it is saved.
-func (r *NativeRuntime) compact(ctx context.Context, cut int) error {
+func (r *NativeRuntime) compact(ctx context.Context, cut int, prompt string) error {
 	history := r.cfg.Conversation.Messages
 	if cut <= 0 || cut >= len(history) || cut == 1 && history[0].Summary {
 		return errNothingToCompact
 	}
 	span := slices.Clone(history[:cut])
+	goal := r.cfg.Conversation.Goal
+	pursuing := goal.Active()
 	instructions := summaryPrompt
 	earlier := span[0].Compaction
 	if span[0].Summary {
@@ -186,7 +187,11 @@ func (r *NativeRuntime) compact(ctx context.Context, cut int) error {
 		}
 	}
 	profile := app.NativeTurnModelFromContext(ctx, r.cfg.SessionID, r.cfg.Conversation.Model, r.cfg.Conversation.Effort, r.cfg.ContextWindow)
-	request := domain.ModelRequest{Model: profile.Model, Effort: profile.Effort, SessionID: r.cfg.SessionID, Instructions: instructions, Messages: append(span, domain.ModelMessage{Role: "user", Text: "Produce the continuation summary now."})}
+	task := "Produce the continuation summary now."
+	if prompt != "" {
+		task += "\nOptional focus for this summary only, subject to the required sections and constraints:\n" + prompt
+	}
+	request := domain.ModelRequest{Model: profile.Model, Effort: profile.Effort, SessionID: r.cfg.SessionID, Instructions: instructions, Messages: append(span, domain.ModelMessage{Role: "user", Text: task})}
 	result, err := r.stream(ctx, request, func(domain.ModelDelta) error { return ctx.Err() })
 	if err != nil {
 		return err
@@ -204,6 +209,14 @@ func (r *NativeRuntime) compact(ctx context.Context, cut int) error {
 		shown.Plan = "" // A newer plan is still in the context.
 	}
 	summary := domain.ModelMessage{Role: "user", Summary: true, Compaction: &state, Text: summaryText(&shown)}
+	if pursuing && len(goal.Objective) <= domain.GoalObjectiveLimit && !strings.Contains(state.Notes, goal.Objective) {
+		summary.Text += "\n\n## Goal at compaction\n" + goal.Objective
+	}
+	if hasOpenTodos(r.cfg.Conversation.Todos) {
+		var todos strings.Builder
+		writeCurrentTodos(&todos, r.cfg.Conversation.Todos)
+		summary.Text += "\n\n## Todos at compaction\n" + todos.String()
+	}
 	if estimateTokens([]domain.ModelMessage{summary}) >= estimateTokens(r.messagesForModel(history[:cut], profile.Model)) {
 		return errCompactionNoGain
 	}
@@ -213,6 +226,6 @@ func (r *NativeRuntime) compact(ctx context.Context, cut int) error {
 		r.cfg.Conversation.Messages = history
 		return err
 	}
-	r.measured, r.measuredAt = 0, 0
+	r.measured, r.measuredAt, r.compactRetryAt = 0, 0, 0
 	return nil
 }

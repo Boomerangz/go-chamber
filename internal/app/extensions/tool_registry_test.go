@@ -14,6 +14,16 @@ import (
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
+func TestContextToolSelection(t *testing.T) {
+	for _, set := range []string{"default", "context", "coding", "orchestration", "read-only"} {
+		res, err := NewToolRegistry().ResolveSelection(ToolSelection{ToolSets: []string{set}})
+		policy := PolicyForSelection(res)
+		if err != nil || !policy.Allows("context_status") || policy.Allows("context_compact") != (set != "read-only") {
+			t.Errorf("%s: %v, %v", set, policy, err)
+		}
+	}
+}
+
 type staticBinding struct {
 	tools         []Tool
 	closed        int

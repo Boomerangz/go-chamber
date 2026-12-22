@@ -24,7 +24,7 @@ func discoveryDefinitions() []struct {
 	}{
 		{"ls", "List workspace directory entries.", json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"}},"additionalProperties":false}`)},
 		{"find", "Find workspace files by basename glob; ignores .git, node_modules and vendor.", json.RawMessage(`{"type":"object","properties":{"pattern":{"type":"string"}},"required":["pattern"],"additionalProperties":false}`)},
-		{"grep", "Search workspace text files with a Go regular expression. Output includes path and line.", json.RawMessage(`{"type":"object","properties":{"pattern":{"type":"string"}},"required":["pattern"],"additionalProperties":false}`)},
+		{"grep", "Search workspace text files with a Go regular expression. Each file path is followed by lineNumber:text matches.", json.RawMessage(`{"type":"object","properties":{"pattern":{"type":"string"}},"required":["pattern"],"additionalProperties":false}`)},
 	}
 }
 func (t *Tools) discover(ctx context.Context, name string, args json.RawMessage) (string, error) {
@@ -118,9 +118,14 @@ func (t *Tools) discover(ctx context.Context, name string, args json.RawMessage)
 		if err != nil || strings.ContainsRune(string(data), 0) {
 			return nil
 		}
+		matched := false
 		for i, line := range strings.Split(string(data), "\n") {
 			if re.MatchString(line) {
-				_, _ = fmt.Fprintf(&out, "%s:%d:%s\n", path, i+1, line)
+				if !matched {
+					out.WriteString(path + "\n")
+					matched = true
+				}
+				_, _ = fmt.Fprintf(&out, "%d:%s\n", i+1, line)
 				if out.Len() > maxOutput {
 					break
 				}

@@ -51,6 +51,8 @@ var (
 		"ask_user":         true,
 		"update_plan":      true,
 		"todo_write":       true,
+		"context_status":   true,
+		"context_compact":  true,
 		"team_task_create": true,
 		"team_task_list":   true,
 		"team_task_get":    true,
@@ -127,7 +129,7 @@ var workflowTool = domain.ModelTool{
 					"concurrency":{"type":"integer","minimum":1,"maximum":4},
 					"title":{"type":"string"},
 					"model":{"type":"string"},
-					"permission_mode":{"type":"string","enum":["read-only","auto","safety-net","full-access"]},
+					"permission_mode":{"type":"string","enum":["read-only","safety-net","full-access"]},
 					"tool":{"type":"string"},
 					"arguments":{"type":"object"}
 				},
@@ -195,6 +197,9 @@ func parseWorkflowSpec(raw json.RawMessage, availableTools map[string]bool) (wor
 		seenIDs[st.ID] = true
 		switch st.Kind {
 		case "agent":
+			if st.PermissionMode == "auto" {
+				return workflowSpec{}, fmt.Errorf("agent step %q: auto is unavailable; omit permission_mode or use read-only", st.ID)
+			}
 			if strings.TrimSpace(st.Prompt) == "" {
 				return workflowSpec{}, fmt.Errorf("agent step %q requires non-empty prompt", st.ID)
 			}

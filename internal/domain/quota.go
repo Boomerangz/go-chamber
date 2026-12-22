@@ -100,13 +100,16 @@ type Usage struct {
 
 // NativeAccounting is the model usage recorded for one Native session.
 type NativeAccounting struct {
-	InputTokens  int64      `json:"inputTokens"`
-	OutputTokens int64      `json:"outputTokens"`
-	CostUSD      float64    `json:"costUsd"`
-	CostReports  int        `json:"costReports"`
-	Requests     int        `json:"requests"`
-	Messages     int        `json:"messages"`
-	Last         ModelUsage `json:"last"`
+	InputTokens        int64      `json:"inputTokens"`
+	OutputTokens       int64      `json:"outputTokens"`
+	CostUSD            float64    `json:"costUsd"`
+	CostReports        int        `json:"costReports"`
+	Requests           int        `json:"requests"`
+	Messages           int        `json:"messages"`
+	ToolClearings      int        `json:"toolClearings"`
+	ClearedToolOutputs int        `json:"clearedToolOutputs"`
+	FreedToolTokens    int        `json:"freedToolTokens"`
+	Last               ModelUsage `json:"last"`
 }
 
 // NativeContext estimates how much of the next request's window is occupied.

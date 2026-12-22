@@ -70,6 +70,9 @@ func readChat(ctx context.Context, r io.Reader, source string, emit func(domain.
 				CachedInput: chunk.Usage.Details.Cached, Reasoning: chunk.Usage.OutputDetails.Reasoning, CostUSD: chunk.Usage.Cost}
 		}
 		if len(chunk.Error) > 0 && string(chunk.Error) != "null" {
+			if transientStreamError(chunk.Error) {
+				return false, errSSETransient
+			}
 			return false, errors.New("model returned a chat stream error")
 		}
 		for _, choice := range chunk.Choices {

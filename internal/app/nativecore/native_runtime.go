@@ -539,7 +539,7 @@ func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text st
 	}
 	if text == "/compact" {
 		reply := "Context compacted."
-		if err := r.compact(ctx, manualCut(r.cfg.Conversation.Messages)); errors.Is(err, errNothingToCompact) {
+		if err := r.compact(ctx, manualCut(r.cfg.Conversation.Messages), ""); errors.Is(err, errNothingToCompact) {
 			reply = "Nothing to compact yet."
 		} else if err != nil {
 			return nativeFailure(err)
@@ -632,13 +632,16 @@ func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text st
 				return nativeFailure(err)
 			}
 		}
+		before := r.cfg.Conversation.Usage
 		message, usage, err := r.infer(ctx, turn, false, extensions.JoinText(turnInstructions, stepInstructions))
 		budgetReached := pursuing && r.stopAtGoalBudget(turn, goal)
 		r.measure(usage, len(r.cfg.Conversation.Messages))
-		result.InputTokens += usage.Input
-		result.OutputTokens += usage.Output
-		if usage.CostUSD != nil {
-			result.CostUSD += *usage.CostUSD
+		after := r.cfg.Conversation.Usage
+		result.InputTokens += after.InputTokens - before.InputTokens
+		result.OutputTokens += after.OutputTokens - before.OutputTokens
+		result.CostUSD += after.CostUSD - before.CostUSD
+		if budgetReached && errors.Is(err, errRetryBudget) {
+			return result
 		}
 		if err != nil {
 			result.IsError = true
@@ -649,7 +652,6 @@ func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text st
 		r.appendContextMessage(message)
 		// Commit an explicit unknown outcome for EVERY call before running any tool.
 		// A crash never leaves a call to be blindly replayed on resume.
-		start := len(r.cfg.Conversation.Messages)
 		outcome := "Execution interrupted or not started; outcome unknown. Inspect state before retrying."
 		if budgetReached {
 			outcome = "Tool not run: goal token budget reached."
@@ -727,9 +729,13 @@ func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text st
 				}
 				output = failure
 			}
+			start := len(r.cfg.Conversation.Messages) - len(message.ToolCalls)
 			r.cfg.Conversation.Messages[start+i].Text = output
 			if err = r.persist(); err != nil {
 				return nativeFailure(err)
+			}
+			if pursuing && call.Name == contextCompactTool.Name && r.stopAtGoalBudget(turn, goal) {
+				return result
 			}
 		}
 		if len(batchImages) > 0 {
@@ -815,12 +821,22 @@ func (r *NativeRuntime) infer(ctx context.Context, turn domain.TurnID, handoff b
 	}
 	id := domain.ItemID(rand.Text())
 	reasoningID := domain.ItemID(rand.Text())
-	r.Emit(domain.Event{Type: domain.EventItemUpdated, Item: &domain.Item{ID: id, SessionID: r.cfg.SessionID, TurnID: turn, Kind: domain.ItemAssistantMessage, Status: domain.ItemStreaming, Name: name}})
+	start := func() {
+		r.Emit(domain.Event{Type: domain.EventItemUpdated, Item: &domain.Item{ID: id, SessionID: r.cfg.SessionID, TurnID: turn, Kind: domain.ItemAssistantMessage, Status: domain.ItemStreaming, Name: name}})
+	}
+	start()
 	reasoningStarted := false
 	profile := app.NativeTurnModelFromContext(ctx, r.cfg.SessionID, r.cfg.Conversation.Model, r.cfg.Conversation.Effort, r.cfg.ContextWindow)
 	res, err := r.stream(ctx, domain.ModelRequest{Model: profile.Model, Effort: profile.Effort, SessionID: r.cfg.SessionID, Instructions: instructions, Messages: r.messagesWithProjectReferences(), Tools: tools}, func(delta domain.ModelDelta) error {
 		if err := ctx.Err(); err != nil {
 			return err
+		}
+		if delta.Retry != nil {
+			start()
+			if reasoningStarted {
+				r.Emit(domain.Event{Type: domain.EventItemUpdated, Item: &domain.Item{ID: reasoningID, SessionID: r.cfg.SessionID, TurnID: turn, Kind: domain.ItemReasoning, Status: domain.ItemCompleted}})
+				reasoningStarted = false
+			}
 		}
 		if delta.Text != "" {
 			r.Emit(domain.Event{Type: domain.EventTextDelta, Delta: &domain.Delta{ItemID: id, Text: delta.Text}})
@@ -991,7 +1007,7 @@ func (r *NativeRuntime) executeToolWithImage(ctx context.Context, turn domain.Tu
 	}
 	needsApproval := r.cfg.Tools.NeedsApproval(call)
 	switch call.Name {
-	case todoTool.Name, getGoalTool.Name, scheduleListTool.Name, scheduleViewTool.Name,
+	case contextStatusTool.Name, contextCompactTool.Name, todoTool.Name, getGoalTool.Name, scheduleListTool.Name, scheduleViewTool.Name,
 		jobOutputTool.Name, jobListTool.Name, jobKillTool.Name, workflowTool.Name:
 		needsApproval = false
 	case createGoalTool.Name, updateGoalTool.Name, scheduleCreateTool.Name, scheduleEditTool.Name:
@@ -1002,7 +1018,7 @@ func (r *NativeRuntime) executeToolWithImage(ctx context.Context, turn domain.Tu
 		var cancel context.CancelFunc
 		var timeout time.Duration
 		switch c.Name {
-		case todoTool.Name, getGoalTool.Name, createGoalTool.Name, updateGoalTool.Name,
+		case contextStatusTool.Name, todoTool.Name, getGoalTool.Name, createGoalTool.Name, updateGoalTool.Name,
 			scheduleListTool.Name, scheduleViewTool.Name, scheduleCreateTool.Name, scheduleEditTool.Name,
 			jobListTool.Name, jobKillTool.Name:
 			timeout = 30 * time.Second
@@ -1019,6 +1035,8 @@ func (r *NativeRuntime) executeToolWithImage(ctx context.Context, turn domain.Tu
 		var img domain.ModelImage
 		var execErr error
 		switch {
+		case c.Name == contextStatusTool.Name || c.Name == contextCompactTool.Name:
+			out, execErr = r.executeContextTool(execCtx, c)
 		case c.Name == todoTool.Name:
 			out, execErr = r.updateTodos(execCtx, c)
 		case c.Name == getGoalTool.Name || c.Name == createGoalTool.Name || c.Name == updateGoalTool.Name:
@@ -1257,6 +1275,12 @@ func (r *NativeRuntime) definitions() []domain.ModelTool {
 	}
 	if r.cfg.ToolPolicy.Allows(todoTool.Name) {
 		tools = append(tools, todoTool)
+	}
+	if r.cfg.ToolPolicy.Allows(contextStatusTool.Name) {
+		tools = append(tools, contextStatusTool)
+	}
+	if r.cfg.ToolPolicy.Allows(contextCompactTool.Name) {
+		tools = append(tools, contextCompactTool)
 	}
 	if r.isRootAgent() {
 		if r.cfg.ToolPolicy.Allows(getGoalTool.Name) {

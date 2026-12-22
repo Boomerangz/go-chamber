@@ -24,8 +24,8 @@ func toolSteps(name string, outputs ...string) []domain.ModelMessage {
 func TestNativeClearsOldToolOutputsAndKeepsTheRecentOnes(t *testing.T) {
 	big := strings.Repeat("x", 4000) // About a thousand tokens.
 	history := toolSteps("read", big, big, big, big)
-	got, ok := clearToolOutputs(history, 1500, 500)
-	if !ok {
+	got, count, _ := clearToolOutputs(history, 1500, 500)
+	if count != 2 {
 		t.Fatal("nothing was cleared")
 	}
 	for i, want := range map[int]bool{2: true, 4: true, 6: false, 8: false} {
@@ -47,8 +47,8 @@ func TestNativeToolClearingKeepsSmallOutputsAndAnswers(t *testing.T) {
 	history[3].ToolCalls[0].Name = "ask_user"
 	history[1].ToolCalls[0].ID, history[2].CallID = "small", "small"
 	history[3].ToolCalls[0].ID, history[4].CallID = "answer", "answer"
-	got, ok := clearToolOutputs(history, 1500, 0)
-	if ok {
+	got, count, _ := clearToolOutputs(history, 1500, 0)
+	if count != 0 {
 		t.Fatalf("an edit receipt and the user's answer are not worth clearing: %+v", got)
 	}
 }
@@ -56,11 +56,11 @@ func TestNativeToolClearingKeepsSmallOutputsAndAnswers(t *testing.T) {
 func TestNativeToolClearingWaitsUntilItFreesEnough(t *testing.T) {
 	big := strings.Repeat("x", 4000)
 	history := toolSteps("read", big, big, big)
-	if _, ok := clearToolOutputs(history, 1500, 1200); ok {
+	if _, count, _ := clearToolOutputs(history, 1500, 1200); count != 0 {
 		t.Fatal("clearing one output breaks the prompt cache for less than the minimum")
 	}
-	cleared, _ := clearToolOutputs(toolSteps("read", big, big, big, big), 1500, 500)
-	if _, ok := clearToolOutputs(cleared, 1500, 1); ok {
+	cleared, _, _ := clearToolOutputs(toolSteps("read", big, big, big, big), 1500, 500)
+	if _, count, _ := clearToolOutputs(cleared, 1500, 1); count != 0 {
 		t.Fatal("already cleared outputs were counted again")
 	}
 }
@@ -82,6 +82,32 @@ func TestNativeClearsOldToolOutputsBeforeSummarizing(t *testing.T) {
 		if want := i <= 8; got[i].Cleared != want {
 			t.Fatalf("result %d: cleared=%v, want %v", i, got[i].Cleared, want)
 		}
+	}
+}
+
+func TestNativeToolClearingAccounting(t *testing.T) {
+	big := strings.Repeat("x", 4000)
+	repo := &nativeMemory{fail: true}
+	r := NewNativeRuntime(NativeRuntimeConfig{SessionID: "s", ContextWindow: 6000, Conversation: domain.Conversation{ID: "n", Messages: toolSteps("read", big, big, big, big)}, Repo: repo})
+	t.Cleanup(func() { _ = r.Close() })
+	before := estimateTokens(r.cfg.Conversation.Messages)
+	if err := r.clearOldToolOutputs(t.Context()); err == nil || r.cfg.Conversation.Usage.ToolClearings != 0 || r.cfg.Conversation.Messages[2].Cleared {
+		t.Fatal("failed save must not commit clearing or counters")
+	}
+	repo.fail = false
+	for range 2 {
+		if err := r.clearOldToolOutputs(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	saved, _ := repo.LoadConversation(t.Context(), "n")
+	u := r.contextSnapshot(t.Context()).Accounting
+	if u != saved.Usage || u.ToolClearings != 1 || u.ClearedToolOutputs != 2 || u.FreedToolTokens != before-estimateTokens(saved.Messages) {
+		t.Fatalf("unexpected clearing totals: %+v", u)
+	}
+	status, err := r.executeContextTool(t.Context(), domain.ModelToolCall{Name: "context_status", Arguments: []byte(`{}`)})
+	if err != nil || !strings.Contains(status, `"clearedToolOutputs":2`) || !strings.Contains(status, fmt.Sprintf(`"freedToolTokens":%d`, u.FreedToolTokens)) {
+		t.Fatalf("context_status: %s %v", status, err)
 	}
 }
 

@@ -179,11 +179,29 @@ func (r *NativeRuntime) stopAtGoalBudget(turn domain.TurnID, goal *domain.Goal) 
 	return true
 }
 
+var errRetryBudget = errors.New("goal token budget reached")
+
 // stream charges every model request made while pursuing a goal, including
 // audits and compaction. The provider may report usage even if the request fails.
 func (r *NativeRuntime) stream(ctx context.Context, request domain.ModelRequest, emit func(domain.ModelDelta) error) (domain.ModelResult, error) {
+	request.GoalActive = r.cfg.Conversation.Goal.Active()
 	request.Messages = r.messagesForModel(request.Messages, request.Model)
-	result, err := r.cfg.Model.Stream(ctx, request, emit)
+	onDelta := func(d domain.ModelDelta) error {
+		if emit != nil {
+			if err := emit(d); err != nil {
+				return err
+			}
+		}
+		if u := d.Retry; u != nil {
+			g := r.cfg.Conversation.Goal
+			if g.Active() && g.TokenBudget > 0 && g.TokensUsed+u.Input+u.Output >= g.TokenBudget {
+				return errRetryBudget
+			}
+			r.chargeUsage(*u)
+		}
+		return nil
+	}
+	result, err := r.cfg.Model.Stream(ctx, request, onDelta)
 	if errors.Is(err, app.ErrModelReplayStale) {
 		for i := range r.cfg.Conversation.Messages {
 			r.cfg.Conversation.Messages[i].Replay = domain.ModelReplay{}
@@ -191,21 +209,25 @@ func (r *NativeRuntime) stream(ctx context.Context, request domain.ModelRequest,
 		for i := range request.Messages {
 			request.Messages[i].Replay = domain.ModelReplay{}
 		}
-		result, err = r.cfg.Model.Stream(ctx, request, emit)
+		result, err = r.cfg.Model.Stream(ctx, request, onDelta)
 	}
 	if len(result.Message.Replay.Data) > 0 {
 		result.Message.Replay.Model = request.Model
 	}
+	r.chargeUsage(result.Usage)
+	return result, err
+}
+
+func (r *NativeRuntime) chargeUsage(usage domain.ModelUsage) {
 	accounting := &r.cfg.Conversation.Usage
 	accounting.Requests++
-	accounting.InputTokens += result.Usage.Input
-	accounting.OutputTokens += result.Usage.Output
-	if result.Usage.CostUSD != nil {
+	accounting.InputTokens += usage.Input
+	accounting.OutputTokens += usage.Output
+	if usage.CostUSD != nil {
 		accounting.CostReports++
-		accounting.CostUSD += *result.Usage.CostUSD
+		accounting.CostUSD += *usage.CostUSD
 	}
-	r.cfg.Conversation.Goal.Spend(result.Usage.Input + result.Usage.Output)
-	return result, err
+	r.cfg.Conversation.Goal.Spend(usage.Input + usage.Output)
 }
 
 // auditGoal asks the model, outside the conversation, whether the reply

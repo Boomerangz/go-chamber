@@ -20,9 +20,12 @@ func TestNativeChildSettingsAndPermissionCeiling(t *testing.T) {
 	}{
 		{parent: "full-access", requested: "read-only", want: "read-only"},
 		{parent: "full-access", want: "full-access"},
-		{parent: "auto", want: "auto"},
+		{parent: "auto", want: "read-only"},
+		{parent: "", want: "read-only"},
+		{parent: "safety-net", want: "safety-net"},
+		{parent: "full-access", requested: "auto"},
 		{parent: "read-only", want: "read-only"},
-		{parent: "", requested: "auto", want: "auto"},
+		{parent: "", requested: "auto"},
 		{parent: "read-only", requested: "auto"},
 		{parent: "auto", requested: "full-access"},
 		{parent: "full-access", requested: "invalid"},
@@ -51,6 +54,24 @@ func TestNativeChildSettingsAndPermissionCeiling(t *testing.T) {
 				t.Fatalf("child %+v, err %v", child, err)
 			}
 		})
+	}
+}
+
+func TestNestedAgentCannotRequestInteractiveMode(t *testing.T) {
+	f, _ := testFactory(t)
+	tasks := &taskTools{base: noTools{}, factory: f, parent: domain.Conversation{ID: "child", Parent: "root", Depth: 1, Model: "codex:fresh", PermissionMode: "full-access"}, emit: func(domain.Event) { t.Error("launched interactive child") }}
+	for _, def := range tasks.Definitions() {
+		if def.Name == "spawn_agent" && strings.Contains(string(def.Parameters), `"auto"`) {
+			t.Error("spawn_agent advertises auto")
+		}
+	}
+	call := domain.ModelToolCall{Name: "spawn_agent", Arguments: []byte(`{"task":"run tests","permission_mode":"auto","background":true,"worktree":true}`)}
+	if tasks.NeedsApproval(call) {
+		t.Fatal("invalid spawn should not ask for approval")
+	}
+	_, err := tasks.Execute(t.Context(), call)
+	if err == nil || !strings.Contains(err.Error(), "auto") {
+		t.Fatalf("interactive mode: %v", err)
 	}
 }
 
