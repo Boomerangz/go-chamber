@@ -165,7 +165,7 @@ func TestGoalIdleTimeoutResetsOnProgress(t *testing.T) {
 			case 2:
 				pr, pw := io.Pipe()
 				go func() {
-					defer pw.Close()
+					defer func() { _ = pw.Close() }()
 					time.Sleep(4 * time.Minute)
 					_, _ = io.WriteString(pw, "data: {\"type\":\"response.created\"}\n\n")
 					select {

@@ -276,7 +276,7 @@ func (c *Client) stream(ctx context.Context, in domain.ModelRequest, emit func(d
 			res, serr = readResponses(ctx, resp.Body, source, c.Wire == Codex, emit)
 		}
 		_ = resp.Body.Close()
-		if in.GoalActive && (serr == errSSERead || serr == errSSETruncated || serr == errSSETransient) {
+		if in.GoalActive && (errors.Is(serr, errSSERead) || errors.Is(serr, errSSETruncated) || errors.Is(serr, errSSETransient)) {
 			if err := ctx.Err(); err != nil {
 				return res, err
 			}
