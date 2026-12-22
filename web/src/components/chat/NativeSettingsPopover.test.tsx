@@ -70,6 +70,10 @@ describe('NativeSettingsPopover', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: 'Session auto-compact' }))
     expect(saveSpy).toHaveBeenCalledWith('s1', expect.objectContaining({ compaction: { enabled: false } }))
 
+    // Change goal max continuations for this session
+    await userEvent.selectOptions(screen.getByLabelText('Session goal max continuations'), '50')
+    expect(saveSpy).toHaveBeenCalledWith('s1', expect.objectContaining({ goalMaxAutoTurns: 50 }))
+
     // Toggle skill off
     await userEvent.click(screen.getByRole('checkbox', { name: 'Skill deploy' }))
     expect(saveSpy).toHaveBeenCalledWith('s1', expect.objectContaining({ skills: { deploy: false } }))
@@ -93,7 +97,7 @@ describe('NativeSettingsPopover', () => {
     // Deep-link Configure -> Settings Native Hooks tab
     await userEvent.click(screen.getByRole('button', { name: 'Native session settings' }))
     const configureButtons = await screen.findAllByRole('button', { name: 'Configure' })
-    await userEvent.click(configureButtons[3]!)
+    await userEvent.click(configureButtons[4]!)
     expect(useOverlay.getState()).toMatchObject({ overlay: 'settings', settingsTarget: { page: 'native', tab: 'hooks' } })
   })
 

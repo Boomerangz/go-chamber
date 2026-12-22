@@ -62,3 +62,18 @@ func (r nativeRuntimeSettingsRepo) SaveRetryMaxAttempts(ctx context.Context, n i
 		ON CONFLICT(singleton) DO UPDATE SET retry_max_attempts=excluded.retry_max_attempts`, n)
 	return err
 }
+
+func (r nativeRuntimeSettingsRepo) LoadGoalMaxAutoTurns(ctx context.Context) (int, error) {
+	var n int
+	err := r.read.QueryRowContext(ctx, `SELECT max_auto_turns FROM native_goal_settings WHERE singleton=1`).Scan(&n)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return n, err
+}
+
+func (r nativeRuntimeSettingsRepo) SaveGoalMaxAutoTurns(ctx context.Context, n int) error {
+	_, err := r.db.ExecContext(ctx, `INSERT INTO native_goal_settings (singleton, max_auto_turns) VALUES (1, ?)
+		ON CONFLICT(singleton) DO UPDATE SET max_auto_turns=excluded.max_auto_turns`, n)
+	return err
+}

@@ -82,8 +82,9 @@ test('manages Native auto-compact, standalone hooks, MCP inspection, skills, and
     await expect(pop).toBeVisible()
     await expect(pop.getByLabel('Session compaction threshold')).toHaveValue('75')
 
-    // Toggle per-session overrides: disable auto-compact, disable skill, disable MCP, disable hook
+    // Toggle per-session overrides: disable auto-compact, change goal continuations, disable skill, disable MCP, disable hook
     await pop.getByRole('checkbox', { name: 'Session auto-compact' }).uncheck()
+    await pop.getByLabel('Session goal max continuations').selectOption('50')
     await pop.getByRole('checkbox', { name: `Skill ${skillName}` }).uncheck()
     await pop.getByRole('checkbox', { name: `MCP server ${mcpName}` }).uncheck()
     await pop.getByRole('checkbox', { name: `Hook Hook ${suffix}` }).uncheck()
@@ -99,11 +100,13 @@ test('manages Native auto-compact, standalone hooks, MCP inspection, skills, and
     await expect(page.getByRole('button', { name: 'Native session settings' })).toHaveClass(/has-overrides/)
     await page.getByRole('button', { name: 'Native session settings' }).click()
     await expect(pop.getByRole('checkbox', { name: 'Session auto-compact' })).not.toBeChecked()
+    await expect(pop.getByLabel('Session goal max continuations')).toHaveValue('50')
     await expect(pop.getByRole('checkbox', { name: `Skill ${skillName}` })).not.toBeChecked()
 
     // Reset restores defaults and skill reappears in /commands
     await pop.getByRole('button', { name: 'Reset' }).click()
     await expect(pop.getByRole('checkbox', { name: 'Session auto-compact' })).toBeChecked()
+    await expect(pop.getByLabel('Session goal max continuations')).toHaveValue('20')
     await expect(pop.getByRole('checkbox', { name: `Skill ${skillName}` })).toBeChecked()
     const cmdsOn = await (await page.request.get(`/api/sessions/${sessionId}/commands`, { headers })).json()
     expect(cmdsOn.some((c: { name: string }) => c.name === skillName)).toBe(true)

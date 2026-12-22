@@ -11,6 +11,7 @@ type nativeRuntimeSettingsBody struct {
 	TurnStepLimit    int   `json:"turnStepLimit"`
 	PersistentShell  *bool `json:"persistentShell,omitempty"`
 	RetryMaxAttempts *int  `json:"retryMaxAttempts,omitempty"`
+	GoalMaxAutoTurns *int  `json:"goalMaxAutoTurns,omitempty"`
 }
 
 func (s *server) nativeRuntimeSettingsRoutes() {
@@ -36,7 +37,17 @@ func (s *server) getNativeRuntimeSettings(w http.ResponseWriter, r *http.Request
 		s.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, nativeRuntimeSettingsBody{TurnStepLimit: limit, PersistentShell: &ps, RetryMaxAttempts: &retry})
+	goalTurns, err := s.cfg.NativeRuntimeSettings.GoalMaxAutoTurns(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, nativeRuntimeSettingsBody{
+		TurnStepLimit:    limit,
+		PersistentShell:  &ps,
+		RetryMaxAttempts: &retry,
+		GoalMaxAutoTurns: &goalTurns,
+	})
 }
 
 func (s *server) setNativeRuntimeSettings(w http.ResponseWriter, r *http.Request) {
@@ -54,7 +65,7 @@ func (s *server) setNativeRuntimeSettings(w http.ResponseWriter, r *http.Request
 			s.fail(w, err)
 			return
 		}
-	} else if body.PersistentShell == nil && body.RetryMaxAttempts == nil {
+	} else if body.PersistentShell == nil && body.RetryMaxAttempts == nil && body.GoalMaxAutoTurns == nil {
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: nativecore.ErrNativeTurnStepLimit.Error()})
 		return
 	}
@@ -67,6 +78,17 @@ func (s *server) setNativeRuntimeSettings(w http.ResponseWriter, r *http.Request
 	if body.RetryMaxAttempts != nil {
 		err := s.cfg.NativeRuntimeSettings.SetRetryMaxAttempts(r.Context(), *body.RetryMaxAttempts)
 		if errors.Is(err, nativecore.ErrNativeRetryMaxAttempts) {
+			writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
+			return
+		}
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
+	if body.GoalMaxAutoTurns != nil {
+		err := s.cfg.NativeRuntimeSettings.SetGoalMaxAutoTurns(r.Context(), *body.GoalMaxAutoTurns)
+		if errors.Is(err, nativecore.ErrNativeGoalMaxAutoTurns) {
 			writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
 			return
 		}

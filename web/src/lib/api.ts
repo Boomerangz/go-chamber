@@ -474,6 +474,7 @@ export interface NativeRuntimeSettings {
   turnStepLimit: number
   persistentShell?: boolean
   retryMaxAttempts?: number
+  goalMaxAutoTurns?: number
 }
 
 export function getNativeRuntimeSettings(signal?: AbortSignal): Promise<NativeRuntimeSettings> {
@@ -1642,6 +1643,7 @@ export interface NativeHookTestResult {
 
 export interface NativeSessionOverrides {
   compaction?: NativeCompactionOverride
+  goalMaxAutoTurns?: number
   skills?: Record<string, boolean>
   mcp?: Record<string, boolean>
   hooks?: Record<string, boolean>
@@ -1651,6 +1653,12 @@ export interface SessionCompactionView {
   default: NativeCompactionConfig
   override?: NativeCompactionOverride
   effective: NativeCompactionConfig
+}
+
+export interface SessionGoalMaxTurnsView {
+  default: number
+  override?: number
+  effective: number
 }
 
 export interface SessionSkillEntry {
@@ -1693,6 +1701,7 @@ export interface NativeSessionSettingsView {
   hasOverrides: boolean
   overrides: NativeSessionOverrides
   compaction: SessionCompactionView
+  goalMaxAutoTurns?: SessionGoalMaxTurnsView
   skills: SessionSkillEntry[]
   mcp: SessionMCPEntry[]
   hooks: SessionHookEntry[]

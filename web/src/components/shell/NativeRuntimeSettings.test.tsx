@@ -38,3 +38,26 @@ it('shows a load error without offering a save', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not load turn limit')
   expect(screen.getByRole('button', { name: 'Save turn limit' })).toBeDisabled()
 })
+
+it('saves goal max continuations and validates range 1-200', async () => {
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(Response.json({ turnStepLimit: 100, persistentShell: false, retryMaxAttempts: 3, goalMaxAutoTurns: 20 }))
+    .mockResolvedValueOnce(Response.json({ turnStepLimit: 100, persistentShell: false, retryMaxAttempts: 3, goalMaxAutoTurns: 50 }))
+  vi.stubGlobal('fetch', fetch)
+  const user = userEvent.setup()
+  render(<NativeRuntimeSettings />)
+  const goalInput = screen.getByRole('spinbutton', { name: 'Goal max continuations' })
+  const save = screen.getByRole('button', { name: 'Save turn limit' })
+  expect(await screen.findByDisplayValue('20')).toBe(goalInput)
+  await user.clear(goalInput)
+  await user.type(goalInput, '201')
+  expect(save).toBeDisabled()
+  await user.clear(goalInput)
+  await user.type(goalInput, '50')
+  await user.click(save)
+  expect(fetch).toHaveBeenLastCalledWith('/api/settings/native', expect.objectContaining({
+    method: 'PUT',
+    body: '{"turnStepLimit":100,"persistentShell":false,"goalMaxAutoTurns":50}',
+  }))
+  expect(await screen.findByRole('status')).toHaveTextContent('Turn limit saved')
+})

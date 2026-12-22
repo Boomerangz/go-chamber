@@ -373,6 +373,55 @@ func TestNativeRuntimeRespectsCompactionConfig(t *testing.T) {
 	}
 }
 
+func TestNativeGoalMaxAutoTurnsRuntimeAndSessionOverride(t *testing.T) {
+	ctx := context.Background()
+	sessions := newFakeSessions(domain.SessionSnapshot{ID: "s1", Agent: domain.AgentNative, Cwd: "/repo"})
+	rtSettings := NewNativeRuntimeSettings(&memRuntimeSettingsRepo{})
+	if err := rtSettings.SetGoalMaxAutoTurns(ctx, 35); err != nil {
+		t.Fatalf("SetGoalMaxAutoTurns(35): %v", err)
+	}
+	if err := rtSettings.SetGoalMaxAutoTurns(ctx, 201); !errors.Is(err, ErrNativeGoalMaxAutoTurns) {
+		t.Fatalf("SetGoalMaxAutoTurns(201) err = %v", err)
+	}
+	ovRepo := &memSessionOverridesRepo{}
+	sessSvc := NewNativeSessionSettings(NativeSessionSettingsConfig{
+		Repo:     ovRepo,
+		Sessions: sessions,
+		Runtime:  rtSettings,
+	})
+	if got, err := sessSvc.EffectiveGoalMaxAutoTurns(ctx, "s1"); err != nil || got != 35 {
+		t.Fatalf("default EffectiveGoalMaxAutoTurns = (%d, %v), want 35", got, err)
+	}
+	cap3 := 3
+	view, err := sessSvc.Update(ctx, "s1", domain.NativeSessionOverrides{GoalMaxAutoTurns: &cap3})
+	if err != nil {
+		t.Fatalf("Update GoalMaxAutoTurns: %v", err)
+	}
+	if !view.HasOverrides || view.GoalMaxAutoTurns.Default != 35 || view.GoalMaxAutoTurns.Effective != 3 || view.GoalMaxAutoTurns.Override == nil || *view.GoalMaxAutoTurns.Override != 3 {
+		t.Fatalf("GoalMaxAutoTurns view = %+v", view.GoalMaxAutoTurns)
+	}
+	if got, err := sessSvc.EffectiveGoalMaxAutoTurns(ctx, "s1"); err != nil || got != 3 {
+		t.Fatalf("overridden EffectiveGoalMaxAutoTurns = (%d, %v), want 3", got, err)
+	}
+
+	// Verify Goal.ContinueWithLimit stops at custom cap=3 instead of 20.
+	g, err := domain.NewGoal("ship feature")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3; i++ {
+		if !g.ContinueWithLimit(3) {
+			t.Fatalf("ContinueWithLimit(3) stopped early at %d", i)
+		}
+	}
+	if g.ContinueWithLimit(3) {
+		t.Fatal("ContinueWithLimit(3) should pause at 3")
+	}
+	if g.Status != domain.GoalPaused || !strings.Contains(g.ProgressWithLimit(3), "continuation 3 of 3") {
+		t.Fatalf("goal progress = %q, status = %s", g.ProgressWithLimit(3), g.Status)
+	}
+}
+
 type fakeSessions struct {
 	snaps map[domain.SessionID]domain.SessionSnapshot
 }

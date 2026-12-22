@@ -378,6 +378,7 @@ type memRuntimeSettingsRepo struct {
 	stepLimit int
 	shell     bool
 	retries   int
+	goalTurns int
 }
 
 func (r *memRuntimeSettingsRepo) LoadTurnStepLimit(context.Context) (int, error) {
@@ -399,6 +400,13 @@ func (r *memRuntimeSettingsRepo) LoadRetryMaxAttempts(context.Context) (int, err
 }
 func (r *memRuntimeSettingsRepo) SaveRetryMaxAttempts(_ context.Context, n int) error {
 	r.retries = n
+	return nil
+}
+func (r *memRuntimeSettingsRepo) LoadGoalMaxAutoTurns(context.Context) (int, error) {
+	return r.goalTurns, nil
+}
+func (r *memRuntimeSettingsRepo) SaveGoalMaxAutoTurns(_ context.Context, n int) error {
+	r.goalTurns = n
 	return nil
 }
 

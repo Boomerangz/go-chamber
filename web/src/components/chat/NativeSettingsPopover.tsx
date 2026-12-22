@@ -10,6 +10,7 @@ import type { NativeSettingsTab } from '../shell/settingsCatalog'
 import './NativeSettingsPopover.css'
 
 const THRESHOLDS = [50, 55, 60, 65, 70, 75, 80, 85, 90, 95]
+const GOAL_TURN_PRESETS = [5, 10, 20, 30, 50, 100, 200]
 
 export default function NativeSettingsPopover({ session }: { session: api.Session }) {
   const [open, setOpen] = useState(false)
@@ -142,6 +143,7 @@ export default function NativeSettingsPopover({ session }: { session: api.Sessio
     }
     const nextHasOverrides = Boolean(
       nextOverrides.compaction ||
+      nextOverrides.goalMaxAutoTurns !== undefined ||
       Object.keys(nextOverrides.skills ?? {}).length ||
       Object.keys(nextOverrides.mcp ?? {}).length ||
       Object.keys(nextOverrides.hooks ?? {}).length,
@@ -178,6 +180,7 @@ export default function NativeSettingsPopover({ session }: { session: api.Sessio
     }
     const nextHasOverrides = Boolean(
       nextOverrides.compaction ||
+      nextOverrides.goalMaxAutoTurns !== undefined ||
       Object.keys(nextOverrides.skills ?? {}).length ||
       Object.keys(nextOverrides.mcp ?? {}).length ||
       Object.keys(nextOverrides.hooks ?? {}).length,
@@ -197,6 +200,33 @@ export default function NativeSettingsPopover({ session }: { session: api.Sessio
         : view.hooks,
     }
     void applyOverrides(nextOverrides, optimistic)
+  }
+
+  const updateGoalMaxTurns = (nextValue: number) => {
+    if (!view || !Number.isInteger(nextValue) || nextValue < 1 || nextValue > 200) return
+    const def = view.goalMaxAutoTurns?.default ?? 20
+    const nextOvVal = nextValue === def ? undefined : nextValue
+    const nextOverrides: api.NativeSessionOverrides = {
+      ...view.overrides,
+      goalMaxAutoTurns: nextOvVal,
+    }
+    const nextHasOverrides = Boolean(
+      nextOverrides.compaction ||
+      nextOverrides.goalMaxAutoTurns !== undefined ||
+      Object.keys(nextOverrides.skills ?? {}).length ||
+      Object.keys(nextOverrides.mcp ?? {}).length ||
+      Object.keys(nextOverrides.hooks ?? {}).length,
+    )
+    void applyOverrides(nextOverrides, {
+      ...view,
+      hasOverrides: nextHasOverrides,
+      overrides: nextOverrides,
+      goalMaxAutoTurns: {
+        default: def,
+        override: nextOvVal,
+        effective: nextValue,
+      },
+    })
   }
 
   const openNativeTab = (tab: NativeSettingsTab) => {
@@ -338,6 +368,31 @@ export default function NativeSettingsPopover({ session }: { session: api.Sessio
                       Compact now
                     </button>
                   </div>
+                </section>
+
+                <section className="native-pop-section" aria-label="Session goal mode">
+                  <div className="native-pop-section-head">
+                    <span>Goal mode</span>
+                    <button type="button" className="native-pop-link" onClick={() => openNativeTab('runtime')}>Configure</button>
+                  </div>
+                  <label className="native-pop-row">
+                    <span>
+                      Max continuations
+                      {view.goalMaxAutoTurns?.override !== undefined && <span className="native-pop-ov">custom</span>}
+                    </span>
+                    <select
+                      className="field field-sm native-pop-select"
+                      aria-label="Session goal max continuations"
+                      value={view.goalMaxAutoTurns?.effective ?? 20}
+                      disabled={saving}
+                      onChange={(e) => updateGoalMaxTurns(Number(e.target.value))}
+                    >
+                      {!GOAL_TURN_PRESETS.includes(view.goalMaxAutoTurns?.effective ?? 20) && (
+                        <option value={view.goalMaxAutoTurns?.effective ?? 20}>{view.goalMaxAutoTurns?.effective ?? 20}</option>
+                      )}
+                      {GOAL_TURN_PRESETS.map((n) => <option key={n} value={n}>{n}</option>)}
+                    </select>
+                  </label>
                 </section>
 
                 <section className="native-pop-section" aria-label="Session skills">

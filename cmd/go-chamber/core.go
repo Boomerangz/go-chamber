@@ -324,6 +324,7 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 		Repo:        store.NativeSessionOverrides(),
 		Sessions:    store.Sessions(),
 		ProjectRoot: git.Repo{}.ProjectRoot,
+		Runtime:     nativeRuntimeSettings,
 		Compaction:  nativeCompactionSettings,
 		Hooks:       nativeHooksSettings,
 		MCP:         nativeMCPSettings,
@@ -350,6 +351,7 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 	nativeFactory.PermissionRules = nativePermissionRules
 	nativeFactory.Usage = nativeUsage
 	nativeFactory.LoadTurnStepLimit = nativeRuntimeSettings.TurnStepLimit
+	nativeFactory.LoadGoalMaxAutoTurns = nativeRuntimeSettings.GoalMaxAutoTurns
 	nativeFactory.Jobs = nativeJobs
 	nativeFactory.ProjectKnowledge = projectKnowledge
 	accounts := &openai.NativeAccounts{Auth: nativeAuth, OpenRouter: routerCredentials, Context: ctx, OnLogin: nativeFactory.InvalidateModels}

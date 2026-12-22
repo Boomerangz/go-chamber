@@ -30,9 +30,11 @@ const (
 
 const (
 	GoalObjectiveLimit = 5000
-	// GoalMaxAutoTurns caps continuations per run; the audit is the intended
-	// stop, this only prevents a runaway loop.
-	GoalMaxAutoTurns = 20
+	// GoalMaxAutoTurns is the default cap on continuations per run; the audit is
+	// the intended stop, this only prevents a runaway loop.
+	GoalMaxAutoTurns    = 20
+	GoalMaxAutoTurnsMin = 1
+	GoalMaxAutoTurnsMax = 200
 	// GoalBlockedStreakLimit is how many audits in a row must report a blocker
 	// before the goal settles as blocked.
 	GoalBlockedStreakLimit = 3
@@ -140,14 +142,27 @@ func (g *Goal) AuditFailed() {
 	}
 }
 
-// Continue claims one more continuation, pausing the goal at the cap.
+func normalizeGoalMaxTurns(limit int) int {
+	if limit < GoalMaxAutoTurnsMin || limit > GoalMaxAutoTurnsMax {
+		return GoalMaxAutoTurns
+	}
+	return limit
+}
+
+// Continue claims one more continuation, pausing the goal at the default cap.
 func (g *Goal) Continue() bool {
+	return g.ContinueWithLimit(GoalMaxAutoTurns)
+}
+
+// ContinueWithLimit claims one more continuation, pausing the goal at maxTurns.
+func (g *Goal) ContinueWithLimit(maxTurns int) bool {
 	if !g.Active() {
 		return false
 	}
-	if g.TurnsUsed >= GoalMaxAutoTurns {
+	cap := normalizeGoalMaxTurns(maxTurns)
+	if g.TurnsUsed >= cap {
 		g.Status = GoalPaused
-		g.Note = fmt.Sprintf("reached %d continuations without settling", GoalMaxAutoTurns)
+		g.Note = fmt.Sprintf("reached %d continuations without settling", cap)
 		return false
 	}
 	g.TurnsUsed++
@@ -172,16 +187,24 @@ func (g *Goal) Resume() error {
 }
 
 // Progress is the one-line state shown after each audit.
-func (g *Goal) Progress() string {
+func (g *Goal) Progress() string { return g.ProgressWithLimit(GoalMaxAutoTurns) }
+
+// ProgressWithLimit formats the one-line state using the effective continuation cap.
+func (g *Goal) ProgressWithLimit(maxTurns int) string {
+	cap := normalizeGoalMaxTurns(maxTurns)
 	tokens := fmt.Sprintf("%d tokens", g.TokensUsed)
 	if g.TokenBudget > 0 {
 		tokens = fmt.Sprintf("%d of %d tokens", g.TokensUsed, g.TokenBudget)
 	}
-	text := fmt.Sprintf("**Goal %s** · continuation %d of %d · %s", g.Status, g.TurnsUsed, GoalMaxAutoTurns, tokens)
+	text := fmt.Sprintf("**Goal %s** · continuation %d of %d · %s", g.Status, g.TurnsUsed, cap, tokens)
 	if g.Note != "" {
 		text += " — " + g.Note
 	}
 	return text
 }
 
-func (g *Goal) Summary() string { return g.Progress() + "\n\n" + g.Objective }
+func (g *Goal) Summary() string { return g.SummaryWithLimit(GoalMaxAutoTurns) }
+
+func (g *Goal) SummaryWithLimit(maxTurns int) string {
+	return g.ProgressWithLimit(maxTurns) + "\n\n" + g.Objective
+}

@@ -59,6 +59,7 @@ type NativeRuntimeConfig struct {
 	Preset               domain.AgentPreset
 	ContextWindow        int
 	LoadTurnStepLimit    func(context.Context) (int, error)
+	LoadGoalMaxAutoTurns func(context.Context) (int, error)
 	LoadCompactionConfig func(context.Context) (domain.NativeCompactionConfig, error)
 	LoadImages           func(context.Context, []app.Image) ([]domain.ModelImage, error)
 	LoadWorkspaceFile    func(context.Context, string, int) (string, error)

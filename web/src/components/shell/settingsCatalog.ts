@@ -36,7 +36,7 @@ export const settingsPages = {
     ['usage', 'Native usage', 'tokens costs history'],
   ) },
   native: { title: 'Native agent', description: 'Runtime, auto-compact, skills, MCP, hooks and presets', scope: 'This server · Personal or active project', icon: Cpu, items: items(
-    ['turn-limit', 'Maximum steps per turn', 'native runtime limit tool calls retry persistent shell', 'runtime'],
+    ['turn-limit', 'Maximum steps per turn', 'native runtime limit tool calls retry persistent shell goal continuations attempts', 'runtime'],
     ['auto-compact', 'Auto-compact', 'native compaction threshold context window clear tool outputs', 'runtime'],
     ['skills', 'Native skills', 'skill catalog SKILL.md enable disable', 'skills'],
     ['mcp', 'MCP servers', 'tools integrations model context protocol inspect oauth', 'mcp'],

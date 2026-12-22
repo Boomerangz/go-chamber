@@ -32,6 +32,13 @@ type SessionCompactionView struct {
 	Effective domain.NativeCompactionConfig    `json:"effective"`
 }
 
+// SessionGoalMaxTurnsView reports the goal continuation cap for one session.
+type SessionGoalMaxTurnsView struct {
+	Default   int  `json:"default"`
+	Override  *int `json:"override,omitempty"`
+	Effective int  `json:"effective"`
+}
+
 // SessionSkillEntry reports a skill's default and session-effective status.
 type SessionSkillEntry struct {
 	Name            string `json:"name"`
@@ -70,15 +77,16 @@ type SessionHookEntry struct {
 
 // NativeSessionSettingsView is the unified snapshot shown in the chat quick popover.
 type NativeSessionSettingsView struct {
-	SessionID    domain.SessionID              `json:"sessionId"`
-	Project      string                        `json:"project,omitempty"`
-	Preset       string                        `json:"preset,omitempty"`
-	HasOverrides bool                          `json:"hasOverrides"`
-	Overrides    domain.NativeSessionOverrides `json:"overrides"`
-	Compaction   SessionCompactionView         `json:"compaction"`
-	Skills       []SessionSkillEntry           `json:"skills"`
-	MCP          []SessionMCPEntry             `json:"mcp"`
-	Hooks        []SessionHookEntry            `json:"hooks"`
+	SessionID        domain.SessionID              `json:"sessionId"`
+	Project          string                        `json:"project,omitempty"`
+	Preset           string                        `json:"preset,omitempty"`
+	HasOverrides     bool                          `json:"hasOverrides"`
+	Overrides        domain.NativeSessionOverrides `json:"overrides"`
+	Compaction       SessionCompactionView         `json:"compaction"`
+	GoalMaxAutoTurns SessionGoalMaxTurnsView       `json:"goalMaxAutoTurns"`
+	Skills           []SessionSkillEntry           `json:"skills"`
+	MCP              []SessionMCPEntry             `json:"mcp"`
+	Hooks            []SessionHookEntry            `json:"hooks"`
 }
 
 // NativeSessionSettings coordinates per-session Native overrides on top of
@@ -87,6 +95,7 @@ type NativeSessionSettings struct {
 	repo        NativeSessionOverridesRepo
 	sessions    app.SessionRepo
 	projectRoot func(context.Context, string) (string, error)
+	runtime     *NativeRuntimeSettings
 	compaction  *NativeCompactionSettings
 	hooks       *NativeHooksSettings
 	mcp         *NativeMCPSettings
@@ -99,6 +108,7 @@ type NativeSessionSettingsConfig struct {
 	Repo        NativeSessionOverridesRepo
 	Sessions    app.SessionRepo
 	ProjectRoot func(context.Context, string) (string, error)
+	Runtime     *NativeRuntimeSettings
 	Compaction  *NativeCompactionSettings
 	Hooks       *NativeHooksSettings
 	MCP         *NativeMCPSettings
@@ -112,6 +122,7 @@ func NewNativeSessionSettings(cfg NativeSessionSettingsConfig) *NativeSessionSet
 		repo:        cfg.Repo,
 		sessions:    cfg.Sessions,
 		projectRoot: cfg.ProjectRoot,
+		runtime:     cfg.Runtime,
 		compaction:  cfg.Compaction,
 		hooks:       cfg.Hooks,
 		mcp:         cfg.MCP,
@@ -167,6 +178,29 @@ func (s *NativeSessionSettings) EffectiveCompaction(ctx context.Context, id doma
 		return base, err
 	}
 	return base.Apply(ov.Compaction), nil
+}
+
+// EffectiveGoalMaxAutoTurns returns the resolved goal continuation cap for a session.
+func (s *NativeSessionSettings) EffectiveGoalMaxAutoTurns(ctx context.Context, id domain.SessionID) (int, error) {
+	base := domain.GoalMaxAutoTurns
+	if s != nil && s.runtime != nil {
+		n, err := s.runtime.GoalMaxAutoTurns(ctx)
+		if err != nil {
+			return base, err
+		}
+		base = n
+	}
+	if s == nil || s.repo == nil || id == "" {
+		return base, nil
+	}
+	ov, err := s.repo.LoadNativeSessionOverrides(ctx, id)
+	if err != nil {
+		return base, err
+	}
+	if ov.GoalMaxAutoTurns != nil {
+		return *ov.GoalMaxAutoTurns, nil
+	}
+	return base, nil
 }
 
 // EffectiveCommandHooks returns all enabled command hooks for a Native session
@@ -246,6 +280,26 @@ func (s *NativeSessionSettings) Resolve(ctx context.Context, id domain.SessionID
 		Default:   compDefault,
 		Override:  compOv,
 		Effective: compDefault.Apply(compOv),
+	}
+
+	// Goal max continuations
+	goalDefault := domain.GoalMaxAutoTurns
+	if s.runtime != nil {
+		if n, err := s.runtime.GoalMaxAutoTurns(ctx); err == nil {
+			goalDefault = n
+		}
+	}
+	var goalOv *int
+	goalEff := goalDefault
+	if ov.GoalMaxAutoTurns != nil {
+		v := *ov.GoalMaxAutoTurns
+		goalOv = &v
+		goalEff = v
+	}
+	goalView := SessionGoalMaxTurnsView{
+		Default:   goalDefault,
+		Override:  goalOv,
+		Effective: goalEff,
 	}
 
 	// Skills
@@ -393,15 +447,16 @@ func (s *NativeSessionSettings) Resolve(ctx context.Context, id domain.SessionID
 	}
 
 	return NativeSessionSettingsView{
-		SessionID:    id,
-		Project:      project,
-		Preset:       snap.Preset,
-		HasOverrides: !ov.IsEmpty(),
-		Overrides:    ov,
-		Compaction:   compView,
-		Skills:       skillEntries,
-		MCP:          mcpEntries,
-		Hooks:        hookEntries,
+		SessionID:        id,
+		Project:          project,
+		Preset:           snap.Preset,
+		HasOverrides:     !ov.IsEmpty(),
+		Overrides:        ov,
+		Compaction:       compView,
+		GoalMaxAutoTurns: goalView,
+		Skills:           skillEntries,
+		MCP:              mcpEntries,
+		Hooks:            hookEntries,
 	}, nil
 }
 
@@ -458,6 +513,10 @@ func normalizeOverrides(in domain.NativeSessionOverrides) domain.NativeSessionOv
 	out := domain.NativeSessionOverrides{}
 	if in.Compaction != nil && !in.Compaction.IsEmpty() {
 		out.Compaction = in.Compaction.Clone()
+	}
+	if in.GoalMaxAutoTurns != nil {
+		v := *in.GoalMaxAutoTurns
+		out.GoalMaxAutoTurns = &v
 	}
 	if len(in.Skills) > 0 {
 		out.Skills = make(map[string]bool, len(in.Skills))

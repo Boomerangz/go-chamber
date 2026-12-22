@@ -52,6 +52,7 @@ type Factory struct {
 	Usage                     *nativecore.NativeUsage
 	ProjectKnowledge          *knowledge.ProjectKnowledge
 	LoadTurnStepLimit         func(context.Context) (int, error)
+	LoadGoalMaxAutoTurns      func(context.Context) (int, error)
 	Schedules                 nativecore.NativeScheduleService
 	Jobs                      *nativecore.NativeJobs
 	// GoalAuditor is the provider:model that audits goal progress; empty
@@ -459,13 +460,17 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 		}
 	}
 	var loadCompaction func(context.Context) (domain.NativeCompactionConfig, error)
+	loadGoalMaxAutoTurns := f.LoadGoalMaxAutoTurns
 	if f.SessionSettings != nil {
 		sessID := req.SessionID
 		loadCompaction = func(callCtx context.Context) (domain.NativeCompactionConfig, error) {
 			return f.SessionSettings.EffectiveCompaction(callCtx, sessID)
 		}
+		loadGoalMaxAutoTurns = func(callCtx context.Context) (int, error) {
+			return f.SessionSettings.EffectiveGoalMaxAutoTurns(callCtx, sessID)
+		}
 	}
-	runtime := nativecore.NewNativeRuntime(nativecore.NativeRuntimeConfig{OnTurnEnd: onTurnEnd, WorkflowAgents: workflowAgents, AgentPages: f.AgentPages, GoalAuditor: f.GoalAuditor, SessionID: req.SessionID, Conversation: conversation, Model: f.ModelClient(), ModelTurnContext: f.modelTurnContext, Tools: finalTools, PrepareTools: prepareTools, ReadOnlyShell: readOnlyShell, Repo: f.Repo, Instructions: instructions, Cwd: req.Cwd, ChatWorkspace: req.ChatWorkspace, Schedules: f.Schedules, Jobs: f.Jobs, Hooks: profile.Hooks, ToolPolicy: profile.ToolPolicy, Commands: profile.Commands, Preset: profile.Preset, ContextWindow: window, LoadTurnStepLimit: f.LoadTurnStepLimit, LoadCompactionConfig: loadCompaction, LoadImages: f.LoadImages, LoadWorkspaceFile: loadWorkspaceFile, LoadProjectPins: loadProjectPins, OfficeDir: officeDir, PermissionMode: conversation.PermissionMode, PermissionRule: checkPermission, OnInterrupt: func() { f.interruptChildren(id) }, StopTask: func(ctx context.Context, child string) error {
+	runtime := nativecore.NewNativeRuntime(nativecore.NativeRuntimeConfig{OnTurnEnd: onTurnEnd, WorkflowAgents: workflowAgents, AgentPages: f.AgentPages, GoalAuditor: f.GoalAuditor, SessionID: req.SessionID, Conversation: conversation, Model: f.ModelClient(), ModelTurnContext: f.modelTurnContext, Tools: finalTools, PrepareTools: prepareTools, ReadOnlyShell: readOnlyShell, Repo: f.Repo, Instructions: instructions, Cwd: req.Cwd, ChatWorkspace: req.ChatWorkspace, Schedules: f.Schedules, Jobs: f.Jobs, Hooks: profile.Hooks, ToolPolicy: profile.ToolPolicy, Commands: profile.Commands, Preset: profile.Preset, ContextWindow: window, LoadTurnStepLimit: f.LoadTurnStepLimit, LoadGoalMaxAutoTurns: loadGoalMaxAutoTurns, LoadCompactionConfig: loadCompaction, LoadImages: f.LoadImages, LoadWorkspaceFile: loadWorkspaceFile, LoadProjectPins: loadProjectPins, OfficeDir: officeDir, PermissionMode: conversation.PermissionMode, PermissionRule: checkPermission, OnInterrupt: func() { f.interruptChildren(id) }, StopTask: func(ctx context.Context, child string) error {
 		args, _ := json.Marshal(map[string]string{"id": child})
 		_, err := finalTools.Execute(ctx, domain.ModelToolCall{Name: "stop_agent", Arguments: args})
 		return err

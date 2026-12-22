@@ -24,16 +24,19 @@ func TestNativeRuntimeSettingsPersistAndRejectInvalidLimits(t *testing.T) {
 	}
 	const route = "/api/settings/native"
 	store, handler := open()
-	var response struct{ TurnStepLimit int }
+	var response struct {
+		TurnStepLimit    int
+		GoalMaxAutoTurns int
+	}
 	requestJSONForTest(t, handler, http.MethodGet, route, "", http.StatusOK, &response)
-	if response.TurnStepLimit != 100 {
-		t.Fatalf("default limit = %d", response.TurnStepLimit)
+	if response.TurnStepLimit != 100 || response.GoalMaxAutoTurns != 20 {
+		t.Fatalf("default response = %+v", response)
 	}
-	requestJSONForTest(t, handler, http.MethodPut, route, `{"turnStepLimit":250}`, http.StatusOK, &response)
-	if response.TurnStepLimit != 250 {
-		t.Fatalf("saved limit = %d", response.TurnStepLimit)
+	requestJSONForTest(t, handler, http.MethodPut, route, `{"turnStepLimit":250,"goalMaxAutoTurns":45}`, http.StatusOK, &response)
+	if response.TurnStepLimit != 250 || response.GoalMaxAutoTurns != 45 {
+		t.Fatalf("saved response = %+v", response)
 	}
-	for _, body := range []string{`{}`, `{"turnStepLimit":0}`, `{"turnStepLimit":-1}`, `{"turnStepLimit":1.5}`, `{"turnStepLimit":1001}`} {
+	for _, body := range []string{`{}`, `{"turnStepLimit":0}`, `{"turnStepLimit":-1}`, `{"turnStepLimit":1.5}`, `{"turnStepLimit":1001}`, `{"goalMaxAutoTurns":0}`, `{"goalMaxAutoTurns":201}`} {
 		requestJSONForTest(t, handler, http.MethodPut, route, body, http.StatusBadRequest, nil)
 	}
 	if err := store.Close(); err != nil {
@@ -41,8 +44,9 @@ func TestNativeRuntimeSettingsPersistAndRejectInvalidLimits(t *testing.T) {
 	}
 	_, handler = open()
 	response.TurnStepLimit = 0
+	response.GoalMaxAutoTurns = 0
 	requestJSONForTest(t, handler, http.MethodGet, route, "", http.StatusOK, &response)
-	if response.TurnStepLimit != 250 {
-		t.Fatalf("restored limit = %d", response.TurnStepLimit)
+	if response.TurnStepLimit != 250 || response.GoalMaxAutoTurns != 45 {
+		t.Fatalf("restored response = %+v", response)
 	}
 }

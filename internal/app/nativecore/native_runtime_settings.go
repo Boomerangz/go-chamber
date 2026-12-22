@@ -3,6 +3,8 @@ package nativecore
 import (
 	"context"
 	"fmt"
+
+	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
 const (
@@ -10,11 +12,14 @@ const (
 	nativeMaxTurnStepLimit        = 1000
 	nativeDefaultRetryMaxAttempts = 3
 	nativeMaxRetryMaxAttempts     = 5
+	nativeDefaultGoalMaxAutoTurns = domain.GoalMaxAutoTurns
+	nativeMaxGoalMaxAutoTurns     = domain.GoalMaxAutoTurnsMax
 )
 
 var (
 	ErrNativeTurnStepLimit    = fmt.Errorf("turn step limit must be an integer from 1 to %d", nativeMaxTurnStepLimit)
 	ErrNativeRetryMaxAttempts = fmt.Errorf("retry max attempts must be an integer from 1 to %d", nativeMaxRetryMaxAttempts)
+	ErrNativeGoalMaxAutoTurns = fmt.Errorf("goal max continuations must be an integer from 1 to %d", nativeMaxGoalMaxAutoTurns)
 )
 
 type NativeRuntimeSettingsRepo interface {
@@ -24,6 +29,8 @@ type NativeRuntimeSettingsRepo interface {
 	SavePersistentShell(context.Context, bool) error
 	LoadRetryMaxAttempts(context.Context) (int, error)
 	SaveRetryMaxAttempts(context.Context, int) error
+	LoadGoalMaxAutoTurns(context.Context) (int, error)
+	SaveGoalMaxAutoTurns(context.Context, int) error
 }
 
 type NativeRuntimeSettings struct {
@@ -76,4 +83,22 @@ func (s *NativeRuntimeSettings) SetRetryMaxAttempts(ctx context.Context, n int) 
 		return ErrNativeRetryMaxAttempts
 	}
 	return s.repo.SaveRetryMaxAttempts(ctx, n)
+}
+
+func (s *NativeRuntimeSettings) GoalMaxAutoTurns(ctx context.Context) (int, error) {
+	n, err := s.repo.LoadGoalMaxAutoTurns(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if n == 0 {
+		n = nativeDefaultGoalMaxAutoTurns
+	}
+	return n, nil
+}
+
+func (s *NativeRuntimeSettings) SetGoalMaxAutoTurns(ctx context.Context, n int) error {
+	if n < 1 || n > nativeMaxGoalMaxAutoTurns {
+		return ErrNativeGoalMaxAutoTurns
+	}
+	return s.repo.SaveGoalMaxAutoTurns(ctx, n)
 }

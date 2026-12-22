@@ -177,15 +177,17 @@ func PresetHookKey(presetID PresetID, hook PresetHook, index int) string {
 // NativeSessionOverrides stores per-session Native setting overrides on top of
 // Personal and Project defaults.
 type NativeSessionOverrides struct {
-	Compaction *NativeCompactionOverride `json:"compaction,omitempty"`
-	Skills     map[string]bool           `json:"skills,omitempty"`
-	MCP        map[string]bool           `json:"mcp,omitempty"`
-	Hooks      map[string]bool           `json:"hooks,omitempty"`
+	Compaction       *NativeCompactionOverride `json:"compaction,omitempty"`
+	GoalMaxAutoTurns *int                      `json:"goalMaxAutoTurns,omitempty"`
+	Skills           map[string]bool           `json:"skills,omitempty"`
+	MCP              map[string]bool           `json:"mcp,omitempty"`
+	Hooks            map[string]bool           `json:"hooks,omitempty"`
 }
 
 // IsEmpty reports whether no session overrides are active.
 func (o NativeSessionOverrides) IsEmpty() bool {
 	return (o.Compaction == nil || o.Compaction.IsEmpty()) &&
+		o.GoalMaxAutoTurns == nil &&
 		len(o.Skills) == 0 &&
 		len(o.MCP) == 0 &&
 		len(o.Hooks) == 0
@@ -195,6 +197,10 @@ func (o NativeSessionOverrides) IsEmpty() bool {
 func (o NativeSessionOverrides) Clone() NativeSessionOverrides {
 	out := NativeSessionOverrides{
 		Compaction: o.Compaction.Clone(),
+	}
+	if o.GoalMaxAutoTurns != nil {
+		v := *o.GoalMaxAutoTurns
+		out.GoalMaxAutoTurns = &v
 	}
 	if len(o.Skills) > 0 {
 		out.Skills = maps.Clone(o.Skills)
@@ -213,6 +219,13 @@ func (o NativeSessionOverrides) Validate() error {
 	if o.Compaction != nil {
 		if err := o.Compaction.Validate(); err != nil {
 			return fmt.Errorf("%w: %v", ErrInvalidNativeSessionOverrides, err)
+		}
+	}
+	if o.GoalMaxAutoTurns != nil {
+		n := *o.GoalMaxAutoTurns
+		if n < GoalMaxAutoTurnsMin || n > GoalMaxAutoTurnsMax {
+			return fmt.Errorf("%w: goalMaxAutoTurns must be between %d and %d",
+				ErrInvalidNativeSessionOverrides, GoalMaxAutoTurnsMin, GoalMaxAutoTurnsMax)
 		}
 	}
 	if err := validateOverrideMap("skills", o.Skills); err != nil {
