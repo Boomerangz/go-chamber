@@ -21,7 +21,7 @@ test('Native retries HTTP 500 twice within one turn', async ({ page }) => {
  await expect(page.getByText('model endpoint returned HTTP 500', { exact: true })).toHaveCount(0)
 })
 
-test('Native active goal recovers from HTTP 500 beyond the ordinary retry limit', async ({ page }) => {
+test('Native active goal recovers from HTTP 500, interrupted SSE and HTTP 503 beyond the ordinary retry limit', async ({ page }) => {
  test.setTimeout(50_000)
  const response = await page.request.post('/api/sessions', {
   headers, data: { agent: 'native', cwd: process.cwd(), model: 'openrouter:test/native' },
@@ -34,6 +34,7 @@ test('Native active goal recovers from HTTP 500 beyond the ordinary retry limit'
  const strip = page.getByRole('region', { name: 'Session goal' })
  await expect(strip.getByText('Complete', { exact: true })).toBeVisible({ timeout: 40_000 })
  await expect(page.getByText('goal step 1', { exact: true })).toHaveCount(1)
+ await expect(page.getByText('discard this partial answer')).toHaveCount(0)
 })
 
 test('Native shows evaluation in progress and one final goal notice', async ({ page }) => {

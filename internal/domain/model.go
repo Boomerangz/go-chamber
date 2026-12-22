@@ -66,6 +66,7 @@ type ModelRequest struct {
 type ModelDelta struct {
 	Text      string
 	Reasoning string
+	Retry     *ModelUsage
 }
 
 type ModelUsage struct {

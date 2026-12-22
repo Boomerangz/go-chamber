@@ -35,7 +35,11 @@ http.createServer(async (req, res) => {
  if(goalRetry || (typeof text==='string' && text.startsWith('native retry 500 probe '))) {
   const attempts=(retryAttempts.get(text) ?? 0)+1
   retryAttempts.set(text,attempts)
-  if(attempts<=(goalRetry ? 3 : 2)){res.writeHead(500).end('temporarily unavailable');return}
+  if(goalRetry && attempts===2){
+   res.writeHead(200,{'Content-Type':'text/event-stream'}).end(`data: ${JSON.stringify({choices:[{index:0,delta:{content:'discard this partial answer'}}]})}\n\n`)
+   return
+  }
+  if(attempts<=(goalRetry ? 3 : 2)){res.writeHead(attempts===3 ? 503 : 500).end('temporarily unavailable');return}
   retryAttempts.delete(text)
  }
  const results=msgs.slice(userIndex+1).filter(m=>m.role==='tool')

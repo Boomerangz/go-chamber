@@ -630,13 +630,16 @@ func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text st
 				return nativeFailure(err)
 			}
 		}
+		before := r.cfg.Conversation.Usage
 		message, usage, err := r.infer(ctx, turn, false, extensions.JoinText(turnInstructions, stepInstructions))
 		budgetReached := pursuing && r.stopAtGoalBudget(turn, goal)
 		r.measure(usage, len(r.cfg.Conversation.Messages))
-		result.InputTokens += usage.Input
-		result.OutputTokens += usage.Output
-		if usage.CostUSD != nil {
-			result.CostUSD += *usage.CostUSD
+		after := r.cfg.Conversation.Usage
+		result.InputTokens += after.InputTokens - before.InputTokens
+		result.OutputTokens += after.OutputTokens - before.OutputTokens
+		result.CostUSD += after.CostUSD - before.CostUSD
+		if budgetReached && errors.Is(err, errRetryBudget) {
+			return result
 		}
 		if err != nil {
 			result.IsError = true
@@ -816,12 +819,22 @@ func (r *NativeRuntime) infer(ctx context.Context, turn domain.TurnID, handoff b
 	}
 	id := domain.ItemID(rand.Text())
 	reasoningID := domain.ItemID(rand.Text())
-	r.Emit(domain.Event{Type: domain.EventItemUpdated, Item: &domain.Item{ID: id, SessionID: r.cfg.SessionID, TurnID: turn, Kind: domain.ItemAssistantMessage, Status: domain.ItemStreaming, Name: name}})
+	start := func() {
+		r.Emit(domain.Event{Type: domain.EventItemUpdated, Item: &domain.Item{ID: id, SessionID: r.cfg.SessionID, TurnID: turn, Kind: domain.ItemAssistantMessage, Status: domain.ItemStreaming, Name: name}})
+	}
+	start()
 	reasoningStarted := false
 	profile := app.NativeTurnModelFromContext(ctx, r.cfg.SessionID, r.cfg.Conversation.Model, r.cfg.Conversation.Effort, r.cfg.ContextWindow)
 	res, err := r.stream(ctx, domain.ModelRequest{Model: profile.Model, Effort: profile.Effort, SessionID: r.cfg.SessionID, Instructions: instructions, Messages: r.messagesWithProjectReferences(), Tools: tools}, func(delta domain.ModelDelta) error {
 		if err := ctx.Err(); err != nil {
 			return err
+		}
+		if delta.Retry != nil {
+			start()
+			if reasoningStarted {
+				r.Emit(domain.Event{Type: domain.EventItemUpdated, Item: &domain.Item{ID: reasoningID, SessionID: r.cfg.SessionID, TurnID: turn, Kind: domain.ItemReasoning, Status: domain.ItemCompleted}})
+				reasoningStarted = false
+			}
 		}
 		if delta.Text != "" {
 			r.Emit(domain.Event{Type: domain.EventTextDelta, Delta: &domain.Delta{ItemID: id, Text: delta.Text}})

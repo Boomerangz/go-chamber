@@ -83,8 +83,8 @@ func TestGoalHTTP500RetriesUntilCanceled(t *testing.T) {
 	}
 }
 
-func TestGoalRetriesOnlyHTTP500BeyondLimit(t *testing.T) {
-	for _, status := range []int{401, 503, 200} {
+func TestGoalRejectsPermanentErrorsBeyondLimit(t *testing.T) {
+	for _, status := range []int{400, 401, 403, 404, 501, 200} {
 		calls := 0
 		c := &Client{
 			BaseURL: "https://example.com", Wire: Responses,
@@ -93,7 +93,7 @@ func TestGoalRetriesOnlyHTTP500BeyondLimit(t *testing.T) {
 				if calls <= 5 {
 					return &http.Response{StatusCode: 500, Body: io.NopCloser(strings.NewReader(""))}, nil
 				}
-				stream := "data: {\"type\":\"response.output_text.delta\",\"delta\":\"partial\"}\n\n"
+				stream := "data: {\"type\":\"response.failed\"}\n\n"
 				return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: io.NopCloser(strings.NewReader(stream))}, nil
 			})},
 			Sleep: func(context.Context, time.Duration) error {
