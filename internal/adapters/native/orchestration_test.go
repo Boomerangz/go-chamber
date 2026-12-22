@@ -17,6 +17,7 @@ import (
 
 type fakeChildAgents struct {
 	mu          sync.Mutex
+	waitLimits  []time.Duration
 	started     []app.NativeChildRequest
 	interrupted []domain.SessionID
 	sent        map[domain.SessionID][]string
@@ -75,6 +76,7 @@ func (f *fakeChildAgents) finish(id domain.SessionID, out app.ChildOutcome) {
 
 func (f *fakeChildAgents) Wait(ctx context.Context, _, child domain.SessionID, limit time.Duration) (app.ChildOutcome, error) {
 	f.mu.Lock()
+	f.waitLimits = append(f.waitLimits, limit)
 	ch := f.doneCh[child]
 	f.mu.Unlock()
 	if ch == nil {
@@ -466,5 +468,25 @@ func TestExternalChildCaseInsensitiveWordLookup(t *testing.T) {
 	ext.mu.Unlock()
 	if len(got) != 1 || got[0] != "check again" {
 		t.Fatalf("external sent = %v, want [check again]", got)
+	}
+}
+
+func TestWaitAgentTimeout(t *testing.T) {
+	f, _ := testFactory(t)
+	children := newFakeChildAgents()
+	f.ChildAgents = children
+	child := domain.SessionID("ext-child")
+	children.doneCh[child] = make(chan struct{})
+	close(children.doneCh[child])
+	children.outcomes[child] = app.ChildOutcome{SessionID: child, Status: "completed"}
+	tasks := &taskTools{factory: f, session: "parent"}
+	if _, err := tasks.executeExternal(context.Background(), "wait_agent", child, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := children.waitLimits[0]; got != 5*time.Minute {
+		t.Fatalf("wait limit = %s, want 5m", got)
+	}
+	if waitAgentTimeout != 5*time.Minute {
+		t.Fatalf("native wait limit = %s, want 5m", waitAgentTimeout)
 	}
 }

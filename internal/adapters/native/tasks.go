@@ -65,7 +65,7 @@ func (t *taskTools) Definitions() []domain.ModelTool {
 	}
 	return append(tools,
 		domain.ModelTool{Name: "list_agents", Description: "List subagents in your own subtree with their handles, session IDs, depth, agent kind, and status.", Parameters: json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`)},
-		domain.ModelTool{Name: "wait_agent", Description: "Wait up to 30 seconds for a background child agent; completed results remain available. You are notified when a background child finishes, so do not poll with it.", Parameters: json.RawMessage(`{"type":"object","properties":{"id":{"type":"string","description":"Subagent name/ID returned by spawn_agent or list_agents."}},"required":["id"],"additionalProperties":false}`)},
+		domain.ModelTool{Name: "wait_agent", Description: "Wait up to 5 minutes for a background child agent; completed results remain available. You are notified when a background child finishes, so do not poll with it.", Parameters: json.RawMessage(`{"type":"object","properties":{"id":{"type":"string","description":"Subagent name/ID returned by spawn_agent or list_agents."}},"required":["id"],"additionalProperties":false}`)},
 		domain.ModelTool{Name: "stop_agent", Description: "Interrupt your child agent and its descendants.", Parameters: json.RawMessage(`{"type":"object","properties":{"id":{"type":"string","description":"Subagent name/ID returned by spawn_agent or list_agents."}},"required":["id"],"additionalProperties":false}`)},
 		domain.ModelTool{Name: "send_agent", Description: "Send guidance to your child agent; starts a new turn if idle.", Parameters: json.RawMessage(`{"type":"object","properties":{"id":{"type":"string","description":"Subagent name/ID returned by spawn_agent or list_agents."},"message":{"type":"string"}},"required":["id","message"],"additionalProperties":false}`)})
 }
@@ -183,10 +183,12 @@ func (t *taskTools) Execute(ctx context.Context, call domain.ModelToolCall) (str
 		runtime.Emit(domain.Event{Type: domain.EventItemUpdated, Item: &domain.Item{ID: domain.ItemID(rand.Text()), SessionID: runtime.SessionID(), TurnID: turn, Kind: domain.ItemUserMessage, Status: domain.ItemCompleted, Text: input.Message}})
 		return "Child started", runtime.Send(ctx, turn, input.Message)
 	case "wait_agent":
-		return t.wait(ctx, taskResult{ID: id, Agent: domain.AgentNative}, 30*time.Second)
+		return t.wait(ctx, taskResult{ID: id, Agent: domain.AgentNative}, waitAgentTimeout)
 	}
 	return "", errors.New("unknown agent operation")
 }
+
+const waitAgentTimeout = 5 * time.Minute
 
 func (t *taskTools) executeExternal(ctx context.Context, op string, childID domain.SessionID, message string) (string, error) {
 	switch op {
@@ -198,7 +200,7 @@ func (t *taskTools) executeExternal(ctx context.Context, op string, childID doma
 	case "send_agent":
 		return t.factory.ChildAgents.Send(ctx, t.session, childID, message)
 	case "wait_agent":
-		return t.waitExternal(ctx, childID, 30*time.Second)
+		return t.waitExternal(ctx, childID, waitAgentTimeout)
 	}
 	return "", errors.New("unknown agent operation")
 }
