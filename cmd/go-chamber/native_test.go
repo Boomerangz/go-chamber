@@ -13,9 +13,12 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/igorzygin/go-chamber/internal/adapters/sqlite"
+	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
-func TestNativeHTTPChatWithCompatibleProvider(t *testing.T) {
+func TestNativeHTTPChatAndForkWithCompatibleProvider(t *testing.T) {
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer fake-key" {
 			t.Error("missing provider key")
@@ -27,8 +30,17 @@ func TestNativeHTTPChatWithCompatibleProvider(t *testing.T) {
 		if r.URL.Path != "/chat/completions" {
 			t.Error("wrong provider route")
 		}
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		answer := "native hello"
+		if strings.Contains(string(body), "fork message") {
+			answer = "fork response"
+		}
 		w.Header().Set("Content-Type", "text/event-stream")
-		_, _ = fmt.Fprint(w, "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"native hello\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+		_, _ = fmt.Fprintf(w, "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":%q},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n", answer)
 	}))
 	defer provider.Close()
 	dir := t.TempDir()
@@ -93,11 +105,84 @@ func TestNativeHTTPChatWithCompatibleProvider(t *testing.T) {
 		t.Fatal(err)
 	}
 	request("POST", "/api/sessions/"+session.ID+"/messages", `{"text":"hi"}`)
+	completed := false
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 		history := request("GET", "/api/sessions/"+session.ID+"/events", "")
 		if strings.Contains(string(history), "native hello") && strings.Contains(string(history), "turn.ended") {
-			return
+			completed = true
+			break
 		}
 	}
-	t.Fatal("native response missing")
+	if !completed {
+		t.Fatal("native response missing")
+	}
+	var fork struct {
+		ID     string `json:"id"`
+		ForkOf string `json:"forkOf"`
+	}
+	if err := json.Unmarshal(request("POST", "/api/sessions/"+session.ID+"/fork", ""), &fork); err != nil {
+		t.Fatal(err)
+	}
+	if fork.ID == "" || fork.ID == session.ID || fork.ForkOf != session.ID {
+		t.Fatalf("fork = %+v, parent = %s", fork, session.ID)
+	}
+	request("POST", "/api/sessions/"+fork.ID+"/messages", `{"text":"fork message"}`)
+	var forkHistory []byte
+	completed = false
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		forkHistory = request("GET", "/api/sessions/"+fork.ID+"/events", "")
+		responseAt := strings.Index(string(forkHistory), "fork response")
+		if strings.Contains(string(forkHistory), "fork message") && responseAt >= 0 && strings.Contains(string(forkHistory)[responseAt:], "turn.ended") {
+			completed = true
+			break
+		}
+	}
+	if !completed {
+		t.Fatalf("fork response or history missing: %s", forkHistory)
+	}
+	parentHistory := request("GET", "/api/sessions/"+session.ID+"/events", "")
+	if strings.Contains(string(parentHistory), "fork message") || strings.Contains(string(parentHistory), "fork response") {
+		t.Fatalf("fork events leaked into parent history: %s", parentHistory)
+	}
+	store, err := sqlite.Open(filepath.Join(dir, "go-chamber.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := store.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	readHistory := func(id string) []domain.Event {
+		t.Helper()
+		events, err := store.Events().History(context.Background(), domain.SessionID(id), 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return events
+	}
+	var userTurn, assistantTurn domain.TurnID
+	ended := false
+	for _, event := range readHistory(fork.ID) {
+		if event.Type == domain.EventItemUpdated && event.Item != nil && event.Item.Status == domain.ItemCompleted {
+			switch {
+			case event.Item.Kind == domain.ItemUserMessage && event.Item.Text == "fork message":
+				userTurn = event.Item.TurnID
+			case event.Item.Kind == domain.ItemAssistantMessage && event.Item.Text == "fork response":
+				assistantTurn = event.Item.TurnID
+			}
+		}
+		if event.Type == domain.EventTurnEnded && event.Result != nil && event.Result.Text == "fork response" {
+			ended = true
+		}
+	}
+	if userTurn == "" || userTurn != assistantTurn || !ended {
+		t.Fatalf("fork SQLite history missing completed turn: user=%q assistant=%q ended=%v", userTurn, assistantTurn, ended)
+	}
+	for _, event := range readHistory(session.ID) {
+		if event.Item != nil && (event.Item.Text == "fork message" || event.Item.Text == "fork response") ||
+			event.Result != nil && event.Result.Text == "fork response" {
+			t.Fatalf("fork event leaked into parent SQLite history: %+v", event)
+		}
+	}
 }

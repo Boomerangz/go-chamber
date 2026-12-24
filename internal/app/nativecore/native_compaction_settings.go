@@ -50,6 +50,10 @@ func (s *NativeCompactionSettings) Get(ctx context.Context, id domain.SessionID,
 	if err != nil {
 		return NativeCompactionView{}, err
 	}
+	return s.getProject(ctx, project)
+}
+
+func (s *NativeCompactionSettings) getProject(ctx context.Context, project string) (NativeCompactionView, error) {
 	defaults := domain.DefaultNativeCompactionConfig()
 	personalOv, err := s.repo.LoadNativeCompaction(ctx, "")
 	if err != nil {
@@ -130,19 +134,24 @@ func (s *NativeCompactionSettings) scopeProject(ctx context.Context, id domain.S
 // resolveNativeProject determines the canonical project root from a session or cwd.
 // Standalone chat workspaces have no project scope.
 func resolveNativeProject(ctx context.Context, sessions app.SessionRepo, projectRoot func(context.Context, string) (string, error), id domain.SessionID, cwd string) (string, error) {
-	dir := cwd
+	snap := domain.SessionSnapshot{Cwd: cwd}
 	if id != "" && sessions != nil {
-		snap, err := sessions.Get(ctx, id)
+		var err error
+		snap, err = sessions.Get(ctx, id)
 		if err != nil {
 			return "", err
 		}
-		if snap.ChatWorkspace != "" {
-			return "", nil
-		}
-		dir = snap.Cwd
-		if snap.Worktree != nil && snap.Worktree.Repo != "" {
-			dir = snap.Worktree.Repo
-		}
+	}
+	return nativeProjectForSnapshot(ctx, projectRoot, snap)
+}
+
+func nativeProjectForSnapshot(ctx context.Context, projectRoot func(context.Context, string) (string, error), snap domain.SessionSnapshot) (string, error) {
+	if snap.ChatWorkspace != "" {
+		return "", nil
+	}
+	dir := snap.Cwd
+	if snap.Worktree != nil && snap.Worktree.Repo != "" {
+		dir = snap.Worktree.Repo
 	}
 	if dir == "" {
 		return "", nil

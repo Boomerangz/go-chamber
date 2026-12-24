@@ -45,7 +45,7 @@ func (p Provider) Build(ctx context.Context, build extensions.ToolBuild) (extens
 		return &binding{}, nil
 	}
 	svc := NewService(func(c context.Context) ([]nativecore.LSPServer, error) {
-		return p.Settings.Effective(c, build.Request.SessionID)
+		return p.Settings.EffectiveForRequest(c, build.Request)
 	})
 	_, _ = svc.Prepare(ctx)
 	return &binding{

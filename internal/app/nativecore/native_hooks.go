@@ -53,6 +53,10 @@ func (s *NativeHooksSettings) List(ctx context.Context, id domain.SessionID, cwd
 	if err != nil {
 		return NativeHookList{}, err
 	}
+	return s.listProject(ctx, project)
+}
+
+func (s *NativeHooksSettings) listProject(ctx context.Context, project string) (NativeHookList, error) {
 	list := NativeHookList{Project: project, Hooks: []NativeHookEntry{}}
 	personal, err := s.repo.ListNativeHooks(ctx, "")
 	if err != nil {
@@ -81,6 +85,19 @@ func (s *NativeHooksSettings) List(ctx context.Context, id domain.SessionID, cwd
 // inspect or enable them.
 func (s *NativeHooksSettings) Effective(ctx context.Context, id domain.SessionID, cwd string) ([]NativeHookEntry, error) {
 	list, err := s.List(ctx, id, cwd)
+	return effectiveHooks(list, err)
+}
+
+func (s *NativeHooksSettings) effectiveForSnapshot(ctx context.Context, snap domain.SessionSnapshot) ([]NativeHookEntry, error) {
+	project, err := nativeProjectForSnapshot(ctx, s.projectRoot, snap)
+	if err != nil {
+		return nil, err
+	}
+	list, err := s.listProject(ctx, project)
+	return effectiveHooks(list, err)
+}
+
+func effectiveHooks(list NativeHookList, err error) ([]NativeHookEntry, error) {
 	if err != nil {
 		return nil, err
 	}

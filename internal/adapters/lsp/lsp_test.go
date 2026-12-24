@@ -529,3 +529,146 @@ func TestLSPConcurrencyPrepareReloadAndGrandchildTeardown(t *testing.T) {
 	_ = svcRace.Close()
 	rwg.Wait()
 }
+
+func TestLSPProviderBuildSurvivesInitialServerConflict(t *testing.T) {
+	ctx := context.Background()
+	first := helperServerConfig(t, "normal", nil)
+	second := helperServerConfig(t, "normal", nil)
+	second.Name = "another-server"
+	repo := &fakeLSPRepo{servers: []nativecore.LSPServer{first, second}}
+	provider := Provider{Settings: nativecore.NewNativeLSPSettings(repo, nil, nil)}
+	built, err := provider.Build(ctx, extensions.ToolBuild{
+		Request:  app.StartRequest{Cwd: t.TempDir()},
+		Selected: extensions.ResolvedToolSelection{Resolved: true, AllGroups: true},
+	})
+	if err != nil {
+		t.Fatalf("conflicting LSP servers must not prevent runtime startup: %v", err)
+	}
+	b := built.(*binding)
+	defer b.Close()
+	if len(b.Tools()) != 0 {
+		t.Fatal("conflicting LSP tool must not be advertised")
+	}
+	if _, err := b.Prepare(ctx); !errors.Is(err, nativecore.ErrNativeLSP) {
+		t.Fatalf("later Prepare must report conflict, got %v", err)
+	}
+	repo.servers = []nativecore.LSPServer{first}
+	if _, err := b.Prepare(ctx); err != nil || len(b.Tools()) != 1 {
+		t.Fatalf("LSP did not recover after conflict resolved: tools=%d err=%v", len(b.Tools()), err)
+	}
+}
+
+type scopedLSPRepo struct {
+	servers map[string][]nativecore.LSPServer
+}
+
+func (r *scopedLSPRepo) ListNativeLSP(_ context.Context, project string) ([]nativecore.LSPServer, error) {
+	return r.servers[project], nil
+}
+func (r *scopedLSPRepo) SaveNativeLSP(_ context.Context, _ string, _ nativecore.LSPServer) error {
+	return nil
+}
+func (r *scopedLSPRepo) DeleteNativeLSP(_ context.Context, _, _ string) error { return nil }
+
+type missingLSPSessionRepo struct{ app.SessionRepo }
+
+func (missingLSPSessionRepo) Get(context.Context, domain.SessionID) (domain.SessionSnapshot, error) {
+	return domain.SessionSnapshot{}, app.ErrSessionNotFound
+}
+
+func TestProviderUsesUnpersistedStartupLocation(t *testing.T) {
+	ctx := context.Background()
+	server := nativecore.LSPServer{Name: "project", Enabled: true, Command: "gopls", Extensions: map[string]string{".go": "go"}}
+	repo := &scopedLSPRepo{servers: map[string][]nativecore.LSPServer{"/repo": {server}}}
+	settings := nativecore.NewNativeLSPSettings(repo, missingLSPSessionRepo{}, func(_ context.Context, dir string) (string, error) { return dir, nil })
+	provider := Provider{Settings: settings}
+	for _, tc := range []struct {
+		name    string
+		request app.StartRequest
+		want    int
+	}{
+		{"worktree", app.StartRequest{SessionID: "unsaved", Cwd: "/worktree", WorktreeRepo: "/repo"}, 1},
+		{"chat", app.StartRequest{SessionID: "unsaved", Cwd: "/repo", ChatWorkspace: "chat"}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b, err := provider.Build(ctx, extensions.ToolBuild{Request: tc.request, Selected: extensions.ResolvedToolSelection{Resolved: true, AllGroups: true}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer b.(interface{ Close() error }).Close()
+			if got := len(b.Tools()); got != tc.want {
+				t.Fatalf("startup tools = %d, want %d", got, tc.want)
+			}
+			if _, err := b.(interface {
+				Prepare(context.Context) ([]string, error)
+			}).Prepare(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if got := len(b.Tools()); got != tc.want {
+				t.Fatalf("refreshed tools = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
+type scopedLSPSessions struct {
+	snapshot domain.SessionSnapshot
+	err      error
+}
+
+func (s *scopedLSPSessions) Get(context.Context, domain.SessionID) (domain.SessionSnapshot, error) {
+	return s.snapshot, s.err
+}
+func (s *scopedLSPSessions) Save(context.Context, domain.SessionSnapshot) error     { return nil }
+func (s *scopedLSPSessions) List(context.Context) ([]domain.SessionSnapshot, error) { return nil, nil }
+
+type runtimeScopeLSPRepo struct {
+	byProject map[string][]nativecore.LSPServer
+}
+
+func (r *runtimeScopeLSPRepo) ListNativeLSP(_ context.Context, project string) ([]nativecore.LSPServer, error) {
+	return r.byProject[project], nil
+}
+func (r *runtimeScopeLSPRepo) SaveNativeLSP(context.Context, string, nativecore.LSPServer) error {
+	return nil
+}
+func (r *runtimeScopeLSPRepo) DeleteNativeLSP(context.Context, string, string) error { return nil }
+
+func TestLSPProviderReloadsSessionScopeAndFallsBackOnlyWhenMissing(t *testing.T) {
+	ctx := context.Background()
+	srv := helperServerConfig(t, "normal", nil)
+	repo := &runtimeScopeLSPRepo{byProject: map[string][]nativecore.LSPServer{"/original": {srv}}}
+	sessions := &scopedLSPSessions{snapshot: domain.SessionSnapshot{Cwd: "/original"}}
+	p := Provider{Settings: nativecore.NewNativeLSPSettings(repo, sessions, nil)}
+	built, err := p.Build(ctx, extensions.ToolBuild{Request: app.StartRequest{SessionID: "s", Cwd: "/original"}, Selected: extensions.ResolvedToolSelection{Resolved: true, AllGroups: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := built.(*binding)
+	defer b.Close()
+	if len(b.Tools()) != 1 {
+		t.Fatal("initial project server not advertised")
+	}
+	sessions.snapshot.Cwd = "/changed"
+	if _, err := b.Prepare(ctx); err != nil || len(b.Tools()) != 0 {
+		t.Fatalf("changed scope: tools=%d err=%v", len(b.Tools()), err)
+	}
+	sessions.err = fmt.Errorf("wrapped: %w", app.ErrSessionNotFound)
+	if _, err := b.Prepare(ctx); err != nil || len(b.Tools()) != 1 {
+		t.Fatalf("missing session fallback: tools=%d err=%v", len(b.Tools()), err)
+	}
+	failure := errors.New("session storage failed")
+	sessions.err = failure
+	if _, err := b.Prepare(ctx); !errors.Is(err, failure) || len(b.Tools()) != 0 {
+		t.Fatalf("session error: tools=%d err=%v", len(b.Tools()), err)
+	}
+	startup, err := p.Build(ctx, extensions.ToolBuild{Request: app.StartRequest{SessionID: "s", Cwd: "/original"}, Selected: extensions.ResolvedToolSelection{Resolved: true, AllGroups: true}})
+	if err != nil {
+		t.Fatalf("build with session error: %v", err)
+	}
+	startupBinding := startup.(*binding)
+	defer startupBinding.Close()
+	if _, err := startupBinding.Prepare(ctx); !errors.Is(err, failure) {
+		t.Fatalf("subsequent prepare session error: got %v", err)
+	}
+}

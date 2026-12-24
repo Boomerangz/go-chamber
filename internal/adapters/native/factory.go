@@ -463,8 +463,9 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 	loadGoalMaxAutoTurns := f.LoadGoalMaxAutoTurns
 	if f.SessionSettings != nil {
 		sessID := req.SessionID
+		snapshot := runtimeSessionSnapshot(req)
 		loadCompaction = func(callCtx context.Context) (domain.NativeCompactionConfig, error) {
-			return f.SessionSettings.EffectiveCompaction(callCtx, sessID)
+			return f.SessionSettings.EffectiveCompactionForSnapshot(callCtx, snapshot)
 		}
 		loadGoalMaxAutoTurns = func(callCtx context.Context) (int, error) {
 			return f.SessionSettings.EffectiveGoalMaxAutoTurns(callCtx, sessID)
@@ -540,6 +541,14 @@ func (f *Factory) projectFor(ctx context.Context, cwd, worktreeRepo string, chat
 	return filepath.Clean(dir)
 }
 
+func runtimeSessionSnapshot(req app.StartRequest) domain.SessionSnapshot {
+	snap := domain.SessionSnapshot{ID: req.SessionID, Agent: req.Agent, Cwd: req.Cwd, ChatWorkspace: req.ChatWorkspace, Preset: req.PresetID}
+	if req.WorktreeRepo != "" {
+		snap.Worktree = &domain.Worktree{Repo: req.WorktreeRepo, Path: req.Cwd}
+	}
+	return snap
+}
+
 func (f *Factory) runtimeProfile(ctx context.Context, req app.StartRequest) (extensions.RuntimeProfile, error) {
 	ext := f.Extensions
 	var profile extensions.RuntimeProfile
@@ -548,10 +557,7 @@ func (f *Factory) runtimeProfile(ctx context.Context, req app.StartRequest) (ext
 		if req.PresetID == "" && req.Preset.ID != "" {
 			profile, err = ext.Presets.ProfileOf(req.Preset)
 		} else {
-			snap := domain.SessionSnapshot{Agent: req.Agent, Cwd: req.Cwd, ChatWorkspace: req.ChatWorkspace, Preset: req.PresetID}
-			if req.WorktreeRepo != "" {
-				snap.Worktree = &domain.Worktree{Repo: req.WorktreeRepo, Path: req.Cwd}
-			}
+			snap := runtimeSessionSnapshot(req)
 			profile, err = ext.Presets.Profile(ctx, snap, req.PresetID)
 		}
 	} else if req.PresetID != "" && req.Preset.ID == "" {
@@ -569,7 +575,7 @@ func (f *Factory) runtimeProfile(ctx context.Context, req app.StartRequest) (ext
 		return extensions.RuntimeProfile{}, err
 	}
 	if f.SessionSettings != nil && f.HookFactory != nil {
-		effectiveHooks, hookErr := f.SessionSettings.EffectiveCommandHooks(ctx, req.SessionID, req.Cwd, profile.Preset)
+		effectiveHooks, hookErr := f.SessionSettings.EffectiveCommandHooksForSnapshot(ctx, runtimeSessionSnapshot(req), profile.Preset)
 		if hookErr != nil {
 			return extensions.RuntimeProfile{}, hookErr
 		}

@@ -180,6 +180,29 @@ func (s *NativeSessionSettings) EffectiveCompaction(ctx context.Context, id doma
 	return base.Apply(ov.Compaction), nil
 }
 
+func (s *NativeSessionSettings) EffectiveCompactionForSnapshot(ctx context.Context, snap domain.SessionSnapshot) (domain.NativeCompactionConfig, error) {
+	base := domain.DefaultNativeCompactionConfig()
+	if s != nil && s.compaction != nil {
+		project, err := resolveNativeProject(ctx, s.compaction.sessions, s.compaction.projectRoot, snap.ID, snap.Cwd)
+		if errors.Is(err, app.ErrSessionNotFound) {
+			project, err = nativeProjectForSnapshot(ctx, s.compaction.projectRoot, snap)
+		}
+		if err != nil {
+			return base, err
+		}
+		view, err := s.compaction.getProject(ctx, project)
+		if err != nil {
+			return base, err
+		}
+		base = view.Effective
+	}
+	ov, err := s.LoadOverrides(ctx, snap.ID)
+	if err != nil {
+		return base, err
+	}
+	return base.Apply(ov.Compaction), nil
+}
+
 // EffectiveGoalMaxAutoTurns returns the resolved goal continuation cap for a session.
 func (s *NativeSessionSettings) EffectiveGoalMaxAutoTurns(ctx context.Context, id domain.SessionID) (int, error) {
 	base := domain.GoalMaxAutoTurns
@@ -207,13 +230,21 @@ func (s *NativeSessionSettings) EffectiveGoalMaxAutoTurns(ctx context.Context, i
 // in deterministic order: personal standalone → project standalone → preset hooks,
 // with per-session hook overrides applied.
 func (s *NativeSessionSettings) EffectiveCommandHooks(ctx context.Context, id domain.SessionID, cwd string, preset domain.AgentPreset) ([]domain.PresetHook, error) {
+	return s.effectiveCommandHooks(ctx, id, preset, func() ([]NativeHookEntry, error) { return s.hooks.Effective(ctx, id, cwd) })
+}
+
+func (s *NativeSessionSettings) EffectiveCommandHooksForSnapshot(ctx context.Context, snap domain.SessionSnapshot, preset domain.AgentPreset) ([]domain.PresetHook, error) {
+	return s.effectiveCommandHooks(ctx, snap.ID, preset, func() ([]NativeHookEntry, error) { return s.hooks.effectiveForSnapshot(ctx, snap) })
+}
+
+func (s *NativeSessionSettings) effectiveCommandHooks(ctx context.Context, id domain.SessionID, preset domain.AgentPreset, load func() ([]NativeHookEntry, error)) ([]domain.PresetHook, error) {
 	ov, err := s.LoadOverrides(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 	var out []domain.PresetHook
 	if s != nil && s.hooks != nil {
-		entries, err := s.hooks.Effective(ctx, id, cwd)
+		entries, err := load()
 		if err != nil {
 			return nil, err
 		}

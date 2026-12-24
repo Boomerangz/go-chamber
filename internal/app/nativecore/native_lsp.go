@@ -66,6 +66,10 @@ func (s *NativeLSPSettings) List(ctx context.Context, id domain.SessionID) (Nati
 	if err != nil {
 		return NativeLSPList{}, err
 	}
+	return s.listProject(ctx, project)
+}
+
+func (s *NativeLSPSettings) listProject(ctx context.Context, project string) (NativeLSPList, error) {
 	list := NativeLSPList{Project: project, Servers: []LSPServer{}}
 	personal, err := s.repo.ListNativeLSP(ctx, "")
 	if err != nil {
@@ -90,6 +94,26 @@ func (s *NativeLSPSettings) List(ctx context.Context, id domain.SessionID) (Nati
 
 func (s *NativeLSPSettings) Effective(ctx context.Context, id domain.SessionID) ([]LSPServer, error) {
 	list, err := s.List(ctx, id)
+	return effectiveLSP(list, err)
+}
+
+func (s *NativeLSPSettings) EffectiveForRequest(ctx context.Context, request app.StartRequest) ([]LSPServer, error) {
+	if request.SessionID != "" && s.sessions != nil {
+		project, err := s.project(ctx, request.SessionID)
+		if err == nil {
+			list, err := s.listProject(ctx, project)
+			return effectiveLSP(list, err)
+		}
+		if !errors.Is(err, app.ErrSessionNotFound) {
+			return nil, err
+		}
+	}
+	project := s.projectLocation(ctx, request.Cwd, request.WorktreeRepo, request.ChatWorkspace)
+	list, err := s.listProject(ctx, project)
+	return effectiveLSP(list, err)
+}
+
+func effectiveLSP(list NativeLSPList, err error) ([]LSPServer, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -183,22 +207,30 @@ func (s *NativeLSPSettings) project(ctx context.Context, id domain.SessionID) (s
 	if err != nil {
 		return "", err
 	}
-	if session.ChatWorkspace != "" {
-		return "", nil
+	worktreeRepo := ""
+	if session.Worktree != nil {
+		worktreeRepo = session.Worktree.Repo
 	}
-	dir := session.Cwd
-	if session.Worktree != nil && session.Worktree.Repo != "" {
-		dir = session.Worktree.Repo
+	return s.projectLocation(ctx, session.Cwd, worktreeRepo, session.ChatWorkspace), nil
+}
+
+func (s *NativeLSPSettings) projectLocation(ctx context.Context, cwd, worktreeRepo string, chatWorkspace domain.SessionID) string {
+	if chatWorkspace != "" {
+		return ""
+	}
+	dir := cwd
+	if worktreeRepo != "" {
+		dir = worktreeRepo
 	}
 	if s.projectRoot != nil {
 		if root, err := s.projectRoot(ctx, dir); err == nil && root != "" {
-			return filepath.Clean(root), nil
+			return filepath.Clean(root)
 		}
 	}
 	if dir == "" {
-		return "", nil
+		return ""
 	}
-	return filepath.Clean(dir), nil
+	return filepath.Clean(dir)
 }
 
 func ValidateLSPServer(in LSPServer) (LSPServer, error) {
