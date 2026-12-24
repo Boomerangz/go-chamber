@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../../lib/api'
 import { resetStore } from '../../stores/session'
 import PermissionModeSelect from './PermissionModeSelect'
+import { useNotices } from '../../stores/notices'
 
 vi.mock('../../lib/api', () => ({ setPermissionMode: vi.fn() }))
 
@@ -36,6 +37,80 @@ describe('PermissionModeSelect', () => {
     render(<PermissionModeSelect session={{ id: 's', agent: 'codex', cwd: '/p', status: 'idle' }} />)
     expect(screen.getByLabelText('Permission mode')).toHaveValue('')
     expect(screen.getAllByRole('option').map((o) => o.getAttribute('value'))).toEqual(['', 'read-only', 'auto', 'full-access'])
+  })
+
+  it('offers Antigravity full access separately from auto and confirms before switching', async () => {
+    render(<PermissionModeSelect session={{ id: 's', agent: 'antigravity', cwd: '/p', status: 'idle', permissionMode: 'auto' }} />)
+    const select = screen.getByLabelText('Permission mode')
+    expect(screen.getAllByRole('option').map((o) => o.getAttribute('value'))).toEqual(['', 'plan', 'default', 'accept-edits', 'auto', 'full-access'])
+    expect(select).not.toHaveClass('mode-danger')
+    await userEvent.selectOptions(select, 'full-access')
+    expect(api.setPermissionMode).not.toHaveBeenCalled()
+    expect(select).toHaveValue('auto')
+    expect(screen.getByRole('group', { name: 'Confirm Full access' })).toHaveTextContent(/won't ask/)
+    await userEvent.click(screen.getByRole('button', { name: 'Switch' }))
+    expect(api.setPermissionMode).toHaveBeenCalledWith('s', 'full-access')
+  })
+
+  it('marks an Antigravity full-access session as dangerous', () => {
+    render(<PermissionModeSelect session={{ id: 's', agent: 'antigravity', cwd: '/p', status: 'idle', permissionMode: 'full-access' }} />)
+    expect(screen.getByLabelText('Permission mode')).toHaveValue('full-access')
+    expect(screen.getByLabelText('Permission mode')).toHaveClass('mode-danger')
+  })
+
+  it('locks Antigravity full access during a turn and unlocks it when stopped', async () => {
+    const session = { id: 's', agent: 'antigravity', cwd: '/p', status: 'running', permissionMode: 'full-access' } as const
+    const { rerender } = render(<PermissionModeSelect session={session} />)
+    const select = screen.getByLabelText('Permission mode')
+    expect(select).toBeDisabled()
+    expect(select).toHaveAttribute('title', expect.stringMatching(/stop.*turn/i))
+    expect(select).toHaveValue('full-access')
+    rerender(<PermissionModeSelect session={{ ...session, status: 'idle' }} />)
+    expect(select).toBeEnabled()
+    await userEvent.selectOptions(select, 'auto')
+    expect(api.setPermissionMode).toHaveBeenCalledWith('s', 'auto')
+  })
+
+  it('locks Antigravity full access while background tasks remain after the turn', () => {
+    const session = { id: 's', agent: 'antigravity', cwd: '/p', status: 'idle', permissionMode: 'full-access', backgroundTasks: 1 } as const
+    const { rerender } = render(<PermissionModeSelect session={session} />)
+    const select = screen.getByLabelText('Permission mode')
+    expect(select).toBeDisabled()
+    expect(select).toHaveAttribute('title', expect.stringMatching(/background tasks/i))
+    rerender(<PermissionModeSelect session={{ ...session, backgroundTasks: 0 }} />)
+    expect(select).toBeEnabled()
+  })
+
+  it('keeps Antigravity full access visible until the server confirms a downgrade', async () => {
+    let reject: (reason: Error) => void = () => {}
+    vi.mocked(api.setPermissionMode).mockImplementationOnce(() => new Promise((_, fail) => { reject = fail }))
+    render(<PermissionModeSelect session={{ id: 's', agent: 'antigravity', cwd: '/p', status: 'idle', permissionMode: 'full-access' }} />)
+    const select = screen.getByLabelText('Permission mode')
+    await userEvent.selectOptions(select, 'auto')
+    expect(select).toHaveValue('full-access')
+    expect(select).toHaveClass('mode-danger')
+    expect(select).toHaveAttribute('aria-busy', 'true')
+    reject(new Error('session is running: stop its turn first'))
+    await vi.waitFor(() => expect(select).not.toHaveAttribute('aria-busy'))
+    expect(select).toHaveValue('full-access')
+  })
+
+  it('restores full access and reports the server error if the turn starts before a downgrade', async () => {
+    vi.mocked(api.setPermissionMode).mockRejectedValueOnce(new Error('session is running: stop its turn first'))
+    render(<PermissionModeSelect session={{ id: 's', agent: 'antigravity', cwd: '/p', status: 'idle', permissionMode: 'full-access' }} />)
+    const select = screen.getByLabelText('Permission mode')
+    await userEvent.selectOptions(select, 'auto')
+    await vi.waitFor(() => expect(select).toHaveValue('full-access'))
+    expect(useNotices.getState().notices).toEqual(expect.arrayContaining([
+      expect.objectContaining({ title: "Couldn't change the permission mode", text: 'session is running: stop its turn first' }),
+    ]))
+  })
+
+  it('does not lock other running permission modes or agents', () => {
+    const { rerender } = render(<PermissionModeSelect session={{ id: 's', agent: 'antigravity', cwd: '/p', status: 'running', permissionMode: 'auto' }} />)
+    expect(screen.getByLabelText('Permission mode')).toBeEnabled()
+    rerender(<PermissionModeSelect session={{ id: 's', agent: 'codex', cwd: '/p', status: 'running', permissionMode: 'full-access' }} />)
+    expect(screen.getByLabelText('Permission mode')).toBeEnabled()
   })
 
   it('offers Safety Net among Native presets', async () => {

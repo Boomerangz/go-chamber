@@ -114,6 +114,62 @@ func TestRuntimeStreamingPermissionAllowSessionAndDeny(t *testing.T) {
 	waitTurnEnd(t, ctx, rt)
 }
 
+func TestFullAccessProcessAndModeChanges(t *testing.T) {
+	for _, mode := range []string{"", "auto", "full-access"} {
+		t.Run(mode, func(t *testing.T) {
+			log := filepath.Join(t.TempDir(), "mode")
+			f := testFactory(t, "")
+			f.Env = append(f.Env, "FAKE_AGY_MODE_LOG="+log)
+			raw, err := f.Start(context.Background(), app.StartRequest{SessionID: "s", Agent: domain.AgentAntigravity, Cwd: t.TempDir(), PermissionMode: mode})
+			if err != nil {
+				t.Fatal(err)
+			}
+			rt := raw.(*Runtime)
+			defer rt.Close()
+			gotFlag := false
+			for _, arg := range rt.cmd.Args {
+				if arg == "--dangerously-skip-permissions" {
+					gotFlag = true
+				}
+			}
+			if gotFlag != (mode == "full-access") {
+				t.Fatalf("args = %v", rt.cmd.Args)
+			}
+			if mode == "full-access" {
+				got, err := os.ReadFile(log)
+				if err != nil || string(got) != "default" {
+					t.Fatalf("ACP mode = %q, %v", got, err)
+				}
+			}
+			target := "full-access"
+			if mode == "full-access" {
+				target = ""
+			}
+			if err := rt.SetPermissionMode(context.Background(), target); !errors.Is(err, app.ErrRestartRequired) {
+				t.Fatalf("switch to %s: %v", target, err)
+			}
+		})
+	}
+}
+
+func TestFullAccessResumeResetsACPMode(t *testing.T) {
+	log := filepath.Join(t.TempDir(), "mode")
+	f := testFactory(t, "")
+	f.Env = append(f.Env, "FAKE_AGY_MODE_LOG="+log)
+	raw, err := f.Start(context.Background(), app.StartRequest{SessionID: "s", Agent: domain.AgentAntigravity, Cwd: t.TempDir(), NativeID: "existing", PermissionMode: "full-access"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	if got := raw.NativeID(); got != "existing" {
+		t.Fatalf("native ID = %q", got)
+	}
+	got, err := os.ReadFile(log)
+	if err != nil || string(got) != "default" {
+		t.Fatalf("ACP mode = %q, %v", got, err)
+	}
+}
+
 func TestRuntimeResumeForkModelModeImagesAndInterrupt(t *testing.T) {
 	cwd := t.TempDir()
 	f := testFactory(t, "")
@@ -693,6 +749,9 @@ func runHelperFakeAgy() {
 				curEffort = p.Value
 			case "mode":
 				curMode = p.Value
+				if log := os.Getenv("FAKE_AGY_MODE_LOG"); log != "" {
+					_ = os.WriteFile(log, []byte(p.Value), 0600)
+				}
 			}
 			write(map[string]any{
 				"jsonrpc": "2.0", "id": m.ID,

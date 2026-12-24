@@ -13,8 +13,8 @@ import (
 )
 
 const (
-	modelCatalogTTL   = 15 * time.Minute
-	maxGrantSessions  = 256
+	modelCatalogTTL  = 15 * time.Minute
+	maxGrantSessions = 256
 )
 
 var defaultCommands = []app.Command{
@@ -121,6 +121,9 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 	}
 
 	fullArgs := append(append([]string(nil), f.ExtraArgs...), "acp")
+	if req.PermissionMode == "full-access" {
+		fullArgs = append(fullArgs, "--dangerously-skip-permissions")
+	}
 	cmd := exec.Command(bin, fullArgs...)
 	if req.Cwd != "" {
 		cmd.Dir = req.Cwd
@@ -148,6 +151,7 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 
 	rt := &Runtime{
 		factory:      f,
+		fullAccess:   req.PermissionMode == "full-access",
 		session:      req.SessionID,
 		cmd:          cmd,
 		stdin:        stdin,
@@ -244,7 +248,13 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 			return abortStart(fmt.Errorf("agy acp set model: %w", err))
 		}
 	}
-	if req.PermissionMode != "" {
+	if req.PermissionMode == "full-access" {
+		if err := conn.Call(initCtx, "session/set_config_option", setConfigParams{
+			SessionID: rt.NativeID(), ConfigID: "mode", Value: "default",
+		}, &setConfigResult{}); err != nil {
+			return abortStart(fmt.Errorf("agy acp set mode: %w", err))
+		}
+	} else if req.PermissionMode != "" {
 		if err := rt.SetPermissionMode(initCtx, req.PermissionMode); err != nil {
 			return abortStart(fmt.Errorf("agy acp set mode: %w", err))
 		}

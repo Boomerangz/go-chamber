@@ -142,7 +142,8 @@ type Manager struct {
 	refs          SessionReferenceResolver
 	modelSettings NativeModelResolver
 
-	mu sync.Mutex
+	mu            sync.Mutex
+	agyOperations sync.Map
 	// saveMu orders session saves (see save); it is never taken under mu.
 	saveMu  sync.Mutex
 	quotaMu sync.Mutex
@@ -620,6 +621,15 @@ func (m *Manager) sendInput(ctx context.Context, id domain.SessionID, text strin
 	if err != nil {
 		return err
 	}
+	var unlockAGY func()
+	if s.Agent() == domain.AgentAntigravity {
+		unlockAGY = m.lockAGY(id)
+		defer func() {
+			if unlockAGY != nil {
+				unlockAGY()
+			}
+		}()
+	}
 	outbound, refCtx, err := m.resolveOutbound(ctx, id, text)
 	if err != nil {
 		return err
@@ -685,6 +695,10 @@ func (m *Manager) sendInput(ctx context.Context, id domain.SessionID, text strin
 	}
 	snap := s.Snapshot()
 	m.mu.Unlock()
+	if unlockAGY != nil {
+		unlockAGY()
+		unlockAGY = nil
+	}
 	if err != nil {
 		return err
 	}
@@ -1161,10 +1175,25 @@ func (m *Manager) ensureRuntime(ctx context.Context, s *domain.Session) (AgentRu
 	m.mu.Lock()
 	native := s.NativeID()
 	m.mu.Unlock()
-	return m.ensureRuntimeFor(ctx, s, native, false, false, nil)
+	return m.ensureRuntimeForUnlocked(ctx, s, native, false, false, nil)
 }
 
 func (m *Manager) ensureRuntimeFor(ctx context.Context, s *domain.Session, nativeID string, passive, fork bool, office []string) (AgentRuntime, error) {
+	if s.Agent() == domain.AgentAntigravity {
+		unlock := m.lockAGY(s.ID())
+		defer unlock()
+	}
+	return m.ensureRuntimeForUnlocked(ctx, s, nativeID, passive, fork, office)
+}
+
+func (m *Manager) lockAGY(id domain.SessionID) func() {
+	value, _ := m.agyOperations.LoadOrStore(id, &sync.Mutex{})
+	mu := value.(*sync.Mutex)
+	mu.Lock()
+	return mu.Unlock
+}
+
+func (m *Manager) ensureRuntimeForUnlocked(ctx context.Context, s *domain.Session, nativeID string, passive, fork bool, office []string) (AgentRuntime, error) {
 	m.mu.Lock()
 	if rt := m.runtimes[s.ID()]; rt != nil {
 		if timer := m.idle[s.ID()]; timer != nil {

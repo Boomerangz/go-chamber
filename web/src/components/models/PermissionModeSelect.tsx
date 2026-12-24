@@ -31,6 +31,7 @@ const autonomy: Partial<Record<Session['agent'], AutonomyPreset>>[] = [
   {
     claude: ['bypassPermissions', 'Full access', 'Skip Claude permission checks'],
     codex: ['full-access', 'Full access', 'Run without sandbox or approvals'],
+    antigravity: ['full-access', 'Full access', 'Approve requests without asking'],
     native: ['full-access', 'Full access', 'Run tools without approval prompts'],
   },
 ]
@@ -51,7 +52,9 @@ export default function PermissionModeSelect({ session }: { session: Session }) 
   useEffect(() => {
     if (confirming) cancel.current?.focus()
   }, [confirming])
-  const value = pending ?? session.permissionMode ?? ''
+  const antigravityFullAccess = session.agent === 'antigravity' && session.permissionMode === 'full-access'
+  const locked = antigravityFullAccess && (session.status === 'running' || (session.backgroundTasks ?? 0) > 0)
+  const value = (antigravityFullAccess ? session.permissionMode : pending ?? session.permissionMode) ?? ''
   const danger = isDangerousMode(value)
   const presets = autonomy.flatMap((level) => level[session.agent] ? [level[session.agent]!] : [])
   const selected = presets.find(([mode]) => mode === value)
@@ -88,7 +91,8 @@ export default function PermissionModeSelect({ session }: { session: Session }) 
           className={`field field-sm${danger ? ' mode-danger' : ''}`}
           aria-label="Permission mode"
           aria-busy={pending !== null || undefined}
-          title={danger ? dangerTitle : selected?.[2] ?? `Permission mode · default: as the ${config} config sets it`}
+          disabled={locked}
+          title={locked ? `${dangerTitle}. Stop the turn and wait for background tasks to finish before changing this mode.` : danger ? dangerTitle : selected?.[2] ?? `Permission mode · default: as the ${config} config sets it`}
           value={value}
           onChange={(e) => choose(e.target.value)}
         >

@@ -27,8 +27,9 @@ type pendingPerm struct {
 
 // Runtime drives one attached `agy acp` process for a single go-chamber session.
 type Runtime struct {
-	factory *Factory
-	session domain.SessionID
+	factory    *Factory
+	session    domain.SessionID
+	fullAccess bool
 
 	cmd    *exec.Cmd
 	stdin  io.Closer
@@ -136,6 +137,12 @@ func (r *Runtime) SetModel(ctx context.Context, model, effort string) error {
 }
 
 func (r *Runtime) SetPermissionMode(ctx context.Context, mode string) error {
+	if (mode == "full-access") != r.fullAccess {
+		return app.ErrRestartRequired
+	}
+	if r.fullAccess {
+		return nil
+	}
 	wireMode := mode
 	if wireMode == "" {
 		wireMode = "default"

@@ -29,7 +29,7 @@ func TestPermissionModeIsCheckedPerAgent(t *testing.T) {
 		{agy, "accept-edits", true},
 		{agy, "auto", true},
 		{agy, "", true},
-		{agy, "full-access", false},
+		{agy, "full-access", true},
 		{agy, "bypassPermissions", false},
 	} {
 		err := tc.s.SetPermissionMode(tc.mode)
@@ -125,7 +125,7 @@ func TestDelegateChildPermissionMode(t *testing.T) {
 		{"antigravity read-only -> plan", "auto", AgentAntigravity, "read-only", "plan", false, false},
 		{"antigravity auto -> default", "auto", AgentAntigravity, "", "default", false, false},
 		{"antigravity safety-net -> accept-edits", "safety-net", AgentAntigravity, "", "accept-edits", false, false},
-		{"antigravity full-access -> auto", "full-access", AgentAntigravity, "full-access", "auto", false, false},
+		{"antigravity full-access", "full-access", AgentAntigravity, "full-access", "full-access", false, false},
 		{"opencode under full-access", "full-access", AgentOpenCode, "", "", false, false},
 		{"opencode under auto rejected", "auto", AgentOpenCode, "", "", false, true},
 		{"opencode under read-only rejected", "read-only", AgentOpenCode, "read-only", "", false, true},

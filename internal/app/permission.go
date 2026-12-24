@@ -22,8 +22,23 @@ func (m *Manager) SetPermissionMode(ctx context.Context, id domain.SessionID, mo
 	if err != nil {
 		return domain.SessionSnapshot{}, err
 	}
+	if s.Agent() == domain.AgentAntigravity {
+		unlock := m.lockAGY(id)
+		defer unlock()
+	}
 	m.mu.Lock()
 	old := s.PermissionMode()
+	if s.Agent() == domain.AgentAntigravity && old == "full-access" && mode != old && domain.AcceptsPermissionMode(s.Agent(), mode) {
+		if s.Status() == domain.StatusRunning || s.Snapshot().BackgroundTasks > 0 {
+			m.mu.Unlock()
+			return domain.SessionSnapshot{}, domain.ErrSessionBusy
+		}
+		err = s.SetPermissionMode(mode)
+		stale := m.retire(s)
+		m.mu.Unlock()
+		m.publishStale(id, stale)
+		return m.announce(ctx, s)
+	}
 	err = s.SetPermissionMode(mode)
 	rt := m.runtimes[id]
 	m.mu.Unlock()

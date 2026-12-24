@@ -38,7 +38,13 @@ export default function NativeDelegateDialog({ session, onClose }: { session: Se
     return entry ? entry.found : true
   }
   const opencodeAllowed = session.permissionMode === 'full-access'
+  const allowedModes = ['', 'read-only', ...(session.permissionMode !== 'read-only' ? ['auto'] : []),
+    ...(session.permissionMode === 'safety-net' || opencodeAllowed ? ['safety-net'] : []),
+    ...(opencodeAllowed ? ['full-access'] : [])]
+  const effectivePermissionMode = allowedModes.includes(permissionMode) ? permissionMode : ''
   const canSubmit = !pending && !!task.trim() && (agent !== 'opencode' || opencodeAllowed)
+
+  if (permissionMode !== effectivePermissionMode) setPermissionMode(effectivePermissionMode)
 
   const handleAgentChange = (next: AgentKind) => {
     setAgent(next)
@@ -53,8 +59,8 @@ export default function NativeDelegateDialog({ session, onClose }: { session: Se
     setError('')
     try {
       const payload = agent === 'native'
-        ? { task, model, permissionMode, worktree }
-        : { agent, task, model, permissionMode, worktree }
+        ? { task, model, permissionMode: effectivePermissionMode, worktree }
+        : { agent, task, model, permissionMode: effectivePermissionMode, worktree }
       const child = await delegateNativeTask(session.id, payload)
       const store = useSessionStore.getState()
       await store.loadSessions()
@@ -92,7 +98,7 @@ export default function NativeDelegateDialog({ session, onClose }: { session: Se
           {models?.map((choice) => <option key={choice.id} value={choice.id}>{choice.name} · {choice.id}</option>)}
         </select></label>
         {modelsError && <p role="status">{modelsError}</p>}
-        <label>Permissions <select className="field" value={permissionMode} disabled={pending || agent === 'opencode'}
+        <label>Permissions <select className="field" value={effectivePermissionMode} disabled={pending || agent === 'opencode'}
           onChange={(event) => setPermissionMode(event.target.value)}>
           <option value="">Parent permissions</option>
           <option value="read-only">Read only{agent === 'claude' || agent === 'antigravity' ? ' (plan)' : ''}</option>
@@ -100,7 +106,7 @@ export default function NativeDelegateDialog({ session, onClose }: { session: Se
           {(session.permissionMode === 'safety-net' || session.permissionMode === 'full-access') && (
             <option value="safety-net">Safety Net{agent === 'claude' ? ' (acceptEdits)' : agent === 'antigravity' ? ' (accept-edits)' : agent === 'codex' ? ' (auto)' : ''}</option>
           )}
-          {session.permissionMode === 'full-access' && <option value="full-access">Full access{agent === 'claude' ? ' (bypassPermissions)' : agent === 'antigravity' ? ' (auto)' : ''}</option>}
+          {session.permissionMode === 'full-access' && <option value="full-access">Full access{agent === 'claude' ? ' (bypassPermissions)' : agent === 'antigravity' ? ' (full-access)' : ''}</option>}
         </select></label>
         {agent === 'opencode' && !opencodeAllowed && (
           <p role="note">OpenCode delegation requires a full-access parent session.</p>

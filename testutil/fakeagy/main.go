@@ -402,6 +402,10 @@ func runACP(store *stateStore) {
 				Value     string `json:"value"`
 			}
 			_ = json.Unmarshal(req.Params, &p)
+			if p.ConfigID == "mode" && p.Value != "default" && p.Value != "plan" && p.Value != "accept-edits" && p.Value != "auto" {
+				write(map[string]any{"jsonrpc": "2.0", "id": req.ID, "error": map[string]any{"code": -32602, "message": "unsupported mode"}})
+				continue
+			}
 			store.mu.Lock()
 			sess, ok := store.Sessions[p.SessionID]
 			if !ok {
@@ -467,6 +471,15 @@ func runACP(store *stateStore) {
 			}
 			if key, ok := strings.CutPrefix(promptText, "env:"); ok {
 				reply = fmt.Sprintf("env:%s=%s", key, os.Getenv(strings.TrimSpace(key)))
+			}
+			if promptText == "permission flag?" {
+				fullAccess := false
+				for _, arg := range os.Args[2:] {
+					if arg == "--dangerously-skip-permissions" {
+						fullAccess = true
+					}
+				}
+				reply = fmt.Sprintf("permission flag: %t", fullAccess)
 			}
 
 			switch promptText {

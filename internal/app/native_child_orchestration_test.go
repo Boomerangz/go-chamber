@@ -2,12 +2,58 @@ package app
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
+
+func TestNativeDelegationAntigravityPermissionCeiling(t *testing.T) {
+	for _, tc := range []struct {
+		name, parent, requested, want string
+		invalid                       bool
+	}{
+		{"inherit full access", "full-access", "", "full-access", false},
+		{"request full access", "full-access", "full-access", "full-access", false},
+		{"narrow to read only", "full-access", "read-only", "plan", false},
+		{"narrow to safety net", "full-access", "safety-net", "accept-edits", false},
+		{"auto cannot widen", "auto", "full-access", "", true},
+		{"safety net cannot widen", "safety-net", "full-access", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			repo, factory, ids := newMemRepo(), &fakeFactory{next: newFakeRuntime("agy-native")}, &counter{}
+			mgr := NewManager(ManagerConfig{Repo: repo, Runtimes: factory, Bus: newFakeBus(), Eraser: repo, NewID: ids.next, Now: func() time.Time { return archiveClock }})
+			t.Cleanup(mgr.Close)
+			root, err := mgr.CreateSession(ctx, domain.AgentNative, t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := mgr.SetPermissionMode(ctx, root.ID, tc.parent); err != nil {
+				t.Fatal(err)
+			}
+			child, err := mgr.StartNativeChild(ctx, root.ID, NativeChildRequest{Agent: domain.AgentAntigravity, Task: "review", PermissionMode: tc.requested}, nil)
+			if tc.invalid {
+				if !errors.Is(err, domain.ErrInvalidPermissionMode) {
+					t.Fatalf("expected ceiling rejection, got %v", err)
+				}
+				if len(factory.requests()) != 0 {
+					t.Fatal("runtime started despite ceiling rejection")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			requests := factory.requests()
+			if child.PermissionMode != tc.want || len(requests) != 1 || requests[0].PermissionMode != tc.want {
+				t.Fatalf("child mode %q, runtime requests %+v; want %q", child.PermissionMode, requests, tc.want)
+			}
+		})
+	}
+}
 
 type staticCatalog map[domain.AgentKind][]ModelInfo
 
