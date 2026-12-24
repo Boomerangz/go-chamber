@@ -7,6 +7,26 @@ import { openSettingsCategory } from './pane'
 
 const headers = { Authorization: `Bearer ${token}` }
 
+test('Native wakes on a background bash reminder and stops the running job', async ({ page }) => {
+  const cwd = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gc-job-reminder-')))
+  try {
+    const res = await page.request.post('/api/sessions', {
+      headers,
+      data: { agent: 'native', cwd, model: 'openrouter:test/native' },
+    })
+    expect(res.ok()).toBe(true)
+    const session = await res.json()
+    await page.goto(`/s/${session.id}?token=${token}`)
+    await page.getByLabel('Message', { exact: true }).fill('native job reminder probe')
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
+    await page.getByRole('button', { name: 'Allow', exact: true }).click()
+    await expect(page.getByText('reminder inspected running job and stopped it', { exact: true })).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByLabel('Background jobs').getByText('killed', { exact: true })).toBeVisible()
+  } finally {
+    fs.rmSync(cwd, { recursive: true, force: true })
+  }
+})
+
 test('Native todo_write, goal tools, schedule tools, background jobs, persistent shell, and repeat reminder', async ({ page }) => {
   const cwd = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gc-plan3-')))
   fs.writeFileSync(path.join(cwd, 'hello.txt'), 'hi\n')

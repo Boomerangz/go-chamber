@@ -33,10 +33,11 @@ type JobOutcome struct {
 }
 
 type JobSpec struct {
-	Owner domain.SessionID
-	Kind  string
-	Label string
-	Run   func(context.Context, *JobSink) JobOutcome
+	Owner         domain.SessionID
+	Kind          string
+	Label         string
+	ReminderAfter time.Duration
+	Run           func(context.Context, *JobSink) JobOutcome
 }
 
 type NativeJobStarter interface {
@@ -120,17 +121,19 @@ func (s *JobSink) stats() (total, dropped int) {
 }
 
 type jobEntry struct {
-	owner            domain.SessionID
-	job              domain.Job
-	sink             *JobSink
-	cancel           context.CancelFunc
-	doneCh           chan struct{}
-	mu               sync.Mutex
-	settled          bool
-	killedByModel    bool
-	collectedByModel bool
-	closedByOwner    bool
-	activeWaiters    int
+	owner              domain.SessionID
+	job                domain.Job
+	sink               *JobSink
+	cancel             context.CancelFunc
+	doneCh             chan struct{}
+	mu                 sync.Mutex
+	settled            bool
+	killedByModel      bool
+	collectedByModel   bool
+	closedByOwner      bool
+	activeWaiters      int
+	reminder           *time.Timer
+	reminderGeneration uint64
 }
 
 type ownerState struct {
@@ -173,6 +176,9 @@ func (n *NativeJobs) StartJob(ctx context.Context, spec JobSpec) (domain.Job, er
 	if spec.Owner == "" || strings.TrimSpace(spec.Kind) == "" || strings.TrimSpace(spec.Label) == "" || spec.Run == nil {
 		return domain.Job{}, errors.New("invalid job spec")
 	}
+	if spec.ReminderAfter < 0 || spec.ReminderAfter > 604800*time.Second {
+		return domain.Job{}, errors.New("invalid reminder delay")
+	}
 	idBytes := make([]byte, 8)
 	_, _ = rand.Read(idBytes)
 	id := spec.Kind + "-" + hex.EncodeToString(idBytes)
@@ -209,6 +215,9 @@ func (n *NativeJobs) StartJob(ctx context.Context, spec JobSpec) (domain.Job, er
 		doneCh: make(chan struct{}),
 	}
 	n.jobs[id] = entry
+	if spec.ReminderAfter > 0 {
+		n.scheduleReminderLocked(entry, spec.ReminderAfter)
+	}
 	st.order = append(st.order, id)
 	n.evictLocked(st)
 	hooks := st.hooks
@@ -243,6 +252,11 @@ func (n *NativeJobs) settle(entry *jobEntry, outcome JobOutcome, releaseBg func(
 		return
 	}
 	entry.settled = true
+	entry.reminderGeneration++
+	if entry.reminder != nil {
+		entry.reminder.Stop()
+		entry.reminder = nil
+	}
 	entry.job.Status = outcome.Status
 	entry.job.Detail = outcome.Detail
 	if outcome.ExitCode != nil {
@@ -300,6 +314,53 @@ func (n *NativeJobs) settle(entry *jobEntry, outcome JobOutcome, releaseBg func(
 	}
 	body.WriteString("</job>")
 	hooks.Deliver(body.String(), releaseBg)
+}
+
+func (n *NativeJobs) Notify(owner domain.SessionID, id string, after time.Duration) (domain.Job, error) {
+	if after <= 0 || after > 604800*time.Second {
+		return domain.Job{}, errors.New("reminder delay must be between 1ms and 604800000ms")
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	entry := n.jobs[id]
+	if entry == nil || entry.owner != owner {
+		return domain.Job{}, ErrJobNotFound
+	}
+	entry.mu.Lock()
+	defer entry.mu.Unlock()
+	if entry.settled || entry.closedByOwner {
+		return domain.Job{}, errors.New("job is already finished")
+	}
+	n.scheduleReminderLocked(entry, after)
+	return entry.job, nil
+}
+
+func (n *NativeJobs) scheduleReminderLocked(entry *jobEntry, after time.Duration) {
+	entry.reminderGeneration++
+	gen := entry.reminderGeneration
+	if entry.reminder != nil {
+		entry.reminder.Stop()
+	}
+	entry.reminder = time.AfterFunc(after, func() {
+		n.mu.Lock()
+		entry.mu.Lock()
+		if entry.settled || entry.closedByOwner || entry.reminderGeneration != gen {
+			entry.mu.Unlock()
+			n.mu.Unlock()
+			return
+		}
+		entry.reminder = nil
+		job := entry.job
+		var deliver func(string, func())
+		if st := n.owners[entry.owner]; st != nil {
+			deliver = st.hooks.Deliver
+		}
+		entry.mu.Unlock()
+		n.mu.Unlock()
+		if deliver != nil {
+			deliver(fmt.Sprintf("<job id=%q status=%q>Reminder: job is still running. Use job_output to inspect it.</job>", job.ID, job.Status), nil)
+		}
+	})
 }
 
 func (e *jobEntry) snapshot() domain.Job {
@@ -467,6 +528,11 @@ func (n *NativeJobs) CloseOwner(owner domain.SessionID) {
 	for _, e := range entries {
 		e.mu.Lock()
 		e.closedByOwner = true
+		e.reminderGeneration++
+		if e.reminder != nil {
+			e.reminder.Stop()
+			e.reminder = nil
+		}
 		e.mu.Unlock()
 		e.cancel()
 	}

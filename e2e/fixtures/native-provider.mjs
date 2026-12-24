@@ -280,6 +280,18 @@ http.createServer(async (req, res) => {
  if(text==='native automatic job probe' && !results.length) {
   call('bash', {command:'sleep 0.3; echo automatic-result; exit 1',background:true})
  }
+ if(text==='native job reminder probe') {
+  if(!results.length) call('bash', {command:'echo reminder-job-ready; sleep 60',background:true,reminder_after:1})
+  else delta = {content:'waiting for job reminder'}
+ }
+ if(typeof text==='string' && text.startsWith('<job ') && text.includes('Reminder: job is still running.')) {
+  const id = text.match(/<job id="([^"]+)" status="running">/)?.[1]
+  if(!id) delta = {content:'invalid job reminder'}
+  else if(!results.length) call('job_output', {id})
+  else if(results.length===1 && results[0].content.includes('reminder-job-ready') && results[0].content.includes('[status: running]')) call('job_kill', {id,reason:'reminder test complete'})
+  else if(results.length===2 && results[1].content.includes('cancellation requested')) delta = {content:'reminder inspected running job and stopped it'}
+  else delta = {content:'job reminder inspection failed'}
+ }
  if(typeof text==='string' && text.startsWith('<job ') && text.includes('automatic-result') && text.includes('status="failed"')) {
   delta = {content:'automatic failure received'}
  }

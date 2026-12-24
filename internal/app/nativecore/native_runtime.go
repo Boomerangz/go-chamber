@@ -1008,7 +1008,7 @@ func (r *NativeRuntime) executeToolWithImage(ctx context.Context, turn domain.Tu
 	needsApproval := r.cfg.Tools.NeedsApproval(call)
 	switch call.Name {
 	case contextStatusTool.Name, contextCompactTool.Name, todoTool.Name, getGoalTool.Name, scheduleListTool.Name, scheduleViewTool.Name,
-		jobOutputTool.Name, jobListTool.Name, jobKillTool.Name, workflowTool.Name:
+		jobOutputTool.Name, jobListTool.Name, jobKillTool.Name, jobNotifyTool.Name, workflowTool.Name:
 		needsApproval = false
 	case createGoalTool.Name, updateGoalTool.Name, scheduleCreateTool.Name, scheduleEditTool.Name:
 		needsApproval = true
@@ -1020,7 +1020,7 @@ func (r *NativeRuntime) executeToolWithImage(ctx context.Context, turn domain.Tu
 		switch c.Name {
 		case contextStatusTool.Name, todoTool.Name, getGoalTool.Name, createGoalTool.Name, updateGoalTool.Name,
 			scheduleListTool.Name, scheduleViewTool.Name, scheduleCreateTool.Name, scheduleEditTool.Name,
-			jobListTool.Name, jobKillTool.Name:
+			jobListTool.Name, jobKillTool.Name, jobNotifyTool.Name:
 			timeout = 30 * time.Second
 		default:
 			if tp, ok := r.cfg.Tools.(app.NativeToolTimeouts); ok {
@@ -1043,7 +1043,7 @@ func (r *NativeRuntime) executeToolWithImage(ctx context.Context, turn domain.Tu
 			out, execErr = r.executeGoalTool(execCtx, c)
 		case c.Name == scheduleListTool.Name || c.Name == scheduleViewTool.Name || c.Name == scheduleCreateTool.Name || c.Name == scheduleEditTool.Name:
 			out, execErr = r.executeScheduleTool(execCtx, c)
-		case c.Name == jobOutputTool.Name || c.Name == jobListTool.Name || c.Name == jobKillTool.Name:
+		case c.Name == jobOutputTool.Name || c.Name == jobListTool.Name || c.Name == jobKillTool.Name || c.Name == jobNotifyTool.Name:
 			out, execErr = r.executeJobTool(execCtx, c)
 		case c.Name == workflowTool.Name:
 			out, execErr = r.executeWorkflowTool(execCtx, turn, step, c, reviewReadOnly)
@@ -1316,6 +1316,9 @@ func (r *NativeRuntime) definitions() []domain.ModelTool {
 		}
 		if r.cfg.ToolPolicy.Allows(jobListTool.Name) {
 			tools = append(tools, jobListTool)
+		}
+		if r.cfg.ToolPolicy.Allows(jobNotifyTool.Name) {
+			tools = append(tools, jobNotifyTool)
 		}
 		if r.cfg.ToolPolicy.Allows(jobKillTool.Name) {
 			tools = append(tools, jobKillTool)

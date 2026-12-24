@@ -12,12 +12,74 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/igorzygin/go-chamber/internal/app/nativecore"
 	"github.com/igorzygin/go-chamber/internal/domain"
 )
 
+type capturingJobStarter struct{ spec nativecore.JobSpec }
+
+func (s *capturingJobStarter) StartJob(_ context.Context, spec nativecore.JobSpec) (domain.Job, error) {
+	s.spec = spec
+	return domain.Job{ID: "bash-test", Status: domain.JobRunning}, nil
+}
+
+func TestBackgroundBashReminderAndLongTimeout(t *testing.T) {
+	starter := &capturingJobStarter{}
+	tools := &Tools{Cwd: t.TempDir(), SessionID: "s", Jobs: starter}
+	_, err := tools.Execute(t.Context(), domain.ModelToolCall{Name: "bash", Arguments: json.RawMessage(`{"command":"sleep 1","background":true,"timeout":3600,"reminder_after":10}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if starter.spec.ReminderAfter != 10*time.Second {
+		t.Fatalf("reminder = %v", starter.spec.ReminderAfter)
+	}
+	_, err = tools.Execute(t.Context(), domain.ModelToolCall{Name: "bash", Arguments: json.RawMessage(`{"command":"true","reminder_after":10}`)})
+	if err == nil {
+		t.Fatal("foreground reminder accepted")
+	}
+}
+
+func TestBackgroundBashReminderIntegration(t *testing.T) {
+	jobs := nativecore.NewNativeJobs()
+	defer jobs.CloseAll()
+	notices := make(chan string, 2)
+	jobs.RegisterOwner("s", nativecore.JobsOwnerHooks{Deliver: func(text string, done func()) {
+		notices <- text
+		if done != nil {
+			done()
+		}
+	}})
+	tools := &Tools{Cwd: t.TempDir(), SessionID: "s", Jobs: jobs}
+	result, err := tools.Execute(t.Context(), domain.ModelToolCall{Name: "bash", Arguments: json.RawMessage(`{"command":"printf ready; sleep 3","background":true,"timeout":0,"reminder_after":1}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var job struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal([]byte(result), &job); err != nil || job.ID == "" {
+		t.Fatalf("job: %s, %v", result, err)
+	}
+	select {
+	case notice := <-notices:
+		if !strings.Contains(notice, job.ID) || !strings.Contains(notice, "running") {
+			t.Fatal(notice)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("missing reminder")
+	}
+	output, terminal, err := jobs.Output(t.Context(), "s", job.ID, false, 0, nil)
+	if err != nil || terminal || !strings.Contains(output, "ready") {
+		t.Fatalf("output=%q terminal=%v err=%v", output, terminal, err)
+	}
+	if _, err := jobs.Kill("s", job.ID, "test", true); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestBashBackgroundGuidance(t *testing.T) {
 	for _, tool := range (&Tools{}).Definitions() {
-		if tool.Name == "bash" && strings.Contains(tool.Description, "long-running") && strings.Contains(tool.Description, "<job") {
+		if tool.Name == "bash" && strings.Contains(tool.Description, "long-running") && strings.Contains(tool.Description, "<job") && strings.Contains(tool.Description, "finish your turn") {
 			return
 		}
 	}
