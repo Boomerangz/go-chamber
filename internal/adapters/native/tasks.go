@@ -601,7 +601,7 @@ func (f *Factory) watchExternalChild(childID domain.SessionID, ext externalChild
 	f.mu.Lock()
 	if !f.closed {
 		if parent := f.runtimes[ext.parentConv]; parent != nil {
-			finish = parent.TrackBackgroundTask()
+			finish = parent.TrackBackgroundAgent(string(childID))
 		}
 	}
 	f.mu.Unlock()

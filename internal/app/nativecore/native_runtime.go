@@ -91,6 +91,7 @@ type NativeRuntime struct {
 	mu                sync.Mutex
 	backgroundMu      sync.Mutex
 	background        int
+	backgroundAgents  map[*backgroundAgent]struct{}
 	running           bool
 	acceptingSteer    bool
 	closed            bool
@@ -211,6 +212,32 @@ func (r *NativeRuntime) SendBackgroundResult(ctx context.Context, turn domain.Tu
 func (r *NativeRuntime) TrackBackgroundTask() func() {
 	r.changeBackgroundCount(1)
 	return sync.OnceFunc(func() { r.changeBackgroundCount(-1) })
+}
+
+type backgroundAgent struct {
+	id      string
+	started time.Time
+}
+
+func (r *NativeRuntime) TrackBackgroundAgent(id string) func() {
+	agent := &backgroundAgent{id: id, started: time.Now()}
+	r.backgroundMu.Lock()
+	if r.backgroundAgents == nil {
+		r.backgroundAgents = make(map[*backgroundAgent]struct{})
+	}
+	r.backgroundAgents[agent] = struct{}{}
+	r.background++
+	count := r.background
+	r.Emit(domain.Event{Type: domain.EventBackgroundWork, BackgroundCount: &count})
+	r.backgroundMu.Unlock()
+	return sync.OnceFunc(func() {
+		r.backgroundMu.Lock()
+		delete(r.backgroundAgents, agent)
+		r.background--
+		count := r.background
+		r.Emit(domain.Event{Type: domain.EventBackgroundWork, BackgroundCount: &count})
+		r.backgroundMu.Unlock()
+	})
 }
 
 func (r *NativeRuntime) changeBackgroundCount(delta int) {
@@ -691,6 +718,15 @@ func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text st
 					continue
 				}
 			}
+			if r.cfg.Conversation.Parent != "" {
+				if r.drainSteering(turn) {
+					continue
+				}
+				if reminder := r.unfinishedWorkReminder(); reminder != "" {
+					r.appendContextMessage(domain.ModelMessage{Role: "user", Text: reminder})
+					continue
+				}
+			}
 			if r.drainOrFinishSteering(turn) {
 				continue
 			}
@@ -700,11 +736,16 @@ func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text st
 		var batchImages []domain.ModelImage
 		var batchImagePaths []string
 		var repeatReminder string
+		renewBudget := false
 		for i, call := range message.ToolCalls {
 			if err = ctx.Err(); err != nil {
 				return nativeFailure(err)
 			}
+			started := time.Now()
 			output, img, toolErr := r.executeTurnToolStep(ctx, turn, step, call, options)
+			if r.cfg.Conversation.Parent != "" && (call.Name == jobWaitTool.Name || call.Name == "wait_agent") && toolErr == nil && time.Since(started) >= time.Second {
+				renewBudget = true
+			}
 			if rem := r.repeat.Observe(call, toolErr); rem != "" {
 				repeatReminder = rem
 			}
@@ -755,8 +796,46 @@ func (r *NativeRuntime) runTurn(ctx context.Context, turn domain.TurnID, text st
 				return nativeFailure(err)
 			}
 		}
+		if renewBudget {
+			step = -1
+		}
 	}
 	return nativeFailure(fmt.Errorf("native turn reached the %d-step limit; send a message to continue", stepLimit))
+}
+
+func (r *NativeRuntime) unfinishedWorkReminder() string {
+	var jobs []domain.Job
+	if r.cfg.Jobs != nil {
+		jobs = r.cfg.Jobs.List(r.cfg.SessionID)
+	}
+	var list strings.Builder
+	active := 0
+	for _, job := range jobs {
+		if job.Terminal() {
+			continue
+		}
+		active++
+		elapsed := max(time.Duration(0), time.Since(job.StartedAt)).Round(time.Second)
+		fmt.Fprintf(&list, "- job %s [%s], running for %s\n", job.ID, job.Status, elapsed)
+	}
+	r.backgroundMu.Lock()
+	background := r.background
+	agents := make([]backgroundAgent, 0, len(r.backgroundAgents))
+	for agent := range r.backgroundAgents {
+		agents = append(agents, *agent)
+	}
+	r.backgroundMu.Unlock()
+	if active == 0 && background == 0 {
+		return ""
+	}
+	for _, agent := range agents {
+		elapsed := max(time.Duration(0), time.Since(agent.started)).Round(time.Second)
+		fmt.Fprintf(&list, "- agent %s, running for %s\n", agent.id, elapsed)
+	}
+	if background > active+len(agents) {
+		fmt.Fprintf(&list, "- %d other background task(s) or pending result(s); inspect list_agents and job_list\n", background-active-len(agents))
+	}
+	return "<system-reminder>\nYour delegated task cannot finish while background work is unfinished or its result is pending.\n" + list.String() + "Do something with the work, or wait for completion using job_wait for jobs and wait_agent for child agents. Waiting has a timeout and does not stop the work. Do not claim completion while work remains.\n</system-reminder>"
 }
 
 func (r *NativeRuntime) executeTurnTool(ctx context.Context, turn domain.TurnID, call domain.ModelToolCall, options nativeTurnOptions) (string, error) {
@@ -784,6 +863,10 @@ func (r *NativeRuntime) drainSteering(turn domain.TurnID) bool {
 	r.mu.Lock()
 	texts := r.steering
 	r.steering = nil
+	select {
+	case <-r.steerNotify:
+	default:
+	}
 	r.mu.Unlock()
 	r.absorb(turn, texts)
 	return len(texts) > 0
@@ -793,6 +876,10 @@ func (r *NativeRuntime) finishSteering(turn domain.TurnID) {
 	r.acceptingSteer = false
 	texts := r.steering
 	r.steering = nil
+	select {
+	case <-r.steerNotify:
+	default:
+	}
 	r.mu.Unlock()
 	r.absorb(turn, texts)
 }
@@ -800,6 +887,10 @@ func (r *NativeRuntime) drainOrFinishSteering(turn domain.TurnID) bool {
 	r.mu.Lock()
 	texts := r.steering
 	r.steering = nil
+	select {
+	case <-r.steerNotify:
+	default:
+	}
 	if len(texts) == 0 {
 		r.acceptingSteer = false
 	}
@@ -1008,7 +1099,7 @@ func (r *NativeRuntime) executeToolWithImage(ctx context.Context, turn domain.Tu
 	needsApproval := r.cfg.Tools.NeedsApproval(call)
 	switch call.Name {
 	case contextStatusTool.Name, contextCompactTool.Name, todoTool.Name, getGoalTool.Name, scheduleListTool.Name, scheduleViewTool.Name,
-		jobOutputTool.Name, jobListTool.Name, jobKillTool.Name, jobNotifyTool.Name, workflowTool.Name:
+		jobOutputTool.Name, jobWaitTool.Name, jobListTool.Name, jobKillTool.Name, jobNotifyTool.Name, workflowTool.Name:
 		needsApproval = false
 	case createGoalTool.Name, updateGoalTool.Name, scheduleCreateTool.Name, scheduleEditTool.Name:
 		needsApproval = true
@@ -1043,7 +1134,7 @@ func (r *NativeRuntime) executeToolWithImage(ctx context.Context, turn domain.Tu
 			out, execErr = r.executeGoalTool(execCtx, c)
 		case c.Name == scheduleListTool.Name || c.Name == scheduleViewTool.Name || c.Name == scheduleCreateTool.Name || c.Name == scheduleEditTool.Name:
 			out, execErr = r.executeScheduleTool(execCtx, c)
-		case c.Name == jobOutputTool.Name || c.Name == jobListTool.Name || c.Name == jobKillTool.Name || c.Name == jobNotifyTool.Name:
+		case c.Name == jobOutputTool.Name || c.Name == jobWaitTool.Name || c.Name == jobListTool.Name || c.Name == jobKillTool.Name || c.Name == jobNotifyTool.Name:
 			out, execErr = r.executeJobTool(execCtx, c)
 		case c.Name == workflowTool.Name:
 			out, execErr = r.executeWorkflowTool(execCtx, turn, step, c, reviewReadOnly)
@@ -1313,6 +1404,9 @@ func (r *NativeRuntime) definitions() []domain.ModelTool {
 	if r.cfg.Jobs != nil {
 		if r.cfg.ToolPolicy.Allows(jobOutputTool.Name) {
 			tools = append(tools, jobOutputTool)
+		}
+		if r.cfg.ToolPolicy.Allows(jobWaitTool.Name) {
+			tools = append(tools, jobWaitTool)
 		}
 		if r.cfg.ToolPolicy.Allows(jobListTool.Name) {
 			tools = append(tools, jobListTool)

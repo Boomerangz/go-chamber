@@ -24,6 +24,25 @@ func TestContextToolSelection(t *testing.T) {
 	}
 }
 
+func TestBackgroundJobToolSelection(t *testing.T) {
+	registry := NewToolRegistry()
+	for _, set := range []string{"default", "coding"} {
+		selection, err := registry.ResolveSelection(ToolSelection{ToolSets: []string{set}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		policy := PolicyForSelection(selection)
+		for _, name := range []string{"job_wait", "job_notify"} {
+			if !policy.Allows(name) {
+				t.Errorf("%s excludes %s", set, name)
+			}
+			if !slices.ContainsFunc(registry.Catalog().Tools, func(tool ToolInfo) bool { return tool.Name == name && tool.Group == "jobs" }) {
+				t.Errorf("catalog excludes %s", name)
+			}
+		}
+	}
+}
+
 type staticBinding struct {
 	tools         []Tool
 	closed        int

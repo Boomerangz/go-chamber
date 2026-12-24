@@ -27,6 +27,7 @@ var repeatExcludedTools = map[string]bool{
 var repeatRestartAfterTools = map[string]bool{
 	"wait_agent": true,
 	"job_output": true,
+	"job_wait":   true,
 	"ask_user":   true,
 }
 

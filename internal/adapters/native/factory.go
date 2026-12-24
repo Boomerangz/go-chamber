@@ -432,7 +432,7 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 	}
 	if metadata.Parent != "" && metadata.Background {
 		if parent := f.runtimes[metadata.Parent]; req.Passive && pending != "" && parent != nil {
-			finishBackground = parent.TrackBackgroundTask()
+			finishBackground = parent.TrackBackgroundAgent(metadata.ID)
 		}
 		onTurnEnd = func(result domain.TurnResult) { f.reportToParent(metadata, result, finishBackground) }
 	}

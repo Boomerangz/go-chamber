@@ -17,6 +17,7 @@ import (
 )
 
 var ErrJobNotFound = app.ErrJobNotFound
+var errJobWaitYielded = errors.New("job wait interrupted by a queued message")
 
 const (
 	maxActiveJobsPerOwner = 10
@@ -132,8 +133,17 @@ type jobEntry struct {
 	collectedByModel   bool
 	closedByOwner      bool
 	activeWaiters      int
+	waitGroups         map[*jobWaitGroup]struct{}
 	reminder           *time.Timer
 	reminderGeneration uint64
+}
+
+type jobWaitGroup struct {
+	mu          sync.Mutex
+	winner      *jobEntry
+	closed      bool
+	ownerClosed bool
+	ready       chan struct{}
 }
 
 type ownerState struct {
@@ -266,6 +276,15 @@ func (n *NativeJobs) settle(entry *jobEntry, outcome JobOutcome, releaseBg func(
 	entry.job.FinishedAt = time.Now().UTC()
 	entry.job.OutputBytes, entry.job.DroppedBytes = entry.sink.stats()
 	skipNotify := entry.killedByModel || entry.collectedByModel || entry.closedByOwner || entry.activeWaiters > 0
+	for group := range entry.waitGroups {
+		group.mu.Lock()
+		if !group.closed && group.winner == nil {
+			group.winner = entry
+			skipNotify = true
+			close(group.ready)
+		}
+		group.mu.Unlock()
+	}
 	snap := entry.job
 	close(entry.doneCh)
 	entry.mu.Unlock()
@@ -314,6 +333,91 @@ func (n *NativeJobs) settle(entry *jobEntry, outcome JobOutcome, releaseBg func(
 	}
 	body.WriteString("</job>")
 	hooks.Deliver(body.String(), releaseBg)
+}
+
+func (n *NativeJobs) WaitAny(ctx context.Context, owner domain.SessionID, ids []string, timeout time.Duration, yield <-chan struct{}) (string, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return "", false, err
+	}
+	if len(ids) == 0 || timeout <= 0 {
+		return "", false, errors.New("job IDs and positive timeout are required")
+	}
+	group := &jobWaitGroup{ready: make(chan struct{})}
+	n.mu.Lock()
+	ownerState := n.owners[owner]
+	entries := make([]*jobEntry, 0, len(ids))
+	seen := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		e := n.jobs[id]
+		if e == nil || e.owner != owner {
+			n.mu.Unlock()
+			return "", false, ErrJobNotFound
+		}
+		entries = append(entries, e)
+	}
+	for _, e := range entries {
+		e.mu.Lock()
+		group.mu.Lock()
+		if e.settled && group.winner == nil {
+			group.winner = e
+		}
+		group.mu.Unlock()
+		if e.waitGroups == nil {
+			e.waitGroups = make(map[*jobWaitGroup]struct{})
+		}
+		e.waitGroups[group] = struct{}{}
+		e.mu.Unlock()
+	}
+	n.mu.Unlock()
+	defer func() {
+		for _, e := range entries {
+			e.mu.Lock()
+			delete(e.waitGroups, group)
+			e.mu.Unlock()
+		}
+	}()
+	group.mu.Lock()
+	already := group.winner != nil
+	group.mu.Unlock()
+	var waitErr error
+	if !already {
+		timer := time.NewTimer(timeout)
+		defer timer.Stop()
+		select {
+		case <-group.ready:
+		case <-timer.C:
+		case <-yield:
+			waitErr = errJobWaitYielded
+		case <-ctx.Done():
+			waitErr = ctx.Err()
+		}
+	}
+	group.mu.Lock()
+	winner := group.winner
+	ownerClosed := group.ownerClosed
+	group.closed = true
+	group.mu.Unlock()
+	if ownerClosed {
+		return "", false, ErrJobNotFound
+	}
+	if winner == nil {
+		return "", false, waitErr
+	}
+	n.mu.Lock()
+	ownerOpen := ownerState != nil && n.owners[owner] == ownerState
+	n.mu.Unlock()
+	if !ownerOpen {
+		return "", false, ErrJobNotFound
+	}
+	out, _, err := winner.output(ctx, false, 0, nil)
+	if err != nil {
+		return "", false, err
+	}
+	return fmt.Sprintf("%s\n%s", winner.job.ID, out), true, nil
 }
 
 func (n *NativeJobs) Notify(owner domain.SessionID, id string, after time.Duration) (domain.Job, error) {
@@ -384,6 +488,10 @@ func (n *NativeJobs) Output(ctx context.Context, owner domain.SessionID, id stri
 	}
 	n.mu.Unlock()
 
+	return entry.output(ctx, wait, timeout, yield)
+}
+
+func (entry *jobEntry) output(ctx context.Context, wait bool, timeout time.Duration, yield <-chan struct{}) (string, bool, error) {
 	steered := false
 	if wait && !entry.snapshot().Terminal() {
 		if timeout <= 0 {
@@ -528,6 +636,15 @@ func (n *NativeJobs) CloseOwner(owner domain.SessionID) {
 	for _, e := range entries {
 		e.mu.Lock()
 		e.closedByOwner = true
+		for group := range e.waitGroups {
+			group.mu.Lock()
+			if !group.closed && group.winner == nil {
+				group.closed = true
+				group.ownerClosed = true
+				close(group.ready)
+			}
+			group.mu.Unlock()
+		}
 		e.reminderGeneration++
 		if e.reminder != nil {
 			e.reminder.Stop()

@@ -46,6 +46,11 @@ func TestRepeatGuardCanonicalizationThresholdsAndExclusions(t *testing.T) {
 	if r := g.Observe(domain.ModelToolCall{Name: "job_output", Arguments: []byte(`{"id":"j1"}`)}, nil); r != "" {
 		t.Fatalf("restartAfter should not remind: %q", r)
 	}
+	for range 3 {
+		if r := g.Observe(domain.ModelToolCall{Name: "job_wait", Arguments: []byte(`{"ids":["j1","j2"]}`)}, nil); r != "" {
+			t.Fatalf("batch wait should not remind: %q", r)
+		}
+	}
 	if r := g.Observe(c1, nil); r != "" {
 		t.Fatalf("after reset, 1st call should not remind: %q", r)
 	}

@@ -4,8 +4,20 @@ import { reply } from './native-mcp-rpc.mjs'
 const port = Number(process.argv[2])
 let generation = 0
 const retryAttempts = new Map()
+const gatedJobWaits = new Map()
+const gatedBackgroundChildren = new Map()
 http.createServer(async (req, res) => {
  if(req.url === '/health'){res.end('ok');return}
+ if(req.url?.startsWith('/gated-job-wait?')) {
+  const key=new URL(req.url,'http://localhost').searchParams.get('key')
+  res.setHeader('Content-Type','application/json')
+  res.end(JSON.stringify({id:gatedJobWaits.get(key) ?? null}));return
+ }
+ if(req.url?.startsWith('/gated-background-child?')) {
+  const key=new URL(req.url,'http://localhost').searchParams.get('key')
+  res.setHeader('Content-Type','application/json')
+  res.end(JSON.stringify(gatedBackgroundChildren.get(key) ?? null));return
+ }
  if(req.url === '/fake-mcp') {
   if(req.method !== 'POST'){res.writeHead(405).end();return}
   let raw = ''
@@ -279,6 +291,45 @@ http.createServer(async (req, res) => {
  }
  if(text==='native automatic job probe' && !results.length) {
   call('bash', {command:'sleep 0.3; echo automatic-result; exit 1',background:true})
+ }
+ if(typeof text==='string' && text.startsWith('native child pending job probe ')) {
+  if(!results.length) call('spawn_agent',{task:`native gated job child ${text.slice('native child pending job probe '.length)}`,title:'Gated job child'})
+  else {
+   let child
+   try { child=JSON.parse(results[0].content) } catch {}
+   delta={content:`gated parent result: ${child?.result ?? results[0].content}`}
+  }
+ }
+ if(typeof text==='string' && text.startsWith('native background child pending job probe ')) {
+  const key=text.slice('native background child pending job probe '.length)
+  if(!results.length) call('spawn_agent',{task:`native gated job child ${key}`,title:'Gated background job child',background:true})
+  else {
+   const child=JSON.parse(results[0].content)
+   gatedBackgroundChildren.set(key,{id:child.id,status:child.status,notifications:[]})
+   delta={content:`gated background launched: ${child.status}`}
+  }
+ }
+ if(typeof text==='string' && text.startsWith('<subagent ')) {
+  const id=text.match(/^<subagent id="([^"]+)"/)?.[1]
+  const child=[...gatedBackgroundChildren.values()].find(entry=>entry.id===id)
+  if(child) {
+   child.notifications.push(text)
+   delta={content:`gated background result: ${text}`}
+  }
+ }
+ if(typeof text==='string' && text.startsWith('native gated job child ')) {
+  if(!results.length) call('bash',{command:'touch job-started; while [ ! -f job-gate ]; do sleep 0.1; done; echo gated-job-finished',background:true,timeout:30})
+  else delta={content:'premature child completed'}
+ }
+ const gatedChild=msgs.find(m=>m.role==='user' && typeof m.content==='string' && m.content.startsWith('native gated job child '))?.content
+ if(typeof text==='string' && text.startsWith('<system-reminder>') && text.includes('Your delegated task cannot finish') && gatedChild) {
+  const id=text.match(/- job (\S+) \[running\]/)?.[1]
+  if(!id) delta={content:'missing running job in reminder'}
+  else if(!results.length) {
+   gatedJobWaits.set(gatedChild.slice('native gated job child '.length),id)
+   call('job_wait',{ids:[id],timeout_ms:60000})
+  }
+  else delta={content:results[0].content.includes('gated-job-finished') ? 'child finished after gate' : `job wait failed: ${results[0].content}`}
  }
  if(text==='native foreground optional reminder probe') {
   if(!results.length) call('bash', {command:'printf foreground-ok',background:false,reminder_after:1,timeout:120})
