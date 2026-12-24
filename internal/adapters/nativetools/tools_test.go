@@ -33,9 +33,18 @@ func TestBackgroundBashReminderAndLongTimeout(t *testing.T) {
 	if starter.spec.ReminderAfter != 10*time.Second {
 		t.Fatalf("reminder = %v", starter.spec.ReminderAfter)
 	}
-	_, err = tools.Execute(t.Context(), domain.ModelToolCall{Name: "bash", Arguments: json.RawMessage(`{"command":"true","reminder_after":10}`)})
-	if err == nil {
-		t.Fatal("foreground reminder accepted")
+}
+
+func TestForegroundBashIgnoresReminderAndAcceptsZeroTimeout(t *testing.T) {
+	tools := &Tools{Cwd: t.TempDir()}
+	for _, args := range []string{
+		`{"command":"printf foreground","background":false,"reminder_after":1,"timeout":120}`,
+		`{"command":"printf foreground","background":false,"timeout":0}`,
+	} {
+		out, err := tools.Execute(t.Context(), domain.ModelToolCall{Name: "bash", Arguments: json.RawMessage(args)})
+		if err != nil || out != "foreground" {
+			t.Fatalf("%s: output %q, error %v", args, out, err)
+		}
 	}
 }
 

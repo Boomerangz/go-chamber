@@ -280,6 +280,10 @@ http.createServer(async (req, res) => {
  if(text==='native automatic job probe' && !results.length) {
   call('bash', {command:'sleep 0.3; echo automatic-result; exit 1',background:true})
  }
+ if(text==='native foreground optional reminder probe') {
+  if(!results.length) call('bash', {command:'printf foreground-ok',background:false,reminder_after:1,timeout:120})
+  else delta = {content:`foreground result: ${results[0].content}`}
+ }
  if(text==='native job reminder probe') {
   if(!results.length) call('bash', {command:'echo reminder-job-ready; sleep 60',background:true,reminder_after:1})
   else delta = {content:'waiting for job reminder'}

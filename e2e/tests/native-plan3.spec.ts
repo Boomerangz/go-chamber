@@ -7,6 +7,25 @@ import { openSettingsCategory } from './pane'
 
 const headers = { Authorization: `Bearer ${token}` }
 
+test('Native foreground bash works when optional reminder is supplied', async ({ page }) => {
+  const cwd = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gc-foreground-reminder-')))
+  try {
+    const res = await page.request.post('/api/sessions', {
+      headers,
+      data: { agent: 'native', cwd, model: 'openrouter:test/native' },
+    })
+    expect(res.ok()).toBe(true)
+    const session = await res.json()
+    await page.goto(`/s/${session.id}?token=${token}`)
+    await page.getByLabel('Message', { exact: true }).fill('native foreground optional reminder probe')
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
+    await page.getByRole('button', { name: 'Allow', exact: true }).click()
+    await expect(page.getByText('foreground result: foreground-ok', { exact: true })).toBeVisible({ timeout: 20_000 })
+  } finally {
+    fs.rmSync(cwd, { recursive: true, force: true })
+  }
+})
+
 test('Native wakes on a background bash reminder and stops the running job', async ({ page }) => {
   const cwd = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gc-job-reminder-')))
   try {
