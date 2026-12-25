@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/dsx/internal/app"
 )
 
 type WalkthroughHunk struct {

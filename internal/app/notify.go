@@ -5,7 +5,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // Notification is a push message for the owner's devices. Tag lets a newer
@@ -110,7 +110,7 @@ func (n *Notifications) For(ctx context.Context, ev domain.Event) *Notification 
 		out.Body = clip(r.Text)
 		switch {
 		case r.InterruptionReason == domain.ExitServerRestart:
-			return nil // the owner restarted go-chamber and knows
+			return nil // the owner restarted dsx and knows
 		case r.InterruptionReason == domain.ExitCrashed && !r.IsError:
 			out.Title, out.Body = name+" was interrupted", "the agent exited"
 		case r.IsError:

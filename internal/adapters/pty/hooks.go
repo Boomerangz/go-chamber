@@ -4,7 +4,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/igorzygin/go-chamber/internal/app/terminal"
+	"github.com/igorzygin/dsx/internal/app/terminal"
 )
 
 // Startup wrappers are private temporary files. User dotfiles are only sourced,
@@ -15,7 +15,7 @@ func shellHooks(spec terminal.PTYSpec) ([]string, []string, func(), error) {
 	if !spec.PromptHooks || name != "bash" && name != "zsh" {
 		return []string{"-l"}, nil, noop, nil
 	}
-	dir, err := os.MkdirTemp("", "go-chamber-shell-")
+	dir, err := os.MkdirTemp("", "dsx-shell-")
 	if err != nil {
 		return nil, nil, noop, err
 	}
@@ -26,12 +26,12 @@ func shellHooks(spec terminal.PTYSpec) ([]string, []string, func(), error) {
 			cleanup()
 			return nil, nil, noop, err
 		}
-		return []string{"--rcfile", filepath.Join(dir, "bashrc"), "-i"}, []string{"GO_CHAMBER_TERMINAL=1"}, cleanup, nil
+		return []string{"--rcfile", filepath.Join(dir, "bashrc"), "-i"}, []string{"DSX_TERMINAL=1"}, cleanup, nil
 	}
 	for _, file := range []string{".zshenv", ".zprofile", ".zshrc", ".zlogin"} {
-		body := "ZDOTDIR=$GO_CHAMBER_USER_ZDOTDIR\nif [[ -r $ZDOTDIR/" + file + " ]]; then source \"$ZDOTDIR/" + file + "\"; fi\nexport GO_CHAMBER_USER_ZDOTDIR=${ZDOTDIR:-$HOME}\nZDOTDIR=$GO_CHAMBER_HOOK_DIR\n"
+		body := "ZDOTDIR=$DSX_USER_ZDOTDIR\nif [[ -r $ZDOTDIR/" + file + " ]]; then source \"$ZDOTDIR/" + file + "\"; fi\nexport DSX_USER_ZDOTDIR=${ZDOTDIR:-$HOME}\nZDOTDIR=$DSX_HOOK_DIR\n"
 		if file == ".zlogin" {
-			body += zshHooks + "\nZDOTDIR=$GO_CHAMBER_USER_ZDOTDIR\n"
+			body += zshHooks + "\nZDOTDIR=$DSX_USER_ZDOTDIR\n"
 		}
 		if err := write(file, body); err != nil {
 			cleanup()
@@ -42,7 +42,7 @@ func shellHooks(spec terminal.PTYSpec) ([]string, []string, func(), error) {
 	if original == "" {
 		original = os.Getenv("HOME")
 	}
-	return []string{"-l"}, []string{"GO_CHAMBER_TERMINAL=1", "GO_CHAMBER_HOOK_DIR=" + dir, "GO_CHAMBER_USER_ZDOTDIR=" + original, "ZDOTDIR=" + dir}, cleanup, nil
+	return []string{"-l"}, []string{"DSX_TERMINAL=1", "DSX_HOOK_DIR=" + dir, "DSX_USER_ZDOTDIR=" + original, "ZDOTDIR=" + dir}, cleanup, nil
 }
 
 // Under tmux the markers travel as DCS passthrough: tmux drops a bare OSC 133.
@@ -53,7 +53,7 @@ for __gc_profile in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; 
 done
 __gc_o=$'\033]'; __gc_c=$'\007'
 if [ -n "$TMUX" ]; then __gc_o=$'\033Ptmux;\033\033]'; __gc_c=$'\007\033\\'; fi
-__go_chamber_prompt() {
+__dsx_prompt() {
   printf '%s133;A%s' "$__gc_o" "$__gc_c"
   if (( BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 404 )); then
     case "$PS1" in *'133;B'*) ;; *) PS1="${PS1}"'\['"${__gc_o}133;B${__gc_c//\\/\\\\}"'\]' ;; esac
@@ -61,9 +61,9 @@ __go_chamber_prompt() {
 }
 if (( BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 404 )); then PS0="${__gc_o}133;C${__gc_c//\\/\\\\}$PS0"; fi
 if [[ ${BASH_VERSINFO[0]} -ge 5 ]] && [[ $(declare -p PROMPT_COMMAND 2>/dev/null) == 'declare -a'* ]]; then
-  PROMPT_COMMAND+=(__go_chamber_prompt)
+  PROMPT_COMMAND+=(__dsx_prompt)
 else
-  PROMPT_COMMAND="${PROMPT_COMMAND:+${PROMPT_COMMAND}; }__go_chamber_prompt"
+  PROMPT_COMMAND="${PROMPT_COMMAND:+${PROMPT_COMMAND}; }__dsx_prompt"
 fi
 `
 
@@ -71,11 +71,11 @@ const zshHooks = `
 autoload -Uz add-zsh-hook
 __gc_o=$'\033]'; __gc_c=$'\007'
 if [[ -n $TMUX ]]; then __gc_o=$'\033Ptmux;\033\033]'; __gc_c=$'\007\033\\'; fi
-__go_chamber_prompt() {
+__dsx_prompt() {
   printf '%s133;A%s' "$__gc_o" "$__gc_c"
   if [[ $PS1 != *'133;B'* ]]; then PS1+="%{${__gc_o}133;B${__gc_c}%}"; fi
 }
-__go_chamber_running() { printf '%s133;C%s' "$__gc_o" "$__gc_c"; }
-add-zsh-hook precmd __go_chamber_prompt
-add-zsh-hook preexec __go_chamber_running
+__dsx_running() { printf '%s133;C%s' "$__gc_o" "$__gc_c"; }
+add-zsh-hook precmd __dsx_prompt
+add-zsh-hook preexec __dsx_running
 `

@@ -3,8 +3,8 @@ package httpapi
 import (
 	"net/http"
 
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/app/scheduler"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/app/scheduler"
 )
 
 func (s *server) scheduledTaskRoutes() {

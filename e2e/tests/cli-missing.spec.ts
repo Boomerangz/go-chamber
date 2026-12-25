@@ -7,7 +7,7 @@ import path from 'node:path'
 import { e2eServerBinary } from '../playwright.config'
 import { openNewSession, showAccounts, chooseAppMenu } from './pane'
 
-// A second go-chamber whose PATH has the Claude CLI but no Codex CLI: the
+// A second dsx whose PATH has the Claude CLI but no Codex CLI: the
 // shared server's PATH can't be changed while it runs.
 const token = 'cli-missing-token'
 const repoRoot = path.resolve(process.cwd(), '..')

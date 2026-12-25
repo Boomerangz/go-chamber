@@ -8,14 +8,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // ErrHistoryNotFound means the agent has no conversation with that native id.
 var ErrHistoryNotFound = errors.New("history session not found")
 
 // ExternalSession is a conversation the agent recorded on its own — started
-// in a terminal or another client — that go-chamber can open and continue.
+// in a terminal or another client — that dsx can open and continue.
 type ExternalSession struct {
 	Agent     domain.AgentKind `json:"agent"`
 	NativeID  string           `json:"nativeId"`
@@ -39,7 +39,7 @@ type HistoryConfig struct {
 	Now     func() time.Time
 }
 
-// History lists conversations recorded outside go-chamber and imports them
+// History lists conversations recorded outside dsx and imports them
 // as detached sessions; continuing one uses the usual lazy resume.
 type History struct {
 	cfg HistoryConfig

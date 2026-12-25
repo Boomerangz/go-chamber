@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // toolSteps builds a user prompt followed by one call and result per output.

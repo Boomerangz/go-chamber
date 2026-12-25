@@ -13,7 +13,7 @@ test('measures connections and exports a diagnostics report', async ({ page }, i
   const downloadEvent = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Download report' }).click()
   const download = await downloadEvent
-  expect(download.suggestedFilename()).toBe('go-chamber-diagnostics.json')
+  expect(download.suggestedFilename()).toBe('dsx-diagnostics.json')
   await download.saveAs(info.outputPath('diagnostics.json'))
   await page.getByRole('button', { name: 'Pause probes' }).click()
   await expect(page.getByRole('button', { name: 'Resume probes' })).toBeVisible()

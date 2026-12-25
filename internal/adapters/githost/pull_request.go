@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/dsx/internal/app"
 )
 
 // CLI uses the credentials already configured for gh and glab.

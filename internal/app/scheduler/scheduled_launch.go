@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/dsx/internal/app"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func LaunchTask(ctx context.Context, m *app.Manager, task app.ScheduledTask, worktrees *app.Worktrees) (domain.SessionID, error) {

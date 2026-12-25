@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/igorzygin/go-chamber/internal/app"
-	appknowledge "github.com/igorzygin/go-chamber/internal/app/knowledge"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app"
+	appknowledge "github.com/igorzygin/dsx/internal/app/knowledge"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func (s *server) projectKnowledgeRoutes() {

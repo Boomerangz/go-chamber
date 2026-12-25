@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/igorzygin/go-chamber/internal/app/nativecore"
+	"github.com/igorzygin/dsx/internal/app/nativecore"
 )
 
 const maxOpenRouterKeyFileBytes = 1 << 20 // 1 MiB

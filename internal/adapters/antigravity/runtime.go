@@ -14,8 +14,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 type pendingPerm struct {
@@ -25,7 +25,7 @@ type pendingPerm struct {
 	replyCh chan app.RequestAnswer
 }
 
-// Runtime drives one attached `agy acp` process for a single go-chamber session.
+// Runtime drives one attached `agy acp` process for a single dsx session.
 type Runtime struct {
 	factory    *Factory
 	session    domain.SessionID

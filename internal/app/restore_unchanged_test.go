@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // A session restored as it was saved is neither saved nor announced again,

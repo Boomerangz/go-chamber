@@ -59,7 +59,7 @@ func TestRTCUDPBoundToRequestedInterface(t *testing.T) {
 }
 
 func TestRTCInterfaceRejectsUnknownInterface(t *testing.T) {
-	if _, err := newRTCInterfaceNet("go-chamber-nonexistent"); err == nil {
+	if _, err := newRTCInterfaceNet("dsx-nonexistent"); err == nil {
 		t.Fatal("accepted nonexistent interface")
 	}
 }

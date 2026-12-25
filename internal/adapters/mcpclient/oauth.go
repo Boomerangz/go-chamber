@@ -19,7 +19,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app/extensions"
+	"github.com/igorzygin/dsx/internal/app/extensions"
 )
 
 var (
@@ -67,7 +67,7 @@ type pendingOAuthFlow struct {
 func NewOAuthManager(repo extensions.MCPOAuthTokenRepo) *OAuthManager {
 	m := &OAuthManager{
 		repo:          repo,
-		allowLoopback: os.Getenv("GO_CHAMBER_MCP_OAUTH_ALLOW_LOOPBACK") == "1",
+		allowLoopback: os.Getenv("DSX_MCP_OAUTH_ALLOW_LOOPBACK") == "1",
 		pending:       map[string]pendingOAuthFlow{},
 	}
 	m.client = &http.Client{
@@ -264,7 +264,7 @@ func (m *OAuthManager) fetchJSON(ctx context.Context, client *http.Client, targe
 
 func (m *OAuthManager) registerClient(ctx context.Context, registrationEndpoint, redirectURI string) (string, error) {
 	body, _ := json.Marshal(map[string]any{
-		"client_name":                "go-chamber",
+		"client_name":                "dsx",
 		"redirect_uris":              []string{redirectURI},
 		"grant_types":                []string{"authorization_code", "refresh_token"},
 		"response_types":             []string{"code"},

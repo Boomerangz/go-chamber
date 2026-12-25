@@ -1,15 +1,23 @@
 package tui
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/domain"
 )
+
+type requestResultMsg struct {
+	key chatKey
+	id  domain.RequestID
+	err error
+}
 
 type questionSpec struct {
 	Question    string `json:"question"`
@@ -24,9 +32,12 @@ type questionSpec struct {
 // requestPanel drives keyboard interaction for the frontmost pending
 // permission, question, or elicitation request.
 type requestPanel struct {
-	req         domain.Request
-	active      bool
-	showPayload bool
+	req           domain.Request
+	active        bool
+	showPayload   bool
+	payloadOffset int
+	responding    bool
+	permissionIdx int
 
 	// Permission deny-with-message mode
 	enteringReason bool
@@ -61,6 +72,9 @@ func (p *requestPanel) Sync(pending []domain.Request) {
 	p.req = next
 	p.active = true
 	p.showPayload = false
+	p.payloadOffset = 0
+	p.responding = false
+	p.permissionIdx = 2
 	p.enteringReason = false
 	p.otherMode = false
 	p.qIdx = 0
@@ -96,7 +110,7 @@ func parseQuestions(req domain.Request) []questionSpec {
 // Update processes a key press while a request is pending. When the user
 // finishes answering, it returns (answer, true, nil).
 func (p *requestPanel) Update(msg tea.KeyMsg) (app.RequestAnswer, bool, tea.Cmd) {
-	if !p.active {
+	if !p.active || p.responding {
 		return app.RequestAnswer{}, false, nil
 	}
 	switch p.req.Kind {
@@ -126,21 +140,39 @@ func (p *requestPanel) updatePermission(msg tea.KeyMsg) (app.RequestAnswer, bool
 		p.input, cmd = p.input.Update(msg)
 		return app.RequestAnswer{}, false, cmd
 	}
+	if p.showPayload {
+		switch msg.String() {
+		case "esc", "v":
+			p.showPayload = false
+		case "up", "pgup":
+			p.payloadOffset = max(0, p.payloadOffset-3)
+		case "down", "pgdown":
+			p.payloadOffset += 3
+		}
+		return app.RequestAnswer{}, false, nil
+	}
 	switch msg.String() {
+	case "left", "up", "shift+tab":
+		p.permissionIdx = (p.permissionIdx + 2) % 3
+	case "right", "down", "tab":
+		p.permissionIdx = (p.permissionIdx + 1) % 3
+	case "enter":
+		return app.RequestAnswer{Allow: p.permissionIdx != 2, AllowForSession: p.permissionIdx == 1}, true, nil
 	case "a", "y":
 		return app.RequestAnswer{Allow: true}, true, nil
 	case "s":
 		return app.RequestAnswer{Allow: true, AllowForSession: true}, true, nil
-	case "d", "n":
+	case "d", "n", "esc":
 		return app.RequestAnswer{Allow: false}, true, nil
 	case "r":
 		p.enteringReason = true
-		p.input.Placeholder = "Reason for denying..."
+		p.input.Placeholder = "Why should the agent skip this?"
 		p.input.SetValue("")
 		p.input.Focus()
 		return app.RequestAnswer{}, false, textinput.Blink
 	case "v":
-		p.showPayload = !p.showPayload
+		p.showPayload = true
+		p.payloadOffset = 0
 	}
 	return app.RequestAnswer{}, false, nil
 }
@@ -257,23 +289,57 @@ func (p *requestPanel) updateElicitation(msg tea.KeyMsg) (app.RequestAnswer, boo
 	return app.RequestAnswer{}, false, cmd
 }
 
-func (p *requestPanel) View(width int, st styles) string {
+func (p *requestPanel) View(width, height int, st styles) string {
 	if !p.active {
 		return ""
+	}
+	inner := max(8, width-4)
+	box := st.reqBox.Width(max(10, width-2)).MaxWidth(width).MaxHeight(height)
+	if p.responding {
+		return box.Render(st.badgeWarn.Render("Submitting decision…"))
 	}
 	var b strings.Builder
 	switch p.req.Kind {
 	case domain.RequestPermission:
-		b.WriteString(st.badgeWarn.Render("PERMISSION REQUEST"))
-		b.WriteString("  " + p.req.Gist() + "\n")
-		if p.showPayload && len(p.req.Payload) > 0 {
-			b.WriteString(st.muted.Render(compactJSON(p.req.Payload, 300)) + "\n")
+		b.WriteString(st.badgeWarn.Render("PERMISSION REQUEST") + "\n")
+		if p.showPayload {
+			var pretty bytes.Buffer
+			payload := string(p.req.Payload)
+			if json.Indent(&pretty, p.req.Payload, "", "  ") == nil {
+				payload = pretty.String()
+			}
+			lines := strings.Split(ansi.Hardwrap(payload, inner, true), "\n")
+			rows := max(1, height-4)
+			p.payloadOffset = min(p.payloadOffset, max(0, len(lines)-rows))
+			end := min(len(lines), p.payloadOffset+rows)
+			b.WriteString(strings.Join(lines[p.payloadOffset:end], "\n") + "\n")
+			b.WriteString(st.muted.Render(fmt.Sprintf("%d–%d / %d · ↑/↓ scroll · Esc back", p.payloadOffset+1, end, len(lines))))
+			return box.Render(b.String())
 		}
+		gist := strings.Split(ansi.Wrap(p.req.Gist(), inner, ""), "\n")
+		rows := max(1, height-7)
+		if len(gist) > rows {
+			gist = append(gist[:rows-1], truncateVisual(gist[rows-1]+" …", inner))
+		}
+		b.WriteString(strings.Join(gist, "\n") + "\n")
 		if p.enteringReason {
-			b.WriteString("Deny reason: " + p.input.View() + "\n")
-			b.WriteString(st.muted.Render("Enter submit · Esc back"))
+			p.input.Width = max(8, inner-2)
+			b.WriteString(p.input.View() + "\n")
+			b.WriteString(st.muted.Render("Enter deny with reason · Esc back"))
 		} else {
-			b.WriteString(st.accent.Render("[a] Allow  [s] Allow for session  [d] Deny  [r] Deny+msg  [v] Payload"))
+			choices := []string{"Allow once", "Allow for session", "Deny"}
+			for i, choice := range choices {
+				if i > 0 {
+					b.WriteString("  ")
+				}
+				if i == p.permissionIdx {
+					b.WriteString(st.selectedRow.Render("▸ " + choice))
+				} else {
+					b.WriteString("  " + choice)
+				}
+			}
+			b.WriteString("\n" + st.muted.Render("←/→ choose · Enter confirm · Esc deny") + "\n")
+			b.WriteString(st.muted.Render("r reason · v details"))
 		}
 	case domain.RequestQuestion:
 		b.WriteString(st.badgeWarn.Render(fmt.Sprintf("QUESTION (%d/%d)", p.qIdx+1, max(1, len(p.questions)))))
@@ -283,12 +349,17 @@ func (p *requestPanel) View(width int, st styles) string {
 			b.WriteString(st.muted.Render("Enter submit · Esc skip"))
 		} else {
 			q := p.questions[p.qIdx]
-			b.WriteString("  " + q.Question + "\n")
+			b.WriteString("  " + truncateVisual(q.Question, max(8, inner-15)) + "\n")
 			if p.otherMode {
 				b.WriteString("Other: " + p.input.View() + "\n")
 				b.WriteString(st.muted.Render("Enter submit · Esc back"))
 			} else {
-				for i, opt := range q.Options {
+				rows := max(1, height-4)
+				total := len(q.Options) + 1
+				start := adjustScroll(0, p.optIdx, rows, total)
+				end := min(total, start+rows)
+				for i := start; i < min(end, len(q.Options)); i++ {
+					opt := q.Options[i]
 					cursor := "  "
 					if i == p.optIdx {
 						cursor = "▸ "
@@ -305,6 +376,7 @@ func (p *requestPanel) View(width int, st styles) string {
 					if opt.Description != "" {
 						line += " — " + opt.Description
 					}
+					line = ansi.Truncate(line, inner, "…")
 					if i == p.optIdx {
 						b.WriteString(st.selected.Render(line) + "\n")
 					} else {
@@ -315,7 +387,9 @@ func (p *requestPanel) View(width int, st styles) string {
 				if p.optIdx == len(q.Options) {
 					otherCursor = "▸ "
 				}
-				b.WriteString(otherCursor + "Other (custom answer)…\n")
+				if end == total {
+					b.WriteString(otherCursor + "Other (custom answer)…\n")
+				}
 				if q.MultiSelect {
 					b.WriteString(st.muted.Render("↑/↓ move · Space toggle · Enter confirm · Esc skip"))
 				} else {
@@ -328,5 +402,5 @@ func (p *requestPanel) View(width int, st styles) string {
 		b.WriteString(p.input.View() + "\n")
 		b.WriteString(st.muted.Render("Enter submit (text or JSON) · Esc decline"))
 	}
-	return st.reqBox.Width(max(30, width-2)).Render(b.String())
+	return box.Render(b.String())
 }

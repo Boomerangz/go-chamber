@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/hub"
-	"github.com/igorzygin/go-chamber/internal/adapters/sessionwait"
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/adapters/hub"
+	"github.com/igorzygin/dsx/internal/adapters/sessionwait"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 const (
@@ -77,17 +77,17 @@ func Run(ctx context.Context, sessions Sessions, events Events, opts Options, st
 	switch opts.Output {
 	case "text", "json", "stream":
 	default:
-		_, _ = fmt.Fprintf(stderr, "go-chamber: invalid -output %q (expected text, json, or stream)\n", opts.Output)
+		_, _ = fmt.Fprintf(stderr, "dsx: invalid -output %q (expected text, json, or stream)\n", opts.Output)
 		return ExitInvalidArgs
 	}
 	switch opts.RequestPolicy {
 	case "fail", "deny":
 	default:
-		_, _ = fmt.Fprintf(stderr, "go-chamber: invalid -request-policy %q (expected fail or deny)\n", opts.RequestPolicy)
+		_, _ = fmt.Fprintf(stderr, "dsx: invalid -request-policy %q (expected fail or deny)\n", opts.RequestPolicy)
 		return ExitInvalidArgs
 	}
 	if strings.TrimSpace(opts.Prompt) == "" {
-		_, _ = fmt.Fprintln(stderr, "go-chamber: prompt is required")
+		_, _ = fmt.Fprintln(stderr, "dsx: prompt is required")
 		return ExitInvalidArgs
 	}
 
@@ -96,20 +96,20 @@ func Run(ctx context.Context, sessions Sessions, events Events, opts Options, st
 	if opts.SessionID != "" {
 		snap, err = sessions.GetSession(ctx, opts.SessionID)
 		if err != nil {
-			_, _ = fmt.Fprintf(stderr, "go-chamber: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "dsx: %v\n", err)
 			return exitForError(err)
 		}
 		if opts.Agent != "" && opts.Agent != snap.Agent {
-			_, _ = fmt.Fprintf(stderr, "go-chamber: session %s uses agent %s, not %s\n", snap.ID, snap.Agent, opts.Agent)
+			_, _ = fmt.Fprintf(stderr, "dsx: session %s uses agent %s, not %s\n", snap.ID, snap.Agent, opts.Agent)
 			return ExitInvalidArgs
 		}
 		if opts.Cwd != "" && opts.Cwd != snap.Cwd {
-			_, _ = fmt.Fprintf(stderr, "go-chamber: session %s cwd is %s, not %s\n", snap.ID, snap.Cwd, opts.Cwd)
+			_, _ = fmt.Fprintf(stderr, "dsx: session %s cwd is %s, not %s\n", snap.ID, snap.Cwd, opts.Cwd)
 			return ExitInvalidArgs
 		}
 	} else {
 		if opts.Agent == "" {
-			_, _ = fmt.Fprintln(stderr, "go-chamber: -agent is required when creating a new session")
+			_, _ = fmt.Fprintln(stderr, "dsx: -agent is required when creating a new session")
 			return ExitInvalidArgs
 		}
 		if opts.Preset != "" {
@@ -124,7 +124,7 @@ func Run(ctx context.Context, sessions Sessions, events Events, opts Options, st
 			snap, err = sessions.CreateSession(ctx, opts.Agent, opts.Cwd)
 		}
 		if err != nil {
-			_, _ = fmt.Fprintf(stderr, "go-chamber: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "dsx: %v\n", err)
 			return exitForError(err)
 		}
 	}
@@ -132,7 +132,7 @@ func Run(ctx context.Context, sessions Sessions, events Events, opts Options, st
 	if opts.Model != "" || opts.Effort != "" {
 		snap, err = sessions.SetModel(ctx, snap.ID, opts.Model, opts.Effort)
 		if err != nil {
-			_, _ = fmt.Fprintf(stderr, "go-chamber: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "dsx: %v\n", err)
 			return exitForError(err)
 		}
 	}
@@ -142,7 +142,7 @@ func Run(ctx context.Context, sessions Sessions, events Events, opts Options, st
 		}); ok {
 			snap, err = setter.SetStepLimit(ctx, snap.ID, opts.StepLimit)
 			if err != nil {
-				_, _ = fmt.Fprintf(stderr, "go-chamber: %v\n", err)
+				_, _ = fmt.Fprintf(stderr, "dsx: %v\n", err)
 				return exitForError(err)
 			}
 		}
@@ -150,7 +150,7 @@ func Run(ctx context.Context, sessions Sessions, events Events, opts Options, st
 	if opts.PermissionMode != "" {
 		snap, err = sessions.SetPermissionMode(ctx, snap.ID, opts.PermissionMode)
 		if err != nil {
-			_, _ = fmt.Fprintf(stderr, "go-chamber: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "dsx: %v\n", err)
 			return exitForError(err)
 		}
 	}
@@ -164,7 +164,7 @@ func Run(ctx context.Context, sessions Sessions, events Events, opts Options, st
 	defer sub.Close()
 
 	if err := sessions.SendMessage(ctx, snap.ID, opts.Prompt); err != nil {
-		_, _ = fmt.Fprintf(stderr, "go-chamber: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "dsx: %v\n", err)
 		return exitForError(err)
 	}
 
@@ -196,7 +196,7 @@ func Run(ctx context.Context, sessions Sessions, events Events, opts Options, st
 		res, done, err := waiter.Check(runCtx, snap.ID, baseline, false, 20)
 		flushHistory()
 		if err != nil {
-			_, _ = fmt.Fprintf(stderr, "go-chamber: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "dsx: %v\n", err)
 			return ExitError
 		}
 		if res.Status == "needs_answer" && len(res.Requests) > 0 {
@@ -278,11 +278,11 @@ func writeOutcome(format string, stdout, stderr io.Writer, res JSONResult, code 
 			_, _ = fmt.Fprintln(stdout, res.Final)
 		}
 		if res.Error != "" {
-			_, _ = fmt.Fprintln(stderr, "go-chamber:", res.Error)
+			_, _ = fmt.Fprintln(stderr, "dsx:", res.Error)
 		}
 	case "stream":
 		if res.Error != "" {
-			_, _ = fmt.Fprintln(stderr, "go-chamber:", res.Error)
+			_, _ = fmt.Fprintln(stderr, "dsx:", res.Error)
 		}
 	}
 	return code

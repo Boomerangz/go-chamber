@@ -11,7 +11,7 @@ import (
 )
 
 func TestProcessNameHelper(t *testing.T) {
-	if os.Getenv("GO_CHAMBER_MONITOR_HELPER") != "1" {
+	if os.Getenv("DSX_MONITOR_HELPER") != "1" {
 		return
 	}
 	if _, err := os.Stdout.Write([]byte{1}); err != nil {
@@ -41,7 +41,7 @@ func TestReadHostUsesExecutableName(t *testing.T) {
 			defer cancel()
 			cmd := exec.CommandContext(ctx, path, "-test.run=^TestProcessNameHelper$")
 			cmd.Args[0] = argv0
-			cmd.Env = append(os.Environ(), "GO_CHAMBER_MONITOR_HELPER=1")
+			cmd.Env = append(os.Environ(), "DSX_MONITOR_HELPER=1")
 			input, err := cmd.StdinPipe()
 			if err != nil {
 				t.Fatal(err)

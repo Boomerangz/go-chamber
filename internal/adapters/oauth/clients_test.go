@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/dsx/internal/app"
 )
 
 // The fake keeps registrations beside tokens, as the database does, so a

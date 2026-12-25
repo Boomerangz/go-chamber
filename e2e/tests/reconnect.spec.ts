@@ -2,7 +2,7 @@ import { expect, test, type WebSocketRoute } from '@playwright/test'
 import { token } from '../playwright.config'
 import { showAccounts, showPane } from './pane'
 
-// Accounts that couldn't be checked while go-chamber was out of reach are
+// Accounts that couldn't be checked while dsx was out of reach are
 // checked again once live updates are back, without a tap on Retry.
 test('the accounts are checked again when live updates come back', async ({ page }) => {
   let down = true

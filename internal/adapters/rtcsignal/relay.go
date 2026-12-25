@@ -35,7 +35,7 @@ type room struct {
 }
 
 // Relay is a stateless, zero-trust rendezvous broker that pairs encrypted SDP
-// offers (HTTP POST) with an outbound-connected go-chamber host (WebSocket).
+// offers (HTTP POST) with an outbound-connected dsx host (WebSocket).
 type Relay struct {
 	offerTimeout time.Duration
 	mu           sync.Mutex

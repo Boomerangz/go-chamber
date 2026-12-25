@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // GitReferenceContext separates a user prompt from a trailing JSON array of

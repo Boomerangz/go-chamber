@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // TranscriptFiles stores the handoff independently of the project's files.

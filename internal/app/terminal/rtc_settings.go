@@ -3,7 +3,7 @@ package terminal
 import (
 	"context"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 type RTCSettingsRepo interface {

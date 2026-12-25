@@ -7,14 +7,14 @@ import (
 	"io"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/headless"
-	"github.com/igorzygin/go-chamber/internal/adapters/jsonrpc"
-	"github.com/igorzygin/go-chamber/internal/adapters/sdk"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/adapters/headless"
+	"github.com/igorzygin/dsx/internal/adapters/jsonrpc"
+	"github.com/igorzygin/dsx/internal/adapters/sdk"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func runRPCCommand(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	fl := flag.NewFlagSet("go-chamber rpc", flag.ContinueOnError)
+	fl := flag.NewFlagSet("dsx rpc", flag.ContinueOnError)
 	fl.SetOutput(stderr)
 	opts := defaultRuntimeOptions()
 	registerRuntimeFlags(fl, &opts)
@@ -23,13 +23,13 @@ func runRPCCommand(ctx context.Context, args []string, stdin io.Reader, stdout, 
 		return headless.ExitInvalidArgs
 	}
 	if fl.NArg() > 0 {
-		_, _ = fmt.Fprintln(stderr, "go-chamber: rpc does not accept positional arguments")
+		_, _ = fmt.Fprintln(stderr, "dsx: rpc does not accept positional arguments")
 		return headless.ExitInvalidArgs
 	}
 
 	c, err := buildCore(ctx, opts, nil, stderr)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "go-chamber: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "dsx: %v\n", err)
 		return headless.ExitLockOrStart
 	}
 	defer func() { _ = c.Close() }()
@@ -62,7 +62,7 @@ func runRPCCommand(ctx context.Context, args []string, stdin io.Reader, stdout, 
 		return headless.ExitCancelled
 	}
 	if err != nil && serveCtx.Err() == nil {
-		_, _ = fmt.Fprintf(stderr, "go-chamber: rpc: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "dsx: rpc: %v\n", err)
 		return headless.ExitError
 	}
 	return headless.ExitOK

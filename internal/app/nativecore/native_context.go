@@ -3,7 +3,7 @@ package nativecore
 import (
 	"context"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func (r *NativeRuntime) appendContextMessage(message domain.ModelMessage) {

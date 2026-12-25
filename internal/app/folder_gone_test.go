@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // folderProbe answers FolderExists from a set of existing folders.

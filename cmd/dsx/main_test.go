@@ -137,10 +137,10 @@ func TestRunRefusesADataDirInUse(t *testing.T) {
 	}
 	defer held.Close()
 	err = run(context.Background(), []string{"-addr", "127.0.0.1:0", "-data", dir}, io.Discard)
-	if err == nil || !strings.Contains(err.Error(), "another go-chamber is running") {
-		t.Fatalf("run err = %v, want another go-chamber is running", err)
+	if err == nil || !strings.Contains(err.Error(), "another dsx is running") {
+		t.Fatalf("run err = %v, want another dsx is running", err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "go-chamber.db")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(dir, "dsx.db")); !os.IsNotExist(err) {
 		t.Fatalf("database touched before the lock: %v", err)
 	}
 }

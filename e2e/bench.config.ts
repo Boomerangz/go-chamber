@@ -14,7 +14,7 @@ export default defineConfig({
   timeout: 180_000,
   use: { baseURL: `http://127.0.0.1:${port}`, ...devices['Desktop Chrome'], viewport: { width: 1600, height: 1000 } },
   webServer: {
-    command: `rm -rf .bench-data && mkdir -p .bench-data && echo e2e-token > .bench-data/token && SHELL=/bin/sh PATH="${fakesPath}:$PATH" ${process.env.BENCH_BIN ?? "../bin/go-chamber"} -addr 127.0.0.1:${port} -data .bench-data`,
+    command: `rm -rf .bench-data && mkdir -p .bench-data && echo e2e-token > .bench-data/token && SHELL=/bin/sh PATH="${fakesPath}:$PATH" ${process.env.BENCH_BIN ?? "../bin/dsx"} -addr 127.0.0.1:${port} -data .bench-data`,
     url: `http://127.0.0.1:${port}/api/health`,
     reuseExistingServer: false,
     timeout: 15_000,

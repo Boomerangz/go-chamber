@@ -8,9 +8,9 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/app/remoteclient"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/app/remoteclient"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 type memStore struct {
@@ -284,9 +284,14 @@ func TestEndToEndHeadlessTUIFlow(t *testing.T) {
 
 	// Verify collapsed render vs expanded (Ctrl+O) with diff highlighting.
 	chatCollapsed := m.View()
-	if !strings.Contains(chatCollapsed, "▸ Reasoning") || !strings.Contains(chatCollapsed, "Quota: 42%") {
-		t.Fatalf("chat view missing collapsed reasoning/quota: %s", chatCollapsed)
+	if !strings.Contains(chatCollapsed, "▸ Reasoning") {
+		t.Fatalf("chat view missing collapsed reasoning: %s", chatCollapsed)
 	}
+	m.Update(keyMsg("ctrl+b"))
+	if !strings.Contains(m.View(), "Quota · 42% used") {
+		t.Fatal("compact context panel is missing quota")
+	}
+	m.Update(keyMsg("esc"))
 	m.Update(keyMsg("ctrl+o"))
 	chatExpanded := m.View()
 	if !strings.Contains(chatExpanded, "+new") || !strings.Contains(chatExpanded, "go test ./...") {
@@ -343,6 +348,7 @@ func TestEndToEndHeadlessTUIFlow(t *testing.T) {
 		t.Fatalf("expected active permission request panel")
 	}
 	m.Update(keyMsg("v"))
+	m.Update(keyMsg("esc"))
 	_, respCmd := m.Update(keyMsg("s"))
 	m.Update(respCmd())
 	if len(fb.answers) != 1 || !fb.answers[0].Allow || !fb.answers[0].AllowForSession {
@@ -650,7 +656,7 @@ func TestModalsServerPickerRequestsAndStartupFlags(t *testing.T) {
 	// Single-select question with Other custom answer.
 	q2 := json.RawMessage(`{"questions":[{"question":"Env?","options":[{"label":"Dev","description":"local"}]}]}`)
 	rp.Sync([]domain.Request{{ID: "q2", Kind: domain.RequestQuestion, State: domain.RequestPending, Payload: q2}})
-	_ = rp.View(80, defaultStyles())
+	_ = rp.View(80, 20, defaultStyles())
 	rp.Update(keyMsg("down")) // move to Other
 	rp.Update(keyMsg("enter"))
 	rp.input.SetValue("Staging")
@@ -660,7 +666,7 @@ func TestModalsServerPickerRequestsAndStartupFlags(t *testing.T) {
 
 	// Elicitation submit + decline.
 	rp.Sync([]domain.Request{{ID: "e1", Kind: domain.RequestElicitation, State: domain.RequestPending, Title: "API key"}})
-	_ = rp.View(80, defaultStyles())
+	_ = rp.View(80, 20, defaultStyles())
 	rp.input.SetValue(`{"key":"val"}`)
 	if ans, done, _ := rp.Update(keyMsg("enter")); !done || !ans.Allow || string(ans.Content) != `{"key":"val"}` {
 		t.Fatalf("elicitation json = %+v %v", ans, done)
@@ -696,11 +702,11 @@ func TestModalsServerPickerRequestsAndStartupFlags(t *testing.T) {
 	m.Update(keyMsg("up"))
 	m.setupInputs[0].SetValue("local")
 	m.setupInputs[1].SetValue("http://127.0.0.1:7777")
-	m.setupInputs[2].SetValue("~/.go-chamber/token")
+	m.setupInputs[2].SetValue("~/.dsx/token")
 	m.setupInputs[3].SetValue("http")
 	m.setupFocus = len(m.setupInputs) - 1
 	m.Update(keyMsg("enter"))
-	if p, err := store.cfg.GetServer("local"); err != nil || p.TokenFile != "~/.go-chamber/token" {
+	if p, err := store.cfg.GetServer("local"); err != nil || p.TokenFile != "~/.dsx/token" {
 		t.Fatalf("expected token_file saved: %+v %v", p, err)
 	}
 }
@@ -965,7 +971,7 @@ func TestUXUpgradesMarkdownCyrillicMousePaletteSidebarDiff(t *testing.T) {
 	m.transcript.Apply(domain.Event{Seq: 51, SessionID: "s1", Type: domain.EventTodo, Todos: []domain.TodoItem{{Content: "Markdown", Status: "completed"}, {Content: "Sidebar", Status: "in_progress"}}})
 	m.transcript.Apply(domain.Event{Seq: 52, SessionID: "s1", Type: domain.EventUsage, Usage: &domain.Usage{InputTokens: 12500, OutputTokens: 3200}})
 	wideView := m.View()
-	for _, want := range []string{"CONNECTION", "GOAL", "TODOS", "FILES", "Ship TUI v2"} {
+	for _, want := range []string{"GOAL", "TODOS", "FILES", "Ship TUI v2"} {
 		if !strings.Contains(wideView, want) {
 			t.Fatalf("wide chat view missing sidebar section %q:\n%s", want, wideView)
 		}

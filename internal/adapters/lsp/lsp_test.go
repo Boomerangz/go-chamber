@@ -14,16 +14,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/app/extensions"
-	"github.com/igorzygin/go-chamber/internal/app/nativecore"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/app/extensions"
+	"github.com/igorzygin/dsx/internal/app/nativecore"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // TestHelperLSPProcess acts as a deterministic stdio LSP server when
-// GO_CHAMBER_TEST_LSP_MODE is set.
+// DSX_TEST_LSP_MODE is set.
 func TestHelperLSPProcess(t *testing.T) {
-	mode := os.Getenv("GO_CHAMBER_TEST_LSP_MODE")
+	mode := os.Getenv("DSX_TEST_LSP_MODE")
 	if mode == "" {
 		return
 	}
@@ -31,7 +31,7 @@ func TestHelperLSPProcess(t *testing.T) {
 	w := os.Stdout
 	var crashOnceMarker string
 	if mode == "crash-once" {
-		crashOnceMarker = os.Getenv("GO_CHAMBER_TEST_LSP_MARKER")
+		crashOnceMarker = os.Getenv("DSX_TEST_LSP_MARKER")
 	}
 	var openDocs int
 	for {
@@ -185,8 +185,8 @@ func TestHelperLSPProcess(t *testing.T) {
 
 func helperServerConfig(t *testing.T, mode string, extraEnv map[string]string) nativecore.LSPServer {
 	t.Helper()
-	t.Setenv("GO_CHAMBER_TEST_LSP_MODE", mode)
-	env := map[string]string{"GO_CHAMBER_TEST_LSP_MODE": "GO_CHAMBER_TEST_LSP_MODE"}
+	t.Setenv("DSX_TEST_LSP_MODE", mode)
+	env := map[string]string{"DSX_TEST_LSP_MODE": "DSX_TEST_LSP_MODE"}
 	for k, v := range extraEnv {
 		env[k] = v
 	}
@@ -266,10 +266,10 @@ func TestLSPTransportRetryAndUnsupportedEncoding(t *testing.T) {
 
 	// Crash once on first definition call -> transparently retries once on fresh process
 	marker := filepath.Join(t.TempDir(), "crashed")
-	t.Setenv("GO_CHAMBER_TEST_LSP_MARKER", marker)
+	t.Setenv("DSX_TEST_LSP_MARKER", marker)
 	t.Setenv("HOST_SECRET", "super-secret-value")
 	srv := helperServerConfig(t, "crash-once", map[string]string{
-		"GO_CHAMBER_TEST_LSP_MARKER": "GO_CHAMBER_TEST_LSP_MARKER",
+		"DSX_TEST_LSP_MARKER": "DSX_TEST_LSP_MARKER",
 		"CHILD_SECRET":               "HOST_SECRET",
 	})
 	svc := NewService(func(context.Context) ([]nativecore.LSPServer, error) { return []nativecore.LSPServer{srv}, nil })

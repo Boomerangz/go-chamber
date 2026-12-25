@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func TestReadNativePermissionFileTranslatesOpenCodeJSONC(t *testing.T) {

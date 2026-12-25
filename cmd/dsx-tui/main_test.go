@@ -8,13 +8,13 @@ import (
 	"strings"
 	"testing"
 
-	httpapi "github.com/igorzygin/go-chamber/internal/adapters/http"
-	"github.com/igorzygin/go-chamber/internal/adapters/hub"
-	"github.com/igorzygin/go-chamber/internal/adapters/remotetransport"
-	"github.com/igorzygin/go-chamber/internal/adapters/tui"
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/app/remoteclient"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	httpapi "github.com/igorzygin/dsx/internal/adapters/http"
+	"github.com/igorzygin/dsx/internal/adapters/hub"
+	"github.com/igorzygin/dsx/internal/adapters/remotetransport"
+	"github.com/igorzygin/dsx/internal/adapters/tui"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/app/remoteclient"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 type fixedRTC struct{ s domain.RTCSettings }
@@ -26,7 +26,7 @@ type stubReader map[string][]app.FolderEntry
 
 func (s stubReader) ReadFolder(dir string) ([]app.FolderEntry, error) { return s[dir], nil }
 
-func TestChamberServerSubcommandsAndLiveTest(t *testing.T) {
+func TestDSXTUIServerSubcommandsAndLiveTest(t *testing.T) {
 	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
 
 	events := hub.New()

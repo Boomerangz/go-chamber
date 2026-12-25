@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/app/githost"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/app/githost"
 )
 
 func TestCheckoutPullRequestFetchesForkHeadWithoutMovingLocalRefs(t *testing.T) {
@@ -68,7 +68,7 @@ func TestCheckoutPullRequestFetchesForkHeadWithoutMovingLocalRefs(t *testing.T) 
 			if _, err := os.Stat(stale); !errors.Is(err, os.ErrNotExist) {
 				t.Fatalf("checkout of a changed ref left a folder: %v", err)
 			}
-			if refs, err := run(ctx, root, "for-each-ref", "--format=%(refname)", "refs/go-chamber/"); err != nil || refs != "" {
+			if refs, err := run(ctx, root, "for-each-ref", "--format=%(refname)", "refs/dsx/"); err != nil || refs != "" {
 				t.Fatalf("temporary refs %q, %v", refs, err)
 			}
 		})

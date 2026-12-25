@@ -20,8 +20,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // Factory owns one lazily started local server; runtimes are session facades.

@@ -24,7 +24,7 @@ var editsUnasked = map[AgentKind][]string{
 // (another agent over MCP, unless the owner allowed it) may run agent in
 // mode within cwd. It may not when the agent would act unchecked:
 //   - in an unbounded mode;
-//   - as an agent whose asking go-chamber does not control (OpenCode: its
+//   - as an agent whose asking dsx does not control (OpenCode: its
 //     default policy allows shell commands and edits);
 //   - editing unasked in the home directory or above it, where shell
 //     startup files and the agents' own settings turn an edit into a command.
@@ -32,7 +32,7 @@ var editsUnasked = map[AgentKind][]string{
 // home may be empty when unknown; then only the first two apply.
 func DelegateMayDrive(agent AgentKind, mode, cwd, home string) error {
 	if _, managed := permissionModes[agent]; !managed {
-		return fmt.Errorf("%w: go-chamber cannot make %s ask before it acts", ErrDelegateUnchecked, agent)
+		return fmt.Errorf("%w: dsx cannot make %s ask before it acts", ErrDelegateUnchecked, agent)
 	}
 	if UnboundedPermissionMode(mode) {
 		return fmt.Errorf("%w: permission mode %q", ErrDelegateUnchecked, mode)

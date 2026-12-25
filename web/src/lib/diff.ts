@@ -1,4 +1,4 @@
-// Diffs as go-chamber shows them: a unified diff from git or the agent
+// Diffs as dsx shows them: a unified diff from git or the agent
 // (Codex file changes), read line by line with the old and new line numbers
 // each hunk header gives, or one made here from an edit's old and new text
 // (Claude's Edit, MultiEdit and Write inputs).

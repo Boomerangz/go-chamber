@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 const historySession = "11111111-2222-3333-4444-555555555555"

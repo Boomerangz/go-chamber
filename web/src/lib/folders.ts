@@ -39,7 +39,7 @@ export function filterFolders(folders: Folder[], query: string): Folder[] {
 export interface LiveWorktree {
   repo: string
   path: string
-  // branch is the short name, without go-chamber's "chamber/" prefix.
+  // branch is the short name, without dsx's "chamber/" prefix.
   branch: string
 }
 

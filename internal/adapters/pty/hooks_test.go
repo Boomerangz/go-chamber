@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/app/terminal"
+	"github.com/igorzygin/dsx/internal/app/terminal"
 )
 
 func TestBashHooksAreLocalAndPreserveUserProfile(t *testing.T) {

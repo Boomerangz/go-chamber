@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/igorzygin/go-chamber/internal/app"
-	appgithost "github.com/igorzygin/go-chamber/internal/app/githost"
+	"github.com/igorzygin/dsx/internal/app"
+	appgithost "github.com/igorzygin/dsx/internal/app/githost"
 )
 
 func (c CLI) mergeBoardItem(ctx context.Context, dir, cli string, repo appgithost.HostedRepository, endpoint string,

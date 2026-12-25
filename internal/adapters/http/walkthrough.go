@@ -4,8 +4,8 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/app/review"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/app/review"
 )
 
 func (s *server) walkthroughRoutes() {

@@ -1,6 +1,6 @@
-// Package chambercfg persists the remote chamber CLI's multi-server YAML
+// Package tuicfg persists the remote dsx-tui CLI's multi-server YAML
 // configuration (mode 0600) and lightweight JSON navigation state.
-package chambercfg
+package tuicfg
 
 import (
 	"encoding/json"
@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/igorzygin/go-chamber/internal/app/remoteclient"
+	"github.com/igorzygin/dsx/internal/app/remoteclient"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -21,12 +21,12 @@ type Store struct {
 	StatePath  string
 }
 
-// DefaultStore resolves XDG/OS-appropriate default paths for chamber config
-// and local state (overridable via CHAMBER_CONFIG).
+// DefaultStore resolves XDG/OS-appropriate default paths for dsx-tui config
+// and local state (overridable via DSX_TUI_CONFIG).
 func DefaultStore(explicitConfig string) (*Store, error) {
 	cfgPath := strings.TrimSpace(explicitConfig)
 	if cfgPath == "" {
-		cfgPath = strings.TrimSpace(os.Getenv("CHAMBER_CONFIG"))
+		cfgPath = strings.TrimSpace(os.Getenv("DSX_TUI_CONFIG"))
 	}
 	if cfgPath == "" {
 		base, err := os.UserConfigDir()
@@ -37,7 +37,7 @@ func DefaultStore(explicitConfig string) (*Store, error) {
 			}
 			base = filepath.Join(home, ".config")
 		}
-		cfgPath = filepath.Join(base, "chamber", "config.yaml")
+		cfgPath = filepath.Join(base, "dsx-tui", "config.yaml")
 	}
 	cfgPath = expandHome(cfgPath)
 
@@ -50,7 +50,7 @@ func DefaultStore(explicitConfig string) (*Store, error) {
 			stateDir = filepath.Join(home, ".local", "state")
 		}
 	}
-	statePath := filepath.Join(expandHome(stateDir), "chamber", "state.json")
+	statePath := filepath.Join(expandHome(stateDir), "dsx-tui", "state.json")
 	return &Store{ConfigPath: cfgPath, StatePath: statePath}, nil
 }
 
@@ -162,7 +162,7 @@ func writeAtomic(target string, data []byte, perm os.FileMode) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(dir, ".chamber-*")
+	tmp, err := os.CreateTemp(dir, ".dsx-tui-*")
 	if err != nil {
 		return err
 	}

@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // DefaultContextWindow stands in for a model whose catalog gives none.

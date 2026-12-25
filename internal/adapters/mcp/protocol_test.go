@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/hub"
-	mcpapi "github.com/igorzygin/go-chamber/internal/adapters/mcp"
+	"github.com/igorzygin/dsx/internal/adapters/hub"
+	mcpapi "github.com/igorzygin/dsx/internal/adapters/mcp"
 )
 
 func post(t *testing.T, url, version, method, body string) (http.Header, string) {

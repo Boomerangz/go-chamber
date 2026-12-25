@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // A worktree folder that goes takes the shells working in it, and in any

@@ -3,7 +3,7 @@ package httpapi
 import (
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func TestReplayDropsDeltasALaterItemUpdateReplaces(t *testing.T) {

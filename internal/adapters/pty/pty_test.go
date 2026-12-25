@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app/terminal"
+	"github.com/igorzygin/dsx/internal/app/terminal"
 )
 
 var _ terminal.PTYFactory = Factory{}
@@ -160,7 +160,7 @@ func TestStartFailsForMissingShell(t *testing.T) {
 }
 
 func TestStartFailsForMissingCwd(t *testing.T) {
-	_, err := Factory{}.Start(terminal.PTYSpec{Cwd: filepath.Join(os.TempDir(), "no-such-dir-go-chamber"), Shell: "/bin/sh", Cols: 80, Rows: 24})
+	_, err := Factory{}.Start(terminal.PTYSpec{Cwd: filepath.Join(os.TempDir(), "no-such-dir-dsx"), Shell: "/bin/sh", Cols: 80, Rows: 24})
 	if err == nil {
 		t.Fatal("want error for missing cwd")
 	}

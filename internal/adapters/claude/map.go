@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // pendingRequest remembers a can_use_tool request so the runtime can answer it.
@@ -212,7 +212,8 @@ func (m *Mapper) mapControlRequest(raw *rawMessage) []domain.Event {
 		SessionID: m.session, Type: domain.EventRequestOpened,
 		Request: &domain.Request{
 			ID: id, SessionID: m.session, TurnID: m.turn, Kind: kind,
-			Title: title, Prompt: req.Description, Payload: payload,
+			ItemID: m.byTool[req.ToolUseID],
+			Title:  title, Prompt: req.Description, Payload: payload,
 			State: domain.RequestPending,
 		},
 	}}
@@ -481,6 +482,7 @@ func (m *Mapper) mapUser(raw *rawMessage) []domain.Event {
 		if block.IsError && m.denied[block.ToolUseID] {
 			// Refused before it ran: no exit code, nothing failed.
 			delete(m.denied, block.ToolUseID)
+			item.Decision = domain.DecisionDenied
 			_ = item.SetStatus(domain.ItemCompleted)
 			events = append(events, m.updated(item)...)
 			continue

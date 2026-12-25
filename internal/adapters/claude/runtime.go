@@ -16,8 +16,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // Runtime is one `claude` process bound to a single session. It speaks
@@ -363,7 +363,7 @@ func (r *Runtime) refuseControl(line []byte) bool {
 		"type": "control_response",
 		"response": map[string]any{
 			"subtype": "error", "request_id": msg.RequestID,
-			"error": "go-chamber does not support control request " + msg.Request.Subtype,
+			"error": "dsx does not support control request " + msg.Request.Subtype,
 		},
 	})
 	if err != nil {

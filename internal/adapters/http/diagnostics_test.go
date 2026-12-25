@@ -11,8 +11,8 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/hub"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/adapters/hub"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func TestDiagnosticsEndpoint(t *testing.T) {

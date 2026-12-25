@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/igorzygin/go-chamber/internal/app/githost"
+	"github.com/igorzygin/dsx/internal/app/githost"
 )
 
 func (s *server) gitBoardDiscussionRoutes() {

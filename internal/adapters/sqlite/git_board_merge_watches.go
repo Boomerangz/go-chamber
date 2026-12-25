@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 
-	"github.com/igorzygin/go-chamber/internal/app/githost"
+	"github.com/igorzygin/dsx/internal/app/githost"
 )
 
 type gitBoardMergeWatchRepo struct{ db, read *sql.DB }

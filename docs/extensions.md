@@ -1,4 +1,4 @@
-# Расширения go-chamber: инструменты, команды, hooks и agent presets
+# Расширения dsx: инструменты, команды, hooks и agent presets
 
 Документ описывает контракты PLAN1: единый in-process API инструментов и хуков,
 реестр команд, сервис agent presets и внешний протокол command hooks. Всё работает
@@ -9,7 +9,7 @@
 
 - Go API расширений живёт в `internal/app` (`ToolRegistry`, `HookRunner`,
   `CommandRegistry`, `AgentPresets`, фасад `Extensions`) и собирается в composition
-  root `cmd/go-chamber`. Он предназначен для встроенных адаптеров и будущего SDK
+  root `cmd/dsx`. Он предназначен для встроенных адаптеров и будущего SDK
   (PLAN6), а не для динамической загрузки `.so`/Go-плагинов.
 - Наружу без пересборки расширение дают:
   - MCP-серверы (`internal/adapters/mcpclient`) — внешние инструменты;
@@ -169,7 +169,7 @@ type Hook struct {
 
 `hooks.New(domain.PresetHook) app.Hook` создаёт callback только для указанного
 события. Процесс запускается **без shell** (`exec.Command`, аргументы отдельно),
-с `cwd` сессии из события, наследуя окружение go-chamber; секреты в preset не
+с `cwd` сессии из события, наследуя окружение dsx; секреты в preset не
 хранятся. На каждый вызов создаётся отдельный процесс — учитывайте стоимость и
 задавайте timeout.
 
@@ -355,4 +355,4 @@ preset-а → workspace instructions/skills → подсказки. Подска
 - Нет динамических Go-плагинов/marketplace и моста «внешний процесс как tool»
   (для внешних инструментов используйте MCP).
 - Persona и hooks — доверенная настройка владельца; command hooks исполняют
-  произвольный локальный код с правами пользователя go-chamber.
+  произвольный локальный код с правами пользователя dsx.

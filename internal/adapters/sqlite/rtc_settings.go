@@ -6,8 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/igorzygin/go-chamber/internal/app/terminal"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app/terminal"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 type rtcSettingsRepo struct{ db, read *sql.DB }

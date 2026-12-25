@@ -12,10 +12,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/hub"
-	"github.com/igorzygin/go-chamber/internal/adapters/jsonrpc"
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/adapters/hub"
+	"github.com/igorzygin/dsx/internal/adapters/jsonrpc"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 const ProtocolVersion = 1
@@ -137,8 +137,8 @@ func (s *Server) handleInitialize(params json.RawMessage) (any, error) {
 	return map[string]any{
 		"protocolVersion": ProtocolVersion,
 		"agentInfo": map[string]any{
-			"name":    "go-chamber",
-			"title":   "go-chamber",
+			"name":    "dsx",
+			"title":   "dsx",
 			"version": ver,
 		},
 		"agentCapabilities": map[string]any{
@@ -175,7 +175,7 @@ func (s *Server) handleSessionNew(ctx context.Context, params json.RawMessage) (
 		return nil, jsonrpc.NewError(jsonrpc.CodeInvalidParams, err.Error(), nil)
 	}
 	if len(req.MCPServers) > 0 {
-		return nil, jsonrpc.NewError(jsonrpc.CodeInvalidParams, "mcpServers is unsupported; configure MCP servers in go-chamber settings", map[string]any{"code": "unsupported"})
+		return nil, jsonrpc.NewError(jsonrpc.CodeInvalidParams, "mcpServers is unsupported; configure MCP servers in dsx settings", map[string]any{"code": "unsupported"})
 	}
 	cwd, err := validateCwd(req.Cwd)
 	if err != nil {

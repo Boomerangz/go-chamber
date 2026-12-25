@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	httpapi "github.com/igorzygin/go-chamber/internal/adapters/http"
-	"github.com/igorzygin/go-chamber/internal/adapters/openai"
-	"github.com/igorzygin/go-chamber/internal/app/nativecore"
+	httpapi "github.com/igorzygin/dsx/internal/adapters/http"
+	"github.com/igorzygin/dsx/internal/adapters/openai"
+	"github.com/igorzygin/dsx/internal/app/nativecore"
 )
 
 func TestHTTPNativeCredentialsWriteOnly(t *testing.T) {

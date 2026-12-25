@@ -120,7 +120,7 @@ export interface SessionStore {
   // brings it back.
   archiveSession: (sessionId: string) => Promise<boolean>
   unarchiveSession: (sessionId: string) => Promise<boolean>
-  // deleteSession removes go-chamber's record of a session and its
+  // deleteSession removes dsx's record of a session and its
   // subagents; removeWorktree takes its worktree folder too (branch kept).
   deleteSession: (sessionId: string, opts?: api.DeleteOptions) => Promise<boolean>
   setPermissionMode: (sessionId: string, mode: string) => Promise<boolean>
@@ -1234,7 +1234,7 @@ function flush(get: () => SessionStore, set: (partial: Partial<SessionStore>) =>
   try {
     chat = applyEvents(get().chat, batch)
   } catch (err) {
-    console.error('go-chamber: could not apply live events', batch, err)
+    console.error('dsx: could not apply live events', batch, err)
     return
   }
   if (get().activeId) markAgentUpdate(get().activeId!)

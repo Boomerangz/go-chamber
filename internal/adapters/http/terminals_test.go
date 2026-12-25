@@ -16,9 +16,9 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/app/terminal"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/app/terminal"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 type pipePTY struct {
@@ -188,7 +188,7 @@ func TestTerminalsListNamesTheServerRun(t *testing.T) {
 			t.Fatal(err)
 		}
 		_ = res.Body.Close()
-		return res.Header.Get("X-Go-Chamber-Run")
+		return res.Header.Get("X-DSX-Run")
 	}
 	first := run()
 	if first == "" || run() != first {

@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/app/extensions"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/app/extensions"
 )
 
 var toolGroups = map[string]string{

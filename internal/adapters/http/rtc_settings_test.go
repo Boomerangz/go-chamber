@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/sqlite"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/adapters/sqlite"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func TestRTCSettingsPersistAndGateSignaling(t *testing.T) {

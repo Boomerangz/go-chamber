@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 type QueueState string

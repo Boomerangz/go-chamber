@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // imageRuntime is a runtime that accepts images with a message.

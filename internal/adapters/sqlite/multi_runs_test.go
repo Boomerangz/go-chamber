@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/app/multirun"
+	"github.com/igorzygin/dsx/internal/app/multirun"
 )
 
 func TestMultiRunMembershipIncludesOlderRunsAndFusionUntilKept(t *testing.T) {

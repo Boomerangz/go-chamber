@@ -5,7 +5,7 @@ primary_target: "web/src/App.tsx"
 related_targets: ["web/src/index.css"]
 ---
 
-# Surface: go-chamber app shell (sessions · chat · requests · terminal)
+# Surface: dsx app shell (sessions · chat · requests · terminal)
 
 Mode: Operate. Audience/job per PRODUCT.md: one developer supervising Claude and Codex sessions,
 mostly desktop, also phone and remote browser. Constraints: e2e class names and roles stay;

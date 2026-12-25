@@ -1,5 +1,5 @@
-BIN := bin/go-chamber
-CLI_BIN := bin/chamber
+BIN := bin/dsx
+CLI_BIN := bin/dsx-tui
 GO_TEST := go test -race
 GO_COVER_PACKAGES := ./internal/...
 BROWSER_COVER_PROFILE := $(abspath bin/coverage/browser.out)
@@ -19,10 +19,10 @@ web: web/node_modules
 	cd web && npm run build
 
 build: web
-	go build -tags embedweb -o $(BIN) ./cmd/go-chamber
+	go build -tags embedweb -o $(BIN) ./cmd/dsx
 
 build-cli:
-	go build -o $(CLI_BIN) ./cmd/chamber
+	go build -o $(CLI_BIN) ./cmd/dsx-tui
 
 $(FAKE_CLAUDE): testutil/fakeclaude/main.go
 	@mkdir -p $(dir $@)
@@ -42,7 +42,7 @@ $(FAKE_AGY): testutil/fakeagy/main.go
 
 # Two processes: Go backend on :7777 and Vite with HMR proxying /api to it.
 dev: web/node_modules
-	@trap 'kill 0' EXIT; go run ./cmd/go-chamber & (cd web && npm run dev) & wait
+	@trap 'kill 0' EXIT; go run ./cmd/dsx & (cd web && npm run dev) & wait
 
 test:
 	$(GO_TEST) ./...
@@ -77,7 +77,7 @@ e2e: build $(FAKE_CLAUDE) $(FAKE_CODEX) $(FAKE_OPENCODE) $(FAKE_AGY) e2e/.instal
 	cd e2e && npx playwright test
 
 browser-cover: web $(FAKE_CLAUDE) $(FAKE_CODEX) $(FAKE_OPENCODE) $(FAKE_AGY) e2e/.installed
-	go build -tags embedweb -cover -covermode=atomic -coverpkg=./cmd/go-chamber,$(GO_COVER_PACKAGES) -o $(BIN)-coverage ./cmd/go-chamber
+	go build -tags embedweb -cover -covermode=atomic -coverpkg=./cmd/dsx,$(GO_COVER_PACKAGES) -o $(BIN)-coverage ./cmd/dsx
 	@mkdir -p "$(dir $(BROWSER_COVER_PROFILE))"
 	@set -eu; \
 	profile="$(BROWSER_COVER_PROFILE)"; \
@@ -85,7 +85,7 @@ browser-cover: web $(FAKE_CLAUDE) $(FAKE_CODEX) $(FAKE_OPENCODE) $(FAKE_AGY) e2e
 	counters=$$(mktemp -d "$(dir $(BROWSER_COVER_PROFILE))browser.XXXXXXXX"); \
 	trap 'rm -rf "$$counters"' 0; \
 	status=0; \
-	(cd e2e && GOCOVERDIR="$$counters" GO_CHAMBER_E2E_BINARY="$(abspath $(BIN))-coverage" npx playwright test) || status=$$?; \
+	(cd e2e && GOCOVERDIR="$$counters" DSX_E2E_BINARY="$(abspath $(BIN))-coverage" npx playwright test) || status=$$?; \
 	set -- "$$counters"/covcounters.*; \
 	if [ -f "$$1" ]; then \
 		go tool covdata textfmt -i="$$counters" -o "$$profile"; \
@@ -102,9 +102,9 @@ e2e/.installed: e2e/package.json
 # suites it exhausted the machine's memory. `make mutate` still runs it.
 check: lint test-protocol-tools cover-gate
 
-# The live instance is the launchd agent ~/Library/LaunchAgents/dev.go-chamber.web.plist running $(BIN).
+# The live instance is the launchd agent ~/Library/LaunchAgents/dev.dsx.web.plist running $(BIN).
 restart: build
-	launchctl kickstart -k gui/$$(id -u)/dev.go-chamber.web
+	launchctl kickstart -k gui/$$(id -u)/dev.dsx.web
 
 clean:
 	rm -rf bin coverage.out web/dist web/coverage web/reports web/.stryker-tmp e2e/test-results e2e/.data

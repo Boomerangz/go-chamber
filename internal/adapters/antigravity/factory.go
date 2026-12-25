@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 const (
@@ -187,7 +187,7 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 	var initRes initResult
 	if err := conn.Call(initCtx, "initialize", initParams{
 		ProtocolVersion: acpProtocolVersion,
-		ClientInfo:      clientInfo{Name: "go-chamber", Version: "1.0"},
+		ClientInfo:      clientInfo{Name: "dsx", Version: "1.0"},
 		ClientCapabilities: map[string]any{
 			"fs":       map[string]any{"readTextFile": false, "writeTextFile": false},
 			"terminal": false,

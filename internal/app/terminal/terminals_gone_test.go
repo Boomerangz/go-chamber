@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // A shell is not started where its folder is gone: the refusal names the

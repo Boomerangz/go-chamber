@@ -81,7 +81,7 @@ func NewEmulator(w, h int) *Emulator {
 	t := new(Emulator)
 	t.scrs[0] = *NewScreen(w, h)
 	t.scrs[1] = *NewScreen(w, h)
-	// go-chamber: TUI redraws have no scrollback. Keeping the default 10,000
+	// dsx: TUI redraws have no scrollback. Keeping the default 10,000
 	// hidden alternate lines would bypass the app's history memory bound.
 	t.scrs[1].SetScrollback(nil)
 	t.scr = &t.scrs[0]

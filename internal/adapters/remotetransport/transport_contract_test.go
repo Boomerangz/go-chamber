@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
-	httpapi "github.com/igorzygin/go-chamber/internal/adapters/http"
-	"github.com/igorzygin/go-chamber/internal/adapters/hub"
-	"github.com/igorzygin/go-chamber/internal/adapters/remotetransport"
-	"github.com/igorzygin/go-chamber/internal/adapters/rtcsignal"
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/app/remoteclient"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	httpapi "github.com/igorzygin/dsx/internal/adapters/http"
+	"github.com/igorzygin/dsx/internal/adapters/hub"
+	"github.com/igorzygin/dsx/internal/adapters/remotetransport"
+	"github.com/igorzygin/dsx/internal/adapters/rtcsignal"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/app/remoteclient"
+	"github.com/igorzygin/dsx/internal/domain"
 	"github.com/pion/webrtc/v4"
 )
 

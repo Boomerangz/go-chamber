@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func groupUpdating(group MultiRun, active map[string]bool) bool {

@@ -3,7 +3,7 @@ package app
 import (
 	"sync"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // Look is what one open page (a client) says about the owner: which

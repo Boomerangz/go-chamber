@@ -4,11 +4,11 @@ import (
 	"strings"
 	"testing"
 
-	mcpapi "github.com/igorzygin/go-chamber/internal/adapters/mcp"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	mcpapi "github.com/igorzygin/dsx/internal/adapters/mcp"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
-// OpenCode gets no permission mode from go-chamber, and its default policy
+// OpenCode gets no permission mode from dsx, and its default policy
 // allows shell commands and edits: starting it is granting them.
 func TestStartSessionRefusesOpenCodeWithoutApprovals(t *testing.T) {
 	f := newFixture(t, mcpapi.Config{}, nil)

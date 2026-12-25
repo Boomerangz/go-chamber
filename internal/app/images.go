@@ -5,7 +5,7 @@ import (
 	"errors"
 	"regexp"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 var ErrImagesUnsupported = errors.New("agent does not accept images")

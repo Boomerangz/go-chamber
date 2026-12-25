@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // Mapper translates app-server notifications into normalized domain events.
@@ -22,7 +22,7 @@ type Mapper struct {
 	items   map[domain.ItemID]*domain.Item
 	spawned map[string]bool
 	// IncludeUserMessages maps Codex's userMessage items. Off for sessions
-	// the user drives (go-chamber records their messages itself), on for
+	// the user drives (dsx records their messages itself), on for
 	// subagent threads, whose prompts only Codex knows.
 	IncludeUserMessages bool
 	// hooks maps a running hook run id to its item; run ids repeat.

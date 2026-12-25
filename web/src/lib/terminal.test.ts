@@ -27,7 +27,7 @@ describe('terminal REST', () => {
   })
 
   it('names the server run the list comes from', async () => {
-    stubFetch(async () => new Response('[]', { headers: { 'X-Go-Chamber-Run': 'r1' } }))
+    stubFetch(async () => new Response('[]', { headers: { 'X-DSX-Run': 'r1' } }))
     expect((await listTerminals()).run).toBe('r1')
     stubFetch(async () => new Response('[]'))
     expect((await listTerminals()).run).toBeUndefined()

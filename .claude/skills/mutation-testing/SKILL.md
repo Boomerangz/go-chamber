@@ -1,6 +1,6 @@
 ---
 name: mutation-testing
-description: Пороги и подводные камни мутационного тестирования go-chamber (gremlins, Stryker, scripts/mutation-gate). Загружать перед make mutate / mutate-go / npm run mutate или правкой scripts/mutation-gate.
+description: Пороги и подводные камни мутационного тестирования dsx (gremlins, Stryker, scripts/mutation-gate). Загружать перед make mutate / mutate-go / npm run mutate или правкой scripts/mutation-gate.
 ---
 
 # Мутационное тестирование

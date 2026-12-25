@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app/nativecore"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app/nativecore"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func TestAgentPagesRepoCRUDAndEraseSession(t *testing.T) {

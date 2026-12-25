@@ -27,7 +27,7 @@ export const useAccountChecks = create<AccountChecks>((set) => ({
 }))
 
 // followConnection asks every account again when live updates come back
-// after a loss: a check that failed while go-chamber was out of reach would
+// after a loss: a check that failed while dsx was out of reach would
 // otherwise wait for a Retry. The quotas reload with the socket itself.
 // It returns the unsubscribe.
 export function followConnection(): () => void {

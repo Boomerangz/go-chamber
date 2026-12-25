@@ -11,7 +11,7 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/igorzygin/go-chamber/internal/app/terminal"
+	"github.com/igorzygin/dsx/internal/app/terminal"
 )
 
 // Count actual bytes received on the socket, including WebSocket framing.

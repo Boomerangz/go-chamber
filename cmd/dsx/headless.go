@@ -10,14 +10,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/headless"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/adapters/headless"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 const maxHeadlessPromptBytes = 4 << 20
 
 func runHeadlessCommand(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	fl := flag.NewFlagSet("go-chamber run", flag.ContinueOnError)
+	fl := flag.NewFlagSet("dsx run", flag.ContinueOnError)
 	fl.SetOutput(stderr)
 	opts := defaultRuntimeOptions()
 	registerRuntimeFlags(fl, &opts)
@@ -41,7 +41,7 @@ func runHeadlessCommand(ctx context.Context, args []string, stdin io.Reader, std
 		return headless.ExitInvalidArgs
 	}
 	if fl.NArg() > 1 {
-		_, _ = fmt.Fprintln(stderr, "go-chamber: expected at most one prompt argument")
+		_, _ = fmt.Fprintln(stderr, "dsx: expected at most one prompt argument")
 		return headless.ExitInvalidArgs
 	}
 
@@ -52,31 +52,31 @@ func runHeadlessCommand(ctx context.Context, args []string, stdin io.Reader, std
 		if fl.NArg() == 0 {
 			if f, ok := stdin.(*os.File); ok {
 				if info, statErr := f.Stat(); statErr == nil && (info.Mode()&os.ModeCharDevice) != 0 {
-					_, _ = fmt.Fprintln(stderr, "go-chamber: prompt is required (pass argument or pipe stdin)")
+					_, _ = fmt.Fprintln(stderr, "dsx: prompt is required (pass argument or pipe stdin)")
 					return headless.ExitInvalidArgs
 				}
 			}
 		}
 		raw, err := io.ReadAll(io.LimitReader(stdin, maxHeadlessPromptBytes+1))
 		if err != nil {
-			_, _ = fmt.Fprintf(stderr, "go-chamber: read prompt: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "dsx: read prompt: %v\n", err)
 			return headless.ExitInvalidArgs
 		}
 		if len(raw) > maxHeadlessPromptBytes {
-			_, _ = fmt.Fprintln(stderr, "go-chamber: prompt exceeds 4 MiB limit")
+			_, _ = fmt.Fprintln(stderr, "dsx: prompt exceeds 4 MiB limit")
 			return headless.ExitInvalidArgs
 		}
 		prompt = string(raw)
 	}
 	if strings.TrimSpace(prompt) == "" {
-		_, _ = fmt.Fprintln(stderr, "go-chamber: prompt is required")
+		_, _ = fmt.Fprintln(stderr, "dsx: prompt is required")
 		return headless.ExitInvalidArgs
 	}
 
 	if sessionID == "" && cwd == "" {
 		wd, err := os.Getwd()
 		if err != nil {
-			_, _ = fmt.Fprintf(stderr, "go-chamber: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "dsx: %v\n", err)
 			return headless.ExitInvalidArgs
 		}
 		cwd = wd
@@ -84,7 +84,7 @@ func runHeadlessCommand(ctx context.Context, args []string, stdin io.Reader, std
 	if cwd != "" {
 		abs, err := filepath.Abs(cwd)
 		if err != nil {
-			_, _ = fmt.Fprintf(stderr, "go-chamber: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "dsx: %v\n", err)
 			return headless.ExitInvalidArgs
 		}
 		cwd = abs
@@ -92,7 +92,7 @@ func runHeadlessCommand(ctx context.Context, args []string, stdin io.Reader, std
 
 	c, err := buildCore(ctx, opts, nil, stderr)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "go-chamber: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "dsx: %v\n", err)
 		return headless.ExitLockOrStart
 	}
 	defer func() { _ = c.Close() }()

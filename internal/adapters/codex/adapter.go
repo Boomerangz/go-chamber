@@ -13,9 +13,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/app/nativecore"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/app/nativecore"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // Factory launches and owns `codex app-server`. One app-server process serves
@@ -270,7 +270,7 @@ func (f *Factory) startServer(ctx context.Context) (*Server, error) {
 	initCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	if _, err := s.client.Call(initCtx, "initialize", map[string]any{
-		"clientInfo":   map[string]string{"name": "go-chamber", "title": "go-chamber", "version": "0.1"},
+		"clientInfo":   map[string]string{"name": "dsx", "title": "dsx", "version": "0.1"},
 		"capabilities": map[string]any{"experimentalApi": true},
 	}); err != nil {
 		s.kill()

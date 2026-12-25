@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""Exercise the standalone dsx-tui client in tmux against a local fixture server."""
+
+import os
+from pathlib import Path
+import socket
+import subprocess
+import tempfile
+import time
+import urllib.request
+
+REPO = Path(__file__).resolve().parent.parent
+
+
+def build(directory, name, package):
+    subprocess.run(["go", "build", "-o", directory / name, package], cwd=REPO, check=True)
+
+
+def smoke(root):
+    fixtures = root / "fakes"
+    fixtures.mkdir()
+    build(fixtures, "claude", "./testutil/fakeclaude")
+    build(root, "server", "./cmd/dsx")
+    build(root, "dsx-tui", "./cmd/dsx-tui")
+
+    first, second, data = (root / name for name in ("project-a", "project-b", "data"))
+    for directory in (first, second, data):
+        directory.mkdir()
+    token = data / "token"
+    token.write_text("fixture-only\n")
+
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = listener.getsockname()[1]
+    address = f"127.0.0.1:{port}"
+    origin = f"http://{address}"
+    env = dict(os.environ, DSX_TUI_CONFIG=str(root / "config.yaml"),
+               XDG_STATE_HOME=str(root / "state"), LANG="en_US.UTF-8",
+               COLORTERM="truecolor", PATH=f"{fixtures}:{os.environ['PATH']}")
+    dsx_tui = root / "dsx-tui"
+    subprocess.run([dsx_tui, "server", "add", "local", "-url", origin,
+                    "-transport", "http", "-token-file", token, "-default"],
+                   env=env, check=True, stdout=subprocess.DEVNULL)
+
+    def start_server():
+        with (root / "server.log").open("a") as log:
+            process = subprocess.Popen([root / "server", "-addr", address, "-data", data,
+                                        "-tmux=false"], env=env, stdout=log, stderr=log)
+        request = urllib.request.Request(origin + "/api/health",
+                                         headers={"Authorization": "Bearer fixture-only"})
+        try:
+            for _ in range(80):
+                if process.poll() is not None:
+                    break
+                try:
+                    with urllib.request.urlopen(request, timeout=0.3):
+                        return process
+                except OSError:
+                    time.sleep(0.1)
+            raise RuntimeError((root / "server.log").read_text())
+        except BaseException:
+            if process.poll() is None:
+                process.terminate()
+                process.wait(timeout=15)
+            raise
+
+    def tmux(*args, check=True):
+        return subprocess.run(["tmux", "-S", root / "tmux.sock", "-f", "/dev/null", *args],
+                              env=env, check=check, text=True, capture_output=True).stdout
+
+    def key(*keys):
+        tmux("send-keys", "-t", "ch", *keys)
+        # Give Bubble Tea time to distinguish a bare Escape from a key sequence.
+        time.sleep(0.65 if "Escape" in keys else 0.08)
+
+    def type_text(text):
+        tmux("send-keys", "-t", "ch", "-l", text)
+
+    def submit(text):
+        type_text(text)
+        key("Enter")
+
+    def wait(*expected, absent=()):
+        for _ in range(100):
+            frame = tmux("capture-pane", "-p", "-t", "ch")
+            if all(text in frame for text in expected) and all(text not in frame for text in absent):
+                return
+            time.sleep(0.08)
+        raise AssertionError(f"Expected {expected!r}, absent {absent!r}.\n{frame}")
+
+    def resize(columns, rows):
+        tmux("resize-window", "-t", "ch", "-x", str(columns), "-y", str(rows))
+
+    def quit_chat(shortcut):
+        key(shortcut)
+        for _ in range(30):
+            if not tmux("list-sessions", check=False):
+                return
+            time.sleep(0.1)
+        raise AssertionError(f"{shortcut} did not exit the idle chat")
+
+    server = start_server()
+    try:
+        tmux("new-session", "-d", "-s", "ch", "-x", "80", "-y", "24", "-c", first,
+             dsx_tui, "-d", first, "-new")
+        wait("project-a", "New session", "Default permissions", absent=("detached",))
+        type_text("Длинная строка с текстом, который должен уместиться в поле ввода. " * 4 + "КОНЕЦ")
+        wait("Длинная строка", "КОНЕЦ")
+        key("C-u")
+        wait("Ask anything", absent=("КОНЕЦ",))
+        type_text("abc")
+        key("Left", "Left", "C-d")
+        wait("› ac", absent=("› abc",))
+        key("C-c")
+        wait("Ask anything", absent=("› ac",))
+
+        resize(60, 18)
+        type_text("/")
+        key(*(["Down"] * 12))
+        wait("project-a", "/diff", "13/18")
+        key("Escape")
+        key("BSpace")
+        submit("/model")
+        wait("This session", "(current)")
+        key("Escape")
+
+        submit("echo permission > preview.txt")
+        wait("Waiting for you", "PERMISSION REQUEST", "Esc deny", absent=("Ask anything", "Enter steer"))
+        key("v")
+        wait("project-a", "Esc back", "preview.txt")
+        key("C-c")
+        wait("Esc deny")
+        key("C-c")
+        wait("Not run", "Decision (denied)", absent=("✓ Bash", "Waiting for you"))
+        assert not (first / "preview.txt").exists()
+        submit("edit some files")
+        wait("Read 3 files", "edited a.go")
+        key("C-g")
+        wait("Session Diff Inspector", "+2 -1", "-y := 2", "+y := 3", "+z := 4")
+        key("Escape")
+
+        resize(115, 30)
+        key("C-b")
+        wait("CONTEXT", "FILES (1)")
+        key("Escape")
+        resize(132, 36)
+        wait("CONTEXT", "FILES (1)", "project-a")
+        resize(80, 24)
+        type_text("Черновик первого проекта")
+        key("C-p")
+        submit("folder")
+        wait("Select a remote directory")
+        key("g", "C-u")
+        submit(str(second))
+        wait("project-b", "Browse")
+        key("Space", "n")
+        wait("New Session in", "project-b")
+        key("Enter")
+        wait("project-b", "New session", "Ask anything", absent=("Черновик первого",))
+
+        key("C-p")
+        submit("folder")
+        wait("Select a remote directory")
+        type_text("/")
+        wait("Filter")
+        submit("project-a")
+        wait("Choose a session", "project-a")
+        key("Down", "Enter")
+        wait("project-a", "Черновик первого проекта", "Not run")
+
+        server.terminate()
+        server.wait(timeout=15)
+        wait("Reconnecting")
+        key("Enter")
+        wait("Черновик первого проекта", "connection refused", "Enter retry", "Ctrl+E")
+        server = start_server()
+        wait("Ready", absent=("Reconnecting",))
+        key("Enter")
+        wait("echo: Черновик первого проекта", "Ask anything", absent=("Send unconfirmed",))
+        quit_chat("C-d")
+        tmux("new-session", "-d", "-s", "ch", "-x", "80", "-y", "24", "-c", first, dsx_tui, "-l")
+        wait("project-a", "Ask anything")
+        quit_chat("C-c")
+    finally:
+        tmux("kill-server", check=False)
+        if server.poll() is None:
+            server.terminate()
+            server.wait(timeout=15)
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory(prefix="dsx-tui-", dir="/tmp") as workspace:
+        smoke(Path(workspace))
+    print("PASS dsx-tui smoke")

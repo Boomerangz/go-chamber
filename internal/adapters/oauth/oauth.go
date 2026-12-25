@@ -1,6 +1,6 @@
 // Package oauth is a single-owner OAuth 2.1 authorization server for the MCP
 // endpoint, so that clients which only speak OAuth (ChatGPT) can link to
-// go-chamber. The owner approves each link on a consent page behind the
+// dsx. The owner approves each link on a consent page behind the
 // usual login; the tokens it issues open /api/mcp and nothing else.
 package oauth
 
@@ -26,7 +26,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/dsx/internal/app"
 )
 
 const (

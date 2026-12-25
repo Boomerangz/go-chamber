@@ -3,7 +3,7 @@ package httpapi
 import (
 	"net/http"
 
-	"github.com/igorzygin/go-chamber/internal/app/githost"
+	"github.com/igorzygin/dsx/internal/app/githost"
 )
 
 func (s *server) gitBoardPeople(w http.ResponseWriter, r *http.Request) {

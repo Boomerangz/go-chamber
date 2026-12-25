@@ -1,6 +1,6 @@
 package terminal
 
-import "github.com/igorzygin/go-chamber/internal/domain"
+import "github.com/igorzygin/dsx/internal/domain"
 
 type TerminalHistoryLine struct {
 	ID   uint64 `json:"id"`

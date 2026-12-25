@@ -1,4 +1,4 @@
-package chambercfg
+package tuicfg
 
 import (
 	"os"
@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app/remoteclient"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app/remoteclient"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func TestStoreConfigStateAndTokenResolution(t *testing.T) {
@@ -81,11 +81,11 @@ func TestStoreConfigStateAndTokenResolution(t *testing.T) {
 	if tok, err := st.ResolveToken(remoteclient.ServerProfile{Name: "a", Token: "abc"}); err != nil || tok != "abc" {
 		t.Fatalf("inline token = %q %v", tok, err)
 	}
-	t.Setenv("CHAMBER_TEST_TOK", "env-tok")
-	if tok, err := st.ResolveToken(remoteclient.ServerProfile{Name: "b", TokenEnv: "CHAMBER_TEST_TOK"}); err != nil || tok != "env-tok" {
+	t.Setenv("DSX_TUI_TEST_TOK", "env-tok")
+	if tok, err := st.ResolveToken(remoteclient.ServerProfile{Name: "b", TokenEnv: "DSX_TUI_TEST_TOK"}); err != nil || tok != "env-tok" {
 		t.Fatalf("env token = %q %v", tok, err)
 	}
-	if _, err := st.ResolveToken(remoteclient.ServerProfile{Name: "b", TokenEnv: "CHAMBER_MISSING_TOK"}); err == nil {
+	if _, err := st.ResolveToken(remoteclient.ServerProfile{Name: "b", TokenEnv: "DSX_TUI_MISSING_TOK"}); err == nil {
 		t.Fatal("expected error for empty env token")
 	}
 	tokFile := filepath.Join(dir, "token")
@@ -99,18 +99,18 @@ func TestStoreConfigStateAndTokenResolution(t *testing.T) {
 		t.Fatal("expected error when no token source is configured")
 	}
 
-	// DefaultStore respects explicit path, CHAMBER_CONFIG, and XDG_STATE_HOME.
+	// DefaultStore respects explicit path, DSX_TUI_CONFIG, and XDG_STATE_HOME.
 	ds, err := DefaultStore(filepath.Join(dir, "custom.yaml"))
 	if err != nil || ds.ConfigPath != filepath.Join(dir, "custom.yaml") {
 		t.Fatalf("DefaultStore explicit = %+v %v", ds, err)
 	}
-	t.Setenv("CHAMBER_CONFIG", filepath.Join(dir, "env.yaml"))
+	t.Setenv("DSX_TUI_CONFIG", filepath.Join(dir, "env.yaml"))
 	t.Setenv("XDG_STATE_HOME", filepath.Join(dir, "statehome"))
 	ds2, err := DefaultStore("")
-	if err != nil || ds2.ConfigPath != filepath.Join(dir, "env.yaml") || ds2.StatePath != filepath.Join(dir, "statehome", "chamber", "state.json") {
+	if err != nil || ds2.ConfigPath != filepath.Join(dir, "env.yaml") || ds2.StatePath != filepath.Join(dir, "statehome", "dsx-tui", "state.json") {
 		t.Fatalf("DefaultStore env = %+v %v", ds2, err)
 	}
-	t.Setenv("CHAMBER_CONFIG", "")
+	t.Setenv("DSX_TUI_CONFIG", "")
 	t.Setenv("XDG_STATE_HOME", "")
 	if ds3, err := DefaultStore(""); err != nil || ds3.ConfigPath == "" || ds3.StatePath == "" {
 		t.Fatalf("DefaultStore defaults = %+v %v", ds3, err)

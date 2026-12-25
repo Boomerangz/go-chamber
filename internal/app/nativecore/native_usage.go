@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/dsx/internal/app"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 var ErrNativeUsagePeriod = errors.New("usage period must be between 1 and 90 days")

@@ -1,4 +1,4 @@
-# go-chamber
+# dsx
 
 Локальный однопользовательский веб-UI для Claude Code, Codex CLI, OpenCode, Antigravity (`agy`) и нативного Go-агента.
 Go-бэкенд (один бинарник, фронт встроен через `embed`) + React/Vite/TS в `web/`.
@@ -29,7 +29,7 @@ Codex (отдельный credential file) и API key OpenRouter. Контекс
   - транспорт и поверхности: `http` (модульные `RouteGroup` в `routes.go`), `hub`, `oauth`, `webpush`, `mcp`, `acp`, `headless`, `sdk`, `jsonrpc`, `sessionwait`.
   Протокольные типы CLI и внешних API не покидают свой адаптер: anti-corruption layer
   переводит их в доменные.
-- `cmd/go-chamber` — composition root: единственное место, где адаптеры связываются с app
+- `cmd/dsx` — composition root: единственное место, где адаптеры связываются с app
   (режимы `serve`, `run`, `acp`, `rpc`; документация — в `docs/README.md`, `docs/cli.md`,
   `docs/acp.md`, `docs/sdk.md`, `docs/extensions.md`, `docs/session-log-format.md`).
 - Единый язык: Session / Turn / Item / Request / Quota — одинаково в коде, API и UI.

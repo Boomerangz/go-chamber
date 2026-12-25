@@ -6,8 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/igorzygin/go-chamber/internal/app/review"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app/review"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 type walkthroughRepo struct{ db *sql.DB }

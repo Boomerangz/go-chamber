@@ -14,9 +14,9 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
-	"github.com/igorzygin/go-chamber/internal/adapters/terminalscreen"
-	"github.com/igorzygin/go-chamber/internal/app/terminal"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/adapters/terminalscreen"
+	"github.com/igorzygin/dsx/internal/app/terminal"
+	"github.com/igorzygin/dsx/internal/domain"
 	"github.com/pion/webrtc/v4"
 )
 

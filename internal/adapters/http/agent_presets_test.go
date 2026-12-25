@@ -11,9 +11,9 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/igorzygin/go-chamber/internal/app"
-	appext "github.com/igorzygin/go-chamber/internal/app/extensions"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app"
+	appext "github.com/igorzygin/dsx/internal/app/extensions"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 type httpPresetRepo struct {

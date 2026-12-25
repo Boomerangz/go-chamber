@@ -13,7 +13,7 @@ import (
 	"github.com/creack/pty"
 	"golang.org/x/sys/unix"
 
-	"github.com/igorzygin/go-chamber/internal/app/terminal"
+	"github.com/igorzygin/dsx/internal/app/terminal"
 )
 
 type Factory struct {

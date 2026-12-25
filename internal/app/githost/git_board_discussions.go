@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/dsx/internal/app"
 )
 
 type GitBoardDiscussionInput struct {

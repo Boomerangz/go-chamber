@@ -17,7 +17,7 @@ import (
 // the server's SDP answer (type "answer" + gathered SDP).
 type AnswerFunc func(ctx context.Context, offer SDPMessage) (SDPMessage, error)
 
-// HostConfig configures the outbound rendezvous signaling loop on go-chamber.
+// HostConfig configures the outbound rendezvous signaling loop on dsx.
 type HostConfig struct {
 	BaseURL string
 	Secret  string

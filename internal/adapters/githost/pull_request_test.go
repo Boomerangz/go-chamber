@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/dsx/internal/app"
 )
 
 func TestGitHubDoesNotReturnADiffWhenRevisionsChangeDuringTheFetch(t *testing.T) {

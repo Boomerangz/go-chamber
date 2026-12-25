@@ -19,9 +19,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/office"
-	"github.com/igorzygin/go-chamber/internal/app/nativecore"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/adapters/office"
+	"github.com/igorzygin/dsx/internal/app/nativecore"
+	"github.com/igorzygin/dsx/internal/domain"
 	"golang.org/x/sys/unix"
 )
 

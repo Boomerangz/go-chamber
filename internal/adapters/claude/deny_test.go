@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // A tool the owner denied never ran: it has no exit code and is not a
@@ -31,7 +31,7 @@ func TestMapDeniedToolNeverRan(t *testing.T) {
 		}
 	}
 	denied, failed := byCmd["rm x"], byCmd["false"]
-	if denied == nil || denied.ExitCode != nil || denied.Status != domain.ItemCompleted || denied.Text != "nope" {
+	if denied == nil || denied.ExitCode != nil || denied.Status != domain.ItemCompleted || denied.Decision != domain.DecisionDenied || denied.Text != "nope" {
 		t.Fatalf("denied = %+v", denied)
 	}
 	if failed == nil || failed.ExitCode == nil || *failed.ExitCode != 1 || failed.Status != domain.ItemFailed {

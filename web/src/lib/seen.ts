@@ -7,7 +7,7 @@ import { flushSeen, needsReport, reportSeen } from './visits'
 // this browser's copy only stands in for a session the server has no mark
 // for yet.
 
-const KEY = 'go-chamber:seen:'
+const KEY = 'dsx:seen:'
 
 // firstUnseen returns the first item after the last one seen, or null when
 // there is nothing new or no record of a previous visit.

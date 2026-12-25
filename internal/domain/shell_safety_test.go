@@ -22,7 +22,7 @@ func TestClassifyShellCommand(t *testing.T) {
 		{"git -C subdir status", "git -C sub status", ShellSafetySafe},
 		{"go test", "go test -race ./internal/domain/...", ShellSafetySafe},
 		{"go vet", "go vet ./...", ShellSafetySafe},
-		{"go build", "go build ./cmd/go-chamber", ShellSafetySafe},
+		{"go build", "go build ./cmd/dsx", ShellSafetySafe},
 		{"go list", "go list -m all", ShellSafetySafe},
 		{"npm test", "npm test", ShellSafetySafe},
 		{"npm run lint", "npm run lint", ShellSafetySafe},

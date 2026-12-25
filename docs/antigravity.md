@@ -9,7 +9,7 @@ curl -fsSL https://antigravity.google/cli/install.sh | bash
 agy login
 ```
 
-`go-chamber` runs the stock `agy` binary directly and never reads, extracts, or stores
+`dsx` runs the stock `agy` binary directly and never reads, extracts, or stores
 user OAuth tokens or credential files from `~/.gemini/`, complying with the Google
 Antigravity Additional Terms of Service. Disable the adapter completely at startup with
 `-no-antigravity`. Custom per-agent environment variables (such as `HTTPS_PROXY`,
@@ -35,7 +35,7 @@ The adapter (`internal/adapters/antigravity`) drives three official CLI surfaces
      mode (`configId: "mode"`: `plan`, `default`, `accept-edits`, `auto`) live via
      `session/set_config_option`.
    - Forwards interactive tool approval prompts (`session/request_permission`) to
-     `go-chamber`'s request tray and cards. Session-wide approvals (`Allow for session`)
+     `dsx`'s request tray and cards. Session-wide approvals (`Allow for session`)
      are kept in adapter memory scoped strictly to that `NativeID` so user/project CLI
      settings on disk are never mutated.
    - Stops an active turn cleanly via `session/cancel` without killing the process.

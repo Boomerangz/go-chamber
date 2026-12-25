@@ -3,7 +3,7 @@ package httpapi
 import (
 	"net/http"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func (s *server) sessionGitContextSources(w http.ResponseWriter, r *http.Request) {

@@ -3,7 +3,7 @@ package fsys
 import (
 	"os/exec"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // PathCLIs finds agent CLIs on PATH, as the agent adapters will run them.

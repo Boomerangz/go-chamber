@@ -3,14 +3,38 @@ package nativetools
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
+
+// A case-insensitive volume can only store one of the two local spellings.
+func writeInstructionFixtures(t *testing.T, dir, rule string) []string {
+	t.Helper()
+	var blocks []string
+	for _, name := range []string{"AGENTS.md", "AGENTS.local.md", "agents.local.md"} {
+		path := filepath.Join(dir, name)
+		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+		if name == "agents.local.md" && errors.Is(err, os.ErrExist) {
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		body := rule + " " + name
+		_, writeErr := f.WriteString(body)
+		if err := errors.Join(writeErr, f.Close()); err != nil {
+			t.Fatal(err)
+		}
+		blocks = append(blocks, "Instructions from "+path+":\n"+body+"\n")
+	}
+	return blocks
+}
 
 func TestLocalInstructionsPrecedence(t *testing.T) {
 	root := t.TempDir()
@@ -18,17 +42,8 @@ func TestLocalInstructionsPrecedence(t *testing.T) {
 	if err := os.Mkdir(cwd, 0700); err != nil {
 		t.Fatal(err)
 	}
-	var want []string
-	for _, dir := range []string{root, cwd} {
-		for _, name := range []string{"AGENTS.md", "AGENTS.local.md", "agents.local.md"} {
-			path := filepath.Join(dir, name)
-			body := "rule from " + path
-			if err := os.WriteFile(path, []byte(body), 0600); err != nil {
-				t.Fatal(err)
-			}
-			want = append(want, "Instructions from "+path+":\n"+body+"\n")
-		}
-	}
+	want := writeInstructionFixtures(t, root, "root-rule")
+	want = append(want, writeInstructionFixtures(t, cwd, "project-rule")...)
 	text, err := Instructions(cwd)
 	if err != nil {
 		t.Fatal(err)
@@ -99,20 +114,15 @@ func TestChatInstructionsIgnoreParentProject(t *testing.T) {
 	if err := os.Mkdir(chat, 0700); err != nil {
 		t.Fatal(err)
 	}
-	for dir, text := range map[string]string{root: "parent-project-rule", chat: "private-chat-rule"} {
-		for _, name := range []string{"AGENTS.md", "AGENTS.local.md", "agents.local.md"} {
-			if err := os.WriteFile(filepath.Join(dir, name), []byte(text+" "+name), 0600); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
+	writeInstructionFixtures(t, root, "parent-project-rule")
+	want := writeInstructionFixtures(t, chat, "private-chat-rule")
 	text, err := ChatInstructionsWithSkills(chat, nil)
 	if err != nil || !strings.Contains(text, "private-chat-rule") || strings.Contains(text, "parent-project-rule") {
 		t.Fatalf("chat instructions %q, %v", text, err)
 	}
-	for _, name := range []string{"AGENTS.md", "AGENTS.local.md", "agents.local.md"} {
-		if !strings.Contains(text, "private-chat-rule "+name+"\n") {
-			t.Fatalf("missing chat instructions from %s: %q", name, text)
+	for _, block := range want {
+		if !strings.Contains(text, block) {
+			t.Fatalf("missing chat instruction %q in %q", block, text)
 		}
 	}
 }

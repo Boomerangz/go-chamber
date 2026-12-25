@@ -7,11 +7,11 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/app/extensions"
-	"github.com/igorzygin/go-chamber/internal/app/multirun"
-	"github.com/igorzygin/go-chamber/internal/app/terminal"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/app/extensions"
+	"github.com/igorzygin/dsx/internal/app/multirun"
+	"github.com/igorzygin/dsx/internal/app/terminal"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // Sessions is the subset of the session manager the HTTP API needs.

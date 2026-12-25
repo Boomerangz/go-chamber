@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 var planTool = domain.ModelTool{Name: "update_plan", Description: "Record or revise your step-by-step plan for multi-step work; the user sees it. Send the whole plan each time, with at most one step in_progress. Skip it for single-step tasks.", Parameters: json.RawMessage(`{"type":"object","properties":{"explanation":{"type":"string"},"plan":{"type":"array","items":{"type":"object","properties":{"step":{"type":"string"},"status":{"type":"string","enum":["pending","in_progress","completed"]}},"required":["step","status"],"additionalProperties":false}}},"required":["plan"],"additionalProperties":false}`)}

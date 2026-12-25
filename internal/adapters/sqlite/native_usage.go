@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 
-	"github.com/igorzygin/go-chamber/internal/app/nativecore"
+	"github.com/igorzygin/dsx/internal/app/nativecore"
 )
 
 type nativeUsageRepo struct{ db, read *sql.DB }

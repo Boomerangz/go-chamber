@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/app/nativecore"
+	"github.com/igorzygin/dsx/internal/app/nativecore"
 )
 
 func TestNativeWebSettingsRoundTrip(t *testing.T) {

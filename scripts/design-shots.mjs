@@ -17,7 +17,7 @@ const port = 7799
 const token = 'shots'
 const data = mkdtempSync(path.join(os.tmpdir(), 'gc-shots-'))
 writeFileSync(path.join(data, 'token'), token)
-const server = spawn(path.join(root, 'bin', 'go-chamber'), ['-addr', `127.0.0.1:${port}`, '-data', data], {
+const server = spawn(path.join(root, 'bin', 'dsx'), ['-addr', `127.0.0.1:${port}`, '-data', data], {
   env: { ...process.env, SHELL: '/bin/sh', PATH: `${path.join(root, 'bin', 'fakes')}:${process.env.PATH}` },
   stdio: 'ignore',
 })

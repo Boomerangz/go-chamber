@@ -6,8 +6,8 @@ import (
 	"encoding/json"
 	"os"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/terminalscreen"
-	"github.com/igorzygin/go-chamber/internal/app/terminal"
+	"github.com/igorzygin/dsx/internal/adapters/terminalscreen"
+	"github.com/igorzygin/dsx/internal/app/terminal"
 )
 
 type fixture struct {

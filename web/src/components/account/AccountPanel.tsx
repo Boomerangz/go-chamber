@@ -339,7 +339,7 @@ function NativeCredentialsControl({ refreshKey, onUpdated }: { refreshKey: numbe
         <span>OpenRouter API key: <strong>{state.openrouter.source}</strong></span>
         {state.openrouter.canImport && (
           <button type="button" className="btn btn-ghost btn-xs" disabled={busy} onClick={() => void run(() => importOpenRouterCredential())}>
-            Import to go-chamber storage
+            Import to dsx storage
           </button>
         )}
         {state.openrouter.managed && (

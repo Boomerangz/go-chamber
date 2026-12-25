@@ -15,11 +15,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/rtcnet"
-	"github.com/igorzygin/go-chamber/internal/adapters/rtcproto"
-	"github.com/igorzygin/go-chamber/internal/adapters/rtcsignal"
-	"github.com/igorzygin/go-chamber/internal/app/remoteclient"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/adapters/rtcnet"
+	"github.com/igorzygin/dsx/internal/adapters/rtcproto"
+	"github.com/igorzygin/dsx/internal/adapters/rtcsignal"
+	"github.com/igorzygin/dsx/internal/app/remoteclient"
+	"github.com/igorzygin/dsx/internal/domain"
 	"github.com/pion/webrtc/v4"
 )
 
@@ -28,7 +28,7 @@ type rtcConfigResponse struct {
 	ICEServers []domain.ICEServer `json:"iceServers"`
 }
 
-// webrtcTransport connects directly to go-chamber over Pion WebRTC DataChannels
+// webrtcTransport connects directly to dsx over Pion WebRTC DataChannels
 // (chamber-api-v1 + chamber-events-v1).
 type webrtcTransport struct {
 	pc       *webrtc.PeerConnection

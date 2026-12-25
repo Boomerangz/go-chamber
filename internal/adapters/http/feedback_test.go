@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	httpapi "github.com/igorzygin/go-chamber/internal/adapters/http"
-	"github.com/igorzygin/go-chamber/internal/app/knowledge"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	httpapi "github.com/igorzygin/dsx/internal/adapters/http"
+	"github.com/igorzygin/dsx/internal/app/knowledge"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 type fakeHTTPFeedbackStore struct {

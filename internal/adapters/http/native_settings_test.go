@@ -10,12 +10,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/hooks"
-	"github.com/igorzygin/go-chamber/internal/adapters/mcpclient"
-	"github.com/igorzygin/go-chamber/internal/adapters/nativetools"
-	"github.com/igorzygin/go-chamber/internal/adapters/sqlite"
-	"github.com/igorzygin/go-chamber/internal/app/nativecore"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/adapters/hooks"
+	"github.com/igorzygin/dsx/internal/adapters/mcpclient"
+	"github.com/igorzygin/dsx/internal/adapters/nativetools"
+	"github.com/igorzygin/dsx/internal/adapters/sqlite"
+	"github.com/igorzygin/dsx/internal/app/nativecore"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func TestNativeSettingsEndpointsCompactionHooksMCPTestSkillsAndSessionOverrides(t *testing.T) {

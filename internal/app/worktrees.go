@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 var (
@@ -169,7 +169,7 @@ type Worktrees struct {
 
 func NewWorktrees(cfg WorktreesConfig) *Worktrees { return &Worktrees{cfg: cfg} }
 
-// BranchPrefix namespaces the branches go-chamber creates.
+// BranchPrefix namespaces the branches dsx creates.
 const BranchPrefix = "chamber/"
 
 // Create adds a worktree of the repository containing dir on a new branch
@@ -383,7 +383,7 @@ func (w *Worktrees) Unmerged(ctx context.Context, id domain.SessionID) (*Unmerge
 }
 
 // mergeCommand merges branch in repo from any folder; a repo path a shell
-// would split is single-quoted. Branch names go-chamber makes need no quotes.
+// would split is single-quoted. Branch names dsx makes need no quotes.
 func mergeCommand(repo, branch string) string {
 	if strings.ContainsAny(repo, " \t\n'\"$`\\!*?[]{}()<>|&;#~") {
 		repo = "'" + strings.ReplaceAll(repo, "'", `'\''`) + "'"

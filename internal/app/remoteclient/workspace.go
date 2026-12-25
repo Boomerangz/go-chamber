@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // RecentFolder summarizes a remote directory with live session/request counts.
@@ -216,7 +216,7 @@ var LocalSlashCommands = []struct {
 	{"palette", "Open searchable command palette (Ctrl+P)"},
 	{"mouse", "Toggle mouse scroll capture vs native text selection"},
 	{"help", "Show keybindings and commands"},
-	{"quit", "Exit chamber"},
+	{"quit", "Exit dsx-tui"},
 }
 
 // ParseSlashCommand recognizes local client commands. Unknown /commands return

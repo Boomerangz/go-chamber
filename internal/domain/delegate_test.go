@@ -29,7 +29,7 @@ func TestDelegateMayDrive(t *testing.T) {
 		// Unchecked modes.
 		{AgentClaude, "bypassPermissions", "/Users/me/project", false},
 		{AgentCodex, "full-access", "/Users/me/project", false},
-		// go-chamber sets no mode for OpenCode; its default allows shell and edits.
+		// dsx sets no mode for OpenCode; its default allows shell and edits.
 		{AgentOpenCode, "", "/Users/me/project", false},
 		// Edits taken unasked reach the shell's own startup files.
 		{AgentClaude, "acceptEdits", "/Users/me", false},

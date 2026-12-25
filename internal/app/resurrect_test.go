@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // blockingTitler names a session only once released.

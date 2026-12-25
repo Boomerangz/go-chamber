@@ -1,11 +1,11 @@
-# Headless CLI (`go-chamber run`)
+# Headless CLI (`dsx run`)
 
-`go-chamber run` executes a single prompt in headless mode against an existing or newly created session without starting the HTTP server.
+`dsx run` executes a single prompt in headless mode against an existing or newly created session without starting the HTTP server.
 
 ## Usage
 
 ```bash
-go-chamber run [flags] [prompt]
+dsx run [flags] [prompt]
 ```
 
 If `[prompt]` is omitted or `-`, the prompt is read from `stdin` (up to 4 MiB).
@@ -23,7 +23,7 @@ If `[prompt]` is omitted or `-`, the prompt is read from `stdin` (up to 4 MiB).
 | `--output` | `text` | Output format: `text`, `json`, or `stream` (NDJSON). |
 | `--request-policy` | `fail` | Handling of interactive permission/question requests: `fail` or `deny`. |
 | `-timeout` | `0` | Turn timeout duration (e.g. `30s`, `5m`); `0` disables timeout. |
-| `-data` | `~/.go-chamber` | Data directory (also `-no-claude`, `-no-opencode`, `-no-antigravity`, `-native-codex-auth`, `-native-mcp`, `-idle-timeout`, `-codex-idle-timeout`). |
+| `-data` | `~/.dsx` | Data directory (also `-no-claude`, `-no-opencode`, `-no-antigravity`, `-native-codex-auth`, `-native-mcp`, `-idle-timeout`, `-codex-idle-timeout`). |
 
 ## Request Policy
 

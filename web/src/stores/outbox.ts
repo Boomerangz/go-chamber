@@ -127,7 +127,7 @@ export function registerDispatch(sessionId: string, dispatch: Dispatch): () => v
 }
 
 // Messages go out one at a time, in the order they were sent. With
-// go-chamber out of reach one waits, shown as on its way. If the owner has
+// dsx out of reach one waits, shown as on its way. If the owner has
 // moved to another session by its turn, it and those behind it go back to
 // the draft rather than out unseen.
 async function pump(sessionId: string): Promise<void> {

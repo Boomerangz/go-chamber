@@ -1,12 +1,12 @@
-# Session Log Format (`go-chamber-session` v1)
+# Session Log Format (`dsx-session` v1)
 
-`go-chamber` exports portable session logs as line-delimited JSON (JSONL) using format `go-chamber-session` version `1`.
+`dsx` exports portable session logs as line-delimited JSON (JSONL) using format `dsx-session` version `1`.
 
 ## Structure
 
 1. **Header line (line 1)**:
    ```json
-   {"type":"session","format":"go-chamber-session","version":1,"exportedAt":"2026-12-18T10:00:00Z","eventCount":42,"session":{...}}
+   {"type":"session","format":"dsx-session","version":1,"exportedAt":"2026-12-18T10:00:00Z","eventCount":42,"session":{...}}
    ```
 2. **Event lines**: one `domain.Event` JSON object per line in ascending `seq` order, including `text.delta` and `item.updated`.
 

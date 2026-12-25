@@ -17,8 +17,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 type Wire string
@@ -192,7 +192,7 @@ func (c *Client) stream(ctx context.Context, in domain.ModelRequest, emit func(d
 		if c.Wire == Codex {
 			r.Header.Set("ChatGPT-Account-ID", auth.AccountID)
 			r.Header.Set("OpenAI-Beta", "responses=experimental")
-			r.Header.Set("originator", "go-chamber")
+			r.Header.Set("originator", "dsx")
 			if in.SessionID != "" {
 				r.Header.Set("Session-Id", string(in.SessionID))
 				if turn != nil {

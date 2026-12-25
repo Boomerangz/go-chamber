@@ -11,10 +11,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/hooks"
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/app/extensions"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/adapters/hooks"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/app/extensions"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 type testPresetRepo struct {

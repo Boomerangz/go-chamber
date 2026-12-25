@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"errors"
 
-	"github.com/igorzygin/go-chamber/internal/app/nativecore"
+	"github.com/igorzygin/dsx/internal/app/nativecore"
 )
 
 type nativeRuntimeSettingsRepo struct{ db, read *sql.DB }

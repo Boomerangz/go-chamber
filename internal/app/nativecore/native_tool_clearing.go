@@ -4,7 +4,7 @@ import (
 	"context"
 	"slices"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // clearedToolOutput stands in for a tool result dropped from the context.

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/dsx/internal/app"
 )
 
 func TestOAuthClientsAreKeptAcrossARestart(t *testing.T) {

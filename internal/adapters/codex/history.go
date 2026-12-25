@@ -7,8 +7,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // historyLimit bounds thread/list: app-server reads every listed rollout

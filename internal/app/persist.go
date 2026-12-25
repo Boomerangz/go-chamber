@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // save persists the session's current state unless the session was deleted

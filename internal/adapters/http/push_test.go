@@ -8,7 +8,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/webpush"
+	"github.com/igorzygin/dsx/internal/adapters/webpush"
 )
 
 type fakePush struct {

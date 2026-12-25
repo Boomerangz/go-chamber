@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// Client exchanges an encrypted WebRTC SDP offer/answer with a go-chamber host
+// Client exchanges an encrypted WebRTC SDP offer/answer with a dsx host
 // via the external zero-trust rendezvous relay.
 type Client struct {
 	offerURL   string

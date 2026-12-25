@@ -14,7 +14,7 @@ linters:
       exclude-functions:
         - (*database/sql.Rows).Close
         - (*database/sql.DB).Close
-        - (*github.com/igorzygin/go-chamber/internal/adapters/sqlite.Store).Close
+        - (*github.com/igorzygin/dsx/internal/adapters/sqlite.Store).Close
         - (io.Closer).Close
     revive:
       rules:

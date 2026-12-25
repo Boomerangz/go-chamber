@@ -6,7 +6,7 @@
 make build
 mkdir -p /tmp/gc-smoke/{data,proj} && echo smoke > /tmp/gc-smoke/data/token
 git -C /tmp/gc-smoke/proj init
-./bin/go-chamber -addr 127.0.0.1:7799 -data /tmp/gc-smoke/data
+./bin/dsx -addr 127.0.0.1:7799 -data /tmp/gc-smoke/data
 # http://127.0.0.1:7799/?token=smoke
 ```
 
@@ -27,7 +27,7 @@ git -C /tmp/gc-smoke/proj init
 | 9 | Терминал: New terminal, `echo $0 $TERM` | shell пользователя, `xterm-256color` |
 | 10 | Claude: модель Haiku до первого сообщения, затем Sonnet + effort low, затем Default | процесс с `--model haiku`; дальше тот же PID (смена на лету), контекст сохранён. Точное состояние — `get_settings` → `applied` |
 | 11 | Codex: модель из списка + effort low; затем несуществующая модель через API | ход проходит; для несуществующей — ошибка «model is not supported» |
-| 12 | Перезапуск go-chamber | история чатов на месте, поиск по тексту сообщений находит сессию |
+| 12 | Перезапуск dsx | история чатов на месте, поиск по тексту сообщений находит сессию |
 | 13 | С пользовательскими хуками (`~/.claude`, `~/.codex`): любой запрос | в чате строки «UserPromptSubmit hook», «Stop hook · blocked» с причиной; сообщение пользователя один раз |
 | 14 | В завершённой Claude-сессии задать уникальный факт (например, «код проекта amber-42»), затем Session details → Fork → Agent: Codex → Create fork; спросить код проекта. Повторить Codex → Claude и с настроенным OpenCode | новая сессия с `(fork)` и другим агентом, прочитан файл из `<data>/transcripts/`, факт восстановлен из истории; после перезапуска файл и продолжение доступны |
 
@@ -37,16 +37,16 @@ git -C /tmp/gc-smoke/proj init
 ожидание `system/init` до первого сообщения (сессия не стартовала вообще) и
 `--permission-prompts host` вместо `--permission-prompt-tool stdio` (разрешения молча
 отклонялись). Codex 0.153.0 не принимал `model = "gpt-6-sol"` с ChatGPT-аккаунтом (падал и
-сам `codex exec`); в 0.157.0 это исправлено, ход через go-chamber проходит без обёрток, схема
+сам `codex exec`); в 0.157.0 это исправлено, ход через dsx проходит без обёрток, схема
 сверена (`scripts/codex-schema-check`). Для п.7 выберите «Approvals: ask me» в шапке чата:
-при `auto_review` эскалации одобряет ревьюер Codex и карточка в go-chamber не появляется.
+при `auto_review` эскалации одобряет ревьюер Codex и карточка в dsx не появляется.
 Переключатель действует со следующего хода (п.8a/8b проверены на codex 0.157.0).
 
 Замечено, но не исправлено:
 - карточка одобрения изменения файла Codex не показывает путь: в запросе его нет, он в
   элементе `fileChange`, пришедшем раньше;
 - глобальные Stop-хуки пользователя (`~/.claude`, `~/.codex`) срабатывают и в сессиях
-  go-chamber и добавляют к ходу второй ответ; теперь это видно в чате (п. 13).
+  dsx и добавляют к ходу второй ответ; теперь это видно в чате (п. 13).
 
 ## OpenCode
 
@@ -59,4 +59,4 @@ including the `:free` suffix when using a free model. Use native project/agent p
 ## Antigravity (`agy`)
 
 See [Antigravity setup and protocol notes](antigravity.md). In an isolated instance after `agy login`:
-start an Antigravity session on a lightweight model (`Gemini Hydrogen` + `low`), verify streamed response and automatic title, refresh Antigravity quotas in **Accounts & quotas**, trigger a shell command permission card and approve/deny it, then fork or restart `go-chamber` and confirm context continuation.
+start an Antigravity session on a lightweight model (`Gemini Hydrogen` + `low`), verify streamed response and automatic title, refresh Antigravity quotas in **Accounts & quotas**, trigger a shell command permission card and approve/deny it, then fork or restart `dsx` and confirm context continuation.

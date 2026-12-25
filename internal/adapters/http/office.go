@@ -10,9 +10,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/fsys"
-	"github.com/igorzygin/go-chamber/internal/adapters/office"
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/dsx/internal/adapters/fsys"
+	"github.com/igorzygin/dsx/internal/adapters/office"
+	"github.com/igorzygin/dsx/internal/app"
 )
 
 func (s *server) officeRoutes() {

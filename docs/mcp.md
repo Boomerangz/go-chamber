@@ -1,8 +1,8 @@
 # MCP
 
-go-chamber serves MCP at `/api/mcp` (streamable HTTP). Through it, another agent can start
+dsx serves MCP at `/api/mcp` (streamable HTTP). Through it, another agent can start
 sessions, give them work, wait for turns, answer their questions and read what they did. It is
-authenticated with the same token as the web UI (`~/.go-chamber/token`), sent as
+authenticated with the same token as the web UI (`~/.dsx/token`), sent as
 `Authorization: Bearer <token>`.
 
 ## Connect
@@ -10,20 +10,20 @@ authenticated with the same token as the web UI (`~/.go-chamber/token`), sent as
 Claude Code:
 
 ```sh
-claude mcp add --transport http go-chamber http://127.0.0.1:7777/api/mcp \
-  --header "Authorization: Bearer $(cat ~/.go-chamber/token)"
+claude mcp add --transport http dsx http://127.0.0.1:7777/api/mcp \
+  --header "Authorization: Bearer $(cat ~/.dsx/token)"
 ```
 
 Codex:
 
 ```sh
-export GO_CHAMBER_TOKEN=$(cat ~/.go-chamber/token)
-codex mcp add go-chamber --url http://127.0.0.1:7777/api/mcp --bearer-token-env-var GO_CHAMBER_TOKEN
+export DSX_TOKEN=$(cat ~/.dsx/token)
+codex mcp add dsx --url http://127.0.0.1:7777/api/mcp --bearer-token-env-var DSX_TOKEN
 ```
 
 ### Remote MCP clients (OAuth)
 
-A remote MCP client connects to `https://<host>/api/mcp` with OAuth. go-chamber is a
+A remote MCP client connects to `https://<host>/api/mcp` with OAuth. dsx is a
 single-owner authorization server: the owner signs in to the usual web UI and explicitly
 allows each link on `/oauth/authorize`. Client ID Metadata Documents (CIMD) on public HTTPS
 hosts and dynamic client registration (DCR) are supported. Redirect URIs must be HTTPS or
@@ -34,7 +34,7 @@ does not use a proxy or follow redirects, and pins the validated DNS result when
 Hermes Agent, for example, can connect with:
 
 ```sh
-hermes mcp add go-chamber --url https://<host>/api/mcp --auth oauth
+hermes mcp add dsx --url https://<host>/api/mcp --auth oauth
 ```
 
 An OAuth code uses PKCE (S256). Access tokens last an hour; refresh tokens last 90 days and
@@ -65,7 +65,7 @@ them. In ChatGPT: Settings → Apps & Connectors (developer mode) → create a c
 | `answer_request` | Answers a question (`answers`: question text → labels) or a permission (`allow`) |
 | `interrupt` | Stops the running turn |
 | `get_diff` | Changed files against the base and their diff, of one `path` or all |
-| `run_command` | **Opt-in only:** run a program with arguments in an absolute `cwd` on the go-chamber host; return exit code, bounded stdout/stderr and truncation flags |
+| `run_command` | **Opt-in only:** run a program with arguments in an absolute `cwd` on the dsx host; return exit code, bounded stdout/stderr and truncation flags |
 
 The loop is `send_message` → `wait(since_seq)`, repeated with the `seq` each `wait` returns while
 it says `running`. A request is reported as `needs_answer` once; a `wait` from after it blocks
@@ -100,7 +100,7 @@ update can leave a newly created, empty session (as with other post-creation set
 
 `run_command` is absent by default. Starting the server with `-mcp-allow-commands` exposes it to
 **every currently authorized MCP client**, including clients linked before the flag was enabled.
-It runs as the go-chamber OS user, with that user's file and network access. There is no shell
+It runs as the dsx OS user, with that user's file and network access. There is no shell
 unless the client explicitly asks to run one (for example `/bin/sh` with `-c`); no command
 allowlist or per-command owner approval. Use this flag only when you trust every linked client
 and the server's authentication boundary. Each invocation requires an absolute working directory,
@@ -113,7 +113,7 @@ Without `-mcp-allow-approvals`, MCP clients cannot give an agent free rein:
   elicitations, which count as grants);
 - `start_session` refuses the unchecked modes, `bypassPermissions` and `full-access`; the asking
   and workspace-writing ones (`default`, `plan`, `acceptEdits`, `read-only`, `auto`) are fine;
-- `start_session` refuses OpenCode: go-chamber passes it no permission mode, and OpenCode's
+- `start_session` refuses OpenCode: dsx passes it no permission mode, and OpenCode's
   default policy allows shell commands and edits;
 - `start_session` refuses the modes that edit unasked (`acceptEdits`, Codex `auto`) when `cwd` is
   the home directory or one above it, where shell startup files and the agents' own settings

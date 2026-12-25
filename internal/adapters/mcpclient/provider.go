@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/app/extensions"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/app/extensions"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // Provider exposes configured MCP servers as dynamic mcp-group tools. The

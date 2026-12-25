@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app/sessionio"
+	"github.com/igorzygin/dsx/internal/app/sessionio"
 )
 
 const renderTimeout = 60 * time.Second
@@ -36,7 +36,7 @@ func NewSofficeEngine(explicitBin string) *SofficeEngine {
 func (e *SofficeEngine) init() {
 	e.once.Do(func() {
 		if e.bin == "" {
-			e.bin = os.Getenv("GO_CHAMBER_SOFFICE")
+			e.bin = os.Getenv("DSX_SOFFICE")
 		}
 		if e.bin == "" {
 			if p, err := exec.LookPath("soffice"); err == nil {
@@ -78,7 +78,7 @@ func (e *SofficeEngine) Render(ctx context.Context, input []byte, inExt, outForm
 		return nil, ctx.Err()
 	}
 
-	tmpDir, err := os.MkdirTemp("", "go-chamber-office-*")
+	tmpDir, err := os.MkdirTemp("", "dsx-office-*")
 	if err != nil {
 		return nil, err
 	}

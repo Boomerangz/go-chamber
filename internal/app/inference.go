@@ -3,7 +3,7 @@ package app
 import (
 	"context"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // ModelClient performs one inference request. A failed or interrupted request

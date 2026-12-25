@@ -8,7 +8,7 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // mapper owns protocol state for one native session. Runtime serializes access.

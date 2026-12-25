@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func validateProjectLinks(ctx context.Context, tx *sql.Tx, project string, entry domain.ProjectEntry) error {

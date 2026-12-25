@@ -93,7 +93,7 @@ func DelegateChildPermissionMode(parentNative string, target AgentKind, requeste
 		}
 	case AgentOpenCode:
 		if effectiveParent != "full-access" || (requested != "" && requested != "full-access") {
-			return "", fmt.Errorf("%w: opencode delegation requires full-access parent; go-chamber cannot enforce its permission ceiling", ErrInvalidPermissionMode)
+			return "", fmt.Errorf("%w: opencode delegation requires full-access parent; dsx cannot enforce its permission ceiling", ErrInvalidPermissionMode)
 		}
 		return "", nil
 	}

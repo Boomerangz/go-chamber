@@ -4,13 +4,13 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func TestChatDefaultsPersistAcrossRestart(t *testing.T) {
 	ctx := t.Context()
-	path := filepath.Join(t.TempDir(), "go-chamber.db")
+	path := filepath.Join(t.TempDir(), "dsx.db")
 	s, err := Open(path)
 	if err != nil {
 		t.Fatal(err)

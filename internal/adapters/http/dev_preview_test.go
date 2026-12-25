@@ -14,9 +14,9 @@ import (
 	"strings"
 	"testing"
 
-	httpapi "github.com/igorzygin/go-chamber/internal/adapters/http"
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	httpapi "github.com/igorzygin/dsx/internal/adapters/http"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func TestDevPreviewProxyLoopbackHeaderStrippingBridgeAndWebSocket(t *testing.T) {

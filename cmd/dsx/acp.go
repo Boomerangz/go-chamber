@@ -6,14 +6,14 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/acp"
-	"github.com/igorzygin/go-chamber/internal/adapters/headless"
-	"github.com/igorzygin/go-chamber/internal/adapters/jsonrpc"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/adapters/acp"
+	"github.com/igorzygin/dsx/internal/adapters/headless"
+	"github.com/igorzygin/dsx/internal/adapters/jsonrpc"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func runACPCommand(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	fl := flag.NewFlagSet("go-chamber acp", flag.ContinueOnError)
+	fl := flag.NewFlagSet("dsx acp", flag.ContinueOnError)
 	fl.SetOutput(stderr)
 	opts := defaultRuntimeOptions()
 	registerRuntimeFlags(fl, &opts)
@@ -28,22 +28,22 @@ func runACPCommand(ctx context.Context, args []string, stdin io.Reader, stdout, 
 		return headless.ExitInvalidArgs
 	}
 	if fl.NArg() > 0 {
-		_, _ = fmt.Fprintln(stderr, "go-chamber: acp does not accept positional arguments")
+		_, _ = fmt.Fprintln(stderr, "dsx: acp does not accept positional arguments")
 		return headless.ExitInvalidArgs
 	}
 	agent := domain.AgentKind(agentStr)
 	if !agent.Valid() {
-		_, _ = fmt.Fprintf(stderr, "go-chamber: invalid agent %q\n", agentStr)
+		_, _ = fmt.Fprintf(stderr, "dsx: invalid agent %q\n", agentStr)
 		return headless.ExitInvalidArgs
 	}
 	if permMode != "" && !domain.AcceptsPermissionMode(agent, permMode) {
-		_, _ = fmt.Fprintf(stderr, "go-chamber: invalid permission mode %q\n", permMode)
+		_, _ = fmt.Fprintf(stderr, "dsx: invalid permission mode %q\n", permMode)
 		return headless.ExitInvalidArgs
 	}
 
 	c, err := buildCore(ctx, opts, nil, stderr)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "go-chamber: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "dsx: %v\n", err)
 		return headless.ExitLockOrStart
 	}
 	defer func() { _ = c.Close() }()
@@ -66,7 +66,7 @@ func runACPCommand(ctx context.Context, args []string, stdin io.Reader, stdout, 
 		return headless.ExitCancelled
 	}
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "go-chamber: acp: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "dsx: acp: %v\n", err)
 		return headless.ExitError
 	}
 	return headless.ExitOK

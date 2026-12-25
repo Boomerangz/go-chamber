@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { e2eServerBinary } from '../playwright.config'
 
-// Shells don't outlive go-chamber: after a restart the shells a tab knew
+// Shells don't outlive dsx: after a restart the shells a tab knew
 // are said to have ended, instead of vanishing. A server of its own, since
 // the shared one can't be restarted.
 const token = 'shell-restart-token'

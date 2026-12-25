@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/dsx/internal/app"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 var errLoopSource = fmt.Errorf("%w: use the loop's Markdown file", app.ErrInvalidScheduledTask)

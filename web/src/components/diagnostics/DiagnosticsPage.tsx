@@ -52,7 +52,7 @@ export default function DiagnosticsPage() {
       fail("Couldn't copy the report", err)
     }
   }
-  const download = () => downloadText('go-chamber-diagnostics.json', report(), 'application/json')
+  const download = () => downloadText('dsx-diagnostics.json', report(), 'application/json')
 
   return (
     <main className="diagnostics-page" aria-label="Diagnostics">

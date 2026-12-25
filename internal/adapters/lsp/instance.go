@@ -11,8 +11,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/app/nativecore"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/app/nativecore"
 )
 
 const (
@@ -125,7 +125,7 @@ func startInstance(ctx context.Context, srv nativecore.LSPServer, workspace stri
 
 	initParams := map[string]any{
 		"processId":  os.Getpid(),
-		"clientInfo": map[string]any{"name": "go-chamber", "version": "1"},
+		"clientInfo": map[string]any{"name": "dsx", "version": "1"},
 		"rootUri":    inst.wsURI,
 		"workspaceFolders": []map[string]any{
 			{"uri": inst.wsURI, "name": "workspace"},

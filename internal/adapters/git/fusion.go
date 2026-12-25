@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // SnapshotWorktree records the current checkout using a temporary index.
@@ -81,8 +81,8 @@ func snapshotWorktree(ctx context.Context, root, ref, head string, index []byte)
 	defer os.RemoveAll(temp) //nolint:errcheck // Only this operation's disposable index.
 	indexPath := filepath.Join(temp, "index")
 	env := append(os.Environ(), "GIT_INDEX_FILE="+indexPath,
-		"GIT_AUTHOR_NAME=go-chamber", "GIT_AUTHOR_EMAIL=fusion@localhost",
-		"GIT_COMMITTER_NAME=go-chamber", "GIT_COMMITTER_EMAIL=fusion@localhost")
+		"GIT_AUTHOR_NAME=dsx", "GIT_AUTHOR_EMAIL=fusion@localhost",
+		"GIT_COMMITTER_NAME=dsx", "GIT_COMMITTER_EMAIL=fusion@localhost")
 	git := func(args ...string) (string, error) {
 		out, over, err := runCappedEnv(ctx, root, 64<<10, env, args...)
 		if over {

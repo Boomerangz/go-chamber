@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func TestTranscriptFoldingPaginationAndExpansion(t *testing.T) {
@@ -199,5 +199,34 @@ func TestWorkspaceSummariesFilteringAndSlashCommands(t *testing.T) {
 		if got.Kind != tc.kind || got.Args != tc.args {
 			t.Errorf("ParseSlashCommand(%q) = %+v, want {%q %q}", tc.in, got, tc.kind, tc.args)
 		}
+	}
+}
+
+func TestTranscriptLinksDenialsInOlderClaudeHistory(t *testing.T) {
+	tr := NewTranscript(domain.SessionSnapshot{ID: "s", Agent: domain.AgentClaude})
+	req := &domain.Request{
+		ID: "denial", SessionID: "s", TurnID: "turn", Kind: domain.RequestPermission, State: domain.RequestResolved,
+		Answer: []byte(`{"Allow":false}`), Payload: []byte(`{"toolName":"Bash","input":{"command":"echo preview"}}`),
+	}
+	tr.ApplyInitialPage(HistoryPage{Events: []domain.Event{{Seq: 2, Type: domain.EventRequestResolved, Request: req}}})
+	item := &domain.Item{
+		ID: "tool", SessionID: "s", TurnID: "turn", Name: "Bash",
+		Kind: domain.ItemCommand, Status: domain.ItemCompleted, Input: []byte(`{ "command": "echo preview" }`),
+	}
+	tr.PrependPage(HistoryPage{Events: []domain.Event{{Seq: 1, Type: domain.EventItemUpdated, Item: item}}})
+	if !tr.DeniedTools()[item.ID] {
+		t.Fatal("denial should follow the tool when an older page is prepended")
+	}
+	duplicate := *item
+	duplicate.ID = "another"
+	tr.Apply(domain.Event{Seq: 3, Type: domain.EventItemUpdated, Item: &duplicate})
+	if len(tr.DeniedTools()) != 0 {
+		t.Fatal("ambiguous legacy requests must not mark the wrong tool")
+	}
+	linked := *req
+	linked.ItemID = item.ID
+	tr.Apply(domain.Event{Seq: 4, Type: domain.EventRequestResolved, Request: &linked})
+	if got := tr.DeniedTools(); len(got) != 1 || !got[item.ID] {
+		t.Fatalf("explicit reference must identify one tool: %v", got)
 	}
 }

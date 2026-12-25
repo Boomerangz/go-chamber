@@ -6,14 +6,14 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/dsx/internal/app"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type commandIn struct {
 	Program        string   `json:"program" jsonschema:"executable name or absolute path; no implicit shell"`
 	Args           []string `json:"args,omitempty" jsonschema:"program arguments, not a shell command string"`
-	Cwd            string   `json:"cwd" jsonschema:"absolute working directory on the go-chamber host"`
+	Cwd            string   `json:"cwd" jsonschema:"absolute working directory on the dsx host"`
 	TimeoutSeconds int      `json:"timeout_seconds,omitempty" jsonschema:"1 to 60 seconds; default 15"`
 }
 

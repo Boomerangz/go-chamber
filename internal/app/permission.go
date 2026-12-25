@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // PermissionModeSetter is implemented by runtimes that can change the

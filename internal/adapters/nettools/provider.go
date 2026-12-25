@@ -9,9 +9,9 @@ import (
 	"os"
 	"sync"
 
-	"github.com/igorzygin/go-chamber/internal/app/extensions"
-	"github.com/igorzygin/go-chamber/internal/app/nativecore"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app/extensions"
+	"github.com/igorzygin/dsx/internal/app/nativecore"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 const (
@@ -119,7 +119,7 @@ func (b *webBinding) getenv(name string) string {
 
 func (b *webBinding) userAgent() string {
 	if b.provider.Version != "" {
-		return "go-chamber/" + b.provider.Version
+		return "dsx/" + b.provider.Version
 	}
-	return "go-chamber/dev"
+	return "dsx/dev"
 }

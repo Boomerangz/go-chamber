@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
-	appgithost "github.com/igorzygin/go-chamber/internal/app/githost"
+	"github.com/igorzygin/dsx/internal/app"
+	appgithost "github.com/igorzygin/dsx/internal/app/githost"
 )
 
 func (c CLI) ListGitBoardBranches(ctx context.Context, dir string, repo appgithost.HostedRepository, number int64, page int) (appgithost.GitBoardBranchPage, error) {

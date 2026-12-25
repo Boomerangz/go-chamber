@@ -1,4 +1,4 @@
-// go-chamber service worker: shows push notifications and opens their destination.
+// dsx service worker: shows push notifications and opens their destination.
 // Nothing is cached — the app needs the server anyway.
 self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()))

@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/app/extensions"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/app/extensions"
 )
 
 func TestProviderSkipsDisabledMCPGroupAndLoadsLazily(t *testing.T) {

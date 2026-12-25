@@ -46,7 +46,7 @@ test('another agent drives a session over MCP', async ({ page, request }) => {
   const req = asked.structuredContent.requests[0]
   since = asked.structuredContent.seq
 
-  // Granting is the owner's unless go-chamber runs with -mcp-allow-approvals.
+  // Granting is the owner's unless dsx runs with -mcp-allow-approvals.
   const grant = await call('answer_request', { session_id: id, request_id: req.id, allow: true })
   expect(grant.isError).toBeTruthy()
   expect(grant.content[0].text).toContain('mcp-allow-approvals')

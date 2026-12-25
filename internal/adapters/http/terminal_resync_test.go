@@ -10,8 +10,8 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/igorzygin/go-chamber/internal/app/terminal"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app/terminal"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // scriptedTerms serves real terminals but hands every client an attachment

@@ -1,9 +1,9 @@
 # Responsive terminal protocol v2
 
-Enable with `go-chamber -terminal-v2`. The default remains v1 until the physical
+Enable with `dsx -terminal-v2`. The default remains v1 until the physical
 phone sleep and Wi-Fi → cellular smoke below is recorded as passed. Terminal
 CRUD endpoints are unchanged. The list response advertises the selected
-protocol in `X-Go-Chamber-Terminal-Protocol`.
+protocol in `X-DSX-Terminal-Protocol`.
 
 ## Canonical screen and recovery
 
@@ -28,7 +28,7 @@ updated together; the upstream license is in `UNICODE-LICENSE`.
 
 The local `third_party/vt` patch disables hidden alternate scrollback and
 matches xterm's legacy alternate-buffer cursor behavior. Its provenance and
-changes are in `third_party/vt/GO-CHAMBER.md`; its upstream tests run in
+changes are in `third_party/vt/DSX.md`; its upstream tests run in
 `make check`. The browser screen contracts compare an actual mounted xterm,
 restoration, continued output, a second canonical snapshot and query replies.
 Run them separately with `bash scripts/terminal-screen-gate`.
@@ -78,7 +78,7 @@ creates a new client and must take control again.
 
 Online, pageshow, focus, visible-tab and network-change events trigger
 recovery; heartbeats detect dead transports. Shells continue running without
-a browser for the lifetime of go-chamber. Restarting go-chamber ends them.
+a browser for the lifetime of dsx. Restarting dsx ends them.
 
 ## Separate history and predictions
 

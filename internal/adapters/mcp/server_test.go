@@ -14,10 +14,10 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/hub"
-	mcpapi "github.com/igorzygin/go-chamber/internal/adapters/mcp"
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/adapters/hub"
+	mcpapi "github.com/igorzygin/dsx/internal/adapters/mcp"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // fakeSessions is a session manager whose agent is the test: it publishes

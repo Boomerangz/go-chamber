@@ -10,8 +10,8 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func (r Repo) RecordScheduledWorktree(ctx context.Context, wt domain.Worktree, runID string) error {
@@ -110,7 +110,7 @@ func (r Repo) scheduledWorktreeMarker(ctx context.Context, wt domain.Worktree) (
 	if filepath.Dir(admin) != filepath.Join(common, "worktrees") {
 		return "", app.ErrScheduledWorktreeChanged
 	}
-	return filepath.Join(admin, "go-chamber-scheduled-run"), nil
+	return filepath.Join(admin, "dsx-scheduled-run"), nil
 }
 
 func (Repo) PruneScheduledWorktreeBranch(ctx context.Context, wt domain.Worktree) (bool, error) {

@@ -8,7 +8,7 @@ import (
 )
 
 // Native `always` saves a rule beyond this session, even into the project.
-// Keep go-chamber's session grants locally and reply once. They survive
+// Keep dsx's session grants locally and reply once. They survive
 // facade detach/reattach, but never reach another native ID.
 type permissionGrant struct {
 	id, action string

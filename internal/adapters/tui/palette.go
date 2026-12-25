@@ -6,7 +6,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/igorzygin/go-chamber/internal/app/remoteclient"
+	"github.com/igorzygin/dsx/internal/app/remoteclient"
 )
 
 type paletteAction struct {
@@ -37,7 +37,7 @@ func defaultPaletteActions() []paletteAction {
 		{id: "copy", title: "Copy last assistant response (OSC52)", shortcut: "/copy", category: "Edit", cmd: remoteclient.CmdCopy},
 		{id: "mouse", title: "Toggle mouse scroll vs native text select", shortcut: "Alt+M · /mouse", category: "View", cmd: remoteclient.CmdMouse},
 		{id: "help", title: "Show keybindings & slash commands", shortcut: "/help", category: "Help", cmd: remoteclient.CmdHelp},
-		{id: "quit", title: "Quit chamber", shortcut: "Ctrl+Q · /quit", category: "App", cmd: remoteclient.CmdQuit},
+		{id: "quit", title: "Quit dsx-tui", shortcut: "Ctrl+Q · /quit", category: "App", cmd: remoteclient.CmdQuit},
 	}
 }
 
@@ -112,7 +112,7 @@ func (m *Model) viewPaletteModal() string {
 	start := adjustScroll(m.paletteScroll, m.paletteCursor, visible, len(items))
 	end := min(len(items), start+visible)
 
-	modalW := min(max(50, m.width-8), 76)
+	modalW := max(24, min(m.width-4, 76))
 	innerW := modalW - 6
 
 	var b strings.Builder
@@ -131,9 +131,9 @@ func (m *Model) viewPaletteModal() string {
 			}
 			sc := a.shortcut
 			titleW := max(16, innerW-lipgloss.Width(sc)-4)
-			row := cur + padRight(a.title, titleW) + "  " + m.styles.muted.Render(sc)
+			row := cur + padRight(truncateVisual(a.title, titleW), titleW) + "  " + m.styles.muted.Render(sc)
 			if i == m.paletteCursor {
-				b.WriteString(m.styles.selectedRow.Width(innerW).Render(cur+padRight(a.title, titleW)+"  "+sc) + "\n")
+				b.WriteString(m.styles.selectedRow.Width(innerW).Render(cur+padRight(truncateVisual(a.title, titleW), titleW)+"  "+sc) + "\n")
 			} else {
 				b.WriteString(row + "\n")
 			}
@@ -176,57 +176,41 @@ func (m *Model) updateDiffModal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) viewDiffModal() string {
-	modalW := min(max(56, m.width-4), 120)
-	modalH := max(12, m.height-4)
-	bodyH := max(6, modalH-6)
-
+	modalW := max(24, min(m.width-2, 120))
+	bodyH := max(2, m.height-9)
+	inner := modalW - 4
+	box := m.styles.modalBox.Padding(1, 1).Width(modalW)
 	var b strings.Builder
 	b.WriteString(m.styles.title.Render(fmt.Sprintf("Session Diff Inspector (%d files)", len(m.diffFiles))) + "\n\n")
 	if len(m.diffFiles) == 0 {
-		b.WriteString(m.styles.muted.Render("No file edits recorded in this session yet.") + "\n\n")
+		b.WriteString(m.styles.muted.Render("No file edits recorded in this session.") + "\n")
 		b.WriteString(m.styles.muted.Render("Esc close"))
-		return m.styles.modalBox.Width(min(modalW, 64)).Render(b.String())
+		return box.Render(b.String())
 	}
 
-	leftW := min(32, max(20, modalW/3))
-	rightW := max(24, modalW-leftW-8)
-
-	var left strings.Builder
-	for i, f := range m.diffFiles {
-		if i >= bodyH {
-			break
-		}
-		cur := "  "
-		if i == m.diffFileIdx {
-			cur = "▸ "
-		}
-		stat := fmt.Sprintf("+%d -%d", f.Adds, f.Dels)
-		nameW := max(8, leftW-lipgloss.Width(stat)-4)
-		line := cur + padRight(f.Path, nameW) + " " + stat
-		if i == m.diffFileIdx {
-			left.WriteString(m.styles.selectedRow.Width(leftW).Render(line) + "\n")
-		} else {
-			left.WriteString(line + "\n")
-		}
+	file := m.diffFiles[m.diffFileIdx]
+	title := fmt.Sprintf("%d/%d  %s  %s", m.diffFileIdx+1, len(m.diffFiles), diffStat(file), file.Path)
+	b.WriteString(m.styles.accent.Render(truncateVisual(title, inner)) + "\n")
+	patch := renderDiffLines(file.Diff, inner, m.styles)
+	if file.Diff == "" {
+		patch = m.styles.muted.Render("Diff unavailable for this edit.")
 	}
-
-	curFile := m.diffFiles[m.diffFileIdx]
-	renderedDiff := RenderDiff(curFile.Diff, rightW, m.styles)
-	diffLines := strings.Split(renderedDiff, "\n")
-	maxScroll := max(0, len(diffLines)-bodyH)
-	if m.diffScroll > maxScroll {
-		m.diffScroll = maxScroll
+	lines := strings.Split(patch, "\n")
+	m.diffScroll = min(m.diffScroll, max(0, len(lines)-bodyH))
+	end := min(len(lines), m.diffScroll+bodyH)
+	for _, line := range lines[m.diffScroll:end] {
+		b.WriteString(line + "\n")
 	}
-	end := min(len(diffLines), m.diffScroll+bodyH)
-	var right strings.Builder
-	right.WriteString(m.styles.accent.Render(truncateVisual(curFile.Path, rightW)) + "\n")
-	for _, dl := range diffLines[m.diffScroll:end] {
-		right.WriteString(truncateVisual(dl, rightW) + "\n")
+	if len(lines) > bodyH {
+		fmt.Fprintf(&b, "Lines %d–%d of %d\n", m.diffScroll+1, end, len(lines))
 	}
+	b.WriteString("\n" + m.styles.muted.Render("↑/↓ file · PgUp/PgDn diff · Esc close"))
+	return box.Render(b.String())
+}
 
-	leftCol := lipgloss.NewStyle().Width(leftW).Height(bodyH).Render(strings.TrimRight(left.String(), "\n"))
-	rightCol := lipgloss.NewStyle().Width(rightW).Height(bodyH).PaddingLeft(2).Render(strings.TrimRight(right.String(), "\n"))
-	b.WriteString(lipgloss.JoinHorizontal(lipgloss.Top, leftCol, rightCol) + "\n\n")
-	b.WriteString(m.styles.muted.Render("n/p or ↑/↓ switch file · PgUp/PgDn or wheel scroll diff · Esc close"))
-	return m.styles.modalBox.Width(modalW).Render(b.String())
+func diffStat(f DiffFile) string {
+	if f.Diff == "" {
+		return "—"
+	}
+	return fmt.Sprintf("+%d -%d", f.Adds, f.Dels)
 }

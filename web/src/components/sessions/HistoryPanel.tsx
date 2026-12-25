@@ -14,10 +14,10 @@ import { revealTop, scrollParent } from '../../lib/reveal'
 
 const keyOf = (s: ExternalSession) => `${s.agent}/${s.nativeId}`
 
-// HistoryPanel lists conversations the agents recorded outside go-chamber
+// HistoryPanel lists conversations the agents recorded outside dsx
 // (in a terminal, another client) and opens one as a session that resumes
 // with the agent's own history. The list reloads each time the panel opens:
-// new conversations appear while go-chamber runs.
+// new conversations appear while dsx runs.
 // KEEP is the share of the sidebar's view the sessions keep when History opens.
 const KEEP = 0.4
 

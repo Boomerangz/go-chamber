@@ -1,5 +1,5 @@
-// Command chamber is the lightweight standalone remote TUI/CLI client for
-// go-chamber servers. It never imports SQLite, server runtimes, or web assets.
+// Command dsx-tui is the lightweight standalone remote TUI/CLI client for
+// dsx servers. It never imports SQLite, server runtimes, or web assets.
 package main
 
 import (
@@ -12,11 +12,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/chambercfg"
-	"github.com/igorzygin/go-chamber/internal/adapters/remotetransport"
-	"github.com/igorzygin/go-chamber/internal/adapters/tui"
-	"github.com/igorzygin/go-chamber/internal/app/remoteclient"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/adapters/tuicfg"
+	"github.com/igorzygin/dsx/internal/adapters/remotetransport"
+	"github.com/igorzygin/dsx/internal/adapters/tui"
+	"github.com/igorzygin/dsx/internal/app/remoteclient"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func main() {
@@ -33,9 +33,9 @@ func execute(args []string, stdout, stderr io.Writer, runTUI tuiRunner, dialer r
 		return runServerCommand(args[1:], stdout, stderr, dialer)
 	}
 
-	fl := flag.NewFlagSet("chamber", flag.ContinueOnError)
+	fl := flag.NewFlagSet("dsx-tui", flag.ContinueOnError)
 	fl.SetOutput(stderr)
-	configPath := fl.String("config", "", "path to chamber config.yaml")
+	configPath := fl.String("config", "", "path to dsx-tui config.yaml")
 	serverName := fl.String("server", "", "configured server profile name")
 	fl.StringVar(serverName, "s", "", "shorthand for -server")
 	dir := fl.String("dir", "", "remote directory path (opens Session Picker for dir)")
@@ -58,18 +58,18 @@ func execute(args []string, stdout, stderr io.Writer, runTUI tuiRunner, dialer r
 
 	trMode := remoteclient.TransportMode(strings.TrimSpace(*transport))
 	if !trMode.Valid() {
-		_, _ = fmt.Fprintf(stderr, "chamber: invalid -transport %q (expected auto, webrtc, or http)\n", *transport)
+		_, _ = fmt.Fprintf(stderr, "dsx-tui: invalid -transport %q (expected auto, webrtc, or http)\n", *transport)
 		return 2
 	}
 	agentKind := domain.AgentKind(strings.TrimSpace(*agent))
 	if agentKind != "" && !agentKind.Valid() {
-		_, _ = fmt.Fprintf(stderr, "chamber: invalid -agent %q\n", *agent)
+		_, _ = fmt.Fprintf(stderr, "dsx-tui: invalid -agent %q\n", *agent)
 		return 2
 	}
 
-	store, err := chambercfg.DefaultStore(*configPath)
+	store, err := tuicfg.DefaultStore(*configPath)
 	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "chamber:", err)
+		_, _ = fmt.Fprintln(stderr, "dsx-tui:", err)
 		return 1
 	}
 
@@ -87,7 +87,7 @@ func execute(args []string, stdout, stderr io.Writer, runTUI tuiRunner, dialer r
 		PermissionMode:    strings.TrimSpace(*mode),
 		TransportOverride: trMode,
 	}); err != nil {
-		_, _ = fmt.Fprintln(stderr, "chamber:", err)
+		_, _ = fmt.Fprintln(stderr, "dsx-tui:", err)
 		return 1
 	}
 	return 0
@@ -95,7 +95,7 @@ func execute(args []string, stdout, stderr io.Writer, runTUI tuiRunner, dialer r
 
 func runServerCommand(args []string, stdout, stderr io.Writer, dialer remoteclient.Dialer) int {
 	if len(args) == 0 {
-		_, _ = fmt.Fprintln(stderr, "usage: chamber server <list|add|remove|default|test> [flags]")
+		_, _ = fmt.Fprintln(stderr, "usage: dsx-tui server <list|add|remove|default|test> [flags]")
 		return 2
 	}
 	sub := args[0]
@@ -103,25 +103,25 @@ func runServerCommand(args []string, stdout, stderr io.Writer, dialer remoteclie
 
 	switch sub {
 	case "list":
-		fl := flag.NewFlagSet("chamber server list", flag.ContinueOnError)
+		fl := flag.NewFlagSet("dsx-tui server list", flag.ContinueOnError)
 		fl.SetOutput(stderr)
-		cfgPath := fl.String("config", "", "path to chamber config.yaml")
+		cfgPath := fl.String("config", "", "path to dsx-tui config.yaml")
 		if err := fl.Parse(rest); err != nil {
 			return 2
 		}
-		store, err := chambercfg.DefaultStore(*cfgPath)
+		store, err := tuicfg.DefaultStore(*cfgPath)
 		if err != nil {
-			_, _ = fmt.Fprintln(stderr, "chamber:", err)
+			_, _ = fmt.Fprintln(stderr, "dsx-tui:", err)
 			return 1
 		}
 		cfg, err := store.LoadConfig()
 		if err != nil {
-			_, _ = fmt.Fprintln(stderr, "chamber:", err)
+			_, _ = fmt.Fprintln(stderr, "dsx-tui:", err)
 			return 1
 		}
 		names := cfg.ServerNames()
 		if len(names) == 0 {
-			_, _ = fmt.Fprintln(stdout, "No servers configured. Run 'chamber server add <name> ...' or start 'chamber'.")
+			_, _ = fmt.Fprintln(stdout, "No servers configured. Run 'dsx-tui server add <name> ...' or start 'dsx-tui'.")
 			return 0
 		}
 		for _, name := range names {
@@ -140,10 +140,10 @@ func runServerCommand(args []string, stdout, stderr io.Writer, dialer remoteclie
 		return 0
 
 	case "add":
-		fl := flag.NewFlagSet("chamber server add", flag.ContinueOnError)
+		fl := flag.NewFlagSet("dsx-tui server add", flag.ContinueOnError)
 		fl.SetOutput(stderr)
-		cfgPath := fl.String("config", "", "path to chamber config.yaml")
-		urlVal := fl.String("url", "", "go-chamber HTTP(S) URL")
+		cfgPath := fl.String("config", "", "path to dsx-tui config.yaml")
+		urlVal := fl.String("url", "", "dsx HTTP(S) URL")
 		token := fl.String("token", "", "access token")
 		tokenEnv := fl.String("token-env", "", "env var containing access token")
 		tokenFile := fl.String("token-file", "", "file containing access token")
@@ -155,21 +155,21 @@ func runServerCommand(args []string, stdout, stderr io.Writer, dialer remoteclie
 		defAgent := fl.String("default-agent", "", "default agent for new sessions")
 		setDefault := fl.Bool("default", false, "make this server the default")
 		if len(rest) == 0 || strings.HasPrefix(rest[0], "-") {
-			_, _ = fmt.Fprintln(stderr, "usage: chamber server add <name> [-url ...] [-token ...|-token-file ...|-token-env ...] [-transport auto|webrtc|http] [-signaling-url ...]")
+			_, _ = fmt.Fprintln(stderr, "usage: dsx-tui server add <name> [-url ...] [-token ...|-token-file ...|-token-env ...] [-transport auto|webrtc|http] [-signaling-url ...]")
 			return 2
 		}
 		name := rest[0]
 		if err := fl.Parse(rest[1:]); err != nil {
 			return 2
 		}
-		store, err := chambercfg.DefaultStore(*cfgPath)
+		store, err := tuicfg.DefaultStore(*cfgPath)
 		if err != nil {
-			_, _ = fmt.Fprintln(stderr, "chamber:", err)
+			_, _ = fmt.Fprintln(stderr, "dsx-tui:", err)
 			return 1
 		}
 		cfg, err := store.LoadConfig()
 		if err != nil {
-			_, _ = fmt.Fprintln(stderr, "chamber:", err)
+			_, _ = fmt.Fprintln(stderr, "dsx-tui:", err)
 			return 1
 		}
 		p := remoteclient.ServerProfile{
@@ -186,112 +186,112 @@ func runServerCommand(args []string, stdout, stderr io.Writer, dialer remoteclie
 			DefaultAgent:    domain.AgentKind(strings.TrimSpace(*defAgent)),
 		}
 		if err := cfg.UpsertServer(p); err != nil {
-			_, _ = fmt.Fprintln(stderr, "chamber:", err)
+			_, _ = fmt.Fprintln(stderr, "dsx-tui:", err)
 			return 2
 		}
 		if *setDefault {
 			cfg.DefaultServer = name
 		}
 		if err := store.SaveConfig(cfg); err != nil {
-			_, _ = fmt.Fprintln(stderr, "chamber:", err)
+			_, _ = fmt.Fprintln(stderr, "dsx-tui:", err)
 			return 1
 		}
 		_, _ = fmt.Fprintf(stdout, "saved server %q (%s)\n", name, store.ConfigPath)
 		return 0
 
 	case "remove":
-		fl := flag.NewFlagSet("chamber server remove", flag.ContinueOnError)
+		fl := flag.NewFlagSet("dsx-tui server remove", flag.ContinueOnError)
 		fl.SetOutput(stderr)
-		cfgPath := fl.String("config", "", "path to chamber config.yaml")
+		cfgPath := fl.String("config", "", "path to dsx-tui config.yaml")
 		if len(rest) == 0 || strings.HasPrefix(rest[0], "-") {
-			_, _ = fmt.Fprintln(stderr, "usage: chamber server remove <name>")
+			_, _ = fmt.Fprintln(stderr, "usage: dsx-tui server remove <name>")
 			return 2
 		}
 		name := rest[0]
 		if err := fl.Parse(rest[1:]); err != nil {
 			return 2
 		}
-		store, err := chambercfg.DefaultStore(*cfgPath)
+		store, err := tuicfg.DefaultStore(*cfgPath)
 		if err != nil {
-			_, _ = fmt.Fprintln(stderr, "chamber:", err)
+			_, _ = fmt.Fprintln(stderr, "dsx-tui:", err)
 			return 1
 		}
 		cfg, err := store.LoadConfig()
 		if err != nil {
-			_, _ = fmt.Fprintln(stderr, "chamber:", err)
+			_, _ = fmt.Fprintln(stderr, "dsx-tui:", err)
 			return 1
 		}
 		if err := cfg.RemoveServer(name); err != nil {
-			_, _ = fmt.Fprintln(stderr, "chamber:", err)
+			_, _ = fmt.Fprintln(stderr, "dsx-tui:", err)
 			return 1
 		}
 		if err := store.SaveConfig(cfg); err != nil {
-			_, _ = fmt.Fprintln(stderr, "chamber:", err)
+			_, _ = fmt.Fprintln(stderr, "dsx-tui:", err)
 			return 1
 		}
 		_, _ = fmt.Fprintf(stdout, "removed server %q\n", name)
 		return 0
 
 	case "default":
-		fl := flag.NewFlagSet("chamber server default", flag.ContinueOnError)
+		fl := flag.NewFlagSet("dsx-tui server default", flag.ContinueOnError)
 		fl.SetOutput(stderr)
-		cfgPath := fl.String("config", "", "path to chamber config.yaml")
+		cfgPath := fl.String("config", "", "path to dsx-tui config.yaml")
 		if len(rest) == 0 || strings.HasPrefix(rest[0], "-") {
-			_, _ = fmt.Fprintln(stderr, "usage: chamber server default <name>")
+			_, _ = fmt.Fprintln(stderr, "usage: dsx-tui server default <name>")
 			return 2
 		}
 		name := rest[0]
 		if err := fl.Parse(rest[1:]); err != nil {
 			return 2
 		}
-		store, err := chambercfg.DefaultStore(*cfgPath)
+		store, err := tuicfg.DefaultStore(*cfgPath)
 		if err != nil {
-			_, _ = fmt.Fprintln(stderr, "chamber:", err)
+			_, _ = fmt.Fprintln(stderr, "dsx-tui:", err)
 			return 1
 		}
 		cfg, err := store.LoadConfig()
 		if err != nil {
-			_, _ = fmt.Fprintln(stderr, "chamber:", err)
+			_, _ = fmt.Fprintln(stderr, "dsx-tui:", err)
 			return 1
 		}
 		if _, err := cfg.GetServer(name); err != nil {
-			_, _ = fmt.Fprintln(stderr, "chamber:", err)
+			_, _ = fmt.Fprintln(stderr, "dsx-tui:", err)
 			return 1
 		}
 		cfg.DefaultServer = name
 		if err := store.SaveConfig(cfg); err != nil {
-			_, _ = fmt.Fprintln(stderr, "chamber:", err)
+			_, _ = fmt.Fprintln(stderr, "dsx-tui:", err)
 			return 1
 		}
 		_, _ = fmt.Fprintf(stdout, "default server set to %q\n", name)
 		return 0
 
 	case "test":
-		fl := flag.NewFlagSet("chamber server test", flag.ContinueOnError)
+		fl := flag.NewFlagSet("dsx-tui server test", flag.ContinueOnError)
 		fl.SetOutput(stderr)
-		cfgPath := fl.String("config", "", "path to chamber config.yaml")
+		cfgPath := fl.String("config", "", "path to dsx-tui config.yaml")
 		transport := fl.String("transport", "", "override transport mode (auto, webrtc, http)")
 		if len(rest) == 0 || strings.HasPrefix(rest[0], "-") {
-			_, _ = fmt.Fprintln(stderr, "usage: chamber server test <name> [-transport auto|webrtc|http]")
+			_, _ = fmt.Fprintln(stderr, "usage: dsx-tui server test <name> [-transport auto|webrtc|http]")
 			return 2
 		}
 		name := rest[0]
 		if err := fl.Parse(rest[1:]); err != nil {
 			return 2
 		}
-		store, err := chambercfg.DefaultStore(*cfgPath)
+		store, err := tuicfg.DefaultStore(*cfgPath)
 		if err != nil {
-			_, _ = fmt.Fprintln(stderr, "chamber:", err)
+			_, _ = fmt.Fprintln(stderr, "dsx-tui:", err)
 			return 1
 		}
 		cfg, err := store.LoadConfig()
 		if err != nil {
-			_, _ = fmt.Fprintln(stderr, "chamber:", err)
+			_, _ = fmt.Fprintln(stderr, "dsx-tui:", err)
 			return 1
 		}
 		p, err := cfg.GetServer(name)
 		if err != nil {
-			_, _ = fmt.Fprintln(stderr, "chamber:", err)
+			_, _ = fmt.Fprintln(stderr, "dsx-tui:", err)
 			return 1
 		}
 		if *transport != "" {
@@ -299,7 +299,7 @@ func runServerCommand(args []string, stdout, stderr io.Writer, dialer remoteclie
 		}
 		tok, err := store.ResolveToken(p)
 		if err != nil {
-			_, _ = fmt.Fprintln(stderr, "chamber:", err)
+			_, _ = fmt.Fprintln(stderr, "dsx-tui:", err)
 			return 1
 		}
 		start := time.Now()
@@ -331,7 +331,7 @@ func runServerCommand(args []string, stdout, stderr io.Writer, dialer remoteclie
 		return 0
 
 	default:
-		_, _ = fmt.Fprintf(stderr, "chamber server: unknown subcommand %q (expected list, add, remove, default, or test)\n", sub)
+		_, _ = fmt.Fprintf(stderr, "dsx-tui server: unknown subcommand %q (expected list, add, remove, default, or test)\n", sub)
 		return 2
 	}
 }

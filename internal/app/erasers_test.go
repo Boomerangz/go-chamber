@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 type eraserFunc func(ctx context.Context, id domain.SessionID) error

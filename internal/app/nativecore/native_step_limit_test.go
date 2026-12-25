@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func TestNativeTurnStepLimitIsReadOncePerTurn(t *testing.T) {

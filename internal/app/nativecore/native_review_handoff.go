@@ -5,7 +5,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func (r *NativeRuntime) SendAutoReview(ctx context.Context, turn domain.TurnID, prompt string, readOnly bool, done chan<- domain.TurnResult) error {

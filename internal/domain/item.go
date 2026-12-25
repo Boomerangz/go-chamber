@@ -131,7 +131,7 @@ type Item struct {
 	AgentID string `json:"agentId,omitempty"`
 	// Outcome is set for finished hooks.
 	Outcome HookOutcome `json:"outcome,omitempty"`
-	// Decision is set for decision items.
+	// Decision records the answer on decision items, or a denial on a tool that never ran.
 	Decision Decision `json:"decision,omitempty"`
 	// Images are the ids of pictures attached to a user message.
 	Images []string `json:"images,omitempty"`
@@ -156,7 +156,7 @@ const OriginAutoReview Origin = "auto-review"
 
 const OriginScheduled Origin = "scheduled"
 
-// OriginSession identifies a message sent from another go-chamber session.
+// OriginSession identifies a message sent from another dsx session.
 const OriginSession Origin = "session-message"
 
 // LeftByTurn returns, stopped and sorted by id, the open items a turn left

@@ -10,11 +10,11 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/rtcsignal"
+	"github.com/igorzygin/dsx/internal/adapters/rtcsignal"
 )
 
 func runSignalCommand(ctx context.Context, args []string, out, errOut io.Writer) int {
-	fl := flag.NewFlagSet("go-chamber signal", flag.ContinueOnError)
+	fl := flag.NewFlagSet("dsx signal", flag.ContinueOnError)
 	fl.SetOutput(errOut)
 	addr := fl.String("addr", ":8787", "listen address for the zero-trust WebRTC rendezvous relay")
 	offerTimeout := fl.Duration("offer-timeout", 15*time.Second, "max time to wait for a host SDP answer")
@@ -26,7 +26,7 @@ func runSignalCommand(ctx context.Context, args []string, out, errOut io.Writer)
 	}
 	ln, err := net.Listen("tcp", *addr)
 	if err != nil {
-		_, _ = fmt.Fprintln(errOut, "go-chamber signal:", err)
+		_, _ = fmt.Fprintln(errOut, "dsx signal:", err)
 		return 1
 	}
 	relay := rtcsignal.NewRelay(rtcsignal.RelayConfig{OfferTimeout: *offerTimeout})
@@ -35,13 +35,13 @@ func runSignalCommand(ctx context.Context, args []string, out, errOut io.Writer)
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 	}
-	_, _ = fmt.Fprintf(out, "go-chamber signal listening on %s\n", ln.Addr().String())
+	_, _ = fmt.Fprintf(out, "dsx signal listening on %s\n", ln.Addr().String())
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
 	select {
 	case err := <-errc:
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
-			_, _ = fmt.Fprintln(errOut, "go-chamber signal:", err)
+			_, _ = fmt.Fprintln(errOut, "dsx signal:", err)
 			return 1
 		}
 		return 0

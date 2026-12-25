@@ -42,8 +42,8 @@ export async function listTerminals(): Promise<TerminalList> {
     throw new Error(errorMessage(text, `${res.status} ${res.statusText}`))
   }
   const list = JSON.parse(text) as TerminalList
-  const run = res.headers.get('X-Go-Chamber-Run')
-  Object.defineProperty(list, 'protocol', { value: res.headers.get('X-Go-Chamber-Terminal-Protocol') === '2' ? 2 : 1 })
+  const run = res.headers.get('X-DSX-Run')
+  Object.defineProperty(list, 'protocol', { value: res.headers.get('X-DSX-Terminal-Protocol') === '2' ? 2 : 1 })
   if (run) Object.defineProperty(list, 'run', { value: run })
   return list
 }

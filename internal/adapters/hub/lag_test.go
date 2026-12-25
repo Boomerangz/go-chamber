@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // A subscriber that misses an event must be told: the event may be the

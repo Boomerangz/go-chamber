@@ -1,4 +1,4 @@
-// Package sdk implements the versioned JSON-RPC 2.0 SDK API for go-chamber.
+// Package sdk implements the versioned JSON-RPC 2.0 SDK API for dsx.
 package sdk
 
 import (
@@ -12,11 +12,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/hub"
-	"github.com/igorzygin/go-chamber/internal/adapters/jsonrpc"
-	"github.com/igorzygin/go-chamber/internal/adapters/sessionwait"
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/adapters/hub"
+	"github.com/igorzygin/dsx/internal/adapters/jsonrpc"
+	"github.com/igorzygin/dsx/internal/adapters/sessionwait"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 const (
@@ -165,7 +165,7 @@ func (s *Server) handleInitialize(params json.RawMessage) (any, error) {
 	return map[string]any{
 		"protocolVersion": ProtocolVersion,
 		"serverInfo": map[string]any{
-			"name":    "go-chamber",
+			"name":    "dsx",
 			"version": ver,
 		},
 		"capabilities": map[string]any{

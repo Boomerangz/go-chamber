@@ -108,5 +108,5 @@ for a direct path; this setting applies only to WebRTC UDP sockets.
 
 Disabling WebRTC disconnects existing peers; terminals fall back to WebSocket.
 ICE server and interface edits apply to new peers. When upgrading a launch
-configuration, remove `-rtc-ice`, `-rtc-interface` and `GO_CHAMBER_ICE_SERVERS`
+configuration, remove `-rtc-ice`, `-rtc-interface` and `DSX_ICE_SERVERS`
 and enter the desired values in Settings.

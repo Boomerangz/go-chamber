@@ -3,7 +3,7 @@ package httpapi
 import (
 	"net/http"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/dsx/internal/app"
 )
 
 // Folders is the folder-picker use case the HTTP API needs.

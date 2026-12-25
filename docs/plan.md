@@ -1,11 +1,11 @@
-# go-chamber — веб-интерфейс для Claude Code и Codex
+# dsx — веб-интерфейс для Claude Code и Codex
 
 ## Context
 Нужен локальный однопользовательский веб-UI в духе OpenChamber для запуска Claude Code и Codex CLI
 **по подписке** (Claude Pro/Max, ChatGPT). Полная интеграция: стриминг, вопросы агента и
 permissions, квоты, субагенты. Плюс: diff изменений, git worktree на сессию, встроенный терминал
 (в т.ч. самостоятельный, не привязанный к сессии/рабочей директории), мобильный/PWA UI с push.
-Директория `/Users/igorzygin/Develop/go-chamber` пустая — greenfield.
+Директория `/Users/igorzygin/Develop/dsx` пустая — greenfield.
 Стек: **Go** (один бинарник, фронт через `embed`) + **React/Vite/TS**. Установлено: go 1.26,
 node 26, claude 2.1.282, codex 0.153.0.
 
@@ -83,13 +83,13 @@ Go server: httpapi → session.Manager → agent.Adapter ─┴───┴─�
               ├─ git (worktree, diff), quota.Service, push.Service (VAPID), store (SQLite)
 ```
 
-### Пакеты (Go, `module github.com/igorzygin/go-chamber` — уточнить)
+### Пакеты (Go, `module github.com/igorzygin/dsx` — уточнить)
 Ниже пакеты описаны по назначению; раскладка по DDD-слоям:
 `event`, модели Session/Request/Quota → `internal/domain`; `session.Manager`, `quota.Service`,
 логика resume → `internal/app`; `agent/claude`, `agent/codex`, `store`, `pty`, `git`,
 `push`, `hub`+`httpapi` → `internal/adapters/...`; интерфейс `agent.Adapter` = порт
 `app.AgentRuntime`.
-- `cmd/go-chamber/main.go` — флаги (`--addr 127.0.0.1:7777`, `--data ~/.go-chamber`), старт.
+- `cmd/dsx/main.go` — флаги (`--addr 127.0.0.1:7777`, `--data ~/.dsx`), старт.
 - `internal/event` — нормализованные типы:
   - `Session{ID, Agent(claude|codex), NativeID, Cwd, WorktreeID, Title, Model, Status, ParentID}`
   - `Item{ID, SessionID, TurnID, ParentItemID, Kind, Status, Payload}`; Kind: `user_message`,
@@ -142,7 +142,7 @@ Go server: httpapi → session.Manager → agent.Adapter ─┴───┴─�
 - `internal/pty` — `creack/pty`; терминал = `{ID, Cwd, Shell, Title, SessionID?}`; кольцевой
   буфер ~1 МБ для восстановления после перезагрузки страницы; resize; живёт независимо от
   сессий (можно открыть в `$HOME` или любой директории).
-- `internal/git` — `worktree add <repo>/.git/../../.go-chamber-wt/<repo>/<slug> -b chamber/<slug>`
+- `internal/git` — `worktree add <repo>/.git/../../.dsx-wt/<repo>/<slug> -b chamber/<slug>`
   (путь уточним; вне репо), list/remove, `git diff <base>...` + untracked, статус, per-file diff.
 - `internal/push` — Web Push (`SherClockHolmes/webpush-go`, VAPID-ключи в data-dir): уведомления
   «агент спрашивает», «нужно разрешение», «ход завершён».
@@ -182,7 +182,7 @@ React 19 + Vite + TS + Tailwind 4 + Radix/shadcn + Zustand. Библиотеки
   - процесс упал или был убит (краш, OOM, `kill`) — `interrupted`; ход помечаем
     незавершённым, pending-запросы → `stale`, карточка в UI гаснет;
   - idle-kill Claude-процесса по таймауту — `detached` (это нормальное состояние, не ошибка);
-  - перезапуск самого go-chamber — при старте все `running/idle` → `detached`;
+  - перезапуск самого dsx — при старте все `running/idle` → `detached`;
   - `codex app-server` упал — перезапуск супервизором с backoff, затем `thread/resume` для
     всех тредов, у которых есть подписчики; остальные → `detached`;
   - лимит подписки (`rate_limit_event.status=rejected` / Codex `rateLimitReachedType`) —
@@ -229,12 +229,12 @@ React 19 + Vite + TS + Tailwind 4 + Radix/shadcn + Zustand. Библиотеки
   requestApproval, requestUserInput) — интеграционные тесты Manager+hub без трат подписки.
 - **Schema-drift**: `scripts/codex-schema-check` генерирует схему установленного codex и
   сверяет используемые методы/поля.
-- **E2E вручную на реальных CLI**: `make build && ./go-chamber` → открыть в браузере (Claude
+- **E2E вручную на реальных CLI**: `make build && ./dsx` → открыть в браузере (Claude
   Browser pane) → сессия Claude: задача с правкой файла (permission-карточка, diff), вопрос
   через AskUserQuestion, субагент; то же для Codex; проверить полосы квот; открыть
   независимый терминал в `$HOME`; мобильный вьюпорт (resize_window mobile); перезагрузка
   страницы посреди хода → стрим восстанавливается по seq; `kill` процесса claude посреди хода
-  → статус `interrupted` → Continue → тот же session_id продолжается; перезапуск go-chamber →
+  → статус `interrupted` → Continue → тот же session_id продолжается; перезапуск dsx →
   сессии `detached` → новое сообщение продолжает их; `kill` codex app-server → авто-рестарт и
   `thread/resume`.
 - `go test ./... -race`, `npm run build && npm run lint` в `web/`.

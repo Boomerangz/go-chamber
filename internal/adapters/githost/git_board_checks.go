@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	appgithost "github.com/igorzygin/go-chamber/internal/app/githost"
+	appgithost "github.com/igorzygin/dsx/internal/app/githost"
 )
 
 const gitHubBoardChecksQuery = `query BoardChecks($owner: String!, $name: String!, $number: Int!, $after: String) {

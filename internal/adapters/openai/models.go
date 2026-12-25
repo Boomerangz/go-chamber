@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/dsx/internal/app"
 )
 
 // Codex filters models by client version. Keep a tested baseline in case
@@ -61,7 +61,7 @@ func (c *Client) ListModels(ctx context.Context) ([]app.ModelInfo, error) {
 	}
 	if c.Wire == Codex {
 		req.Header.Set("ChatGPT-Account-ID", auth.AccountID)
-		req.Header.Set("originator", "go-chamber")
+		req.Header.Set("originator", "dsx")
 	}
 	client := http.Client{Timeout: 30 * time.Second}
 	if c.HTTP != nil {

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 var ErrChatsUnavailable = errors.New("standalone chats are unavailable")

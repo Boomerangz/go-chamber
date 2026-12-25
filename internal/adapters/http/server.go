@@ -15,18 +15,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/hub"
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/app/extensions"
-	"github.com/igorzygin/go-chamber/internal/app/githost"
-	"github.com/igorzygin/go-chamber/internal/app/knowledge"
-	"github.com/igorzygin/go-chamber/internal/app/multirun"
-	"github.com/igorzygin/go-chamber/internal/app/nativecore"
-	"github.com/igorzygin/go-chamber/internal/app/review"
-	"github.com/igorzygin/go-chamber/internal/app/scheduler"
-	"github.com/igorzygin/go-chamber/internal/app/sessionio"
-	"github.com/igorzygin/go-chamber/internal/app/terminal"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/adapters/hub"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/app/extensions"
+	"github.com/igorzygin/dsx/internal/app/githost"
+	"github.com/igorzygin/dsx/internal/app/knowledge"
+	"github.com/igorzygin/dsx/internal/app/multirun"
+	"github.com/igorzygin/dsx/internal/app/nativecore"
+	"github.com/igorzygin/dsx/internal/app/review"
+	"github.com/igorzygin/dsx/internal/app/scheduler"
+	"github.com/igorzygin/dsx/internal/app/sessionio"
+	"github.com/igorzygin/dsx/internal/app/terminal"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // CookieName holds the access token after a ?token= login.
@@ -110,7 +110,7 @@ type Config struct {
 	ProjectKnowledgeRuns    *knowledge.ProjectKnowledgeRuns
 	MultiRuns               *multirun.MultiRuns
 	ScheduledTasks          *scheduler.ScheduledTasks
-	// History lists and imports sessions recorded outside go-chamber when non-nil.
+	// History lists and imports sessions recorded outside dsx when non-nil.
 	History HistoryService
 	// Push registers browsers for notifications when non-nil.
 	Push   PushSubscriptions

@@ -6,15 +6,15 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // ErrDeleteUnsupported is returned when no SessionEraser is configured.
 var ErrDeleteUnsupported = errors.New("deleting sessions is not supported")
 
-// SessionEraser removes go-chamber's own record of a session: the session,
+// SessionEraser removes dsx's own record of a session: the session,
 // its event log and its search index. The agent's transcript on disk is not
-// go-chamber's and stays. Erasing a session that is gone is not an error.
+// dsx's and stays. Erasing a session that is gone is not an error.
 type SessionEraser interface {
 	EraseSession(ctx context.Context, id domain.SessionID) error
 }
@@ -63,7 +63,7 @@ func restoreArchive(s *domain.Session, at time.Time) {
 	}
 }
 
-// DeleteSession removes go-chamber's record of a session and of the
+// DeleteSession removes dsx's record of a session and of the
 // subagents it spawned. A running turn must be stopped first; an idle agent
 // process is closed. The agent's own transcript stays on disk, and so do
 // shells opened for the session: they are the owner's processes in a folder

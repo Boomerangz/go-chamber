@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/fsys"
-	appknowledge "github.com/igorzygin/go-chamber/internal/app/knowledge"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/adapters/fsys"
+	appknowledge "github.com/igorzygin/dsx/internal/app/knowledge"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func TestProjectKnowledgePinsAreScopedAndSurviveRestart(t *testing.T) {

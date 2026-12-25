@@ -22,7 +22,7 @@ const REPLY = [
   '',
   '![chart](https://example.invalid/chart.png)',
   '',
-  '![shot](/tmp/go-chamber-no-such-image.png)',
+  '![shot](/tmp/dsx-no-such-image.png)',
 ].join('\n')
 
 test('a reply with a heading, a table and images fits the column', async ({ page }) => {

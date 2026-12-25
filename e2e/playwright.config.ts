@@ -11,7 +11,7 @@ const repoRoot = path.resolve(process.cwd(), '..')
 const fakesPath = path.join(repoRoot, 'bin', 'fakes')
 const gitHostFakes = path.join(repoRoot, 'e2e', 'fixtures', 'git-hosts')
 const idleTimeout = process.env.E2E_IDLE_TIMEOUT || '15m'
-export const e2eServerBinary = process.env.GO_CHAMBER_E2E_BINARY || path.join(repoRoot, 'bin', 'go-chamber')
+export const e2eServerBinary = process.env.DSX_E2E_BINARY || path.join(repoRoot, 'bin', 'dsx')
 
 export default defineConfig({
   testDir: './tests',
@@ -27,8 +27,8 @@ export default defineConfig({
     { name: 'mobile', use: { ...devices['Pixel 7'], channel } },
   ],
   webServer: [{command: `node fixtures/native-provider.mjs ${port+1}`, url: `http://127.0.0.1:${port+1}/health`, reuseExistingServer:false}, {
-    command: `rm -rf .data && mkdir -p .data && echo ${token} > .data/token && mkdir -p .data/claude && cp -R fixtures/claude-projects .data/claude/projects && GO_CHAMBER_MCP_OAUTH_ALLOW_LOOPBACK=1 OPENROUTER_API_KEY=e2e-native FAKEOPENCODE_DATA=.data/opencode FAKEAGY_DATA=.data/agy CLAUDE_CONFIG_DIR=.data/claude SHELL=/bin/sh PATH="${gitHostFakes}:${fakesPath}:$PATH" exec "$GO_CHAMBER_E2E_BINARY" -addr 127.0.0.1:${port} -data .data -idle-timeout ${idleTimeout} -git-merge-watch-interval 500ms -tmux=false -native-read-only-shell -native-openrouter-url http://127.0.0.1:${port+1}`,
-    env: { GO_CHAMBER_E2E_BINARY: e2eServerBinary, CODEX_HOME: path.join(repoRoot, 'e2e', '.data', 'codex') },
+    command: `rm -rf .data && mkdir -p .data && echo ${token} > .data/token && mkdir -p .data/claude && cp -R fixtures/claude-projects .data/claude/projects && DSX_MCP_OAUTH_ALLOW_LOOPBACK=1 OPENROUTER_API_KEY=e2e-native FAKEOPENCODE_DATA=.data/opencode FAKEAGY_DATA=.data/agy CLAUDE_CONFIG_DIR=.data/claude SHELL=/bin/sh PATH="${gitHostFakes}:${fakesPath}:$PATH" exec "$DSX_E2E_BINARY" -addr 127.0.0.1:${port} -data .data -idle-timeout ${idleTimeout} -git-merge-watch-interval 500ms -tmux=false -native-read-only-shell -native-openrouter-url http://127.0.0.1:${port+1}`,
+    env: { DSX_E2E_BINARY: e2eServerBinary, CODEX_HOME: path.join(repoRoot, 'e2e', '.data', 'codex') },
     // A coverage-instrumented Go process writes counters when it shuts down.
     ...(process.env.GOCOVERDIR && { gracefulShutdown: { signal: 'SIGTERM', timeout: 15_000 } }),
     url: `http://127.0.0.1:${port}/api/health`,

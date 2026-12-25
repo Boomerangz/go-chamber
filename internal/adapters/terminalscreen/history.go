@@ -3,7 +3,7 @@ package terminalscreen
 import (
 	"strings"
 
-	"github.com/igorzygin/go-chamber/internal/app/terminal"
+	"github.com/igorzygin/dsx/internal/app/terminal"
 )
 
 type historyLog struct {

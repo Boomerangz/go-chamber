@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func itemEvent(session domain.SessionID, id domain.ItemID, kind domain.ItemKind, status domain.ItemStatus) domain.Event {

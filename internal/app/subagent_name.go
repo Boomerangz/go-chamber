@@ -5,7 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func randomIndex(n int) int {

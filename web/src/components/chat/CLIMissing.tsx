@@ -10,7 +10,7 @@ import GoneNote from '../ui/GoneNote'
 const agentName = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity', native: 'Native' } as const
 
 // CLIMissing stands where the composer was while the session's agent CLI
-// is not on go-chamber's PATH: no turn can start, so it says how to install
+// is not on dsx's PATH: no turn can start, so it says how to install
 // the CLI (a command to copy) and checks again once that is done. Laid out
 // like FolderGone.
 export default function CLIMissing({ cli }: { cli: CLIStatus }) {

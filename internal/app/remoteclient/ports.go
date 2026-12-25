@@ -4,11 +4,11 @@ import (
 	"context"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
-// TransportStatus summarizes the live connection between chamber and go-chamber.
+// TransportStatus summarizes the live connection between dsx-tui and dsx.
 type TransportStatus struct {
 	Mode          TransportMode
 	Active        string // "webrtc", "http", "connecting", "reconnecting", "disconnected"
@@ -53,7 +53,7 @@ type ConfigStore interface {
 	ResolveToken(ServerProfile) (string, error)
 }
 
-// Backend is the consumer-side interface to a connected remote go-chamber server.
+// Backend is the consumer-side interface to a connected remote dsx server.
 type Backend interface {
 	Health(ctx context.Context) error
 	ListFolders(ctx context.Context, dir string, hidden bool) (app.FolderListing, error)

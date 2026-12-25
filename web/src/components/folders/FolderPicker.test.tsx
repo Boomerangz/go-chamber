@@ -11,7 +11,7 @@ const listings: Record<string, api.FolderListing> = {
     path: '/Users/me', parent: '/Users', home: '/Users/me',
     folders: [
       { name: 'dev', path: '/Users/me/dev' },
-      { name: 'go-chamber', path: '/Users/me/go-chamber', repo: true },
+      { name: 'dsx', path: '/Users/me/dsx', repo: true },
     ],
   },
   '/Users/me/dev': { path: '/Users/me/dev', parent: '/Users/me', home: '/Users/me', folders: [] },
@@ -39,7 +39,7 @@ function setup(props: Partial<Parameters<typeof FolderPicker>[0]> = {}) {
 describe('FolderPicker', () => {
   it('opens at home and picks the current folder', async () => {
     const { onPick } = setup()
-    expect(await screen.findByRole('button', { name: /^go-chamber/ })).toHaveTextContent('git')
+    expect(await screen.findByRole('button', { name: /^dsx/ })).toHaveTextContent('git')
     await userEvent.click(screen.getByRole('button', { name: 'Use this folder' }))
     expect(onPick).toHaveBeenCalledWith('/Users/me')
   })
@@ -59,17 +59,17 @@ describe('FolderPicker', () => {
 
   it('picks a listed folder with its Select button', async () => {
     const { onPick } = setup()
-    await userEvent.click(await screen.findByRole('button', { name: 'Select go-chamber' }))
-    expect(onPick).toHaveBeenCalledWith('/Users/me/go-chamber')
+    await userEvent.click(await screen.findByRole('button', { name: 'Select dsx' }))
+    expect(onPick).toHaveBeenCalledWith('/Users/me/dsx')
   })
 
   it('filters and enters the only match on Enter', async () => {
     setup()
     await screen.findByRole('button', { name: 'dev' })
-    await userEvent.type(screen.getByLabelText('Filter folders'), 'cham')
+    await userEvent.type(screen.getByLabelText('Filter folders'), 'ds')
     expect(screen.queryByRole('button', { name: 'dev' })).toBeNull()
     await userEvent.keyboard('{Enter}')
-    await waitFor(() => expect(api.listFolders).toHaveBeenLastCalledWith('/Users/me/go-chamber', false))
+    await waitFor(() => expect(api.listFolders).toHaveBeenLastCalledWith('/Users/me/dsx', false))
   })
 
   it('jumps to a typed path and shows errors', async () => {
@@ -244,8 +244,8 @@ describe('FolderPicker loading and keys', () => {
 
   it('selects a folder on double click', async () => {
     const { onPick } = setup()
-    await userEvent.dblClick(await screen.findByRole('button', { name: /^go-chamber/ }))
-    expect(onPick).toHaveBeenCalledWith('/Users/me/go-chamber')
+    await userEvent.dblClick(await screen.findByRole('button', { name: /^dsx/ }))
+    expect(onPick).toHaveBeenCalledWith('/Users/me/dsx')
   })
 
   it('keeps Tab inside the picker', async () => {

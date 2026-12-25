@@ -11,8 +11,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app/terminal"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app/terminal"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 const (
@@ -27,7 +27,7 @@ const (
 // tmux 3.2+ (new-session -e).
 type Tmux struct {
 	Bin       string // tmux binary
-	Socket    string // private socket name; "go-chamber" when empty
+	Socket    string // private socket name; "dsx" when empty
 	KillAfter time.Duration
 }
 
@@ -38,7 +38,7 @@ var (
 
 func (tx Tmux) socket() string {
 	if tx.Socket == "" {
-		return "go-chamber"
+		return "dsx"
 	}
 	return tx.Socket
 }

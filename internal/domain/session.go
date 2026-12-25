@@ -1,4 +1,4 @@
-// Package domain holds the core model of go-chamber: sessions, turns, items,
+// Package domain holds the core model of dsx: sessions, turns, items,
 // agent requests and quotas. It has no I/O and depends only on the stdlib.
 package domain
 
@@ -169,7 +169,7 @@ type SessionSnapshot struct {
 	StepLimit int `json:"stepLimit,omitempty"`
 	// Preset is the Native agent preset chosen for this session.
 	Preset string `json:"preset,omitempty"`
-	// Worktree is set when go-chamber created the session folder as a git worktree.
+	// Worktree is set when dsx created the session folder as a git worktree.
 	Worktree *Worktree `json:"worktree,omitempty"`
 	// ArchivedAt is set while the session is hidden from the list.
 	ArchivedAt time.Time `json:"archivedAt,omitzero"`

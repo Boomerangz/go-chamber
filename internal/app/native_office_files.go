@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 const officeSuffix = `\.(?:docx|xlsx|pptx|odt|ods|odp)`

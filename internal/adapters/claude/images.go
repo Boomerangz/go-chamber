@@ -5,8 +5,8 @@ import (
 	"encoding/base64"
 	"os"
 
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // SendImages starts a turn with text and images, sent inline as base64

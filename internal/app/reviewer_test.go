@@ -6,7 +6,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // reviewerRuntime is a runtime that can switch the approval reviewer live.

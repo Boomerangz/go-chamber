@@ -485,7 +485,7 @@ export function HealthStatus({ health }: { health: Health | null }) {
 }
 
 // SignOut asks once before signing out: signing back in needs the access
-// token go-chamber printed at startup.
+// token dsx printed at startup.
 export function SignOut({ className }: { className?: string }) {
   const [asking, setAsking] = useState(false)
   // Cancelling hands focus back to the button that asked.

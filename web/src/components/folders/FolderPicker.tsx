@@ -49,7 +49,7 @@ function failedName(path: string, listing: FolderListing | null): string {
 }
 
 // FolderPicker browses the server's folders. Browsers can't hand out
-// absolute paths of local folders, so the listing comes from go-chamber.
+// absolute paths of local folders, so the listing comes from dsx.
 export default function FolderPicker({ start = '', recent = [], portalRoot, onPick, onClose }: FolderPickerProps) {
   const [listing, setListing] = useState<FolderListing | null>(null)
   const [hidden, setHidden] = useState(hiddenRemembered)

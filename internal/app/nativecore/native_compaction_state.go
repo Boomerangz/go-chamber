@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // maxSummaryFiles bounds each file list a summary carries; the oldest go.

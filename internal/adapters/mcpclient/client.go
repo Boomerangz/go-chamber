@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/domain"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -70,7 +70,7 @@ func ConnectWithOAuth(ctx context.Context, base app.NativeTools, configs []Confi
 			}
 		}
 		startup, cancel := context.WithTimeout(ctx, 20*time.Second)
-		client := sdk.NewClient(&sdk.Implementation{Name: "go-chamber-native", Version: "1"}, nil)
+		client := sdk.NewClient(&sdk.Implementation{Name: "dsx-native", Version: "1"}, nil)
 		session, err := client.Connect(startup, transport, nil)
 		if err != nil {
 			cancel()

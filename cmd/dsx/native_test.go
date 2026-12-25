@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/sqlite"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/adapters/sqlite"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func TestNativeHTTPChatAndForkWithCompatibleProvider(t *testing.T) {
@@ -144,7 +144,7 @@ func TestNativeHTTPChatAndForkWithCompatibleProvider(t *testing.T) {
 	if strings.Contains(string(parentHistory), "fork message") || strings.Contains(string(parentHistory), "fork response") {
 		t.Fatalf("fork events leaked into parent history: %s", parentHistory)
 	}
-	store, err := sqlite.Open(filepath.Join(dir, "go-chamber.db"))
+	store, err := sqlite.Open(filepath.Join(dir, "dsx.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

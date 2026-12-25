@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/app/githost"
+	"github.com/igorzygin/dsx/internal/app/githost"
 )
 
 func TestGitBoardMergeWatchPersistsAndRejectsAnOldClaim(t *testing.T) {

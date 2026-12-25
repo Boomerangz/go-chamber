@@ -26,7 +26,7 @@ type runtimeOptions struct {
 func defaultRuntimeOptions() runtimeOptions {
 	home, _ := os.UserHomeDir()
 	return runtimeOptions{
-		DataDir:          filepath.Join(home, ".go-chamber"),
+		DataDir:          filepath.Join(home, ".dsx"),
 		CodexIdleTimeout: 2 * time.Minute,
 		IdleTimeout:      15 * time.Minute,
 	}

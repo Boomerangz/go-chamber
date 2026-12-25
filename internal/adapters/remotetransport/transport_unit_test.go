@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/rtcproto"
-	"github.com/igorzygin/go-chamber/internal/app/remoteclient"
+	"github.com/igorzygin/dsx/internal/adapters/rtcproto"
+	"github.com/igorzygin/dsx/internal/app/remoteclient"
 	"github.com/pion/webrtc/v4"
 )
 

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	appgithost "github.com/igorzygin/go-chamber/internal/app/githost"
+	appgithost "github.com/igorzygin/dsx/internal/app/githost"
 )
 
 type githubReferenceSource struct {

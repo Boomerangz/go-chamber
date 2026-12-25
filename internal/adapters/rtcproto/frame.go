@@ -1,5 +1,5 @@
 // Package rtcproto defines the shared wire framing and JSON envelopes used over
-// WebRTC DataChannels between go-chamber servers and remote CLI clients.
+// WebRTC DataChannels between dsx servers and remote CLI clients.
 package rtcproto
 
 import (

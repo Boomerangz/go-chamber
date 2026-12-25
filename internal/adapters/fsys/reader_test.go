@@ -8,7 +8,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/dsx/internal/app"
 )
 
 var _ app.FolderReader = Reader{}

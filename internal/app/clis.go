@@ -1,6 +1,6 @@
 package app
 
-import "github.com/igorzygin/go-chamber/internal/domain"
+import "github.com/igorzygin/dsx/internal/domain"
 
 type AgentAvailability interface {
 	AgentEnabled(domain.AgentKind) bool
@@ -59,7 +59,7 @@ func agentDescription(agent domain.AgentKind) (string, AgentCapabilities) {
 }
 
 // CLIs reports each agent's CLI. It looks again on every call, so a CLI
-// installed while go-chamber runs is found without a restart.
+// installed while dsx runs is found without a restart.
 func (m *Manager) CLIs() []CLIStatus {
 	out := make([]CLIStatus, 0, len(allAgents))
 	for _, agent := range allAgents {

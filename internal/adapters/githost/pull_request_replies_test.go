@@ -6,8 +6,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/app"
-	appgithost "github.com/igorzygin/go-chamber/internal/app/githost"
+	"github.com/igorzygin/dsx/internal/app"
+	appgithost "github.com/igorzygin/dsx/internal/app/githost"
 )
 
 func TestGitHubThreadReplyUsesVerifiedTopLevelComment(t *testing.T) {

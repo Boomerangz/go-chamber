@@ -6,8 +6,8 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/sqlite"
-	"github.com/igorzygin/go-chamber/internal/app/nativecore"
+	"github.com/igorzygin/dsx/internal/adapters/sqlite"
+	"github.com/igorzygin/dsx/internal/app/nativecore"
 )
 
 func TestNativeRuntimeSettingsPersistAndRejectInvalidLimits(t *testing.T) {

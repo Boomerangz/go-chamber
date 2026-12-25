@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // turnEndWait bounds how long a steer waits for the end of a turn the agent

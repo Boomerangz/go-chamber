@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // ErrCommandsUnsupported is returned by a catalog for agents without commands.

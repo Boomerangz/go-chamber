@@ -3,7 +3,7 @@ package claude
 import (
 	"context"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/dsx/internal/app"
 )
 
 // SetPermissionMode switches the live session with set_permission_mode.

@@ -7,8 +7,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/igorzygin/go-chamber/internal/app/sessionio"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app/sessionio"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func TestSQLiteSessionSearchKindsFiltersAndReadEvents(t *testing.T) {

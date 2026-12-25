@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // idleWithBackground leaves a session idle after a turn whose subagent

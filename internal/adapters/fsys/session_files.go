@@ -8,10 +8,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
-// SessionFiles erases what go-chamber kept on disk for a session: the
+// SessionFiles erases what dsx kept on disk for a session: the
 // images sent with its messages, its Office attachments, the full outputs of
 // its long shell commands and the handoff transcripts it was forked with. It implements app.SessionEraser.
 type SessionFiles struct{ Root string }

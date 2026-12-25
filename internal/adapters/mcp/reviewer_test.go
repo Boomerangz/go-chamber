@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	mcpapi "github.com/igorzygin/go-chamber/internal/adapters/mcp"
+	mcpapi "github.com/igorzygin/dsx/internal/adapters/mcp"
 )
 
 func TestStartSessionAutoReviewerRequiresExplicitOptIn(t *testing.T) {

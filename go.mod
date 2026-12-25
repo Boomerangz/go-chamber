@@ -1,4 +1,4 @@
-module github.com/igorzygin/go-chamber
+module github.com/igorzygin/dsx
 
 go 1.26.4
 

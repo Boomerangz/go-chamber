@@ -1,7 +1,7 @@
 package domain
 
 // MCPConnection contains the owner's settings for a tool server. The maps
-// hold names of variables from go-chamber's environment.
+// hold names of variables from dsx's environment.
 type MCPConnection struct {
 	Name      string            `json:"name"`
 	Command   string            `json:"command,omitempty"`

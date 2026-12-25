@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/fsys"
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/app/scheduler"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/adapters/fsys"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/app/scheduler"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func TestProjectLoopNeedsApprovalAgainBeforeDispatchingAnEditedPrompt(t *testing.T) {

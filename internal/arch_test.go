@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-const modulePrefix = "github.com/igorzygin/go-chamber/"
+const modulePrefix = "github.com/igorzygin/dsx/"
 
 type goListPkg struct {
 	ImportPath string   `json:"ImportPath"`
@@ -122,14 +122,14 @@ func TestArchitectureBoundaries(t *testing.T) {
 	}
 }
 
-// TestChamberCLIDoesNotImportServerAdapters ensures the standalone cmd/chamber
+// TestDSXTUIDoesNotImportServerAdapters ensures the standalone cmd/dsx-tui
 // binary stays lightweight and never pulls in SQLite, web assets, PTYs, or
 // server-side agent runtimes.
-func TestChamberCLIDoesNotImportServerAdapters(t *testing.T) {
-	cmd := exec.Command("go", "list", "-deps", modulePrefix+"cmd/chamber")
+func TestDSXTUIDoesNotImportServerAdapters(t *testing.T) {
+	cmd := exec.Command("go", "list", "-deps", modulePrefix+"cmd/dsx-tui")
 	out, err := cmd.Output()
 	if err != nil {
-		t.Fatalf("go list -deps cmd/chamber: %v", err)
+		t.Fatalf("go list -deps cmd/dsx-tui: %v", err)
 	}
 	forbidden := []string{
 		modulePrefix + "web",

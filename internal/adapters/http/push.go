@@ -3,7 +3,7 @@ package httpapi
 import (
 	"net/http"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/webpush"
+	"github.com/igorzygin/dsx/internal/adapters/webpush"
 )
 
 // PushSubscriptions registers browsers for Web Push notifications.

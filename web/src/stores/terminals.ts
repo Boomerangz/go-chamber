@@ -95,7 +95,7 @@ const initial = {
   ended: 0,
 }
 
-const STORAGE_KEY = 'go-chamber.terminal'
+const STORAGE_KEY = 'dsx.terminal'
 
 // The selection is remembered per browser tab so a reload reattaches to the
 // same terminal. Nothing is opened unasked: every attached view answers the
@@ -120,7 +120,7 @@ function remember(id: string | null) {
 // The shells this tab knew, and the server run they belong to, are kept per
 // tab: a list from another run that lacks some of them means a restart
 // ended them; in the same run they were closed (maybe from elsewhere).
-const KNOWN_KEY = 'go-chamber.terminal.known'
+const KNOWN_KEY = 'dsx.terminal.known'
 
 interface Known {
   run: string
@@ -420,7 +420,7 @@ export function useShellsWithin(dir: string | undefined): number {
 // followSessions refreshes the shell list when a session goes or loses its
 // worktree folder: the server then let go of its shells, or closed those in
 // the folder. Live updates back after a loss refresh it too: a restart of
-// go-chamber ended every shell. It returns the unsubscribe.
+// dsx ended every shell. It returns the unsubscribe.
 export function followSessions(): () => void {
   let lost = false
   return useSessionStore.subscribe((s, prev) => {

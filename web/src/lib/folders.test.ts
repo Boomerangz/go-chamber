@@ -25,12 +25,12 @@ describe('crumbs', () => {
 
 describe('filterFolders', () => {
   const folders = [
-    { name: 'go-chamber', path: '/d/go-chamber' },
+    { name: 'go-app', path: '/d/go-app' },
     { name: 'Notes', path: '/d/Notes' },
     { name: 'agent-go', path: '/d/agent-go' },
   ]
   it('matches case-insensitively and ranks prefix matches first', () => {
-    expect(filterFolders(folders, 'GO').map((f) => f.name)).toEqual(['go-chamber', 'agent-go'])
+    expect(filterFolders(folders, 'GO').map((f) => f.name)).toEqual(['go-app', 'agent-go'])
     expect(filterFolders(folders, 'no').map((f) => f.name)).toEqual(['Notes'])
   })
   it('returns everything for an empty or path query', () => {

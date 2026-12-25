@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 const maxDevPreviewHTMLBytes = 4 << 20
@@ -130,12 +130,12 @@ func (s *server) proxyDevPreview(w http.ResponseWriter, r *http.Request) {
 			pr.SetURL(upstreamURL)
 			pr.Out.URL.Path = rest
 			pr.Out.URL.RawPath = ""
-			// Strip go-chamber auth token query parameter if present.
+			// Strip dsx auth token query parameter if present.
 			q := pr.Out.URL.Query()
 			q.Del("token")
 			pr.Out.URL.RawQuery = q.Encode()
 			pr.Out.Host = upstreamHost
-			// Never leak go-chamber credentials or session cookies to the dev server.
+			// Never leak dsx credentials or session cookies to the dev server.
 			pr.Out.Header.Del("Authorization")
 			pr.Out.Header.Del("Cookie")
 			pr.Out.Header.Del("X-Forwarded-For")
@@ -152,9 +152,9 @@ func (s *server) proxyDevPreview(w http.ResponseWriter, r *http.Request) {
 					resp.Header.Set("Location", rewritten)
 				}
 			}
-			// Prevent upstream cookies from colliding with go-chamber's gc_token.
+			// Prevent upstream cookies from colliding with dsx's gc_token.
 			resp.Header.Del("Set-Cookie")
-			// Allow embedding inside go-chamber's preview pane.
+			// Allow embedding inside dsx's preview pane.
 			resp.Header.Del("X-Frame-Options")
 			if !target.Inspector || resp.StatusCode != http.StatusOK {
 				return nil

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/command"
+	"github.com/igorzygin/dsx/internal/adapters/command"
 )
 
 func TestRunnerBoundsOutputAndReturnsExitCode(t *testing.T) {

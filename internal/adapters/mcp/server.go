@@ -1,4 +1,4 @@
-// Package mcpapi lets other agents drive go-chamber sessions over MCP:
+// Package mcpapi lets other agents drive dsx sessions over MCP:
 // start them, send messages, wait for turns, answer requests and read what
 // happened.
 package mcpapi
@@ -16,10 +16,10 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/hub"
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/app/sessionio"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/adapters/hub"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/app/sessionio"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // Sessions is the subset of the session manager MCP needs.
@@ -81,7 +81,7 @@ type Server struct {
 	updated func(ctx context.Context, uri string)
 }
 
-const instructions = `Drive go-chamber agent sessions (Claude, Codex, OpenCode, Antigravity, Native).
+const instructions = `Drive dsx agent sessions (Claude, Codex, OpenCode, Antigravity, Native).
 Loop: start_session or list_sessions -> send_message -> wait with the since_seq it returned.
 While wait says "running", call wait again with the seq it returned.
 On "needs_answer", call answer_request, then wait again.
@@ -101,7 +101,7 @@ func New(cfg Config) *Server {
 	s.updated = func(ctx context.Context, uri string) {
 		_ = s.mcp.ResourceUpdated(ctx, &sdk.ResourceUpdatedNotificationParams{URI: uri})
 	}
-	s.mcp = sdk.NewServer(&sdk.Implementation{Name: "go-chamber", Version: "1"}, &sdk.ServerOptions{
+	s.mcp = sdk.NewServer(&sdk.Implementation{Name: "dsx", Version: "1"}, &sdk.ServerOptions{
 		Instructions:       instructions,
 		Capabilities:       &sdk.ServerCapabilities{},
 		SubscribeHandler:   s.subscribe,
@@ -190,7 +190,7 @@ func (s *Server) pending(ctx context.Context, id domain.SessionID) []domain.Requ
 
 func (s *Server) tools() {
 	readOnly := &sdk.ToolAnnotations{ReadOnlyHint: true}
-	sdk.AddTool(s.mcp, &sdk.Tool{Name: "list_sessions", Description: "List go-chamber sessions with their status and open requests.", Annotations: readOnly}, s.listSessions)
+	sdk.AddTool(s.mcp, &sdk.Tool{Name: "list_sessions", Description: "List dsx sessions with their status and open requests.", Annotations: readOnly}, s.listSessions)
 	sdk.AddTool(s.mcp, &sdk.Tool{Name: "start_session", Description: "Start an agent session in a folder, optionally in a new git worktree branch, and optionally send it a first message."}, s.startSession)
 	sdk.AddTool(s.mcp, &sdk.Tool{Name: "send_message", Description: "Send a message to a session: starts a turn, or adds to the running one. Returns since_seq for wait."}, s.sendMessage)
 	sdk.AddTool(s.mcp, &sdk.Tool{Name: "wait", Description: "Block until the session's turn ends or it asks something, or until timeout_seconds pass (status running: call again with the returned seq). Keep timeout_seconds under your client's tool timeout.", Annotations: readOnly}, s.wait)
@@ -199,7 +199,7 @@ func (s *Server) tools() {
 	sdk.AddTool(s.mcp, &sdk.Tool{Name: "interrupt", Description: "Stop the session's running turn."}, s.interrupt)
 	sdk.AddTool(s.mcp, &sdk.Tool{Name: "get_diff", Description: "Show what the session's folder changed against its base: the file list and the diff, of one path or all.", Annotations: readOnly}, s.getDiff)
 	if s.cfg.AllowCommands && s.cfg.Commands != nil {
-		sdk.AddTool(s.mcp, &sdk.Tool{Name: "run_command", Description: "Run one program with arguments on the go-chamber host in an absolute working directory; no implicit shell. Output is capped at 64 KiB per stream and execution at 60 seconds."}, s.runCommand)
+		sdk.AddTool(s.mcp, &sdk.Tool{Name: "run_command", Description: "Run one program with arguments on the dsx host in an absolute working directory; no implicit shell. Output is capped at 64 KiB per stream and execution at 60 seconds."}, s.runCommand)
 	}
 }
 
@@ -272,7 +272,7 @@ func (s *Server) startSession(ctx context.Context, _ *sdk.CallToolRequest, in st
 			return nil, startOut{}, fmt.Errorf("invalid approval reviewer %q for %s", reviewer, agent)
 		}
 		if reviewer == domain.ReviewerAuto && !s.cfg.AllowAutoReviewer {
-			return nil, startOut{}, errors.New("auto_review over MCP is off (start go-chamber with -mcp-allow-auto-review)")
+			return nil, startOut{}, errors.New("auto_review over MCP is off (start dsx with -mcp-allow-auto-review)")
 		}
 	}
 	ctx = mcpOrigin(ctx)
@@ -410,7 +410,7 @@ func (s *Server) answerRequest(ctx context.Context, _ *sdk.CallToolRequest, in a
 	// Only a question is safe to accept: Codex asks to approve MCP tool
 	// calls as elicitations, so anything else may grant a right.
 	if req.Kind != domain.RequestQuestion && in.Allow && !s.cfg.AllowApprovals {
-		return nil, okOut{}, errors.New("granting permissions over MCP is off (start go-chamber with -mcp-allow-approvals); deny it, or leave it to the owner")
+		return nil, okOut{}, errors.New("granting permissions over MCP is off (start dsx with -mcp-allow-approvals); deny it, or leave it to the owner")
 	}
 	answer := app.RequestAnswer{Allow: in.Allow, Message: in.Message, AllowForSession: in.AllowForSession, Answers: in.Answers}
 	if err := s.cfg.Sessions.RespondRequest(mcpOrigin(ctx), id, rid, answer); err != nil {

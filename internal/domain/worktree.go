@@ -5,7 +5,7 @@ import (
 	"fmt"
 )
 
-// Worktree is a git worktree go-chamber created for a session: the session
+// Worktree is a git worktree dsx created for a session: the session
 // works in Path on its own Branch, which started at commit Base of Repo.
 type Worktree struct {
 	Repo   string `json:"repo"`

@@ -18,7 +18,7 @@ import (
 
 	wp "github.com/SherClockHolmes/webpush-go"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/dsx/internal/app"
 )
 
 // Keys are the browser's encryption keys from PushSubscription.toJSON().

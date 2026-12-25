@@ -3,9 +3,9 @@ package extensions
 import (
 	"context"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/dsx/internal/app"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // Extensions is the composition facade passed from cmd to the Native factory

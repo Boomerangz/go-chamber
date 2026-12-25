@@ -12,36 +12,36 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/claude"
-	"github.com/igorzygin/go-chamber/internal/adapters/command"
-	"github.com/igorzygin/go-chamber/internal/adapters/fsys"
-	"github.com/igorzygin/go-chamber/internal/adapters/git"
-	"github.com/igorzygin/go-chamber/internal/adapters/githost"
-	"github.com/igorzygin/go-chamber/internal/adapters/hooks"
-	"github.com/igorzygin/go-chamber/internal/adapters/hostmonitor"
-	httpapi "github.com/igorzygin/go-chamber/internal/adapters/http"
-	mcpapi "github.com/igorzygin/go-chamber/internal/adapters/mcp"
-	"github.com/igorzygin/go-chamber/internal/adapters/mcpclient"
-	"github.com/igorzygin/go-chamber/internal/adapters/oauth"
-	"github.com/igorzygin/go-chamber/internal/adapters/sdk"
-	"github.com/igorzygin/go-chamber/internal/adapters/sqlite"
-	"github.com/igorzygin/go-chamber/internal/adapters/terminalscreen"
-	"github.com/igorzygin/go-chamber/internal/adapters/webpush"
-	"github.com/igorzygin/go-chamber/internal/app"
-	appgithost "github.com/igorzygin/go-chamber/internal/app/githost"
-	"github.com/igorzygin/go-chamber/internal/app/knowledge"
-	"github.com/igorzygin/go-chamber/internal/app/multirun"
-	"github.com/igorzygin/go-chamber/internal/app/nativecore"
-	"github.com/igorzygin/go-chamber/internal/app/review"
-	"github.com/igorzygin/go-chamber/internal/app/scheduler"
-	"github.com/igorzygin/go-chamber/internal/app/sessionio"
-	"github.com/igorzygin/go-chamber/internal/app/terminal"
-	"github.com/igorzygin/go-chamber/internal/domain"
-	"github.com/igorzygin/go-chamber/web"
+	"github.com/igorzygin/dsx/internal/adapters/claude"
+	"github.com/igorzygin/dsx/internal/adapters/command"
+	"github.com/igorzygin/dsx/internal/adapters/fsys"
+	"github.com/igorzygin/dsx/internal/adapters/git"
+	"github.com/igorzygin/dsx/internal/adapters/githost"
+	"github.com/igorzygin/dsx/internal/adapters/hooks"
+	"github.com/igorzygin/dsx/internal/adapters/hostmonitor"
+	httpapi "github.com/igorzygin/dsx/internal/adapters/http"
+	mcpapi "github.com/igorzygin/dsx/internal/adapters/mcp"
+	"github.com/igorzygin/dsx/internal/adapters/mcpclient"
+	"github.com/igorzygin/dsx/internal/adapters/oauth"
+	"github.com/igorzygin/dsx/internal/adapters/sdk"
+	"github.com/igorzygin/dsx/internal/adapters/sqlite"
+	"github.com/igorzygin/dsx/internal/adapters/terminalscreen"
+	"github.com/igorzygin/dsx/internal/adapters/webpush"
+	"github.com/igorzygin/dsx/internal/app"
+	appgithost "github.com/igorzygin/dsx/internal/app/githost"
+	"github.com/igorzygin/dsx/internal/app/knowledge"
+	"github.com/igorzygin/dsx/internal/app/multirun"
+	"github.com/igorzygin/dsx/internal/app/nativecore"
+	"github.com/igorzygin/dsx/internal/app/review"
+	"github.com/igorzygin/dsx/internal/app/scheduler"
+	"github.com/igorzygin/dsx/internal/app/sessionio"
+	"github.com/igorzygin/dsx/internal/app/terminal"
+	"github.com/igorzygin/dsx/internal/domain"
+	"github.com/igorzygin/dsx/web"
 )
 
 func serve(ctx context.Context, args []string, out io.Writer) error {
-	fl := flag.NewFlagSet("go-chamber", flag.ContinueOnError)
+	fl := flag.NewFlagSet("dsx", flag.ContinueOnError)
 	opts := defaultRuntimeOptions()
 	registerRuntimeFlags(fl, &opts)
 	addr := fl.String("addr", "127.0.0.1:7777", "listen address")
@@ -49,7 +49,7 @@ func serve(ctx context.Context, args []string, out io.Writer) error {
 	useTmux := fl.Bool("tmux", true, "keep terminal shells in tmux so they survive a restart (when tmux is installed)")
 	mergeWatchInterval := fl.Duration("git-merge-watch-interval", 30*time.Second, "polling interval for active GitHub merge watches")
 	mcpApprovals := fl.Bool("mcp-allow-approvals", false, "let MCP clients grant agents' permission requests (they can always deny)")
-	mcpCommands := fl.Bool("mcp-allow-commands", false, "let authenticated MCP clients run bounded commands as the go-chamber server user (unsafe; off by default)")
+	mcpCommands := fl.Bool("mcp-allow-commands", false, "let authenticated MCP clients run bounded commands as the dsx server user (unsafe; off by default)")
 	mcpAutoReview := fl.Bool("mcp-allow-auto-review", false, "let MCP clients delegate Codex approval requests to its reviewer agent (off by default)")
 	publicURL := fl.String("public-url", "", "public origin OAuth clients reach (https://host); empty follows each request")
 	rtcSignalingURL := fl.String("rtc-signaling-url", "", "optional external zero-trust rendezvous signaling URL for remote CLI WebRTC")
@@ -98,7 +98,7 @@ func serve(ctx context.Context, args []string, out io.Writer) error {
 		_, _ = fmt.Fprintln(os.Stderr, "restore terminals:", err)
 	}
 
-	push, err := webpush.Open(c.DataDir, "mailto:go-chamber@localhost")
+	push, err := webpush.Open(c.DataDir, "mailto:dsx@localhost")
 	if err != nil {
 		return err
 	}
@@ -321,7 +321,7 @@ func serve(ctx context.Context, args []string, out io.Writer) error {
 		IdleTimeout:       2 * time.Minute,
 	}
 	if exposedWithoutTLS(*addr) {
-		_, _ = fmt.Fprintf(os.Stderr, "go-chamber: warning: %s is reachable beyond this machine over plain HTTP; the token and cookie cross the network in clear (put a TLS proxy in front, or listen on 127.0.0.1)\n", *addr)
+		_, _ = fmt.Fprintf(os.Stderr, "dsx: warning: %s is reachable beyond this machine over plain HTTP; the token and cookie cross the network in clear (put a TLS proxy in front, or listen on 127.0.0.1)\n", *addr)
 	}
 	announce(out, ln.Addr().String(), token, tokenPath, freshToken, isTerminal(out))
 

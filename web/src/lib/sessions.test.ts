@@ -170,10 +170,10 @@ describe('relativeTime', () => {
 })
 
 describe('matchesQuery', () => {
-  const session = s('x', '/Users/me/go-chamber', '', { title: 'Fix picker' })
+  const session = s('x', '/Users/me/dsx', '', { title: 'Fix picker' })
   it('matches title and path case-insensitively', () => {
     expect(matchesQuery(session, 'PICKER')).toBe(true)
-    expect(matchesQuery(session, 'chamber')).toBe(true)
+    expect(matchesQuery(session, 'dsx')).toBe(true)
     expect(matchesQuery(session, 'codex')).toBe(false)
     expect(matchesQuery(session, '  ')).toBe(true)
   })

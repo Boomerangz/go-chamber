@@ -1,5 +1,5 @@
 ---
-name: go-chamber
+name: dsx
 description: A local supervisor for Claude Code and Codex, set as a living specification.
 colors:
   paper: "#faf9f6"
@@ -179,7 +179,7 @@ components:
     padding: "4px 4px 4px 12px"
 ---
 
-# Design System: go-chamber
+# Design System: dsx
 
 ## Overview
 

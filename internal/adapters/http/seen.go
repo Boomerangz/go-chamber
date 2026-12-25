@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // SessionWatcher records that the owner looked at a session.

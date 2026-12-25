@@ -6,8 +6,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app/remoteclient"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/igorzygin/dsx/internal/app/remoteclient"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 const toolGroupMin = 3
@@ -35,6 +37,7 @@ type RenderOptions struct {
 	Spinner   string
 	Elapsed   time.Duration
 	FocusedID domain.ItemID
+	FocusRow  *int
 }
 
 // isBlankItem hides empty assistant/reasoning shells (emitted between tool
@@ -57,7 +60,7 @@ func isGroupableTool(item domain.Item) bool {
 	if item.Kind != domain.ItemToolCall && item.Kind != domain.ItemCommand {
 		return false
 	}
-	if editTools[item.Name] {
+	if editTools[item.Name] || item.Decision == domain.DecisionDenied {
 		return false
 	}
 	return item.Status == domain.ItemCompleted || item.Status == domain.ItemFailed
@@ -116,13 +119,25 @@ func groupTranscriptItems(items []domain.Item) []renderEntry {
 	return out
 }
 
-// CollapsibleIDs returns the ordered IDs of all expandable blocks (tool groups,
-// individual tools/commands, reasoning blocks, and file diffs) in tr.
+func transcriptEntries(tr *remoteclient.Transcript) []renderEntry {
+	items := tr.Items
+	if denied := tr.DeniedTools(); len(denied) > 0 {
+		items = append([]domain.Item(nil), items...)
+		for i := range items {
+			if denied[items[i].ID] {
+				items[i].Decision = domain.DecisionDenied
+			}
+		}
+	}
+	return groupTranscriptItems(items)
+}
+
+// CollapsibleIDs returns the ordered IDs of expandable transcript blocks.
 func CollapsibleIDs(tr *remoteclient.Transcript) []domain.ItemID {
 	if tr == nil {
 		return nil
 	}
-	entries := groupTranscriptItems(tr.Items)
+	entries := transcriptEntries(tr)
 	var out []domain.ItemID
 	for _, e := range entries {
 		if len(e.group) > 0 {
@@ -290,12 +305,10 @@ func RenderTranscriptWithOptions(tr *remoteclient.Transcript, width int, st styl
 		b.WriteString("\n\n")
 	}
 
-	entries := groupTranscriptItems(tr.Items)
+	entries := transcriptEntries(tr)
 	if len(entries) == 0 {
 		if tr.Session.Status == domain.StatusRunning {
 			b.WriteString(renderWorkingIndicator(tr, opts, st))
-		} else {
-			b.WriteString(st.muted.Render("No messages yet. Type a prompt below and press Enter (or Ctrl+P for commands)."))
 		}
 		return b.String()
 	}
@@ -304,9 +317,12 @@ func RenderTranscriptWithOptions(tr *remoteclient.Transcript, width int, st styl
 		if i > 0 {
 			b.WriteString("\n")
 		}
+		focused := opts.FocusedID != "" && opts.FocusedID == entry.item.ID
+		if focused && opts.FocusRow != nil {
+			*opts.FocusRow = strings.Count(b.String(), "\n")
+		}
 		if len(entry.group) > 0 {
 			expanded := tr.IsExpanded(entry.item.ID)
-			focused := opts.FocusedID != "" && opts.FocusedID == entry.item.ID
 			summary := summarizeToolGroup(entry.group)
 			if !expanded {
 				line := "▸ " + summary
@@ -330,7 +346,6 @@ func RenderTranscriptWithOptions(tr *remoteclient.Transcript, width int, st styl
 			}
 			continue
 		}
-		focused := opts.FocusedID != "" && opts.FocusedID == entry.item.ID
 		b.WriteString(renderItem(entry.item, tr.IsExpanded(entry.item.ID), focused, width, st))
 		b.WriteString("\n")
 	}
@@ -396,9 +411,12 @@ func renderItem(item domain.Item, expanded, focused bool, width int, st styles) 
 			prefix = "▾"
 		}
 		rawHdr := fmt.Sprintf("%s %s %s %s", prefix, icon, title, summary)
-		header := st.toolHeader.Render(rawHdr)
+		if item.Decision == domain.DecisionDenied {
+			rawHdr = fmt.Sprintf("%s Not run · %s %s", prefix, title, summary)
+		}
+		header := st.toolHeader.Render(truncateVisual(rawHdr, width))
 		if focused {
-			header = st.toolFocused.Render(rawHdr)
+			header = st.toolFocused.Render(truncateVisual(rawHdr, width))
 		}
 		if !expanded {
 			return header
@@ -425,20 +443,27 @@ func renderItem(item domain.Item, expanded, focused bool, width int, st styles) 
 		if expanded {
 			prefix = "▾"
 		}
-		adds, dels := diffCounts(item.Diff)
+		diff := fileDiff(item)
+		adds, dels := diffCounts(diff)
 		stat := ""
 		if adds > 0 || dels > 0 {
 			stat = fmt.Sprintf("  %s %s", st.diffAdd.Render(fmt.Sprintf("+%d", adds)), st.diffDel.Render(fmt.Sprintf("-%d", dels)))
 		}
 		rawHdr := fmt.Sprintf("%s %s Edit %s", prefix, icon, item.Path)
+		if item.Decision == domain.DecisionDenied {
+			rawHdr = fmt.Sprintf("%s Not run · Edit %s", prefix, item.Path)
+		}
 		header := st.toolHeader.Render(rawHdr) + stat
 		if focused {
 			header = st.toolFocused.Render(rawHdr) + stat
 		}
-		if !expanded || item.Diff == "" {
+		if !expanded {
 			return header
 		}
-		return header + "\n" + RenderDiff(item.Diff, width-2, st)
+		if diff == "" {
+			return header + "\n" + st.muted.Render("Diff unavailable")
+		}
+		return header + "\n" + RenderDiff(diff, width-2, st)
 	case domain.ItemPlan:
 		return st.title.Render("PLAN") + "\n" + RenderMarkdown(item.Text, width, st)
 	case domain.ItemDecision:
@@ -458,12 +483,18 @@ func renderItem(item domain.Item, expanded, focused bool, width int, st styles) 
 func RenderDiff(diff string, width int, st styles) string {
 	lines := strings.Split(strings.TrimRight(diff, "\n"), "\n")
 	if len(lines) > 120 {
-		lines = append(lines[:120], fmt.Sprintf("... (%d more diff lines)", len(lines)-120))
+		lines = append(lines[:120], fmt.Sprintf("… (%d more diff lines · Ctrl+G for full diff)", len(lines)-120))
 	}
+	return renderDiffLines(strings.Join(lines, "\n"), width, st)
+}
+
+func renderDiffLines(diff string, width int, st styles) string {
+	lines := strings.Split(strings.TrimRight(diff, "\n"), "\n")
 	out := make([]string, 0, len(lines))
 	for _, line := range lines {
+		line = ansi.Truncate(line, max(8, width-2), "…")
 		switch {
-		case strings.HasPrefix(line, "+++") || strings.HasPrefix(line, "---"):
+		case strings.HasPrefix(line, "+++ ") || strings.HasPrefix(line, "--- "):
 			out = append(out, st.muted.Render("  "+line))
 		case strings.HasPrefix(line, "@@"):
 			out = append(out, st.diffHunk.Render("  "+line))
@@ -480,9 +511,9 @@ func RenderDiff(diff string, width int, st styles) string {
 
 func diffCounts(diff string) (adds, dels int) {
 	for _, line := range strings.Split(diff, "\n") {
-		if strings.HasPrefix(line, "+") && !strings.HasPrefix(line, "+++") {
+		if strings.HasPrefix(line, "+") && !strings.HasPrefix(line, "+++ ") {
 			adds++
-		} else if strings.HasPrefix(line, "-") && !strings.HasPrefix(line, "---") {
+		} else if strings.HasPrefix(line, "-") && !strings.HasPrefix(line, "--- ") {
 			dels++
 		}
 	}
@@ -505,14 +536,18 @@ func DiffFiles(tr *remoteclient.Transcript) []DiffFile {
 	var order []string
 	byPath := map[string]DiffFile{}
 	for _, it := range tr.Items {
-		if it.Kind != domain.ItemFileChange || it.Path == "" {
+		if it.Kind != domain.ItemFileChange || it.Path == "" || it.Decision == domain.DecisionDenied {
 			continue
 		}
 		if _, ok := byPath[it.Path]; !ok {
 			order = append(order, it.Path)
 		}
-		a, d := diffCounts(it.Diff)
-		byPath[it.Path] = DiffFile{Path: it.Path, Diff: it.Diff, Adds: a, Dels: d}
+		diff := fileDiff(it)
+		if previous := byPath[it.Path]; diff == "" && previous.Diff != "" && it.Status != domain.ItemCompleted {
+			continue
+		}
+		a, d := diffCounts(diff)
+		byPath[it.Path] = DiffFile{Path: it.Path, Diff: diff, Adds: a, Dels: d}
 	}
 	out := make([]DiffFile, 0, len(order))
 	for _, p := range order {
@@ -523,35 +558,11 @@ func DiffFiles(tr *remoteclient.Transcript) []DiffFile {
 
 // RenderSidebar renders the collapsible right-hand context panel (Goal, Todos,
 // Usage, Quotas, Modified Files, and Remote Transport status).
-func RenderSidebar(tr *remoteclient.Transcript, profile remoteclient.ServerProfile, ts remoteclient.TransportStatus, width, height int, st styles) string {
-	innerW := max(18, width-4)
+func RenderSidebar(tr *remoteclient.Transcript, width, height int, st styles) string {
+	innerW := max(14, width-4)
 	var b strings.Builder
-
-	// Transport & Server
-	b.WriteString(st.sectionHdr.Render("CONNECTION") + "\n")
-	b.WriteString(truncateVisual(profile.Name, innerW) + "\n")
-	b.WriteString(FormatTransportBadge(ts, st) + "\n")
-	if ts.SignalingUsed != "" {
-		b.WriteString(st.muted.Render("via "+ts.SignalingUsed) + "\n")
-	}
-	b.WriteString("\n")
-
+	b.WriteString(st.sectionHdr.Render("CONTEXT") + "   " + st.muted.Render("Ctrl+B") + "\n\n")
 	if tr != nil {
-		// Session & Usage
-		b.WriteString(st.sectionHdr.Render("SESSION") + "\n")
-		model := tr.Session.Model
-		if model == "" {
-			model = "default"
-		}
-		b.WriteString(truncateVisual(string(tr.Session.Agent)+" · "+model, innerW) + "\n")
-		if tr.LastUsage != nil {
-			b.WriteString(st.muted.Render(fmt.Sprintf("in %s · out %s", compactTokens(tr.LastUsage.InputTokens), compactTokens(tr.LastUsage.OutputTokens))) + "\n")
-		}
-		if q, ok := tr.Quotas[tr.Session.Agent]; ok && len(q.Windows) > 0 {
-			pct := int(q.Windows[0].UsedPct)
-			b.WriteString(renderQuotaBar(pct, min(14, innerW-6), st) + "\n")
-		}
-		b.WriteString("\n")
 
 		// Active Goal
 		if tr.Goal != nil && tr.Goal.Objective != "" {
@@ -588,18 +599,28 @@ func RenderSidebar(tr *remoteclient.Transcript, profile remoteclient.ServerProfi
 					b.WriteString(st.muted.Render(fmt.Sprintf("… +%d more", len(files)-i)) + "\n")
 					break
 				}
-				b.WriteString(truncateVisual(f.Path, innerW-8) + " " + st.diffAdd.Render(fmt.Sprintf("+%d", f.Adds)) + "\n")
+				b.WriteString(truncateVisual(f.Path, innerW-8) + " " + st.muted.Render(diffStat(f)) + "\n")
 			}
 		}
 	}
 
+	if tr != nil && tr.LastUsage != nil {
+		b.WriteString("\n" + st.muted.Render(fmt.Sprintf("Tokens · %s in · %s out", compactTokens(tr.LastUsage.InputTokens), compactTokens(tr.LastUsage.OutputTokens))))
+	}
+	if tr != nil {
+		if q, ok := tr.Quotas[tr.Session.Agent]; ok && len(q.Windows) > 0 {
+			percent := int(q.Windows[0].UsedPct)
+			b.WriteString("\n" + st.muted.Render(fmt.Sprintf("Quota · %d%% used", percent)))
+			b.WriteString("\n" + renderQuotaBar(percent, min(14, innerW-2), st))
+		}
+	}
 	content := strings.TrimRight(b.String(), "\n")
 	lines := strings.Split(content, "\n")
 	if height > 2 && len(lines) > height {
 		lines = lines[:height]
 		content = strings.Join(lines, "\n")
 	}
-	return st.sidebarBox.Width(width).Height(max(1, height)).Render(content)
+	return st.sidebarBox.Width(width - 1).MaxWidth(width).Height(max(1, height)).MaxHeight(height).Render(content)
 }
 
 func renderQuotaBar(pct, barW int, st styles) string {

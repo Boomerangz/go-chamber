@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app/knowledge"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app/knowledge"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func (r projectKnowledgeRepo) LinkProjectPlanSession(ctx context.Context, project, id string, revision int64, session domain.SessionID, now time.Time) (domain.ProjectEntry, error) {

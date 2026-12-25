@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/app/sessionio"
+	"github.com/igorzygin/dsx/internal/app/sessionio"
 )
 
 func TestWorkspaceBrowserFSListAndOpen(t *testing.T) {

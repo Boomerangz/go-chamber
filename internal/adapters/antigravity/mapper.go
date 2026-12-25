@@ -11,8 +11,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 type mapper struct {
@@ -552,7 +552,7 @@ func permissionGrantSpec(tc sessionUpdate) (grantKey, ruleTool, ruleContent stri
 }
 
 // normalizeToolInput enriches Antigravity tool arguments (`CommandLine`, `Path`,
-// `Target`, `Replacement`, `Content`, `toolSummary`) with go-chamber's standard
+// `Target`, `Replacement`, `Content`, `toolSummary`) with dsx's standard
 // lowercase keys so RequestCard and chat item views render commands and diffs.
 func normalizeToolInput(raw json.RawMessage) (json.RawMessage, string) {
 	var m map[string]any

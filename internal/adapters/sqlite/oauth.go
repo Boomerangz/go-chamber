@@ -7,7 +7,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/dsx/internal/app"
 )
 
 func (s *Store) OAuthTokens() app.OAuthTokens { return oauthTokens{s.db} }

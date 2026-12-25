@@ -61,7 +61,7 @@ export interface Session {
   stepLimit?: number
   // preset is the Native agent preset chosen for the session.
   preset?: string
-  // worktree is set when go-chamber created the session folder as a git worktree.
+  // worktree is set when dsx created the session folder as a git worktree.
   worktree?: Worktree
   // archivedAt is set while the session is put away from the list.
   archivedAt?: string
@@ -215,7 +215,7 @@ export interface SessionRequest {
   payload?: RequestPayload
   state: RequestState
   answer?: unknown
-  // openedAt is when go-chamber received the request.
+  // openedAt is when dsx received the request.
   openedAt?: string
 }
 
@@ -914,7 +914,7 @@ export function unarchiveSession(id: string): Promise<Session> {
   return request<Session>(`/api/sessions/${encodeURIComponent(id)}/unarchive`, { method: 'POST' })
 }
 
-// deleteSession removes go-chamber's record of a session; the agent's own
+// deleteSession removes dsx's record of a session; the agent's own
 // transcript on disk stays.
 export interface DeleteOptions {
   // removeWorktree takes the session's worktree folder too; its branch stays.

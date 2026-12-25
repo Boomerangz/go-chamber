@@ -3,7 +3,7 @@ package hub
 import (
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // A deleted session's numbering and buffer go with it; otherwise every

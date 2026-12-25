@@ -9,11 +9,11 @@ import (
 	"io"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 const (
-	SessionLogFormat  = "go-chamber-session"
+	SessionLogFormat  = "dsx-session"
 	SessionLogVersion = 1
 
 	maxSessionLogLineBytes  = 8 << 20   // 8 MiB per event line

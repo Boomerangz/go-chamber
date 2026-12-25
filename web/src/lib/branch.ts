@@ -1,4 +1,4 @@
-// BRANCH_PREFIX namespaces the branches go-chamber creates.
+// BRANCH_PREFIX namespaces the branches dsx creates.
 export const BRANCH_PREFIX = 'chamber/'
 const MAX = 50
 

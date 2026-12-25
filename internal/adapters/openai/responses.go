@@ -7,7 +7,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func readResponses(ctx context.Context, r io.Reader, source string, codex bool, emit func(domain.ModelDelta) error) (domain.ModelResult, error) {

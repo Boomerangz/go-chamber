@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func feedCodex(t *testing.T, m *Mapper, method, params string) []domain.Event {
@@ -548,7 +548,7 @@ func TestMapHookRuns(t *testing.T) {
 	}
 }
 
-// go-chamber records the user's own messages itself; Codex echoing them as
+// dsx records the user's own messages itself; Codex echoing them as
 // userMessage items would show every message twice.
 func TestUserMessagesAreSkippedUnlessIncluded(t *testing.T) {
 	m := NewMapper("s1")

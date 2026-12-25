@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 
-	"github.com/igorzygin/go-chamber/internal/app/nativecore"
+	"github.com/igorzygin/dsx/internal/app/nativecore"
 )
 
 func (s *Store) NativeLSP() nativecore.NativeLSPRepo { return nativeLSPRepo{s.db} }

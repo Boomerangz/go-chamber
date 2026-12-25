@@ -71,7 +71,7 @@ function validateRows(agent: CLIAgentKind, rows: DraftRow[]): string {
     }
     if (seen.has(name)) return `Duplicate variable "${name}".`
     if (agent === 'opencode' && (name === 'OPENCODE_SERVER_USERNAME' || name === 'OPENCODE_SERVER_PASSWORD')) {
-      return `${name} is managed internally by go-chamber.`
+      return `${name} is managed internally by dsx.`
     }
     seen.add(name)
     if (row.secret) {

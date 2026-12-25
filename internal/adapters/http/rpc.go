@@ -7,8 +7,8 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/jsonrpc"
-	"github.com/igorzygin/go-chamber/internal/adapters/sdk"
+	"github.com/igorzygin/dsx/internal/adapters/jsonrpc"
+	"github.com/igorzygin/dsx/internal/adapters/sdk"
 )
 
 const maxRPCHTTPBodyBytes = 1 << 20 // 1 MiB

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func TestSessionLogEncodeDecodeAndVersioning(t *testing.T) {
@@ -46,13 +46,13 @@ func TestSessionLogEncodeDecodeAndVersioning(t *testing.T) {
 	}
 
 	// Future version -> ErrUnsupportedLogVersion
-	future := `{"type":"session","format":"go-chamber-session","version":999,"exportedAt":"2026-12-18T10:00:00Z","eventCount":0,"session":{"id":"s1","agent":"native","cwd":"/tmp"}}` + "\n"
+	future := `{"type":"session","format":"dsx-session","version":999,"exportedAt":"2026-12-18T10:00:00Z","eventCount":0,"session":{"id":"s1","agent":"native","cwd":"/tmp"}}` + "\n"
 	if _, err := DecodeSessionLog(strings.NewReader(future)); !errors.Is(err, ErrUnsupportedLogVersion) {
 		t.Fatalf("expected ErrUnsupportedLogVersion, got %v", err)
 	}
 
 	// Synthetic v0 migration -> v1
-	v0 := `{"type":"session","format":"go-chamber-session","version":0,"exportedAt":"2026-12-18T10:00:00Z","eventCount":1,"sessionId":"s0","agent":"native","cwd":"/tmp"}` + "\n" +
+	v0 := `{"type":"session","format":"dsx-session","version":0,"exportedAt":"2026-12-18T10:00:00Z","eventCount":1,"sessionId":"s0","agent":"native","cwd":"/tmp"}` + "\n" +
 		`{"seq":1,"sessionId":"s0","type":"turn.started"}` + "\n"
 	migrated, err := DecodeSessionLog(strings.NewReader(v0))
 	if err != nil {

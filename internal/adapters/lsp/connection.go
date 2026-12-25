@@ -12,7 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/dsx/internal/app"
 )
 
 const (
@@ -277,7 +277,7 @@ func (c *connection) handleServerRequest(env rpcEnvelope) {
 		_ = c.writeRaw(map[string]any{
 			"jsonrpc": "2.0",
 			"id":      env.ID,
-			"error":   map[string]any{"code": -32601, "message": "method not supported by read-only go-chamber LSP client"},
+			"error":   map[string]any{"code": -32601, "message": "method not supported by read-only dsx LSP client"},
 		})
 	}
 }

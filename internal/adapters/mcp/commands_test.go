@@ -5,8 +5,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/command"
-	mcpapi "github.com/igorzygin/go-chamber/internal/adapters/mcp"
+	"github.com/igorzygin/dsx/internal/adapters/command"
+	mcpapi "github.com/igorzygin/dsx/internal/adapters/mcp"
 )
 
 func TestCommandToolRequiresExplicitOptIn(t *testing.T) {

@@ -69,7 +69,7 @@ func (s server) call(t *testing.T, method, path, body string, into any) {
 	}
 }
 
-// History and message search survive a restart of go-chamber.
+// History and message search survive a restart of dsx.
 func TestHistorySurvivesRestart(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds the fake claude")

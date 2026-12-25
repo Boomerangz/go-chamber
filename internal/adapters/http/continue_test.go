@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func (f *fakeSessions) Continue(_ context.Context, id domain.SessionID) error {

@@ -1,6 +1,6 @@
-# SDK / JSON-RPC API (`go-chamber rpc` & `POST /api/rpc`)
+# SDK / JSON-RPC API (`dsx rpc` & `POST /api/rpc`)
 
-`go-chamber rpc` exposes a versioned JSON-RPC 2.0 NDJSON interface over `stdin`/`stdout`. The same contract (excluding `session.subscribe` and `shutdown`) is available on `POST /api/rpc` when running `go-chamber serve`.
+`dsx rpc` exposes a versioned JSON-RPC 2.0 NDJSON interface over `stdin`/`stdout`. The same contract (excluding `session.subscribe` and `shutdown`) is available on `POST /api/rpc` when running `dsx serve`.
 
 ## Lifecycle (stdio)
 

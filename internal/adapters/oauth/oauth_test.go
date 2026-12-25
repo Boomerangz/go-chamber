@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/oauth"
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/dsx/internal/adapters/oauth"
+	"github.com/igorzygin/dsx/internal/app"
 )
 
 const (

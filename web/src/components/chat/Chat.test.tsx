@@ -154,7 +154,7 @@ describe('transcript loading', () => {
 })
 
 describe('a removed worktree', () => {
-  const worktree = { repo: '/home/me/project', path: '/home/me/.go-chamber/worktrees/project/fix', branch: 'chamber/fix', base: 'abc', removed: true }
+  const worktree = { repo: '/home/me/project', path: '/home/me/.dsx/worktrees/project/fix', branch: 'chamber/fix', base: 'abc', removed: true }
   const gone = { ...session, cwd: worktree.path, worktree }
 
   it('takes no more messages and offers a fork into the repository or the archive', async () => {
@@ -285,7 +285,7 @@ describe('header status', () => {
   it('reads a worktree session by its repository and branch, and copies the worktree', async () => {
     const writeText = vi.fn(async () => {})
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
-    const worktree = { repo: '/home/me/project', path: '/home/me/.go-chamber/worktrees/project/fix-readme', branch: 'chamber/fix-readme', base: 'abc' }
+    const worktree = { repo: '/home/me/project', path: '/home/me/.dsx/worktrees/project/fix-readme', branch: 'chamber/fix-readme', base: 'abc' }
     setup({ sessions: [{ ...session, cwd: worktree.path, worktree }] })
     // The repository by its name, as the sessions list groups it: the
     // branch keeps its room.
@@ -732,7 +732,7 @@ describe('scrolling', () => {
   })
 
   it('opens on the "new since you left" mark rather than the end', () => {
-    localStorage.setItem('go-chamber:seen:s1', 'u1')
+    localStorage.setItem('dsx:seen:s1', 'u1')
     setup({ history: 'loading', chat: initialChat() })
     // A transcript longer than its view, looked at from its top.
     sized(900, 300)
@@ -745,12 +745,12 @@ describe('scrolling', () => {
     const mark = screen.getByLabelText('New since your last visit')
     expect(mark.scrollIntoView).toHaveBeenCalledWith({ block: 'start' })
     // Not read yet: the end is out of view.
-    expect(localStorage.getItem('go-chamber:seen:s1')).toBe('u1')
+    expect(localStorage.getItem('dsx:seen:s1')).toBe('u1')
     expect(document.querySelector('.jump-latest')).not.toBeNull()
   })
 
   it('takes a short chat with news as read: no "latest" button over a view that is all there', () => {
-    localStorage.setItem('go-chamber:seen:s1', 'u1')
+    localStorage.setItem('dsx:seen:s1', 'u1')
     setup({ history: 'loading', chat: initialChat() })
     sized(300, 300)
     act(() =>

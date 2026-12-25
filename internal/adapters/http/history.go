@@ -5,11 +5,11 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
-// HistoryService lists and imports conversations recorded outside go-chamber.
+// HistoryService lists and imports conversations recorded outside dsx.
 type HistoryService interface {
 	List(ctx context.Context) ([]app.ExternalSession, error)
 	Import(ctx context.Context, agent domain.AgentKind, nativeID string) (domain.SessionSnapshot, error)

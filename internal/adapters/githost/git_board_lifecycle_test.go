@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	appgithost "github.com/igorzygin/go-chamber/internal/app/githost"
+	appgithost "github.com/igorzygin/dsx/internal/app/githost"
 )
 
 func TestBoardChangesDraftStateThroughTheHost(t *testing.T) {

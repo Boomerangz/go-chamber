@@ -1,4 +1,4 @@
-// Command go-chamber serves the web UI for Claude Code and Codex sessions.
+// Command dsx serves the web UI for Claude Code and Codex sessions.
 // It is the composition root: the only place where adapters meet the app.
 package main
 
@@ -15,10 +15,10 @@ import (
 	"strings"
 	"syscall"
 
-	httpapi "github.com/igorzygin/go-chamber/internal/adapters/http"
-	"github.com/igorzygin/go-chamber/internal/adapters/pty"
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/app/terminal"
+	httpapi "github.com/igorzygin/dsx/internal/adapters/http"
+	"github.com/igorzygin/dsx/internal/adapters/pty"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/app/terminal"
 )
 
 // Hash once at startup: rebuilding the file under a running server must not
@@ -52,7 +52,7 @@ func main() {
 func execute(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 		if err := serve(ctx, args, stdout); err != nil {
-			_, _ = fmt.Fprintln(stderr, "go-chamber:", err)
+			_, _ = fmt.Fprintln(stderr, "dsx:", err)
 			return 1
 		}
 		return 0
@@ -60,7 +60,7 @@ func execute(ctx context.Context, args []string, stdin io.Reader, stdout, stderr
 	switch args[0] {
 	case "serve":
 		if err := serve(ctx, args[1:], stdout); err != nil {
-			_, _ = fmt.Fprintln(stderr, "go-chamber:", err)
+			_, _ = fmt.Fprintln(stderr, "dsx:", err)
 			return 1
 		}
 		return 0
@@ -73,7 +73,7 @@ func execute(ctx context.Context, args []string, stdin io.Reader, stdout, stderr
 	case "signal":
 		return runSignalCommand(ctx, args[1:], stdout, stderr)
 	default:
-		_, _ = fmt.Fprintf(stderr, "go-chamber: unknown subcommand %q (expected serve, run, acp, rpc, or signal)\n", args[0])
+		_, _ = fmt.Fprintf(stderr, "dsx: unknown subcommand %q (expected serve, run, acp, rpc, or signal)\n", args[0])
 		return 2
 	}
 }
@@ -111,7 +111,7 @@ func shellFactory(useTmux bool, dataDir string) terminal.PTYFactory {
 			abs, _ := filepath.Abs(dataDir)
 			sum := sha256.Sum256([]byte(abs))
 			_, _ = fmt.Fprintln(os.Stderr, "terminals: persistent via", path)
-			return pty.Tmux{Bin: path, Socket: "go-chamber-" + hex.EncodeToString(sum[:4])}
+			return pty.Tmux{Bin: path, Socket: "dsx-" + hex.EncodeToString(sum[:4])}
 		}
 	}
 	_, _ = fmt.Fprintln(os.Stderr, "terminals: tmux not found, shells end with the server")

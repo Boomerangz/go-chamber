@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 var ErrInvalidCLIEnv = errors.New("invalid CLI environment settings")
@@ -171,7 +171,7 @@ func (s *CLIEnvSettings) Save(ctx context.Context, agent domain.AgentKind, vars 
 			return nil, fmt.Errorf("%w: duplicate variable %q", ErrInvalidCLIEnv, name)
 		}
 		if agent == domain.AgentOpenCode && (name == "OPENCODE_SERVER_USERNAME" || name == "OPENCODE_SERVER_PASSWORD") {
-			return nil, fmt.Errorf("%w: %s is managed internally by go-chamber", ErrInvalidCLIEnv, name)
+			return nil, fmt.Errorf("%w: %s is managed internally by dsx", ErrInvalidCLIEnv, name)
 		}
 		seen[name] = true
 

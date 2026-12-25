@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 type memoryMCP map[string]map[string]NativeMCPEntry

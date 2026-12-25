@@ -7,8 +7,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app/knowledge"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app/knowledge"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 type projectKnowledgeRepo struct{ db, read *sql.DB }

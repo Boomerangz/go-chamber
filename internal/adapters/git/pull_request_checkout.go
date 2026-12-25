@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/app/githost"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/app/githost"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func (r Repo) AddPullRequestWorktree(ctx context.Context, repo, path, branch string, target githost.PullRequestCheckoutTarget) (domain.Worktree, error) {
@@ -28,7 +28,7 @@ func (r Repo) AddPullRequestWorktree(ctx context.Context, repo, path, branch str
 	if _, err := rand.Read(nonce[:]); err != nil {
 		return domain.Worktree{}, err
 	}
-	staged := "refs/go-chamber/pr-checkout/" + hex.EncodeToString(nonce[:])
+	staged := "refs/dsx/pr-checkout/" + hex.EncodeToString(nonce[:])
 	defer func() {
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()

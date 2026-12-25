@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app/nativecore"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app/nativecore"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 const goalJSON = `{"threadId":"th","objective":"ship it","status":"%s","tokenBudget":%s,"tokensUsed":120,"timeUsedSeconds":3,"createdAt":1,"updatedAt":2}`

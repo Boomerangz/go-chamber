@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/dsx/internal/app"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 var ErrProjectPinSession = errors.New("open a Native session in this project to change pinned context")

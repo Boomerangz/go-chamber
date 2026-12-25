@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // SessionArchiver puts sessions away from the list and back.
@@ -13,7 +13,7 @@ type SessionArchiver interface {
 	UnarchiveSession(ctx context.Context, id domain.SessionID) (domain.SessionSnapshot, error)
 }
 
-// SessionDeleter removes go-chamber's record of a session.
+// SessionDeleter removes dsx's record of a session.
 type SessionDeleter interface {
 	DeleteSession(ctx context.Context, id domain.SessionID) error
 }

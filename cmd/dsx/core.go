@@ -10,31 +10,31 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/antigravity"
-	"github.com/igorzygin/go-chamber/internal/adapters/claude"
-	"github.com/igorzygin/go-chamber/internal/adapters/codex"
-	"github.com/igorzygin/go-chamber/internal/adapters/fsys"
-	"github.com/igorzygin/go-chamber/internal/adapters/git"
-	"github.com/igorzygin/go-chamber/internal/adapters/hooks"
-	httpapi "github.com/igorzygin/go-chamber/internal/adapters/http"
-	"github.com/igorzygin/go-chamber/internal/adapters/hub"
-	"github.com/igorzygin/go-chamber/internal/adapters/lsp"
-	"github.com/igorzygin/go-chamber/internal/adapters/mcpclient"
-	"github.com/igorzygin/go-chamber/internal/adapters/native"
-	"github.com/igorzygin/go-chamber/internal/adapters/nativetools"
-	"github.com/igorzygin/go-chamber/internal/adapters/nettools"
-	"github.com/igorzygin/go-chamber/internal/adapters/office"
-	"github.com/igorzygin/go-chamber/internal/adapters/openai"
-	"github.com/igorzygin/go-chamber/internal/adapters/opencode"
-	"github.com/igorzygin/go-chamber/internal/adapters/router"
-	"github.com/igorzygin/go-chamber/internal/adapters/sqlite"
-	"github.com/igorzygin/go-chamber/internal/app"
-	appext "github.com/igorzygin/go-chamber/internal/app/extensions"
-	"github.com/igorzygin/go-chamber/internal/app/knowledge"
-	"github.com/igorzygin/go-chamber/internal/app/nativecore"
-	"github.com/igorzygin/go-chamber/internal/app/sessionio"
-	"github.com/igorzygin/go-chamber/internal/app/terminal"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/adapters/antigravity"
+	"github.com/igorzygin/dsx/internal/adapters/claude"
+	"github.com/igorzygin/dsx/internal/adapters/codex"
+	"github.com/igorzygin/dsx/internal/adapters/fsys"
+	"github.com/igorzygin/dsx/internal/adapters/git"
+	"github.com/igorzygin/dsx/internal/adapters/hooks"
+	httpapi "github.com/igorzygin/dsx/internal/adapters/http"
+	"github.com/igorzygin/dsx/internal/adapters/hub"
+	"github.com/igorzygin/dsx/internal/adapters/lsp"
+	"github.com/igorzygin/dsx/internal/adapters/mcpclient"
+	"github.com/igorzygin/dsx/internal/adapters/native"
+	"github.com/igorzygin/dsx/internal/adapters/nativetools"
+	"github.com/igorzygin/dsx/internal/adapters/nettools"
+	"github.com/igorzygin/dsx/internal/adapters/office"
+	"github.com/igorzygin/dsx/internal/adapters/openai"
+	"github.com/igorzygin/dsx/internal/adapters/opencode"
+	"github.com/igorzygin/dsx/internal/adapters/router"
+	"github.com/igorzygin/dsx/internal/adapters/sqlite"
+	"github.com/igorzygin/dsx/internal/app"
+	appext "github.com/igorzygin/dsx/internal/app/extensions"
+	"github.com/igorzygin/dsx/internal/app/knowledge"
+	"github.com/igorzygin/dsx/internal/app/nativecore"
+	"github.com/igorzygin/dsx/internal/app/sessionio"
+	"github.com/igorzygin/dsx/internal/app/terminal"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 type core struct {
@@ -112,7 +112,7 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 		}
 	}
 
-	store, err := sqlite.Open(filepath.Join(dataDir, "go-chamber.db"))
+	store, err := sqlite.Open(filepath.Join(dataDir, "dsx.db"))
 	if err != nil {
 		cleanup(nil)
 		return nil, err

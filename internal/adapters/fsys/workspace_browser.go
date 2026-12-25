@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/igorzygin/go-chamber/internal/app/sessionio"
+	"github.com/igorzygin/dsx/internal/app/sessionio"
 )
 
 type WorkspaceBrowserFS struct{}

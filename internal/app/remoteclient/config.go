@@ -1,4 +1,4 @@
-// Package remoteclient holds the pure application core for the remote chamber
+// Package remoteclient holds the pure application core for the remote dsx-tui
 // CLI/TUI: multi-server configuration, single-session state, event transcript
 // folding, folder/session summarization, and slash command parsing.
 package remoteclient
@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 type TransportMode string
@@ -39,13 +39,13 @@ func (m SignalingMode) Valid() bool {
 }
 
 var (
-	ErrInvalidConfig  = errors.New("invalid chamber config")
+	ErrInvalidConfig  = errors.New("invalid dsx-tui config")
 	ErrServerNotFound = errors.New("server not found")
 )
 
 const DefaultWebRTCTimeout = 12 * time.Second
 
-// ServerProfile configures one remote go-chamber server.
+// ServerProfile configures one remote dsx server.
 type ServerProfile struct {
 	Name            string             `yaml:"-"`
 	URL             string             `yaml:"url,omitempty"`

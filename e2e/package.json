@@ -1,5 +1,5 @@
 {
-  "name": "go-chamber-e2e",
+  "name": "dsx-e2e",
   "private": true,
   "type": "module",
   "scripts": {

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "generatedAt": "2026-09-25T00:00:00Z",
-  "title": "Design System: go-chamber",
+  "title": "Design System: dsx",
   "extensions": {
     "colorMeta": {
       "paper": {
@@ -396,7 +396,7 @@
       "kind": "chip",
       "refersTo": "chip",
       "description": "Recent folder or terminal project.",
-      "html": "<button class=\"ds-chip\">go-chamber</button>",
+      "html": "<button class=\"ds-chip\">dsx</button>",
       "css": ".ds-chip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border:1px solid var(--rule-strong,#a6a6a0);border-radius:2px;background:var(--paper,#f3f3f1);color:var(--ink-2,#45474d);font-family:'PT Mono',ui-monospace,monospace;font-size:12px;cursor:pointer}.ds-chip:hover{border-color:var(--ink,#16171a);color:var(--ink,#16171a)}.ds-chip:focus-visible{outline:2px solid var(--act-ring,rgba(36,51,214,.55));outline-offset:1px}"
     },
     {

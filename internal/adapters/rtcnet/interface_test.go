@@ -25,7 +25,7 @@ type stubUDPConn struct{ transport.UDPConn }
 func (stubUDPConn) Close() error { return nil }
 
 func TestNewInterfaceNetMissing(t *testing.T) {
-	if _, err := NewInterfaceNet("go-chamber-nonexistent-iface0"); err == nil {
+	if _, err := NewInterfaceNet("dsx-nonexistent-iface0"); err == nil {
 		t.Fatal("expected error for nonexistent interface")
 	}
 }

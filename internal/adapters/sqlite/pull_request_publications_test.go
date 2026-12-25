@@ -6,8 +6,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/app/githost"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app/githost"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func TestPullRequestPublicationReservationSurvivesConcurrentRequestsAndRestart(t *testing.T) {

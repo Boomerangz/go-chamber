@@ -3,7 +3,7 @@ package app
 import (
 	"context"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // MarkSeen records that the owner looked at a session, on whichever device,

@@ -3,7 +3,7 @@ package antigravity
 import (
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/app/apptest"
+	"github.com/igorzygin/dsx/internal/app/apptest"
 )
 
 func TestRuntimeContract(t *testing.T) {

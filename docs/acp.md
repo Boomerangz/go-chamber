@@ -1,11 +1,11 @@
-# ACP Server (`go-chamber acp`)
+# ACP Server (`dsx acp`)
 
-`go-chamber acp` exposes an Agent Client Protocol (ACP v1) NDJSON JSON-RPC 2.0 server over `stdin`/`stdout`. All diagnostics and logs go to `stderr`; `stdout` carries only JSON-RPC frames.
+`dsx acp` exposes an Agent Client Protocol (ACP v1) NDJSON JSON-RPC 2.0 server over `stdin`/`stdout`. All diagnostics and logs go to `stderr`; `stdout` carries only JSON-RPC frames.
 
 ## Usage
 
 ```bash
-go-chamber acp [flags]
+dsx acp [flags]
 ```
 
 ## Flags
@@ -16,7 +16,7 @@ go-chamber acp [flags]
 | `-model` | `""` | Default model for `session/new`. |
 | `-effort` | `""` | Default reasoning effort for `session/new`. |
 | `-permission-mode` | `""` | Default permission mode for `session/new`. |
-| `-data` | `~/.go-chamber` | Data directory (plus standard runtime flags: `-no-claude`, `-no-opencode`, `-no-antigravity`, `-native-codex-auth`, `-native-mcp`, `-idle-timeout`, `-codex-idle-timeout`). |
+| `-data` | `~/.dsx` | Data directory (plus standard runtime flags: `-no-claude`, `-no-opencode`, `-no-antigravity`, `-native-codex-auth`, `-native-mcp`, `-idle-timeout`, `-codex-idle-timeout`). |
 
 ## Supported Methods
 

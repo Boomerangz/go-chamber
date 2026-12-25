@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app"
-	appgithost "github.com/igorzygin/go-chamber/internal/app/githost"
+	"github.com/igorzygin/dsx/internal/app"
+	appgithost "github.com/igorzygin/dsx/internal/app/githost"
 )
 
 type boardCatalogLabel struct {

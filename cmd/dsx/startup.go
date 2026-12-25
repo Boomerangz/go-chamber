@@ -29,16 +29,16 @@ func tokenFile(path string) (token string, fresh bool, err error) {
 	return t, true, os.WriteFile(path, []byte(t+"\n"), 0o600)
 }
 
-// announce says where go-chamber listens. The URL carries the token only
+// announce says where dsx listens. The URL carries the token only
 // when the token was just made or the output is a terminal: under launchd
 // stdout is a log file anyone with the account can read, kept with no
 // particular mode, and the token is the master key.
 func announce(out io.Writer, addr, token, tokenPath string, fresh, terminal bool) {
 	if fresh || terminal {
-		_, _ = fmt.Fprintf(out, "go-chamber listening on http://%s/?token=%s\n", addr, token)
+		_, _ = fmt.Fprintf(out, "dsx listening on http://%s/?token=%s\n", addr, token)
 		return
 	}
-	_, _ = fmt.Fprintf(out, "go-chamber listening on http://%s/ (log in with the token in %s)\n", addr, tokenPath)
+	_, _ = fmt.Fprintf(out, "dsx listening on http://%s/ (log in with the token in %s)\n", addr, tokenPath)
 }
 
 // isTerminal reports whether out is an interactive terminal.

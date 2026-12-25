@@ -1,5 +1,5 @@
 // Package tui implements the full-screen Bubble Tea terminal interface for
-// the standalone remote chamber CLI client, styled with go-chamber's DESIGN.md
+// the standalone remote dsx-tui CLI client, styled with dsx's DESIGN.md
 // warm-paper / warm-charcoal editorial palette.
 package tui
 
@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/lipgloss"
-	"github.com/igorzygin/go-chamber/internal/app/remoteclient"
+	"github.com/igorzygin/dsx/internal/app/remoteclient"
 )
 
 type styles struct {
@@ -173,8 +173,7 @@ func defaultStyles() styles {
 			Padding(0, 1),
 		inlineCode: lipgloss.NewStyle().
 			Background(surfaceAlt).
-			Foreground(act).
-			Padding(0, 1),
+			Foreground(act),
 		blockquote: lipgloss.NewStyle().
 			Foreground(ink2).
 			Italic(true).
@@ -192,15 +191,17 @@ func defaultStyles() styles {
 			BorderForeground(req).
 			Padding(0, 1),
 		composerBox: lipgloss.NewStyle().
-			Background(surface).
+			Background(surfaceAlt).
 			Foreground(ink).
-			Border(lipgloss.RoundedBorder()).
-			BorderForeground(ruleStrong).
+			BorderLeft(true).
+			BorderStyle(lipgloss.ThickBorder()).
+			BorderForeground(act).
 			Padding(0, 1),
 		composerSteer: lipgloss.NewStyle().
-			Background(surface).
+			Background(surfaceAlt).
 			Foreground(ink).
-			Border(lipgloss.RoundedBorder()).
+			BorderLeft(true).
+			BorderStyle(lipgloss.ThickBorder()).
 			BorderForeground(req).
 			Padding(0, 1),
 		statusLine: lipgloss.NewStyle().Foreground(ink3).Padding(0, 1),

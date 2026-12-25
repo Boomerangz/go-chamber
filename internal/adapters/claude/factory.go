@@ -7,8 +7,8 @@ import (
 	"os"
 	"sync"
 
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // Factory launches `claude` processes. It is the app.RuntimeFactory for

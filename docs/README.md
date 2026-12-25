@@ -1,15 +1,15 @@
-# Документация `go-chamber`
+# Документация `dsx`
 
 ## Режимы запуска
 
 | Команда | Назначение | Документация |
 |---|---|---|
-| `go-chamber` (или `go-chamber serve`) | Веб-UI / PWA, WebSocket/WebRTC терминалы, HTTP API, MCP-сервер (`/api/mcp`) и `POST /api/rpc` | [PRODUCT.md](../PRODUCT.md), [mcp.md](mcp.md), [terminal-v2.md](terminal-v2.md) |
-| `go-chamber run [flags] [prompt]` | Headless CLI: одиночный ход с выводом `text`/`json`/`stream` и строгими exit codes | [cli.md](cli.md) |
-| `go-chamber acp [flags]` | ACP v1 NDJSON JSON-RPC 2.0 сервер over stdio | [acp.md](acp.md) |
-| `go-chamber rpc [flags]` | Версионируемый SDK JSON-RPC 2.0 over stdio (тот же контракт доступен на `POST /api/rpc`) | [sdk.md](sdk.md) |
-| `go-chamber signal [flags]` | Zero-trust stateless WebRTC rendezvous-брокер для удалённого подключения CLI | [chamber-cli.md](chamber-cli.md) |
-| `chamber [flags]` | Отдельный полноэкранный удалённый TUI/CLI клиент (мультисервер, WebRTC P2P + HTTP/WS fallback) | [chamber-cli.md](chamber-cli.md) |
+| `dsx` (или `dsx serve`) | Веб-UI / PWA, WebSocket/WebRTC терминалы, HTTP API, MCP-сервер (`/api/mcp`) и `POST /api/rpc` | [PRODUCT.md](../PRODUCT.md), [mcp.md](mcp.md), [terminal-v2.md](terminal-v2.md) |
+| `dsx run [flags] [prompt]` | Headless CLI: одиночный ход с выводом `text`/`json`/`stream` и строгими exit codes | [cli.md](cli.md) |
+| `dsx acp [flags]` | ACP v1 NDJSON JSON-RPC 2.0 сервер over stdio | [acp.md](acp.md) |
+| `dsx rpc [flags]` | Версионируемый SDK JSON-RPC 2.0 over stdio (тот же контракт доступен на `POST /api/rpc`) | [sdk.md](sdk.md) |
+| `dsx signal [flags]` | Zero-trust stateless WebRTC rendezvous-брокер для удалённого подключения CLI | [dsx-tui.md](dsx-tui.md) |
+| `dsx-tui [flags]` | Отдельный полноэкранный удалённый TUI/CLI клиент (мультисервер, WebRTC P2P + HTTP/WS fallback) | [dsx-tui.md](dsx-tui.md) |
 
 ## Карта документов
 
@@ -28,10 +28,10 @@
 
 ### Протоколы, хранение и эксплуатация
 - [mcp.md](mcp.md) — встроенный MCP-сервер `/api/mcp`, OAuth 2.0 (PKCE/CIMD/DCR), инструменты и безопасность.
-- [cli.md](cli.md) — Headless CLI (`go-chamber run`).
-- [acp.md](acp.md) — ACP v1 сервер (`go-chamber acp`).
-- [sdk.md](sdk.md) — SDK JSON-RPC (`go-chamber rpc` и `POST /api/rpc`).
-- [session-log-format.md](session-log-format.md) — портативный формат экспорта `go-chamber-session` v1 (JSONL и ZIP).
+- [cli.md](cli.md) — Headless CLI (`dsx run`).
+- [acp.md](acp.md) — ACP v1 сервер (`dsx acp`).
+- [sdk.md](sdk.md) — SDK JSON-RPC (`dsx rpc` и `POST /api/rpc`).
+- [session-log-format.md](session-log-format.md) — портативный формат экспорта `dsx-session` v1 (JSONL и ZIP).
 - [terminal-v2.md](terminal-v2.md) — терминальный протокол v2 (канонический `x/vt`, WebRTC DataChannels, история, OSC 133 predictions).
 - [diagnostics.md](diagnostics.md) — страница `/diagnostics` и метрики задержек HTTP/WS/WebRTC.
 - [smoke.md](smoke.md) — чеклист ручного smoke перед релизом.

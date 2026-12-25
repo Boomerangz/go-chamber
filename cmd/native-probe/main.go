@@ -14,10 +14,10 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/codex"
-	"github.com/igorzygin/go-chamber/internal/adapters/openai"
-	"github.com/igorzygin/go-chamber/internal/app"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/adapters/codex"
+	"github.com/igorzygin/dsx/internal/adapters/openai"
+	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func main() {

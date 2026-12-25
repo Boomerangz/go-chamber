@@ -5,7 +5,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-BLOCK = 'github.com/igorzygin/go-chamber/internal/app/probe.go:'
+BLOCK = 'github.com/igorzygin/dsx/internal/app/probe.go:'
 
 
 class CoverageGateTest(unittest.TestCase):

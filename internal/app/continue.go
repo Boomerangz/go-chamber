@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // ContinuePrompt is the message that picks a cut-off turn back up.

@@ -11,8 +11,8 @@ func TestLockDataDirRefusesASecondHolder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := lockDataDir(dir); err == nil || !strings.Contains(err.Error(), "another go-chamber is running on "+dir) {
-		t.Fatalf("second lock err = %v, want another go-chamber is running", err)
+	if _, err := lockDataDir(dir); err == nil || !strings.Contains(err.Error(), "another dsx is running on "+dir) {
+		t.Fatalf("second lock err = %v, want another dsx is running", err)
 	}
 	if err := first.Close(); err != nil {
 		t.Fatal(err)

@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/igorzygin/go-chamber/internal/app/extensions"
+	"github.com/igorzygin/dsx/internal/app/extensions"
 )
 
 type nativeMCPOAuthRepo struct{ db *sql.DB }

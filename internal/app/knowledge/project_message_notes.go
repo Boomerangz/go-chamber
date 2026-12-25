@@ -5,9 +5,9 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/igorzygin/go-chamber/internal/app"
+	"github.com/igorzygin/dsx/internal/app"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 var ErrProjectNoteMessage = errors.New("choose a finished text message from a Native session in a project")

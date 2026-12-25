@@ -3,17 +3,26 @@ package tui
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/igorzygin/go-chamber/internal/app/remoteclient"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/igorzygin/dsx/internal/app/remoteclient"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // --- Screen Update Handlers ---
+
+func (m *Model) setupFields() int {
+	if m.setupAdvanced {
+		return len(m.setupInputs)
+	}
+	return 3
+}
 
 func (m *Model) updateSetup(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
@@ -23,18 +32,26 @@ func (m *Model) updateSetup(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.serverNames = m.cfg.ServerNames()
 		}
 		return m, nil
+	case "ctrl+t":
+		m.setupAdvanced = !m.setupAdvanced
+		if m.setupFocus >= m.setupFields() {
+			m.setupInputs[m.setupFocus].Blur()
+			m.setupFocus = m.setupFields() - 1
+			m.setupInputs[m.setupFocus].Focus()
+		}
+		return m, nil
 	case "tab", "down":
 		m.setupInputs[m.setupFocus].Blur()
-		m.setupFocus = (m.setupFocus + 1) % len(m.setupInputs)
+		m.setupFocus = (m.setupFocus + 1) % m.setupFields()
 		m.setupInputs[m.setupFocus].Focus()
 		return m, nil
 	case "shift+tab", "up":
 		m.setupInputs[m.setupFocus].Blur()
-		m.setupFocus = (m.setupFocus - 1 + len(m.setupInputs)) % len(m.setupInputs)
+		m.setupFocus = (m.setupFocus - 1 + m.setupFields()) % m.setupFields()
 		m.setupInputs[m.setupFocus].Focus()
 		return m, nil
 	case "enter":
-		if m.setupFocus < len(m.setupInputs)-1 {
+		if m.setupFocus < m.setupFields()-1 {
 			m.setupInputs[m.setupFocus].Blur()
 			m.setupFocus++
 			m.setupInputs[m.setupFocus].Focus()
@@ -46,6 +63,9 @@ func (m *Model) updateSetup(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			URL:          strings.TrimSpace(m.setupInputs[1].Value()),
 			Transport:    remoteclient.TransportMode(strings.TrimSpace(m.setupInputs[3].Value())),
 			SignalingURL: strings.TrimSpace(m.setupInputs[4].Value()),
+		}
+		if !m.setupAdvanced {
+			p.Transport, p.SignalingURL = remoteclient.TransportAuto, ""
 		}
 		if strings.HasPrefix(tokVal, "/") || strings.HasPrefix(tokVal, "~") {
 			p.TokenFile = tokVal
@@ -177,6 +197,7 @@ func (m *Model) updateFolders(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
 		if m.transcript != nil {
+			m.currentDir = m.transcript.Session.Cwd
 			m.screen = screenChat
 			m.syncChatLayout()
 		}
@@ -258,6 +279,7 @@ func (m *Model) activateSelectedFolder() (tea.Model, tea.Cmd) {
 
 func (m *Model) openFolder(dir string) (tea.Model, tea.Cmd) {
 	m.currentDir = dir
+	m.filterMode = false
 	m.state.RecordFolder(m.profile.Name, dir)
 	_ = m.opts.Store.SaveState(m.state)
 	m.sessionCursor = 0
@@ -307,6 +329,9 @@ func (m *Model) updateSessions(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m.errMsg = ""
 				return m, tea.Batch(m.attachSessionCmd(m.filteredSess[m.sessionCursor-1].ID), m.spinner.Tick)
 			}
+			if m.filterInput.Value() == "" && m.sessionCursor == 0 {
+				return m, m.openNewSessionModal()
+			}
 			return m, nil
 		}
 		var cmd tea.Cmd
@@ -321,6 +346,12 @@ func (m *Model) updateSessions(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	switch msg.String() {
 	case "esc":
+		if m.transcript != nil {
+			m.currentDir = m.transcript.Session.Cwd
+			m.screen = screenChat
+			m.resizeComponents()
+			return m, nil
+		}
 		m.screen = screenFolders
 		return m, m.loadFoldersCmd(m.currentDir)
 	case "s":
@@ -377,22 +408,25 @@ func (m *Model) updateChat(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.reqPanel.active {
 		ans, done, cmd := m.reqPanel.Update(msg)
 		if done && m.backend != nil && m.transcript != nil {
-			sessID := m.transcript.Session.ID
-			reqID := m.reqPanel.req.ID
-			b := m.backend
+			m.reqPanel.responding = true
+			key, reqID, b := m.draftKey, m.reqPanel.req.ID, m.backend
+			m.errMsg = ""
+			m.syncChatLayout()
 			return m, func() tea.Msg {
 				ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 				defer cancel()
-				err := b.RespondRequest(ctx, sessID, reqID, ans)
-				return actionResultMsg{err: err}
+				err := b.RespondRequest(ctx, key.id, reqID, ans)
+				return requestResultMsg{key: key, id: reqID, err: err}
 			}
 		}
+		m.syncChatLayout()
 		return m, cmd
 	}
 
 	// Single tool-block focus navigation (Ctrl+T).
 	if m.blockFocusMode {
 		ids := CollapsibleIDs(m.transcript)
+		m.focusedBlockIdx = max(0, min(m.focusedBlockIdx, len(ids)-1))
 		switch msg.String() {
 		case "esc", "ctrl+t":
 			m.blockFocusMode = false
@@ -443,7 +477,16 @@ func (m *Model) updateChat(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		case "tab", "enter":
 			if len(m.compItems) > 0 {
-				m.applyCompletion(m.compItems[m.compCursor].value)
+				selected := m.compItems[m.compCursor].value
+				if msg.String() == "enter" && m.compKind == "/" {
+					if m.completionRuns() {
+						m.composer.SetValue(selected)
+						return m.submitComposer()
+					}
+				}
+				m.applyCompletion(selected)
+			} else if msg.String() == "enter" {
+				return m.submitComposer()
 			}
 			m.compActive = false
 			m.syncChatLayout()
@@ -451,12 +494,19 @@ func (m *Model) updateChat(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 
+	running := m.transcript != nil && m.transcript.Session.Status == domain.StatusRunning
+	if (msg.String() == "ctrl+c" || msg.String() == "ctrl+d") &&
+		!running && !m.sending && m.composer.Value() == "" {
+		m.Close()
+		return m, tea.Quit
+	}
+
 	switch msg.String() {
 	case "ctrl+b":
-		m.sidebarOpen = !m.sidebarOpen
-		m.syncChatLayout()
-		m.refreshViewport()
+		m.toggleSidebar()
 		return m, nil
+	case "shift+tab":
+		return m.execSlashCommand(remoteclient.SlashCommand{Kind: remoteclient.CmdMode})
 	case "ctrl+g":
 		m.openDiffModal()
 		return m, nil
@@ -469,19 +519,20 @@ func (m *Model) updateChat(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.refreshViewport()
 		}
 		return m, nil
-	case "pgup", "ctrl+u":
+	case "pgup":
 		m.followTail = false
 		m.viewport.HalfPageUp()
 		return m, m.maybeLoadOlderHistory()
-	case "pgdown", "ctrl+d":
+	case "pgdown":
 		m.viewport.HalfPageDown()
 		if m.viewport.AtBottom() {
 			m.followTail = true
 			m.unseenNew = false
+			m.syncChatLayout()
 		}
 		return m, nil
-	case "esc":
-		if m.transcript != nil && m.transcript.Session.Status == domain.StatusRunning && m.backend != nil {
+	case "esc", "ctrl+c":
+		if running && m.backend != nil {
 			id := m.transcript.Session.ID
 			b := m.backend
 			return m, func() tea.Msg {
@@ -490,9 +541,20 @@ func (m *Model) updateChat(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				return actionResultMsg{notice: "Interrupt sent", err: b.Interrupt(ctx, id)}
 			}
 		}
+		if msg.String() == "ctrl+c" && !m.sending {
+			m.resetComposer()
+			m.compActive = false
+			m.sendErr = nil
+			m.syncChatLayout()
+		}
 		return m, nil
+	case "ctrl+e":
+		if m.sendErr != nil {
+			m.modal = modalSendError
+			return m, nil
+		}
 	case "up":
-		if len(m.promptHistory) > 0 && (m.composer.Value() == "" || m.historyIdx >= 0) && m.composer.Line() == 0 {
+		if !m.sending && len(m.promptHistory) > 0 && (m.composer.Value() == "" || m.historyIdx >= 0) && m.composer.Line() == 0 {
 			if m.historyIdx == -1 {
 				m.historyDraft = m.composer.Value()
 				m.historyIdx = len(m.promptHistory) - 1
@@ -516,6 +578,9 @@ func (m *Model) updateChat(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 	case "alt+enter", "ctrl+j":
+		if m.sending {
+			return m, nil
+		}
 		m.composer.InsertString("\n")
 		m.syncChatLayout()
 		return m, nil
@@ -523,6 +588,9 @@ func (m *Model) updateChat(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.submitComposer()
 	}
 
+	if m.sending {
+		return m, nil
+	}
 	var cmd tea.Cmd
 	m.composer, cmd = m.composer.Update(msg)
 	m.syncChatLayout()
@@ -553,6 +621,7 @@ func (m *Model) autoFillHistoryCmd() tea.Cmd {
 
 func (m *Model) loadOlderHistoryCmd() tea.Cmd {
 	m.loadingHistory = true
+	key := m.draftKey
 	id := m.transcript.Session.ID
 	before := m.transcript.OldestSeq
 	b := m.backend
@@ -560,15 +629,18 @@ func (m *Model) loadOlderHistoryCmd() tea.Cmd {
 		ctx, cancel := context.WithTimeout(context.Background(), remoteCallTimeout)
 		defer cancel()
 		page, err := b.SessionEventsPage(ctx, id, before, 100)
-		return historyPrependedMsg{page: page, err: err}
+		return historyPrependedMsg{key: key, page: page, err: err}
 	}
 }
 
 func (m *Model) openSessionSwitcher() (tea.Model, tea.Cmd) {
-	if m.backend != nil {
-		m.backend.SetSubscribedSession("")
+	if m.transcript != nil {
+		m.currentDir = m.transcript.Session.Cwd
 	}
-	m.transcript = nil
+	m.filterMode = true
+	m.filterInput.SetValue("")
+	m.filterInput.Focus()
+	m.rebuildFilteredSessions()
 	m.blockFocusMode = false
 	m.focusedBlockID = ""
 	m.screen = screenSessions
@@ -577,41 +649,35 @@ func (m *Model) openSessionSwitcher() (tea.Model, tea.Cmd) {
 
 func (m *Model) submitComposer() (tea.Model, tea.Cmd) {
 	raw := strings.TrimSpace(m.composer.Value())
-	if raw == "" {
+	if raw == "" || m.sending {
 		return m, nil
 	}
-	m.composer.Reset()
-	m.historyIdx = -1
-	m.historyDraft = ""
 	m.compActive = false
-	m.syncChatLayout()
-
 	if sc := remoteclient.ParseSlashCommand(raw); sc.Kind != remoteclient.CmdNone {
+		m.resetComposer()
+		m.syncChatLayout()
 		return m.execSlashCommand(sc)
-	}
-	if len(m.promptHistory) == 0 || m.promptHistory[len(m.promptHistory)-1] != raw {
-		m.promptHistory = append(m.promptHistory, raw)
-		if len(m.promptHistory) > 100 {
-			m.promptHistory = m.promptHistory[len(m.promptHistory)-100:]
-		}
 	}
 	if m.backend == nil || m.transcript == nil {
 		return m, nil
 	}
-	id := m.transcript.Session.ID
+	key := m.draftKey
 	isRunning := m.transcript.Session.Status == domain.StatusRunning
 	b := m.backend
+	m.sending = true
+	m.sendErr = nil
 	m.followTail = true
+	m.syncChatLayout()
 	return m, func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 		var err error
 		if isRunning {
-			err = b.Steer(ctx, id, raw)
+			err = b.Steer(ctx, key.id, raw)
 		} else {
-			err = b.SendMessage(ctx, id, raw)
+			err = b.SendMessage(ctx, key.id, raw)
 		}
-		return actionResultMsg{err: err}
+		return sendResultMsg{key: key, text: raw, err: err}
 	}
 }
 
@@ -626,9 +692,7 @@ func (m *Model) execSlashCommand(sc remoteclient.SlashCommand) (tea.Model, tea.C
 		m.openDiffModal()
 		return m, nil
 	case remoteclient.CmdSidebar:
-		m.sidebarOpen = !m.sidebarOpen
-		m.syncChatLayout()
-		m.refreshViewport()
+		m.toggleSidebar()
 		return m, nil
 	case remoteclient.CmdMouse:
 		return m.toggleMouse()
@@ -660,7 +724,7 @@ func (m *Model) execSlashCommand(sc remoteclient.SlashCommand) (tea.Model, tea.C
 			return m, nil
 		}
 		id := m.transcript.Session.ID
-		b := m.backend
+		b, server := m.backend, m.profile.Name
 		return m, func() tea.Msg {
 			ctx, cancel := context.WithTimeout(context.Background(), remoteCallTimeout)
 			defer cancel()
@@ -669,7 +733,7 @@ func (m *Model) execSlashCommand(sc remoteclient.SlashCommand) (tea.Model, tea.C
 				return actionResultMsg{err: err}
 			}
 			page, _ := b.SessionEventsPage(ctx, forked.ID, 0, 100)
-			return sessionAttachedMsg{session: forked, page: page}
+			return sessionAttachedMsg{server: server, session: forked, page: page}
 		}
 	case remoteclient.CmdModel:
 		if m.transcript == nil {
@@ -678,7 +742,15 @@ func (m *Model) execSlashCommand(sc remoteclient.SlashCommand) (tea.Model, tea.C
 		m.modal = modalModel
 		m.modelCursor = 0
 		m.modelScroll = 0
-		m.effortIdx = 0
+		m.modelFilter.SetValue("")
+		m.modelFilter.Placeholder = "Filter models…"
+		m.modelFilter.Width = max(12, min(48, m.width-12))
+		m.modelFilter.Focus()
+		m.effortOpts = []string{"", "low", "medium", "high"}
+		if effort := m.transcript.Session.Effort; !slices.Contains(m.effortOpts, effort) {
+			m.effortOpts = append(m.effortOpts, effort)
+		}
+		m.effortIdx = slices.Index(m.effortOpts, m.transcript.Session.Effort)
 		return m, m.loadModelsCmd(m.transcript.Session.Agent, m.transcript.Session.Cwd)
 	case remoteclient.CmdMode:
 		if m.transcript == nil {
@@ -686,7 +758,7 @@ func (m *Model) execSlashCommand(sc remoteclient.SlashCommand) (tea.Model, tea.C
 		}
 		m.modal = modalMode
 		m.modeOpts = permissionModesFor(m.transcript.Session.Agent)
-		m.modeCursor = 0
+		m.modeCursor = max(0, slices.Index(m.modeOpts, m.transcript.Session.PermissionMode))
 		return m, nil
 	case remoteclient.CmdTransport:
 		if sc.Args != "" {
@@ -749,9 +821,20 @@ func (m *Model) updateAutocomplete() tea.Cmd {
 				items = append(items, completionItem{label: "/" + rc.Name, desc: rc.Description, value: "/" + rc.Name})
 			}
 		}
-		if len(items) > 8 {
-			items = items[:8]
-		}
+		slices.SortStableFunc(items, func(a, b completionItem) int {
+			val := func(item completionItem) int {
+				name := strings.ToLower(strings.TrimPrefix(item.label, "/"))
+				switch {
+				case name == q:
+					return 0
+				case strings.HasPrefix(name, q):
+					return 1
+				default:
+					return 2
+				}
+			}
+			return val(a) - val(b)
+		})
 		m.compActive = len(items) > 0
 		m.compKind = "/"
 		m.compItems = items
@@ -760,21 +843,18 @@ func (m *Model) updateAutocomplete() tea.Cmd {
 		return nil
 	}
 
-	fields := strings.Fields(val)
-	if len(fields) > 0 && strings.HasPrefix(fields[len(fields)-1], "@") && !strings.HasSuffix(val, " ") && m.backend != nil && m.transcript != nil {
-		q := strings.TrimPrefix(fields[len(fields)-1], "@")
+	if q, ok := fileCompletionQuery(val); ok && m.backend != nil && m.transcript != nil {
+		m.compItems = nil
+		m.compCursor = 0
 		m.compActive = true
 		m.compKind = "@"
-		id := m.transcript.Session.ID
+		id, key := m.transcript.Session.ID, m.draftKey
 		b := m.backend
 		return func() tea.Msg {
 			ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 			defer cancel()
 			files, _ := b.CompleteFiles(ctx, id, q)
-			if len(files) > 8 {
-				files = files[:8]
-			}
-			return filesCompletedMsg{query: q, files: files}
+			return filesCompletedMsg{key: key, query: q, files: files}
 		}
 	}
 	if m.compActive {
@@ -782,6 +862,14 @@ func (m *Model) updateAutocomplete() tea.Cmd {
 		m.syncChatLayout()
 	}
 	return nil
+}
+
+func fileCompletionQuery(val string) (string, bool) {
+	fields := strings.Fields(val)
+	if len(fields) > 0 && !strings.HasSuffix(val, " ") && !strings.HasSuffix(val, "\n") && strings.HasPrefix(fields[len(fields)-1], "@") {
+		return strings.TrimPrefix(fields[len(fields)-1], "@"), true
+	}
+	return "", false
 }
 
 func (m *Model) applyCompletion(replacement string) {
@@ -804,7 +892,7 @@ func (m *Model) updateModal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.modal == modalDiff {
 		return m.updateDiffModal(msg)
 	}
-	if msg.String() == "esc" {
+	if msg.String() == "esc" || (m.modal == modalContext && msg.String() == "ctrl+b") {
 		m.modal = modalNone
 		return m, nil
 	}
@@ -831,7 +919,7 @@ func (m *Model) updateModal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				mode = m.modeOpts[m.modeCursor]
 			}
 			m.modal = modalNone
-			b := m.backend
+			b, server := m.backend, m.profile.Name
 			cwd := m.currentDir
 			return m, func() tea.Msg {
 				ctx, cancel := context.WithTimeout(context.Background(), remoteCallTimeout)
@@ -843,30 +931,25 @@ func (m *Model) updateModal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 					return actionResultMsg{err: err}
 				}
 				cmds, _ := b.ListCommands(ctx, sess.ID)
-				return sessionAttachedMsg{session: sess, commands: cmds}
+				return sessionAttachedMsg{server: server, session: sess, commands: cmds}
 			}
 		}
 	case modalModel:
+		models := m.filteredModels()
 		switch msg.String() {
-		case "up", "k":
-			if m.modelCursor > 0 {
-				m.modelCursor--
-			}
-			m.modelScroll = adjustScroll(m.modelScroll, m.modelCursor, max(4, m.height-12), len(m.modelList)+1)
-		case "down", "j":
-			if m.modelCursor < len(m.modelList) {
-				m.modelCursor++
-			}
-			m.modelScroll = adjustScroll(m.modelScroll, m.modelCursor, max(4, m.height-12), len(m.modelList)+1)
-		case "left", "h":
+		case "up":
+			m.modelCursor = max(0, m.modelCursor-1)
+		case "down":
+			m.modelCursor = max(0, min(len(models)-1, m.modelCursor+1))
+		case "left":
 			m.effortIdx = (m.effortIdx + len(m.effortOpts) - 1) % len(m.effortOpts)
-		case "right", "l":
+		case "right":
 			m.effortIdx = (m.effortIdx + 1) % len(m.effortOpts)
 		case "enter":
-			modelID := ""
-			if m.modelCursor > 0 && m.modelCursor-1 < len(m.modelList) {
-				modelID = m.modelList[m.modelCursor-1].ID
+			if m.modelLoading || m.modelCursor >= len(models) {
+				return m, nil
 			}
+			modelID := models[m.modelCursor]
 			effort := m.effortOpts[m.effortIdx]
 			m.modal = modalNone
 			id := m.transcript.Session.ID
@@ -877,7 +960,14 @@ func (m *Model) updateModal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				s, err := b.SetModel(ctx, id, modelID, effort)
 				return actionResultMsg{notice: "Updated model", sess: &s, err: err}
 			}
+		default:
+			var cmd tea.Cmd
+			m.modelFilter, cmd = m.modelFilter.Update(msg)
+			m.modelCursor, m.modelScroll = 0, 0
+			return m, cmd
 		}
+		m.modelScroll = adjustScroll(m.modelScroll, m.modelCursor, max(1, m.height-12), len(models))
+
 	case modalMode:
 		switch msg.String() {
 		case "up", "k":
@@ -959,7 +1049,10 @@ func (m *Model) stepNewSessionField(delta int) tea.Cmd {
 func (m *Model) View() string {
 	if m.modal != modalNone {
 		modal := m.viewModalOverlay()
-		return lipgloss.Place(max(40, m.width), max(14, m.height), lipgloss.Center, lipgloss.Center, modal)
+		if m.screen == screenChat && m.modal == modalPalette {
+			return m.overlayChat(modal)
+		}
+		return lipgloss.Place(max(20, m.width), max(10, m.height), lipgloss.Center, lipgloss.Center, lipgloss.NewStyle().MaxWidth(m.width).MaxHeight(m.height).Render(modal))
 	}
 	switch m.screen {
 	case screenSetup:
@@ -981,8 +1074,12 @@ func (m *Model) View() string {
 func (m *Model) viewHeader(sub, right string) string {
 	badge := FormatTransportBadge(m.transportStat, m.styles)
 	leftTop := fmt.Sprintf("● %s", m.profile.Name)
-	if m.currentDir != "" {
-		leftTop += "  │  " + remoteclient.ShortenPath(m.currentDir, m.remoteHome)
+	dir := m.currentDir
+	if m.screen == screenFolders && m.folderListing.Path != "" {
+		dir = m.folderListing.Path
+	}
+	if dir != "" {
+		leftTop += "  │  " + remoteclient.ShortenPath(dir, m.remoteHome)
 	}
 	innerW := max(20, m.width-2)
 	top := joinLeftRight(m.styles.bold.Render(leftTop), badge, innerW)
@@ -1005,21 +1102,23 @@ func joinLeftRight(left, right string, width int) string {
 
 func (m *Model) viewSetup() string {
 	var b strings.Builder
-	b.WriteString(m.styles.title.Render("Chamber — Add Remote Server") + "\n\n")
+	b.WriteString(m.styles.title.Render("DSX — Add Remote Server") + "\n\n")
 	labels := []string{"Name", "Server URL", "Token or Token File", "Transport", "Signaling URL (optional)"}
-	for i, lbl := range labels {
+	width := min(max(30, m.width-6), 76)
+	for i, lbl := range labels[:m.setupFields()] {
+		m.setupInputs[i].Width = max(12, width-10)
 		prefix := "  "
 		if i == m.setupFocus {
 			prefix = "▸ "
 		}
 		b.WriteString(prefix + m.styles.accent.Render(lbl) + "\n")
-		b.WriteString("  " + m.setupInputs[i].View() + "\n\n")
+		b.WriteString("  " + m.setupInputs[i].View() + "\n")
 	}
 	if m.setupErr != "" {
 		b.WriteString(m.styles.errText.Render("Error: "+m.setupErr) + "\n\n")
 	}
-	b.WriteString(m.styles.muted.Render("Tab/↑/↓ move · Enter next/save · Esc cancel · Ctrl+Q quit"))
-	return m.styles.modalBox.Width(min(max(44, m.width-4), 76)).Render(b.String())
+	b.WriteString("\n" + m.styles.muted.Render("Tab move · Enter next/save · Ctrl+T advanced"))
+	return m.styles.modalBox.Padding(0, 2).Width(width).Render(b.String())
 }
 
 func (m *Model) viewServers() string {
@@ -1064,7 +1163,7 @@ func (m *Model) viewConnecting() string {
 		elapsed = fmt.Sprintf(" (%s)", time.Since(m.connectStart).Truncate(time.Second))
 	}
 	var b strings.Builder
-	b.WriteString(m.styles.title.Render("Chamber") + "\n\n")
+	b.WriteString(m.styles.title.Render("DSX") + "\n\n")
 	b.WriteString(m.styles.badgeLive.Render(m.spinner.View()+" "+m.connectingMsg+elapsed) + "\n\n")
 	b.WriteString(m.styles.muted.Render("Esc switch server · Ctrl+Q quit"))
 	return m.styles.modalBox.Width(min(max(44, m.width-8), 64)).Render(b.String())
@@ -1291,88 +1390,6 @@ func (m *Model) viewSessions() string {
 	return b.String()
 }
 
-func (m *Model) viewChat() string {
-	sub := ""
-	rightHdr := ""
-	if m.transcript != nil {
-		s := m.transcript.Session
-		title := s.Title
-		if title == "" {
-			title = string(s.ID)
-		}
-		model := s.Model
-		if model == "" {
-			model = "default"
-		}
-		mode := s.PermissionMode
-		if mode == "" {
-			mode = "default"
-		}
-		sub = fmt.Sprintf("%s · %s · %s · mode:%s · %s", truncateVisual(title, 36), s.Agent, model, mode, s.Status)
-		if q, ok := m.transcript.Quotas[s.Agent]; ok && len(q.Windows) > 0 {
-			rightHdr = m.styles.muted.Render(fmt.Sprintf("Quota: %d%%", int(q.Windows[0].UsedPct)))
-		}
-	}
-	header := m.viewHeader(sub, rightHdr)
-
-	paneW := m.chatPaneWidth()
-	var left strings.Builder
-	left.WriteString(m.viewport.View() + "\n")
-	if m.unseenNew {
-		left.WriteString(m.styles.badgeWarn.Render("  ↓ New messages (PgDn or wheel down to follow)") + "\n")
-	}
-	if m.reqPanel.active {
-		left.WriteString(m.reqPanel.View(paneW, m.styles) + "\n")
-	}
-	if m.compActive && len(m.compItems) > 0 {
-		var pb strings.Builder
-		popW := min(max(36, paneW-4), 72)
-		for i, item := range m.compItems {
-			cur := "  "
-			if i == m.compCursor {
-				cur = "▸ "
-			}
-			line := cur + item.label
-			if item.desc != "" {
-				line += "  " + m.styles.muted.Render(item.desc)
-			}
-			if i == m.compCursor {
-				pb.WriteString(m.styles.selectedRow.Width(popW-4).Render(cur+item.label+"  "+item.desc) + "\n")
-			} else {
-				pb.WriteString(line + "\n")
-			}
-		}
-		left.WriteString(m.styles.popupBox.Width(popW).Render(strings.TrimRight(pb.String(), "\n")) + "\n")
-	}
-
-	cBox := m.styles.composerBox
-	hint := "Enter send · ↑/↓ history · Ctrl+P palette · Ctrl+O expand · Ctrl+T focus tool · Ctrl+B sidebar"
-	if m.blockFocusMode {
-		hint = "[TOOL FOCUS] ↑/↓ switch block · Enter expand/collapse · Esc back to composer"
-	} else if m.transcript != nil && m.transcript.Session.Status == domain.StatusRunning {
-		cBox = m.styles.composerSteer
-		hint = "[RUNNING] Enter steer · Esc interrupt · Ctrl+P palette · Ctrl+O expand · Ctrl+B sidebar"
-	}
-	left.WriteString(cBox.Width(max(20, paneW-2)).Render(m.composer.View()) + "\n")
-
-	if m.errMsg != "" {
-		left.WriteString(m.styles.errText.Render("  Error: "+m.errMsg) + "\n")
-	} else if m.notice != "" {
-		left.WriteString("  " + m.styles.toastPill.Render(m.notice) + "\n")
-	}
-
-	mainBody := strings.TrimRight(left.String(), "\n")
-	if m.showSidebar() {
-		bodyH := max(6, m.height-4)
-		leftPane := lipgloss.NewStyle().Width(paneW).Render(mainBody)
-		sb := RenderSidebar(m.transcript, m.profile, m.transportStat, sidebarWidth, bodyH, m.styles)
-		mainBody = lipgloss.JoinHorizontal(lipgloss.Top, leftPane, sb)
-	}
-
-	footer := m.styles.footerBar.Width(max(20, m.width)).Render(truncateVisual(hint, max(20, m.width-2)))
-	return header + "\n" + mainBody + "\n" + footer
-}
-
 func (m *Model) viewModalOverlay() string {
 	if m.modal == modalPalette {
 		return m.viewPaletteModal()
@@ -1416,41 +1433,44 @@ func (m *Model) viewModalOverlay() string {
 		}
 		b.WriteString("\n" + m.styles.muted.Render("↑/↓ field · ←/→ change · Enter create · Esc cancel"))
 	case modalModel:
-		b.WriteString(m.styles.title.Render("Model & Reasoning Effort") + "\n\n")
-		effort := m.effortOpts[m.effortIdx]
-		if effort == "" {
-			effort = "(default)"
-		}
-		fmt.Fprintf(&b, "Effort (←/→): %s\n\n", m.styles.accent.Render(effort))
-		opts := append([]string{"(agent default)"}, func() []string {
-			out := make([]string, len(m.modelList))
-			for i, mi := range m.modelList {
-				out[i] = mi.ID
-			}
-			return out
-		}()...)
-		visible := max(4, m.height-12)
+		b.WriteString(m.styles.title.Render("Model & reasoning effort") + "\n")
+		b.WriteString(m.styles.muted.Render("This session") + "\n")
+		b.WriteString(m.modelFilter.View() + "\n\n")
+		opts := m.filteredModels()
+		visible := max(1, m.height-12)
 		start := adjustScroll(m.modelScroll, m.modelCursor, visible, len(opts))
 		end := min(len(opts), start+visible)
-		if start > 0 {
-			b.WriteString(m.styles.muted.Render(fmt.Sprintf("  ▲ %d above", start)) + "\n")
+		switch {
+		case m.modelLoading:
+			b.WriteString("Loading models…\n")
+		case m.modelLoadErr != nil:
+			b.WriteString(m.styles.errText.Render("Model catalog unavailable") + "\n")
+		case len(opts) == 0:
+			b.WriteString("No matching models\n")
 		}
 		for i := start; i < end; i++ {
-			label := opts[i]
-			cur := "  "
-			if i == m.modelCursor {
-				cur = "▸ "
+			label := firstNonEmpty(opts[i], "Agent default")
+			if opts[i] == m.transcript.Session.Model {
+				label += " (current)"
 			}
+			label = truncateVisual(label, min(66, max(20, m.width-12)))
 			if i == m.modelCursor {
-				b.WriteString(m.styles.selectedRow.Render(cur+label) + "\n")
+				b.WriteString(m.styles.selectedRow.Render("▸ "+label) + "\n")
 			} else {
-				b.WriteString(cur + label + "\n")
+				b.WriteString("  " + label + "\n")
 			}
 		}
-		if end < len(opts) {
-			b.WriteString(m.styles.muted.Render(fmt.Sprintf("  ▼ %d more", len(opts)-end)) + "\n")
+		if len(opts) > 0 {
+			fmt.Fprintf(&b, "%d/%d · Effort %s\n", m.modelCursor+1, len(opts), firstNonEmpty(m.effortOpts[m.effortIdx], "default"))
 		}
-		b.WriteString("\n" + m.styles.muted.Render("↑/↓ model · ←/→ effort · Enter apply · Esc cancel"))
+		b.WriteString(m.styles.muted.Render("↑/↓ model · ←/→ effort · Enter apply · Esc cancel"))
+	case modalContext:
+		return m.renderContext(min(58, m.width-2), max(1, m.height-2))
+	case modalSendError:
+		b.WriteString(m.styles.title.Render("Send details") + "\n\n")
+		b.WriteString(ansi.Wrap(m.sendErr.Error(), min(66, max(16, m.width-10)), "") + "\n\n")
+		b.WriteString(m.styles.muted.Render("Check the transcript before retrying · Esc close"))
+
 	case modalMode:
 		b.WriteString(m.styles.title.Render("Permission Mode") + "\n\n")
 		for i, mode := range m.modeOpts {
@@ -1472,7 +1492,10 @@ func (m *Model) viewModalOverlay() string {
 	case modalTransport:
 		st := m.transportStat
 		b.WriteString(m.styles.title.Render("Transport & Connection Diagnostics") + "\n\n")
-		fmt.Fprintf(&b, "Server:     %s\n", m.profile.Name)
+		fmt.Fprintf(&b, "Server      %s\n", m.profile.Name)
+		if m.transcript != nil {
+			fmt.Fprintf(&b, "Session     %s\n", m.transcript.Session.ID)
+		}
 		fmt.Fprintf(&b, "Mode:       %s\n", st.Mode)
 		fmt.Fprintf(&b, "Active:     %s (connected=%v)\n", st.Active, st.Connected)
 		fmt.Fprintf(&b, "Route:      %s (%s)\n", st.Route, st.Protocol)
@@ -1487,11 +1510,15 @@ func (m *Model) viewModalOverlay() string {
 		}
 		b.WriteString("\n" + m.styles.accent.Render("[1] auto  [2] webrtc  [3] http  [r] reconnect  [Esc] close"))
 	case modalHelp:
-		b.WriteString(m.styles.title.Render("Chamber Keybindings & Slash Commands") + "\n\n")
-		for _, c := range remoteclient.LocalSlashCommands {
-			fmt.Fprintf(&b, "  /%s %s\n", padRight(c.Name, 12), c.Description)
-		}
-		b.WriteString("\n" + m.styles.muted.Render("Ctrl+P palette · Ctrl+B sidebar · Ctrl+G diff · Ctrl+T focus tool · Ctrl+O expand all · Alt+M mouse · Ctrl+Q quit"))
+		b.WriteString(m.styles.title.Render("Keyboard shortcuts") + "\n\n")
+		b.WriteString("Enter send · Ctrl+J newline · Ctrl+U delete to start\n")
+		b.WriteString("↑/↓ prompt history · PgUp/PgDn transcript\n")
+		b.WriteString("Ctrl+P command search · / commands · @ files\n")
+		b.WriteString("Shift+Tab permissions · Ctrl+C interrupt / clear\n")
+		b.WriteString("Ctrl+B context · Ctrl+G diff · Ctrl+T focus tool\n")
+		b.WriteString("Ctrl+O expand · Alt+M toggle mouse\n")
+		b.WriteString("Ctrl+C/D quit with empty input · Ctrl+Q quit\n")
+		b.WriteString("\n" + m.styles.muted.Render("Esc close"))
 	}
 	return m.styles.modalBox.Width(min(max(44, m.width-4), 76)).Render(b.String())
 }

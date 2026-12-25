@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func runReadOnlyShell(t *testing.T, cwd, command string) (string, error) {

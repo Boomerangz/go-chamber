@@ -1,27 +1,33 @@
 package remoteclient
 
 import (
+	"bytes"
+	"encoding/json"
 	"slices"
+	"time"
 
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 // Transcript folds session events into an ordered, render-ready state for the
 // single active session in the TUI.
 type Transcript struct {
-	Session        domain.SessionSnapshot
-	Items          []domain.Item
-	itemIndex      map[domain.ItemID]int
-	Requests       map[domain.RequestID]domain.Request
-	Expanded       map[domain.ItemID]bool
-	ExpandAll      bool
-	LastSeq        domain.Seq
-	OldestSeq      domain.Seq
-	HasMoreHistory bool
-	LastUsage      *domain.Usage
-	Quotas         map[domain.AgentKind]domain.QuotaSnapshot
-	Todos          []domain.TodoItem
-	Goal           *domain.Goal
+	Session          domain.SessionSnapshot
+	Items            []domain.Item
+	itemIndex        map[domain.ItemID]int
+	Requests         map[domain.RequestID]domain.Request
+	denials          map[domain.RequestID]domain.Request
+	turnStarted      time.Time
+	LastTurnDuration time.Duration
+	Expanded         map[domain.ItemID]bool
+	ExpandAll        bool
+	LastSeq          domain.Seq
+	OldestSeq        domain.Seq
+	HasMoreHistory   bool
+	LastUsage        *domain.Usage
+	Quotas           map[domain.AgentKind]domain.QuotaSnapshot
+	Todos            []domain.TodoItem
+	Goal             *domain.Goal
 }
 
 func NewTranscript(sess domain.SessionSnapshot) *Transcript {
@@ -29,6 +35,7 @@ func NewTranscript(sess domain.SessionSnapshot) *Transcript {
 		Session:   sess,
 		itemIndex: make(map[domain.ItemID]int),
 		Requests:  make(map[domain.RequestID]domain.Request),
+		denials:   make(map[domain.RequestID]domain.Request),
 		Expanded:  make(map[domain.ItemID]bool),
 		Quotas:    make(map[domain.AgentKind]domain.QuotaSnapshot),
 	}
@@ -74,6 +81,9 @@ func (t *Transcript) PrependPage(page HistoryPage) int {
 	}
 	merged = append(merged, t.Items...)
 	t.Items = merged
+	for id, req := range older.denials {
+		t.denials[id] = req
+	}
 	t.rebuildIndex()
 	return added
 }
@@ -104,7 +114,13 @@ func (t *Transcript) Apply(ev domain.Event) {
 		}
 	case domain.EventTurnStarted:
 		t.Session.Status = domain.StatusRunning
+		t.turnStarted = ev.At
 	case domain.EventTurnEnded:
+		t.LastTurnDuration = 0
+		if !t.turnStarted.IsZero() && ev.At.After(t.turnStarted) {
+			t.LastTurnDuration = ev.At.Sub(t.turnStarted)
+		}
+		t.turnStarted = time.Time{}
 		if ev.Result != nil && ev.Result.InterruptionReason != "" {
 			t.Session.Status = domain.StatusInterrupted
 		} else {
@@ -145,6 +161,12 @@ func (t *Transcript) Apply(ev domain.Event) {
 	case domain.EventRequestResolved:
 		if ev.Request != nil {
 			delete(t.Requests, ev.Request.ID)
+			if ev.Request.Kind == domain.RequestPermission && ev.Request.State == domain.RequestResolved {
+				var answer struct{ Allow *bool }
+				if json.Unmarshal(ev.Request.Answer, &answer) == nil && answer.Allow != nil && !*answer.Allow {
+					t.denials[ev.Request.ID] = *ev.Request
+				}
+			}
 		}
 	case domain.EventUsage:
 		if ev.Usage != nil {
@@ -207,4 +229,57 @@ func (t *Transcript) ToggleExpanded(id domain.ItemID) {
 func (t *Transcript) SetAllExpanded(on bool) {
 	t.ExpandAll = on
 	clear(t.Expanded)
+}
+
+// DeniedTools also recognizes older Claude events that lack an item reference.
+// Repeated calls with identical inputs in one turn are left ambiguous.
+func (t *Transcript) DeniedTools() map[domain.ItemID]bool {
+	if len(t.denials) == 0 {
+		return nil
+	}
+	out := make(map[domain.ItemID]bool)
+	for _, req := range t.denials {
+		if req.ItemID != "" {
+			out[req.ItemID] = true
+			continue
+		}
+		if t.Session.Agent != domain.AgentClaude || req.TurnID == "" {
+			continue
+		}
+		var permission struct {
+			ToolName string
+			Input    json.RawMessage
+		}
+		if json.Unmarshal(req.Payload, &permission) != nil || permission.ToolName == "" || len(permission.Input) == 0 {
+			continue
+		}
+		var match domain.ItemID
+		var want bytes.Buffer
+		_ = json.Compact(&want, permission.Input)
+		var got bytes.Buffer
+		for _, item := range t.Items {
+			if item.TurnID != req.TurnID || item.Name != permission.ToolName ||
+				item.Status != domain.ItemCompleted || item.ExitCode != nil {
+				continue
+			}
+			switch item.Kind {
+			case domain.ItemToolCall, domain.ItemCommand, domain.ItemFileChange:
+			default:
+				continue
+			}
+			got.Reset()
+			if json.Compact(&got, item.Input) != nil || !bytes.Equal(got.Bytes(), want.Bytes()) {
+				continue
+			}
+			if match != "" {
+				match = ""
+				break
+			}
+			match = item.ID
+		}
+		if match != "" {
+			out[match] = true
+		}
+	}
+	return out
 }

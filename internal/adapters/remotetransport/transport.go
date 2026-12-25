@@ -9,9 +9,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/igorzygin/go-chamber/internal/adapters/rtcproto"
-	"github.com/igorzygin/go-chamber/internal/app/remoteclient"
-	"github.com/igorzygin/go-chamber/internal/domain"
+	"github.com/igorzygin/dsx/internal/adapters/rtcproto"
+	"github.com/igorzygin/dsx/internal/app/remoteclient"
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 type eventSink func(remoteclient.StreamEvent)

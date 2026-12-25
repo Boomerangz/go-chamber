@@ -32,8 +32,8 @@ binary with an offline embedded frontend.
 - Stock CLI adapters: `claude -p` (stream-json), `codex app-server` (JSON-RPC), `opencode`, `agy acp` (ACP JSON-RPC).
 - Native Go runtime: direct OpenAI-compatible Codex device OAuth and OpenRouter API key
   (separate write-only credentials, SQLite context storage).
-- Additional launch surfaces: `go-chamber run` (headless CLI), `go-chamber acp` (ACP v1),
-  `go-chamber rpc` / `POST /api/rpc` (SDK JSON-RPC), `/api/mcp` (Streamable HTTP MCP server +
+- Additional launch surfaces: `dsx run` (headless CLI), `dsx acp` (ACP v1),
+  `dsx rpc` / `POST /api/rpc` (SDK JSON-RPC), `/api/mcp` (Streamable HTTP MCP server +
   OAuth 2.0 PKCE/CIMD/DCR).
 - UI copy is English; chat content is frequently Russian (Cyrillic must render well, including in
   monospace).

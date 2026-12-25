@@ -4,7 +4,7 @@ Native встроен в основной Go-бинарник и доступе�
 Pi, OpenCode или Codex CLI. Старые адаптеры и сохранённые сессии остаются доступны.
 
 ```sh
-./bin/go-chamber -data /path/to/data \
+./bin/dsx -data /path/to/data \
   -native-openrouter-key-file ~/.local/share/opencode/auth.json
 ```
 
@@ -92,7 +92,7 @@ preset не откатывается к более мощному `default`: з�
   `tool.before/after`; before-хуки fail-closed, after-ошибки — notice. Command
   hooks preset-а — локальные процессы по JSON stdin/stdout с timeout (1–60 с) и
   лимитом вывода 64 KiB. Это доверенная настройка владельца: процесс может
-  выполнять произвольный код с правами пользователя go-chamber.
+  выполнять произвольный код с правами пользователя dsx.
 
 ## Возможности
 
@@ -437,7 +437,7 @@ preset не откатывается к более мощному `default`: з�
   репозитория, открывает карточку рядом с текущим списком. **Open changes** и
   **Walkthrough** читают diff из нужного репозитория в исходной Native-сессии.
 - **Changes → Pull request** показывает diff GitHub.com PR или GitLab.com MR.
-  Go-chamber читает его через `gh` или `glab` с уже настроенным входом на хост.
+  dsx читает его через `gh` или `glab` с уже настроенным входом на хост.
   PR должен принадлежать одному из Git remote репозитория текущей сессии.
   **Review** запускает read-only сессию, привязанную к версии предпросмотра.
   Если версия на хосте сменилась, перед запуском нужно снова загрузить diff.
@@ -550,7 +550,7 @@ preset не откатывается к более мощному `default`: з�
 ]
 ```
 
-В форме подключения указываются имена переменных окружения go-chamber.
+В форме подключения указываются имена переменных окружения dsx.
 Для stdio формат `NAME=VARIABLE` задаёт переменную дочернего процесса,
 для HTTP — ссылку на значение заголовка. MCP поддерживает discovery, вызовы
 инструментов, структурированные результаты и отмену. Инструменты MCP требуют разрешения
@@ -698,7 +698,7 @@ fork, дочерние сессии и interrupt. Тесты использую�
 
 ## Цель и границы
 
-Заменить OpenCode как третий runtime собственным движком go-chamber, без зависимости
+Заменить OpenCode как третий runtime собственным движком dsx, без зависимости
 от Pi/Node в поставке. Существующие Claude Code и Codex остаются отдельными
 runtime. Модели доступны через OpenAI-compatible endpoints и подписочный доступ
 Codex. Anthropic/Gemini и другие собственные протоколы провайдеров не входят в объём.
@@ -721,8 +721,8 @@ Responses и используемый Pi подписочный Codex Responses 
 - pi-subagents: https://github.com/nicobailon/pi-subagents/tree/fb7ce3ce7524e35b241a2aa6ae13cd574dd1c593
   — SHA `fb7ce3ce7524e35b241a2aa6ae13cd574dd1c593`.
 - Локальные checkout исследования:
-  `/tmp/go-chamber-pi-probe.vQFTNE/pi-mono` и
-  `/tmp/go-chamber-pi-probe.vQFTNE/pi-subagents-source`.
+  `/tmp/dsx-pi-probe.vQFTNE/pi-mono` и
+  `/tmp/dsx-pi-probe.vQFTNE/pi-subagents-source`.
   Это временные копии; воспроизводимый идентификатор — URL и полный SHA.
 
 Оба проекта используют MIT. При переносе существенных фрагментов кода или тестов
@@ -782,13 +782,13 @@ Native runtime потребует явного решения о собстве�
 | Instructions/skills | `coding/src/core/skills.ts` и загрузчик контекста | Порядок обнаружения, коллизии, явная загрузка, рабочий каталог |
 | MCP client | `packages/mcp/`, `coding/src/extensions/mcp/` | Tool schemas/results, reconnect, cancellation, auth, имена инструментов |
 | Субагенты | pi-subagents `src/runs/`, `src/extension/rpc.ts`, `test/unit/`, `test/integration/` | Ownership, concurrency, stop/steer/resume, доставка результата и восстановление |
-| Permissions/questions | go-chamber `domain.Request`, `Manager.RespondRequest` | Allow once/session/deny, отмена ожидания, pending request после restart |
+| Permissions/questions | dsx `domain.Request`, `Manager.RespondRequest` | Allow once/session/deny, отмена ожидания, pending request после restart |
 
 В первой инвентаризации прочитаны цикл Pi, части подписочной авторизации,
 провайдер Codex, список и отдельные фрагменты regression tests. Это не полный
 аудит всех перечисленных модулей. Upstream suites в этой работе не запускались.
 
-## Архитектура внутри go-chamber
+## Архитектура внутри dsx
 
 ```text
 HTTP / React / MCP server
@@ -940,8 +940,8 @@ frontend unit suite: 1808 passed. Реальный подписочный smoke 
 `Generated chat name`. Native adapter в основной бинарник ещё не подключён.
 
 Полные логи текущего исследования (временные локальные файлы):
-`/tmp/go-chamber-pi-probe.vQFTNE/native-check.log` и
-`/tmp/go-chamber-pi-probe.vQFTNE/native-e2e-retry.log`.
+`/tmp/dsx-pi-probe.vQFTNE/native-check.log` и
+`/tmp/dsx-pi-probe.vQFTNE/native-e2e-retry.log`.
 
 ## Проверка подписки и профиль OpenRouter — 2026-11-21
 
@@ -1263,7 +1263,7 @@ provider:model` задаёт отдельную (обычно более деш�
 ## Documents, Trajectory & Feedback
 
 - **Workspace Browser & Safe Previews**: `GET /api/sessions/{id}/files` and `GET /api/sessions/{id}/preview` serve one-level workspace listings, sandboxed HTML (`sandbox=""`), inline PDF, and Office PDF previews via `os.OpenRoot`.
-- **Optional LibreOffice (`soffice`)**: When `GO_CHAMBER_SOFFICE` or `soffice`/`libreoffice` on `PATH` is available, `go-chamber` renders Office documents to PDF (cached in `data/office-cache/<session>/`) and exposes `document_convert` and `document_recalculate` to Native sessions (writing artifacts to `data/outputs/<session>/documents/`). When unavailable, OOXML/ODF files fall back to extracted text (`?as=text`).
+- **Optional LibreOffice (`soffice`)**: When `DSX_SOFFICE` or `soffice`/`libreoffice` on `PATH` is available, `dsx` renders Office documents to PDF (cached in `data/office-cache/<session>/`) and exposes `document_convert` and `document_recalculate` to Native sessions (writing artifacts to `data/outputs/<session>/documents/`). When unavailable, OOXML/ODF files fall back to extracted text (`?as=text`).
 - **Trajectory Inspector**: `GET /api/sessions/{id}/trajectory` paginates turn-by-turn execution records, timings (`Event.At`), and reported usage.
 - **Feedback**: `GET/PUT/DELETE /api/sessions/{id}/feedback` stores message and session ratings/notes in SQLite (`feedback` table), isolated from model context and included in session exports.
 
@@ -1298,7 +1298,7 @@ provider:model` задаёт отдельную (обычно более деш�
   - `NativePermissionRule` supports safe glob/prefix patterns for `bash` Allow rules (concrete leading command token, rejecting shell chaining/redirection/subshell operators); the approval card offers **Allow pattern…** to save a pattern and approve in one step.
   - Repository permission file changes (`.agents/native-permissions.json`, `opencode.json(c)`) are detected on `GET /api/native/permissions` (`projectFileChanged`) and surfaced via an explicit **Review & apply** banner without silent auto-application.
 - **Dev-Server Preview (11.2)**:
-  - `GET/POST/DELETE /api/sessions/{id}/dev-preview` and `/api/preview-proxy/{targetId}/*` proxy HTTP and WebSocket (Vite HMR) traffic strictly to loopback addresses (`ip.IsLoopback()` enforced in `DialContext`), stripping `go-chamber` `Authorization`, `Cookie`, and `token` query parameters so credentials never reach the dev server.
+  - `GET/POST/DELETE /api/sessions/{id}/dev-preview` and `/api/preview-proxy/{targetId}/*` proxy HTTP and WebSocket (Vite HMR) traffic strictly to loopback addresses (`ip.IsLoopback()` enforced in `DialContext`), stripping `dsx` `Authorization`, `Cookie`, and `token` query parameters so credentials never reach the dev server.
   - Optional offline HTML bridge captures `console.error`, `onerror`, `unhandledrejection`, failed `fetch`, and click-to-pick DOM elements via a per-target nonce `postMessage`, inserting elements, errors, or canvas PNG screenshots straight into the composer draft from the **Preview** dock tab.
 - **Interactive Agent Pages (11.3)**:
   - `render_page` (`interaction` tool group, `NeedsApproval = false`) renders self-contained HTML/form pages (≤ 128 KiB) in `<iframe sandbox="allow-scripts allow-forms">` (no `allow-same-origin`, no `allow-top-navigation`) with CSP `default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:;` and `window.chamber.submit(payload)`.
