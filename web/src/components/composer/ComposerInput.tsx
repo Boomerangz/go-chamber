@@ -151,6 +151,7 @@ export default function ComposerInput({ sessionId, agent, value, onChange, onSub
       kind === 'file'
         ? Promise.all([
             completeFiles(sessionId, query ?? ''),
+            // Session autocomplete is optional; still show file completions if it fails.
             completeSessions(sessionId, query ?? '').catch(() => []),
           ]).then(([files, sessions]) => [
             ...files.map((f) => ({ key: f.path, label: f.path, insert: '@' + f.path, dir: !!f.dir })),

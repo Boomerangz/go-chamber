@@ -512,7 +512,7 @@ func (r *NativeRuntime) executeWorkflowTool(ctx context.Context, turn domain.Tur
 				Name:      st.Tool,
 				Arguments: argBytes,
 			}
-			out, _, toolErr := r.executeToolWithImage(wfCtx, turn, step, subCall, reviewReadOnly, false)
+			out, _, toolErr := r.executeToolWithImage(wfCtx, turn, step, subCall, toolExecOptions{reviewReadOnly: reviewReadOnly})
 			if toolErr != nil {
 				return failWorkflow(fmt.Errorf("tool step %q (%s): %w", st.ID, st.Tool, toolErr))
 			}

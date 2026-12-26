@@ -94,6 +94,7 @@ func (s *server) previewWorkspaceFile(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
+		// Response headers are already committed; client disconnects cannot be reported.
 		_, _ = io.Copy(w, io.LimitReader(rc, sessionio.MaxHTMLPreviewBytes))
 	case "pdf":
 		if size > sessionio.MaxPDFPreviewBytes {
@@ -104,6 +105,7 @@ func (s *server) previewWorkspaceFile(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Disposition", "inline")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
+		// Response headers are already committed; client disconnects cannot be reported.
 		_, _ = io.Copy(w, io.LimitReader(rc, sessionio.MaxPDFPreviewBytes))
 	case "office":
 		if s.cfg.Office == nil || !s.cfg.Office.Available() {
@@ -131,6 +133,7 @@ func (s *server) previewWorkspaceFile(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Disposition", "inline")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
+		// Response headers are already committed; client disconnects cannot be reported.
 		_, _ = w.Write(pdfBytes)
 	default:
 		writeJSON(w, http.StatusUnsupportedMediaType, map[string]string{"error": "format does not support /preview"})

@@ -74,7 +74,7 @@ func (r Repo) SnapshotForCleanup(ctx context.Context, wt domain.Worktree, ref st
 }
 
 func snapshotWorktree(ctx context.Context, root, ref, head string, index []byte) (string, error) {
-	temp, err := os.MkdirTemp("", "chamber-fusion-index-")
+	temp, err := os.MkdirTemp("", "dsx-fusion-index-")
 	if err != nil {
 		return "", err
 	}

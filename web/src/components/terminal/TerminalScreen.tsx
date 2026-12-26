@@ -194,7 +194,7 @@ export function ConnectionLine({ id }: { id: string }) {
   if (client && (!client.owner || client.problem)) line = <>
     {line}
     <span>{client.problem ?? 'observing · another tab has control'}</span>
-    {(!client.owner || client.uncertain) && <button type="button" className="btn btn-xs" onClick={() => lives.get(id)?.conn.takeControl?.()}>Take control</button>}
+    {(!client.owner || client.uncertain) && <button type="button" className="btn btn-xs" onClick={() => lives.get(id)?.conn?.takeControl?.()}>Take control</button>}
   </>
   if (!line) return null
   return (

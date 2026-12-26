@@ -39,17 +39,25 @@ func (s OfficeStore) PutPDF(session domain.SessionID, key string, data []byte) e
 		return err
 	}
 	tmpPath := tmp.Name()
+	renamed := false
+	defer func() {
+		if !renamed {
+			_ = os.Remove(tmpPath) // Best-effort cleanup of uncommitted temp file.
+		}
+	}()
 	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		_ = os.Remove(tmpPath)
+		_ = tmp.Close() // Error masked by preceding write failure.
 		return err
 	}
 	if err := tmp.Close(); err != nil {
-		_ = os.Remove(tmpPath)
 		return err
 	}
-	_ = os.Chmod(tmpPath, 0o600)
-	return os.Rename(tmpPath, filepath.Join(dir, key+".pdf"))
+	_ = os.Chmod(tmpPath, 0o600) // Best-effort tighten permissions before rename.
+	if err := os.Rename(tmpPath, filepath.Join(dir, key+".pdf")); err != nil {
+		return err
+	}
+	renamed = true
+	return nil
 }
 
 func (s OfficeStore) SaveArtifact(session domain.SessionID, baseName, ext string, data []byte) (string, error) {

@@ -83,7 +83,7 @@ export default function NativeReviewExchange({ compact, sessionId, response, onR
       )}
       <button type="button" className="btn btn-ghost btn-xs" title={isReview ? link.sourceTitle : link.reviewTitle}
         onClick={() => void open()}>{isReview ? 'Open implementation session' : 'Open review session'}</button>
-      {link.pullRequest && <a className="act-link" href={link.pullRequest.url} target="_blank" rel="noreferrer"
+      {link.pullRequest && <a className="act-link" href={link.pullRequest.url} target="_blank" rel="noopener noreferrer"
         title={`Head ${link.pullRequest.head}`}>{scope}</a>}
       {response && !running && <button type="button" className="btn btn-xs" onClick={transfer}>
         {isReview ? 'Add findings to implementation draft' : 'Add response to review draft'}

@@ -50,6 +50,7 @@ export default function NativeSettingsPopover({ session }: { session: api.Sessio
     const controller = new AbortController()
     void getSettings(controller.signal)
     return () => controller.abort()
+    // getSettings is recreated each render; only re-fetch when popover opens or session changes.
   }, [open, session.id, session.agent]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const getSettings = async (signal?: AbortSignal) => {

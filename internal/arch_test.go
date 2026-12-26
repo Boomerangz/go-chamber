@@ -150,7 +150,7 @@ func TestDSXTUIDoesNotImportServerAdapters(t *testing.T) {
 		imp := strings.TrimSpace(line)
 		for _, bad := range forbidden {
 			if imp == bad || strings.HasPrefix(imp, bad+"/") {
-				t.Errorf("cmd/chamber must not depend on server package %s (got %s)", bad, imp)
+				t.Errorf("cmd/dsx-tui must not depend on server package %s (got %s)", bad, imp)
 			}
 		}
 	}

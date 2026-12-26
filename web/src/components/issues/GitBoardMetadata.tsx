@@ -58,7 +58,7 @@ export default function GitBoardMetadata({ detail, cwd, repo, number, refreshing
       <h3>{item.title}</h3>
       <div className="git-board-actions">
         {!!canEdit && !draft && <button type="button" className="btn btn-xs" disabled={busy} onClick={edit}>Edit title and description</button>}
-        <a className="act-link" href={item.url} target="_blank" rel="noreferrer">View on {github ? 'GitHub' : 'GitLab'}</a>
+        <a className="act-link" href={item.url} target="_blank" rel="noopener noreferrer">View on {github ? 'GitHub' : 'GitLab'}</a>
       </div>
     </header>
     <p className="git-board-actions">

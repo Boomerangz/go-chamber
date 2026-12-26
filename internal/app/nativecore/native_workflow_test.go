@@ -313,7 +313,7 @@ func TestWorkflowAutoReviewAndToolPolicyRestrictions(t *testing.T) {
 	defer func() { _ = rt.Close() }()
 
 	for _, name := range []string{"workflow", "list_agents", "team_task_create", "team_task_update"} {
-		_, _, err := rt.executeToolWithImage(context.Background(), "t1", 1, domain.ModelToolCall{ID: "c-" + name, Name: name, Arguments: json.RawMessage(`{}`)}, false, true)
+		_, _, err := rt.executeToolWithImage(context.Background(), "t1", 1, domain.ModelToolCall{ID: "c-" + name, Name: name, Arguments: json.RawMessage(`{}`)}, toolExecOptions{autoReview: true})
 		if err == nil || !strings.Contains(err.Error(), "auto-review") {
 			t.Fatalf("autoReview did not block %s: err=%v", name, err)
 		}

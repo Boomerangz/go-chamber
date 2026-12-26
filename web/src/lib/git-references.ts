@@ -75,7 +75,7 @@ export function splitGitReferences(value: string): { text: string; references: G
     try {
       const text = value.slice(0, start)
       const present = new Set(findGitReferences(text))
-      const parsed = JSON.parse(value.slice(start + CONTEXT.length)) as GitReferenceSnapshot[]
+      const parsed: unknown = JSON.parse(value.slice(start + CONTEXT.length))
       if (Array.isArray(parsed) && parsed.length && parsed.every((item) => item && present.has(item.url) &&
         typeof item.title === 'string' && Number.isSafeInteger(item.number) && (item.kind === 'issue' || item.kind === 'pull-request') &&
         (item.body === undefined || typeof item.body === 'string') && typeof item.state === 'string' &&

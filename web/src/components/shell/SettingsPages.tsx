@@ -111,7 +111,9 @@ function SchemeCard(props: { id: string; name: string; p: Palette; checked: bool
 
 // Each card previews its scheme on the sheet in use, in its own colours.
 function Schemes() {
-  const { scheme, theme, setScheme } = useAppearanceStore()
+  const scheme = useAppearanceStore((s) => s.scheme)
+  const theme = useAppearanceStore((s) => s.theme)
+  const setScheme = useAppearanceStore((s) => s.setScheme)
   const dark = theme === 'system' ? isDark() : theme === 'dark'
   const all = [
     { id: DEFAULT_SCHEME, name: 'Chamber', p: dark ? CHAMBER_PALETTE.dark : CHAMBER_PALETTE.light },
@@ -209,7 +211,16 @@ function TerminalFontSize() {
 }
 
 function Appearance() {
-  const { theme, text, wide, agentIcons, smoothing, setTheme, setText, setWide, setAgentIcons, setSmoothing } = useAppearanceStore()
+  const theme = useAppearanceStore((s) => s.theme)
+  const text = useAppearanceStore((s) => s.text)
+  const wide = useAppearanceStore((s) => s.wide)
+  const agentIcons = useAppearanceStore((s) => s.agentIcons)
+  const smoothing = useAppearanceStore((s) => s.smoothing)
+  const setTheme = useAppearanceStore((s) => s.setTheme)
+  const setText = useAppearanceStore((s) => s.setText)
+  const setWide = useAppearanceStore((s) => s.setWide)
+  const setAgentIcons = useAppearanceStore((s) => s.setAgentIcons)
+  const setSmoothing = useAppearanceStore((s) => s.setSmoothing)
   return <>
     <section>
       <h4 className="section-title">Theme</h4>

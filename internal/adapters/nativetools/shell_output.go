@@ -97,7 +97,7 @@ func (o *shellOutput) open() {
 	}
 	slices.Sort(names) // Names start with the time they were saved.
 	for _, old := range names[:max(0, len(names)-(savedOutputs-1))] {
-		_ = os.Remove(filepath.Join(o.dir, old))
+		_ = os.Remove(filepath.Join(o.dir, old)) // Best-effort pruning of old shell output files.
 	}
 }
 
@@ -108,7 +108,7 @@ func (o *shellOutput) store(p []byte) {
 	}
 	if _, err := o.file.Write(p[:n]); err != nil {
 		o.close()
-		_ = os.Remove(o.path)
+		_ = os.Remove(o.path) // Best-effort cleanup of partial shell output file.
 		o.path = ""
 		return
 	}

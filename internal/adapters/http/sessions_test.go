@@ -590,3 +590,19 @@ func TestCreateSessionWithModel(t *testing.T) {
 		t.Fatalf("create with invalid model code = %d", rec.Code)
 	}
 }
+
+func TestFailHidesInternalErrorDetails(t *testing.T) {
+	f := &fakeSessions{err: errors.New("sqlite: /Users/alice/private/dsx.db constraint failed")}
+	h := newSessionsServer(f, nil)
+	rec := do(h, authed("POST", "/api/sessions", `{"agent":"claude","cwd":"/p"}`))
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", rec.Code)
+	}
+	body := rec.Body.String()
+	if strings.Contains(body, "/Users/alice") || strings.Contains(body, "sqlite") {
+		t.Fatalf("500 response leaked internal error: %s", body)
+	}
+	if !strings.Contains(body, "internal server error") {
+		t.Fatalf("500 response = %s, want generic internal server error", body)
+	}
+}

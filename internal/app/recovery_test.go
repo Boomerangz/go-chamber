@@ -423,7 +423,9 @@ func TestCrashEndsTheTurnAsInterrupted(t *testing.T) {
 	rt := newFakeRuntime("n1")
 	startWith(t, m, factory, snap.ID, rt)
 	_ = rt.Close()
-	eventually(t, "interrupted", func() bool { return currentStatus(m, snap.ID) == domain.StatusInterrupted })
+	eventually(t, "interrupted", func() bool {
+		return currentStatus(m, snap.ID) == domain.StatusInterrupted && len(turnEnds(bus, snap.ID)) == 1
+	})
 	if got := turnEnds(bus, snap.ID); len(got) != 1 || got[0].InterruptionReason != domain.ExitCrashed {
 		t.Fatalf("turn ends = %+v", got)
 	}

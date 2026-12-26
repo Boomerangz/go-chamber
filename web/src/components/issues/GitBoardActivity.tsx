@@ -110,7 +110,7 @@ function DiscussionComposer({ item, api, refreshing, refresh, thread, close, pub
     {error && <p role="alert">{error}</p>}
     {(receipt?.status === 'rejected' || (receipt?.status === 'stale' && stale)) && <p role="alert">{receipt.message}</p>}
     {checkHost && <p role="alert">{receipt?.status === 'unknown' ? 'The Git host did not confirm publication.' : receipt?.message}
-      {' '}Check <a className="act-link" href={item.url} target="_blank" rel="noreferrer">the item on its host</a> before sending again.</p>}
+      {' '}Check <a className="act-link" href={item.url} target="_blank" rel="noopener noreferrer">the item on its host</a> before sending again.</p>}
     {afterVerdict && <p role="status">Verdict published. {partial && receipt.message}</p>}
     <div className="git-board-actions">
       {waiting ? <button type="button" className="btn btn-xs" disabled={busy} onClick={() => void send('comment')}>Check publication</button>

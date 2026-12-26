@@ -35,6 +35,7 @@ export default function NativeCompactionSettings() {
       },
     )
     return () => controller.abort()
+    // scope only picks which view is mirrored into form fields on session change.
   }, [activeSessionId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const switchScope = (next: api.AgentPresetScope) => {

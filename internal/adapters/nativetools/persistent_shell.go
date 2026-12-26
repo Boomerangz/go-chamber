@@ -16,6 +16,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/igorzygin/dsx/internal/adapters/procgroup"
 )
 
 type exitCodeError struct {
@@ -39,6 +41,7 @@ type persistentShell struct {
 	stopOnce sync.Once
 	doneCh   chan struct{}
 	waitMu   sync.Mutex
+	reaped   bool
 	err      error
 }
 
@@ -223,6 +226,7 @@ func (t *Tools) startPersistentShell() (*persistentShell, error) {
 	go func() {
 		err := cmd.Wait()
 		sh.waitMu.Lock()
+		sh.reaped = true
 		sh.err = err
 		sh.waitMu.Unlock()
 		close(sh.doneCh)
@@ -234,8 +238,11 @@ func (t *Tools) startPersistentShell() (*persistentShell, error) {
 func (s *persistentShell) kill() {
 	s.stopOnce.Do(func() { close(s.stopCh) })
 	_ = s.stdin.Close()
-	if s.cmd.Process != nil {
-		_ = syscall.Kill(-s.cmd.Process.Pid, syscall.SIGKILL)
+	s.waitMu.Lock()
+	alreadyReaped := s.reaped
+	s.waitMu.Unlock()
+	if !alreadyReaped && s.cmd != nil && s.cmd.Process != nil {
+		_ = procgroup.Kill(s.cmd.Process, syscall.SIGKILL)
 	}
 	timer := time.NewTimer(time.Second)
 	defer timer.Stop()

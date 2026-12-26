@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { getChatDefaults, listAgentPresets, type AgentKind, type AgentPresetEntry, type ChatDefaults, type Session } from '../../lib/api'
-import { branchError, branchPreview, continuable, folderError } from '../../lib/branch'
+import { BRANCH_PREFIX, branchError, branchPreview, continuable, folderError } from '../../lib/branch'
 import { cliMissingText, missingCLIs, useCLIs } from '../../lib/clis'
 import { recentFolders } from '../../lib/folders'
 import { useNow } from '../../lib/now'
@@ -222,7 +222,7 @@ export default function NewSessionDialog({ onClose, initialDestination, initialF
         </label>
         {worktree && <>
           <div className="worktree-branch">
-            <span>chamber/</span>
+            <span>{BRANCH_PREFIX}</span>
             <input ref={branchInput} className="field" value={branch} disabled={pending} aria-label="Branch name" placeholder="Branch name"
               aria-invalid={branchProblem !== null || undefined} aria-describedby={branchHint ? 'new-session-branch-hint' : undefined}
               onChange={(event) => { setBranch(event.target.value); resetError() }} />

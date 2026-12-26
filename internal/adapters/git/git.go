@@ -154,6 +154,7 @@ func (Repo) RemoveWorktree(ctx context.Context, wt domain.Worktree, force bool) 
 		args = append(args, "--force")
 	}
 	_, err := run(ctx, wt.Repo, append(args, wt.Path)...)
+	// git CLI only reports dirty worktrees via stderr text mentioning "--force".
 	if err != nil && strings.Contains(err.Error(), "--force") {
 		return fmt.Errorf("%w: %w", app.ErrWorktreeDirty, err)
 	}

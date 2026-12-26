@@ -11,7 +11,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/igorzygin/dsx/internal/domain"
 )
@@ -136,18 +135,28 @@ var ErrManagerClosed = errors.New("server is shutting down")
 // Manager is the session use-case boundary: it owns the in-memory registry
 // of sessions, lazily attaches agent runtimes and turns runtime events into
 // the normalized, sequenced event log.
+//
+// Lock ordering (always acquire in this order when multiple locks are needed):
+//  1. chatMu — serializes chat folder ownership changes; may acquire mu.
+//  2. mu — guards Manager in-memory maps and lifecycle state (never held across I/O or rt.Close()).
+//  3. saveMu — orders session persistence; never acquired under mu.
+//  4. quotaMu — serializes quota refresh work; never acquired under mu.
+//  5. quotaEventsMu — keeps runtime quota publication in cache update order; independent of mu.
+//  6. answering[id] — serializes runtime events around an answer and its decision; never acquired under mu.
 type Manager struct {
-	chatMu        sync.Mutex // Serializes chat folder ownership changes.
+	chatMu        sync.Mutex
 	cfg           ManagerConfig
 	refs          SessionReferenceResolver
 	modelSettings NativeModelResolver
 
+	lifeCtx    context.Context
+	lifeCancel context.CancelFunc
+	wg         sync.WaitGroup
+
 	mu            sync.Mutex
 	agyOperations sync.Map
-	// saveMu orders session saves (see save); it is never taken under mu.
-	saveMu  sync.Mutex
-	quotaMu sync.Mutex
-	// quotaEventsMu keeps runtime quota publication in cache update order.
+	saveMu        sync.Mutex
+	quotaMu       sync.Mutex
 	quotaEventsMu sync.Mutex
 	sessions      map[domain.SessionID]*domain.Session
 	runtimes      map[domain.SessionID]AgentRuntime
@@ -190,8 +199,11 @@ func NewManager(cfg ManagerConfig) *Manager {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
+	lifeCtx, lifeCancel := context.WithCancel(context.Background())
 	return &Manager{
 		cfg:          cfg,
+		lifeCtx:      lifeCtx,
+		lifeCancel:   lifeCancel,
 		sessions:     map[domain.SessionID]*domain.Session{},
 		runtimes:     map[domain.SessionID]AgentRuntime{},
 		pending:      map[domain.SessionID]map[domain.RequestID]*domain.Request{},
@@ -843,29 +855,6 @@ func (m *Manager) Steer(ctx context.Context, id domain.SessionID, text string) e
 	return nil
 }
 
-// Quotas returns every cached quota snapshot.
-func (m *Manager) Quotas(ctx context.Context) ([]domain.QuotaSnapshot, error) {
-	if m.cfg.Quotas == nil {
-		return nil, nil
-	}
-	return m.cfg.Quotas.ListQuotas(ctx)
-}
-
-// RefreshQuota fetches and caches live rate limits for an agent.
-func (m *Manager) RefreshQuota(ctx context.Context, agent domain.AgentKind) (domain.QuotaSnapshot, error) {
-	if m.cfg.QuotaProvider == nil {
-		return domain.QuotaSnapshot{}, ErrQuotasUnsupported
-	}
-	if err := m.checkCLI(agent); err != nil {
-		return domain.QuotaSnapshot{}, err
-	}
-	q, err := m.cfg.QuotaProvider.RateLimits(ctx, agent)
-	if err != nil {
-		return domain.QuotaSnapshot{}, err
-	}
-	return *m.cacheQuota(ctx, q), nil
-}
-
 // StopTask stops a background subagent task on the session's runtime;
 // ErrNoRuntime says no agent runs.
 func (m *Manager) CancelNativeJob(ctx context.Context, id domain.SessionID, jobID string) (domain.Job, error) {
@@ -1041,10 +1030,11 @@ func (m *Manager) detachRuntime(s *domain.Session) (AgentRuntime, []*domain.Requ
 	return rt, stale
 }
 
+// retire detaches s's runtime and closes it asynchronously. Caller must hold m.mu.
 func (m *Manager) retire(s *domain.Session) []*domain.Request {
 	rt, stale := m.detachRuntime(s)
-	if rt != nil {
-		go func() { _ = rt.Close() }()
+	if rt != nil && !m.closed {
+		m.wg.Go(func() { _ = rt.Close() })
 	}
 	return stale
 }
@@ -1117,7 +1107,7 @@ func (m *Manager) StartLogin(ctx context.Context, agent domain.AgentKind) (Login
 	return m.cfg.Accounts.StartLogin(ctx, agent)
 }
 
-// Close detaches and terminates every attached runtime.
+// Close detaches and terminates every attached runtime and waits for background goroutines.
 func (m *Manager) Close() {
 	m.mu.Lock()
 	m.closed = true
@@ -1130,11 +1120,15 @@ func (m *Manager) Close() {
 		t.Stop()
 	}
 	m.mu.Unlock()
+	if m.lifeCancel != nil {
+		m.lifeCancel()
+	}
 	var wg sync.WaitGroup
 	for _, rt := range runtimes {
 		wg.Go(func() { _ = rt.Close() })
 	}
 	wg.Wait()
+	m.wg.Wait()
 }
 
 func (m *Manager) session(ctx context.Context, id domain.SessionID) (*domain.Session, error) {
@@ -1268,94 +1262,26 @@ func (m *Manager) ensureRuntimeForUnlocked(ctx context.Context, s *domain.Sessio
 	}
 	if settings, ok := rt.(RuntimeSettings); ok {
 		model, effort, mode := settings.SelectedSettings()
+		// Sync runtime-reported defaults onto the session; unsupported/empty values are harmless.
 		_ = s.SetModel(model, effort)
 		_ = s.SetPermissionMode(mode)
 	}
 	err = s.RuntimeAttached(rt.NativeID())
 	if err == nil {
 		m.runtimes[s.ID()] = rt
+		if !m.closed {
+			m.wg.Go(func() { m.consume(s, rt) })
+		}
 	}
 	m.mu.Unlock()
 	if err != nil {
 		_ = rt.Close()
 		return nil, err
 	}
-	go m.consume(s, rt)
 	// An agent may sit idle without ever ending a turn (a fork waiting for
 	// its first message, a send that fails); a turn that runs outlasts this.
 	m.armIdle(s, rt)
 	return rt, nil
-}
-
-// spawnSubagent creates and attaches a child session for an agent-spawned
-// subagent thread.
-func (m *Manager) spawnSubagent(parent *domain.Session, sp *domain.SubagentSpawn) {
-	m.chatMu.Lock()
-	defer m.chatMu.Unlock()
-	m.mu.Lock()
-	live := m.sessions[parent.ID()] == parent
-	m.mu.Unlock()
-	if !live || m.reattachSubagent(parent, sp.ThreadID) {
-		return
-	}
-	ctx := context.Background()
-	id, releaseID := m.reserveChildSessionID(ctx, sp.ThreadID)
-	defer releaseID()
-	child, err := domain.NewChildSession(id, parent.Agent(), parent.Cwd(), parent.ID())
-	if err != nil {
-		return
-	}
-	if parent.Agent() == domain.AgentNative {
-		if err := child.SetPreset(parent.Preset()); err != nil {
-			return
-		}
-	}
-	if err := child.SetChatWorkspace(parent.ChatWorkspace()); err != nil {
-		return
-	}
-	if sp.Title != "" {
-		child.Rename(sp.Title)
-	}
-	if err := m.cfg.Repo.Save(ctx, child.Snapshot()); err != nil {
-		return
-	}
-	if parent.Agent() == domain.AgentNative && m.cfg.CopyNativeOverrides != nil {
-		_ = m.cfg.CopyNativeOverrides(ctx, parent.ID(), id)
-	}
-	m.mu.Lock()
-	m.sessions[id] = child
-	m.mu.Unlock()
-
-	snap := child.Snapshot()
-	m.cfg.Bus.Publish(domain.Event{SessionID: id, Type: domain.EventSessionState, Session: &snap})
-	if _, err := m.ensureRuntimeFor(ctx, child, sp.ThreadID, true, false, nil); err != nil {
-		return
-	}
-	m.settle(child)
-}
-
-// reattachSubagent resumes a known child thread a resumed parent reports
-// again, rather than creating a duplicate child session.
-func (m *Manager) reattachSubagent(parent *domain.Session, threadID string) bool {
-	m.mu.Lock()
-	var child *domain.Session
-	for _, s := range m.sessions {
-		if s.ParentID() == parent.ID() && s.NativeID() == threadID {
-			child = s
-			break
-		}
-	}
-	m.mu.Unlock()
-	if child == nil {
-		return false
-	}
-	// The idle unload unsubscribed the thread; resume subscribes again.
-	ctx := context.Background()
-	if _, err := m.ensureRuntimeFor(ctx, child, threadID, false, false, nil); err != nil {
-		return true
-	}
-	m.settle(child)
-	return true
 }
 
 // consume pumps runtime events into the bus and applies state changes until
@@ -1669,32 +1595,6 @@ func (m *Manager) retireIdle(s *domain.Session, rt AgentRuntime, timer *idleTime
 	}
 }
 
-// loadedDescendants lists the root's subagent sessions with a runtime.
-// The caller holds m.mu.
-func (m *Manager) loadedDescendants(root *domain.Session) []*domain.Session {
-	var out []*domain.Session
-	for id, s := range m.sessions {
-		if s != root && m.runtimes[id] != nil && m.rootOf(s) == root.ID() {
-			out = append(out, s)
-		}
-	}
-	return out
-}
-
-// cacheQuota serializes read-merge-save across runtime reports and refreshes,
-// so a partial report cannot erase another window.
-func (m *Manager) cacheQuota(ctx context.Context, q domain.QuotaSnapshot) *domain.QuotaSnapshot {
-	m.quotaMu.Lock()
-	defer m.quotaMu.Unlock()
-	if m.cfg.Quotas != nil {
-		if prev, ok, err := m.cfg.Quotas.GetQuota(ctx, q.Agent); err == nil && ok {
-			q = prev.Merge(q)
-		}
-		_ = m.cfg.Quotas.SaveQuota(ctx, q)
-	}
-	return &q
-}
-
 func (m *Manager) detach(s *domain.Session, rt AgentRuntime, open map[domain.ItemID]domain.Item) {
 	m.mu.Lock()
 	if m.runtimes[s.ID()] != rt {
@@ -1783,222 +1683,6 @@ func (m *Manager) publishInterrupted(id domain.SessionID, reason domain.ExitReas
 		Result: &domain.TurnResult{InterruptionReason: reason}})
 }
 
-// takeStale removes and returns pending requests belonging to a session.
-func (m *Manager) takeStale(id domain.SessionID) []*domain.Request {
-	requests := m.pending[id]
-	delete(m.pending, id)
-	out := make([]*domain.Request, 0, len(requests))
-	for _, req := range requests {
-		out = append(out, req)
-	}
-	return out
-}
-
-// RespondRequest answers a pending blocking request.
-func (m *Manager) RespondRequest(ctx context.Context, sessionID domain.SessionID, requestID domain.RequestID, answer RequestAnswer) error {
-	if _, err := m.session(ctx, sessionID); err != nil {
-		return err
-	}
-	m.mu.Lock()
-	req := m.pending[sessionID][requestID]
-	rt := m.runtimes[sessionID]
-	if req != nil && rt != nil {
-		// Claim it, so a second answer (double click, another tab) is refused.
-		delete(m.pending[sessionID], requestID)
-	}
-	m.mu.Unlock()
-	if req == nil || rt == nil {
-		return fmt.Errorf("%w: %s", ErrRequestNotFound, requestID)
-	}
-	// The agent may reply the moment it hears the answer: its events wait
-	// until the decision is in the transcript, so the reply comes after it,
-	// as news to the owner who answered.
-	hold := m.answerLock(sessionID)
-	hold.Lock()
-	defer hold.Unlock()
-	if err := rt.Respond(ctx, requestID, answer); err != nil {
-		m.mu.Lock()
-		current := m.runtimes[sessionID] == rt
-		if current {
-			if m.pending[sessionID] == nil {
-				m.pending[sessionID] = map[domain.RequestID]*domain.Request{}
-			}
-			m.pending[sessionID][requestID] = req
-		} else {
-			// The runtime died while we held the request, so detach never
-			// saw it; nobody can answer it now.
-			req.MarkStale()
-		}
-		m.mu.Unlock()
-		if !current {
-			m.cfg.Bus.Publish(domain.Event{SessionID: sessionID, Type: domain.EventRequestResolved, Request: req})
-		}
-		return err
-	}
-	data, _ := json.Marshal(answer)
-	m.mu.Lock()
-	_ = req.Resolve(data)
-	m.mu.Unlock()
-	// Answering is looking, from whichever device it came.
-	decision := domain.ItemID(m.cfg.NewID())
-	if OriginOf(ctx) == "" {
-		_, _ = m.MarkSeen(ctx, sessionID, decision)
-	}
-	m.recordDecision(req, answer, decision, OriginOf(ctx))
-	m.cfg.Bus.Publish(domain.Event{SessionID: sessionID, Type: domain.EventRequestResolved, Request: req})
-	return nil
-}
-
-// recordDecision leaves the user's answer in the transcript as a one-line
-// record, so it outlives the request card.
-func (m *Manager) recordDecision(req *domain.Request, answer RequestAnswer, id domain.ItemID, origin domain.Origin) {
-	item, err := domain.NewItem(id, req.SessionID, req.TurnID, "", domain.ItemDecision)
-	if err != nil {
-		return
-	}
-	item.Origin = origin
-	item.Name = req.Title
-	item.Decision = domain.DecisionFor(req.Kind, answer.Allow)
-	item.Text = decisionText(answer)
-	if item.Text == "" && req.Kind == domain.RequestQuestion && !answer.Allow {
-		// A skipped question says what it asked.
-		item.Text = firstQuestion(req.Payload)
-	}
-	_ = item.SetStatus(domain.ItemCompleted)
-	m.cfg.Bus.Publish(domain.Event{SessionID: req.SessionID, Type: domain.EventItemUpdated, Item: item})
-}
-
-// firstQuestion reads the first question a question request asked.
-func firstQuestion(payload json.RawMessage) string {
-	var p struct {
-		Input struct {
-			Questions []struct {
-				Question string `json:"question"`
-			} `json:"questions"`
-		} `json:"input"`
-	}
-	if json.Unmarshal(payload, &p) != nil || len(p.Input.Questions) == 0 {
-		return ""
-	}
-	return p.Input.Questions[0].Question
-}
-
-// decisionText is the detail shown after a decision: the deny reason, the
-// session-wide grant, or each question with its chosen answers.
-func decisionText(a RequestAnswer) string {
-	switch {
-	case !a.Allow:
-		return a.Message
-	case len(a.Answers) > 0:
-		questions := make([]string, 0, len(a.Answers))
-		for q := range a.Answers {
-			questions = append(questions, q)
-		}
-		sort.Strings(questions)
-		lines := make([]string, len(questions))
-		for i, q := range questions {
-			lines[i] = q + " " + strings.Join(a.Answers[q], ", ")
-		}
-		return strings.Join(lines, "\n")
-	case a.AllowForSession:
-		return "for this session"
-	}
-	return ""
-}
-
-// PendingRequests returns every unanswered blocking request.
-func (m *Manager) PendingRequests(context.Context) []domain.Request {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	var out []domain.Request
-	for _, requests := range m.pending {
-		for _, req := range requests {
-			out = append(out, *req)
-		}
-	}
-	return out
-}
-
-// clipTitle makes an agent's name one line of at most maxTitle characters.
-// ClipUTF8Bytes truncates text to at most limit UTF-8 bytes, adding an ellipsis when truncated.
-func ClipUTF8Bytes(text string, limit int) string {
-	if len(text) <= limit {
-		return text
-	}
-	for limit > 0 && !utf8.RuneStart(text[limit]) {
-		limit--
-	}
-	return text[:limit] + "…"
-}
-
-// ClipTitle normalizes whitespace and trims a session title to maxTitle runes.
-func ClipTitle(title string) string {
-	title = strings.Join(strings.Fields(title), " ")
-	if r := []rune(title); len(r) > maxTitle {
-		title = string(r[:maxTitle])
-	}
-	return title
-}
-
-func clipTitle(title string) string { return ClipTitle(title) }
-
-// nameFromTurn asks the agent's titler, once per session, for a name after
-// its first successful turn; until then the first message names it.
-func (m *Manager) nameFromTurn(s *domain.Session, rt AgentRuntime, res *domain.TurnResult) {
-	if res == nil || res.IsError || res.Stopped || res.InterruptionReason != "" {
-		return
-	}
-	m.mu.Lock()
-	seed, ok := m.titleSeed[s.ID()]
-	delete(m.titleSeed, s.ID())
-	underGoal := s.Snapshot().Goal != nil
-	m.mu.Unlock()
-	titler := m.sessionTitler(s.Agent(), rt)
-	if !ok || titler == nil || (s.Agent() == domain.AgentNative && underGoal) {
-		return
-	}
-	reply := res.Text
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), titleTimeout)
-		defer cancel()
-		title, err := titler.Title(ctx, seed, reply)
-		if err != nil {
-			if m.cfg.Logf != nil {
-				m.cfg.Logf("session %s: no generated title: %v", s.ID(), err)
-			}
-			return
-		}
-		m.mu.Lock()
-		changed := s.Name(clipTitle(title), domain.TitleAgent)
-		m.mu.Unlock()
-		if changed {
-			m.settle(s)
-		}
-	}()
-}
-
-func (m *Manager) sessionTitler(agent domain.AgentKind, rt AgentRuntime) Titler {
-	if configured := m.cfg.Titlers[agent]; configured != nil {
-		return configured
-	}
-	titler, _ := rt.(Titler)
-	return titler
-}
-
-const titleTimeout = time.Minute
-
-// titleFromText names a session after its first message as it reads:
-// markdown syntax dropped (the rule search snippets use), whitespace
-// collapsed, and capped at the title length limit. A message of
-// nothing but syntax keeps its words as typed.
-func titleFromText(text string) string {
-	title := domain.PlainText(text)
-	if title == "" {
-		title = strings.Join(strings.Fields(text), " ")
-	}
-	return clipTitle(title)
-}
-
 func (m *Manager) RefreshModels(ctx context.Context, agent domain.AgentKind) ([]ModelInfo, error) {
 	if err := m.checkCLI(agent); err != nil {
 		return nil, err
@@ -2007,31 +1691,4 @@ func (m *Manager) RefreshModels(ctx context.Context, agent domain.AgentKind) ([]
 		return c.RefreshModels(ctx, agent)
 	}
 	return m.Models(ctx, agent)
-}
-
-// codexFamilyBusy keeps parent and child subscriptions while their family works.
-// The caller holds m.mu.
-func (m *Manager) codexFamilyBusy(s *domain.Session) bool {
-	family := m.rootOf(s)
-	for id, candidate := range m.sessions {
-		if candidate.Agent() != domain.AgentCodex || m.rootOf(candidate) != family {
-			continue
-		}
-		if candidate.Status() == domain.StatusRunning || len(m.pending[id]) > 0 || candidate.Snapshot().BackgroundTasks > 0 {
-			return true
-		}
-	}
-	return false
-}
-
-// rootOf follows parents to the family's root. The caller holds m.mu.
-func (m *Manager) rootOf(s *domain.Session) domain.SessionID {
-	for s.ParentID() != "" {
-		parent := m.sessions[s.ParentID()]
-		if parent == nil {
-			break
-		}
-		s = parent
-	}
-	return s.ID()
 }

@@ -125,6 +125,7 @@ func (s *server) downloadOffice(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	// Response headers are already committed; client disconnects cannot be reported.
 	_, _ = w.Write(data)
 }
 
@@ -165,5 +166,6 @@ func (s *server) previewOfficePDF(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", "inline")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "no-store")
+	// Response headers are already committed; client disconnects cannot be reported.
 	_, _ = w.Write(pdfBytes)
 }

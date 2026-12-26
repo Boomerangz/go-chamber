@@ -33,7 +33,7 @@ export interface Live {
   xterm: XTerm
   fit: FitAddon
   search: SearchAddon
-  conn: TerminalConnection
+  conn: TerminalConnection | null
   input: Pick<InputQueue, 'push' | 'setReady' | 'clear'>
   callbacks: Callbacks
   // opened: xterm is attached to el (it waits for the font).
@@ -181,14 +181,14 @@ export function liveFor(id: string, host: HTMLElement, callbacks: Callbacks): Li
   ] : []
   const live: Live = {
     el, xterm, fit, search, callbacks,
-    conn: undefined as unknown as TerminalConnection,
-    input: new InputQueue((data) => live.conn.send(data)),
+    conn: null,
+    input: new InputQueue((data) => live.conn?.send(data) ?? false),
     opened: false, wantFocus: false, size: null, ctrl: null, refit: null,
     open: () => {},
     dispose: () => {},
   }
   if (v2) live.input = {
-    push: (data: string) => { if (live.conn.send(data)) prediction?.input(data); else prediction?.reset() }, setReady: () => {}, clear: () => { prediction?.reset() },
+    push: (data: string) => { if (live.conn?.send(data)) prediction?.input(data); else prediction?.reset() }, setReady: () => {}, clear: () => { prediction?.reset() },
   }
   live.resetPredictions = () => prediction?.reset()
   const openNow = () => {
@@ -289,7 +289,7 @@ export function liveFor(id: string, host: HTMLElement, callbacks: Callbacks): Li
     }
     live.input.push(data)
   })
-  const version = answerVersionQuery(xterm, () => ready && !v2, (data) => live.conn.send(data))
+  const version = answerVersionQuery(xterm, () => ready && !v2, (data) => live.conn?.send(data))
   const scrolled = xterm.onScroll(() => {
     if (atBottom(xterm)) useTerminalStore.getState().setUnseen(id, false)
   })
@@ -321,7 +321,7 @@ export function liveFor(id: string, host: HTMLElement, callbacks: Callbacks): Li
     version.dispose()
     clipboard.dispose()
     for (const handler of queryHandlers) handler.dispose()
-    live.conn.close()
+    live.conn?.close()
     xterm.dispose()
     el.remove()
   }
@@ -382,7 +382,7 @@ export function scrollToBottom(id: string): void {
 
 // reconnectTerminal tries the terminal's connection again now.
 export function reconnectTerminal(id: string): void {
-  lives.get(id)?.conn.reconnect()
+  lives.get(id)?.conn?.reconnect()
 }
 
 // sendKeys types data into the terminal as if from its keyboard.

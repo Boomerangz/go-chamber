@@ -265,6 +265,7 @@ func NewToolRegistry() *ToolRegistry {
 		{Name: "mcp", Description: "Tools from configured MCP servers", Groups: []string{"mcp"}},
 	} {
 		if err := r.RegisterToolSet(set); err != nil {
+			// Startup invariant: the built-in tool set list is static and conflict-free.
 			panic(err)
 		}
 	}

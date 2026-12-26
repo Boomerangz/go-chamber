@@ -25,7 +25,7 @@ test('the app is installable and its service worker runs', async ({ page, reques
 })
 
 test('Chrome offers installation in a regular profile', async ({ baseURL }, testInfo) => {
-  test.skip(testInfo.project.name !== 'desktop')
+  test.skip(testInfo.project.name !== 'desktop', 'installability check requires desktop Chrome profile')
   const context = await chromium.launchPersistentContext(testInfo.outputPath('profile'), {
     channel: testInfo.project.use.channel,
     baseURL,

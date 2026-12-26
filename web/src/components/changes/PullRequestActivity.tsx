@@ -16,7 +16,7 @@ const verdictLabels: Record<string, string> = {
 
 const activityMarkdown: Components = {
   img: ({ alt }) => <>{alt}</>,
-  a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer">{children}</a>,
+  a: ({ href, children }) => <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>,
 }
 
 function mergeActivity(current: PullRequestActivityItem[], incoming: PullRequestActivityItem[]): PullRequestActivityItem[] {
@@ -105,7 +105,7 @@ export function HostedActivity({ label, revision, read, change, reply, compose, 
       {item.author && <strong>{item.author}</strong>}
       {item.kind === 'review' && <span>{verdictLabels[item.verdict ?? ''] ?? 'Reviewed'}</span>}
       {item.commit && <code title={item.commit}>{item.commit.slice(0, 8)}</code>}
-      {item.url ? <a className="act-link" href={item.url} target="_blank" rel="noreferrer" aria-label="View activity on Git host">
+      {item.url ? <a className="act-link" href={item.url} target="_blank" rel="noopener noreferrer" aria-label="View activity on Git host">
         <time dateTime={item.date}>{new Date(item.date).toLocaleString()}</time>
       </a> : item.reference && <time dateTime={item.date}>{new Date(item.date).toLocaleString()}</time>}
     </div>
@@ -159,7 +159,7 @@ function ActivityReference({ reference, repository, open }: {
 }) {
   const local = reference.host === repository?.host && reference.repository.toLowerCase() === repository.repository.toLowerCase()
   const marker = reference.host === 'gitlab.com' && reference.kind === 'pull-request' ? '!' : '#'
-  return <>{' '}<a className="hosted-activity-reference act-link" href={reference.url} target="_blank" rel="noreferrer" title={reference.title}
+  return <>{' '}<a className="hosted-activity-reference act-link" href={reference.url} target="_blank" rel="noopener noreferrer" title={reference.title}
     onClick={(event) => {
       if (!event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && open?.(reference)) event.preventDefault()
     }}>{local ? '' : reference.repository}{marker}{reference.number}</a></>

@@ -532,5 +532,6 @@ func spaHandler(static fs.FS) http.Handler {
 func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
+	// Status and headers are already written; encode errors typically mean a closed connection.
 	_ = json.NewEncoder(w).Encode(v)
 }

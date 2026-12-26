@@ -13,9 +13,13 @@ export function useNativeMessageQueue(sessionId?: string) {
   useEffect(() => {
     if (!sessionId || dropped) return
     const controller = new AbortController()
-    void listQueuedMessages(sessionId, controller.signal).then((messages) => {
-      if (!controller.signal.aborted) setResult({ sessionId, messages })
-    }).catch(() => {})
+    void listQueuedMessages(sessionId, controller.signal)
+      .then((messages) => {
+        if (!controller.signal.aborted) setResult({ sessionId, messages })
+      })
+      .catch((err: unknown) => {
+        if (!controller.signal.aborted) console.warn('Failed to refresh queued messages', err)
+      })
     return () => controller.abort()
   }, [sessionId, revision, localRevision, dropped])
   const refresh = useCallback(() => setLocalRevision((value) => value + 1), [])

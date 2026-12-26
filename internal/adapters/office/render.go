@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/igorzygin/dsx/internal/adapters/procgroup"
 	"github.com/igorzygin/dsx/internal/app/sessionio"
 )
 
@@ -115,13 +116,10 @@ func (e *SofficeEngine) Render(ctx context.Context, input []byte, inExt, outForm
 	)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error {
-		if cmd.Process != nil {
-			return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-		}
-		return nil
+		return procgroup.Kill(cmd.Process, syscall.SIGKILL)
 	}
 
-	var stderr bytes.Buffer
+	stderr := limitedBuffer{limit: maxOfficeStderrBytes}
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		if rctx.Err() != nil {
@@ -154,4 +152,27 @@ type TextExtractor struct{}
 func (TextExtractor) Supports(ext string) bool { return Supports(ext) }
 func (TextExtractor) Extract(data []byte, ext string, maxBytes int) (string, error) {
 	return Extract(data, ext, maxBytes)
+}
+
+const maxOfficeStderrBytes = 64 << 10
+
+type limitedBuffer struct {
+	buf   bytes.Buffer
+	limit int
+}
+
+func (b *limitedBuffer) Write(p []byte) (int, error) {
+	remaining := b.limit - b.buf.Len()
+	if remaining > 0 {
+		if len(p) > remaining {
+			_, _ = b.buf.Write(p[:remaining])
+		} else {
+			_, _ = b.buf.Write(p)
+		}
+	}
+	return len(p), nil
+}
+
+func (b *limitedBuffer) String() string {
+	return b.buf.String()
 }

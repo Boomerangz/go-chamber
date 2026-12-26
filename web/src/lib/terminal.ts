@@ -41,7 +41,11 @@ export async function listTerminals(): Promise<TerminalList> {
   if (!res.ok) {
     throw new Error(errorMessage(text, `${res.status} ${res.statusText}`))
   }
-  const list = JSON.parse(text) as TerminalList
+  const parsed: unknown = JSON.parse(text)
+  if (!Array.isArray(parsed)) {
+    throw new Error('Invalid terminal list response')
+  }
+  const list = parsed as TerminalList
   const run = res.headers.get('X-DSX-Run')
   Object.defineProperty(list, 'protocol', { value: res.headers.get('X-DSX-Terminal-Protocol') === '2' ? 2 : 1 })
   if (run) Object.defineProperty(list, 'run', { value: run })

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"log"
 	"net/http"
 	"net/url"
 	"strings"
@@ -129,7 +130,9 @@ func (s *server) startNativeMCPOAuth(w http.ResponseWriter, r *http.Request) {
 		ClientID   string `json:"clientId"`
 		OAuthScope string `json:"oauthScope"`
 	}
-	_ = json.NewDecoder(r.Body).Decode(&body)
+	if !decodeOptional(w, r, &body) {
+		return
+	}
 	srv, ok, err := s.findRemoteMCPServer(ctx, sessionID, body.Scope, name)
 	if err != nil {
 		s.fail(w, err)
@@ -159,8 +162,9 @@ func (s *server) callbackNativeMCPOAuth(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if err := s.cfg.NativeMCPOAuth.HandleCallback(r.Context(), name, q.Get("state"), q.Get("code")); err != nil {
+		log.Printf("mcp oauth callback for %q failed: %v", name, err)
 		w.WriteHeader(http.StatusBadRequest)
-		_, _ = fmt.Fprintf(w, "<!doctype html><html><body><p>MCP OAuth callback error: %s</p></body></html>", html.EscapeString(err.Error()))
+		_, _ = fmt.Fprint(w, "<!doctype html><html><body><p>MCP OAuth callback failed. Please try connecting again.</p></body></html>")
 		return
 	}
 	nameJSON, _ := json.Marshal(name)

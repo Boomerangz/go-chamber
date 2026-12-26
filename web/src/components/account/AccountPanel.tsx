@@ -269,7 +269,7 @@ export default function AccountPanel({ agent, quietFailure = false }: { agent: A
           </p>
           <p>
             at{' '}
-            <a href={login.url} target="_blank" rel="noreferrer">
+            <a href={login.url} target="_blank" rel="noopener noreferrer">
               {login.url}
             </a>
           </p>
@@ -294,7 +294,11 @@ export default function AccountPanel({ agent, quietFailure = false }: { agent: A
       {agent === 'native' && (
         <NativeCredentialsControl
           refreshKey={account?.loggedIn ? 1 : 0}
-          onUpdated={() => void getAccount(agent).then(setAccount).catch(() => {})}
+          onUpdated={() =>
+            void getAccount(agent)
+              .then(setAccount)
+              .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Failed to refresh account'))
+          }
         />
       )}
     </div>

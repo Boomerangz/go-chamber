@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"log"
 	"net/http"
 	"strconv"
 
@@ -546,7 +548,8 @@ func (s *server) fail(w http.ResponseWriter, err error) {
 		errors.Is(err, app.ErrDeleteUnsupported), errors.Is(err, app.ErrChatsUnavailable):
 		writeJSON(w, http.StatusNotImplemented, errorBody{Error: err.Error()})
 	default:
-		writeJSON(w, http.StatusInternalServerError, errorBody{Error: err.Error()})
+		log.Printf("httpapi internal error: %v", err)
+		writeJSON(w, http.StatusInternalServerError, errorBody{Error: "internal server error", Code: "internal_error"})
 	}
 }
 
@@ -554,12 +557,26 @@ func sessionID(r *http.Request) domain.SessionID {
 	return domain.SessionID(r.PathValue("id"))
 }
 
+const maxJSONBodyBytes = 1 << 20
+
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(v); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxJSONBodyBytes)).Decode(v); err != nil {
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: "invalid JSON body"})
 		return false
 	}
 	return true
+}
+
+func decodeOptional(w http.ResponseWriter, r *http.Request, v any) bool {
+	if r.Body == nil || r.Body == http.NoBody {
+		return true
+	}
+	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxJSONBodyBytes)).Decode(v)
+	if err == nil || errors.Is(err, io.EOF) {
+		return true
+	}
+	writeJSON(w, http.StatusBadRequest, errorBody{Error: "invalid JSON body"})
+	return false
 }
 
 type errorBody struct {

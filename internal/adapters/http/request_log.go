@@ -22,6 +22,11 @@ func logged(path string) bool {
 	return path == "/api/mcp" || strings.HasPrefix(path, "/oauth/") || strings.HasPrefix(path, "/.well-known/")
 }
 
+const (
+	maxLoggedBodyBytes  = 64 << 10
+	maxLoggedPreviewLen = 300
+)
+
 func (l *requestLog) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !logged(r.URL.Path) {
 		l.next.ServeHTTP(w, r)
@@ -29,7 +34,8 @@ func (l *requestLog) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	var rpc string
 	if r.URL.Path == "/api/mcp" && r.Body != nil {
-		head, _ := io.ReadAll(io.LimitReader(r.Body, 64<<10))
+		// Best-effort peek for RPC method logging; downstream handler sees read errors.
+		head, _ := io.ReadAll(io.LimitReader(r.Body, maxLoggedBodyBytes))
 		r.Body = struct {
 			io.Reader
 			io.Closer
@@ -90,7 +96,7 @@ func (r *recorder) WriteHeader(code int) {
 
 func (r *recorder) Write(b []byte) (int, error) {
 	r.wrote = true
-	if n := 300 - len(r.head); n > 0 {
+	if n := maxLoggedPreviewLen - len(r.head); n > 0 {
 		r.head = append(r.head, b[:min(n, len(b))]...)
 	}
 	return r.ResponseWriter.Write(b)

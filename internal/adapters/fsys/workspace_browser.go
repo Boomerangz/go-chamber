@@ -164,6 +164,7 @@ func mapRootErr(err error) error {
 		return sessionio.ErrWorkspaceNotFound
 	case errors.Is(err, os.ErrPermission):
 		return sessionio.ErrWorkspaceOutside
+	// stdlib os.Root does not export a sentinel error for path-escape rejections.
 	case strings.Contains(err.Error(), "escapes from parent"):
 		return sessionio.ErrWorkspaceOutside
 	default:

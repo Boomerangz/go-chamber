@@ -40,6 +40,7 @@ type AuthConfig struct {
 // bounded-context RouteGroups, mounting /api/ 404 and SPA fallbacks last.
 func NewServerWithGroups(authCfg AuthConfig, groups ...RouteGroup) http.Handler {
 	if authCfg.Token == "" {
+		// Startup invariant: server must never run without an access token.
 		panic("httpapi: empty token")
 	}
 	mux := http.NewServeMux()

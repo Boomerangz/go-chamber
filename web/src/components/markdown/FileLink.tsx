@@ -16,6 +16,7 @@ import Markdown from './Markdown'
 
 export function MdLink({ href, children }: { href?: string; children?: ReactNode }) {
   const sessionId = useContext(SessionFiles)
+  const [open, setOpen] = useState(false)
   const targetSession = href ? decodeSessionRefURI(href) : null
   if (targetSession) {
     return (
@@ -29,7 +30,6 @@ export function MdLink({ href, children }: { href?: string; children?: ReactNode
     )
   }
   const path = filePath(href)
-  const [open, setOpen] = useState(false)
   if (!sessionId || !path) {
     return (
       <a href={href} target="_blank" rel="noopener noreferrer">

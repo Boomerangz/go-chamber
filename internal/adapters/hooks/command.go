@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/igorzygin/dsx/internal/adapters/procgroup"
 	"github.com/igorzygin/dsx/internal/app/extensions"
 	"github.com/igorzygin/dsx/internal/domain"
 )
@@ -380,7 +381,7 @@ func killGroup(cmd *exec.Cmd) {
 	if cmd == nil || cmd.Process == nil {
 		return
 	}
-	if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
+	if err := procgroup.Kill(cmd.Process, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
 		_ = cmd.Process.Kill()
 	}
 }

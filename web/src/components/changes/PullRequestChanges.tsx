@@ -110,7 +110,7 @@ export default function PullRequestChanges({ sessionId, onBack }: { sessionId: s
     {preview && (
       <div className="pull-request-heading">
         <h3>{preview.title || `${preview.repository} #${preview.number}`}</h3>
-        <a href={preview.url} target="_blank" rel="noreferrer" className="act-link">View on {preview.host === 'github.com' ? 'GitHub' : 'GitLab'}</a>
+        <a href={preview.url} target="_blank" rel="noopener noreferrer" className="act-link">View on {preview.host === 'github.com' ? 'GitHub' : 'GitLab'}</a>
         <p>
           Base <code title={preview.base}>{preview.base.slice(0, 12)}</code>{' · '}
           Head <code title={preview.head}>{preview.head.slice(0, 12)}</code>

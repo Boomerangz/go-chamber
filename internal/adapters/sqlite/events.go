@@ -139,6 +139,7 @@ func index(ctx context.Context, tx *sql.Tx, session domain.SessionID, seq domain
 		`INSERT INTO message_keys (session_id, item_id, kind, seq) VALUES (?,?,?,?)
 		 ON CONFLICT(session_id, item_id) DO UPDATE SET kind = excluded.kind, seq = excluded.seq`,
 		session, item.ID, string(item.Kind), int64(seq)); err != nil {
+		// Legacy databases created before kind/seq columns still accept the 2-column insert.
 		if !strings.Contains(err.Error(), "no column named kind") {
 			return err
 		}

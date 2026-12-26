@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/igorzygin/dsx/internal/adapters/procgroup"
 	"github.com/igorzygin/dsx/internal/app"
 	"github.com/igorzygin/dsx/internal/app/nativecore"
 )
@@ -35,6 +36,8 @@ type instance struct {
 	stderrR   *os.File
 	stderr    *ringTail
 	stderrWG  sync.WaitGroup
+	waitMu    sync.Mutex
+	reaped    bool
 	waitDone  chan error
 	caps      serverCapabilities
 	queue     chan struct{}
@@ -119,7 +122,11 @@ func startInstance(ctx context.Context, srv nativecore.LSPServer, workspace stri
 		_, _ = io.Copy(inst.stderr, stderrR)
 	}()
 	go func() {
-		inst.waitDone <- cmd.Wait()
+		err := cmd.Wait()
+		inst.waitMu.Lock()
+		inst.reaped = true
+		inst.waitMu.Unlock()
+		inst.waitDone <- err
 	}()
 	inst.conn = newConnection(stdinW, stdoutR, nil)
 
@@ -306,10 +313,19 @@ func (inst *instance) Close() {
 		if inst.cmd.Process != nil {
 			pid = inst.cmd.Process.Pid
 		}
-		if !waitExited(exitGracePeriod) && pid > 0 {
-			_ = syscall.Kill(-pid, syscall.SIGTERM)
+		killGroup := func(sig syscall.Signal) {
+			inst.waitMu.Lock()
+			alreadyReaped := inst.reaped
+			inst.waitMu.Unlock()
+			if alreadyReaped || pid <= 1 {
+				return
+			}
+			_ = procgroup.KillPID(pid, sig)
+		}
+		if !waitExited(exitGracePeriod) && pid > 1 {
+			killGroup(syscall.SIGTERM)
 			if !waitExited(500 * time.Millisecond) {
-				_ = syscall.Kill(-pid, syscall.SIGKILL)
+				killGroup(syscall.SIGKILL)
 				<-inst.waitDone
 			}
 		}
@@ -326,9 +342,7 @@ func (inst *instance) Close() {
 		case <-pipesDone:
 			drainTimer.Stop()
 		case <-drainTimer.C:
-			if pid > 0 {
-				_ = syscall.Kill(-pid, syscall.SIGKILL)
-			}
+			killGroup(syscall.SIGKILL)
 			_ = inst.stdoutR.Close()
 			_ = inst.stderrR.Close()
 			<-pipesDone

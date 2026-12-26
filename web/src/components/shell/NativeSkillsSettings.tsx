@@ -44,6 +44,7 @@ export default function NativeSkillsSettings() {
       if (!controller.signal.aborted) setError(describeError(err))
     })
     return () => controller.abort()
+    // toggleScope only adjusts the default tab after load, not when to re-fetch.
   }, [activeSessionId, reload]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const openDetail = async (skill: api.NativeSkill, edit: boolean) => {

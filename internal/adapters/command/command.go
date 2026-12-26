@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/igorzygin/dsx/internal/adapters/procgroup"
 	"github.com/igorzygin/dsx/internal/app"
 )
 
@@ -44,10 +45,7 @@ func (Runner) Run(ctx context.Context, program string, args []string, cwd string
 	// A timeout must stop descendants as well as the direct shell/process.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error {
-		if cmd.Process == nil {
-			return nil
-		}
-		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		return procgroup.Kill(cmd.Process, syscall.SIGKILL)
 	}
 	cmd.WaitDelay = 2 * time.Second
 	var stdout, stderr limitedOutput

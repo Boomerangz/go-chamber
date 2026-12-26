@@ -20,6 +20,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/igorzygin/dsx/internal/adapters/office"
+	"github.com/igorzygin/dsx/internal/adapters/procgroup"
 	"github.com/igorzygin/dsx/internal/app/nativecore"
 	"github.com/igorzygin/dsx/internal/domain"
 	"golang.org/x/sys/unix"
@@ -395,7 +396,7 @@ func (t *Tools) startBackgroundShell(ctx context.Context, command string, timeou
 			}
 			cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 			cmd.Cancel = func() error {
-				err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+				err := procgroup.Kill(cmd.Process, syscall.SIGKILL)
 				if errors.Is(err, syscall.ESRCH) {
 					return os.ErrProcessDone
 				}
@@ -468,7 +469,7 @@ func (t *Tools) shell(ctx context.Context, command string, seconds, limit int, r
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error {
-		err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		err := procgroup.Kill(cmd.Process, syscall.SIGKILL)
 		if errors.Is(err, syscall.ESRCH) {
 			return os.ErrProcessDone
 		}

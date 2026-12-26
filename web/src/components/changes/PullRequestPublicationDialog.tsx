@@ -131,7 +131,7 @@ export default function PullRequestPublicationDialog(props: Props) {
           {thread.replyTo.body && <p className="hosted-activity-excerpt">{thread.replyTo.body}</p>}
         </div>}
         {review && <>
-        <p><a className="act-link" href={review.subject.url} target="_blank" rel="noreferrer">{review.subject.repository} #{review.subject.number}</a>
+        <p><a className="act-link" href={review.subject.url} target="_blank" rel="noopener noreferrer">{review.subject.repository} #{review.subject.number}</a>
           {' · '}<code title={review.subject.head}>{review.subject.head.slice(0, 12)}</code></p>
         <label>Verdict
           <select className="field" value={action} disabled={busy || waiting || finished || canRetryComment || closed}
@@ -147,7 +147,7 @@ export default function PullRequestPublicationDialog(props: Props) {
         </label>
         {!validBody && <p role="alert">{thread ? 'Reply' : 'Review'} text exceeds 32 KiB.</p>}
         {error && <p role="alert">{error}</p>}
-        {receipt?.status === 'published' && <p role="status">{publishedText}. {receipt.url && <a className="act-link" href={receipt.url} target="_blank" rel="noreferrer">View on host</a>}</p>}
+        {receipt?.status === 'published' && <p role="status">{publishedText}. {receipt.url && <a className="act-link" href={receipt.url} target="_blank" rel="noopener noreferrer">View on host</a>}</p>}
         {receipt?.status === 'partial' && <p role="status">Verdict published. {receipt.message}</p>}
         {(receipt?.status === 'rejected' || receipt?.status === 'unknown') && <p role="alert">{receipt.message}</p>}
         {waiting && !busy && <p role="status">Waiting for publication confirmation.</p>}

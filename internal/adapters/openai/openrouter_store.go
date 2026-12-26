@@ -177,24 +177,27 @@ func writeManagedKey(path, key string) error {
 		return errors.New("cannot write OpenRouter key")
 	}
 	tmpPath := tmp.Name()
-	_ = tmp.Chmod(0o600)
+	saved := false
+	defer func() {
+		if !saved {
+			_ = os.Remove(tmpPath) // Best-effort cleanup of uncommitted key temp file.
+		}
+	}()
+	_ = tmp.Chmod(0o600) // Best-effort tighten permissions before write.
 	if _, err := tmp.WriteString(key + "\n"); err != nil {
-		_ = tmp.Close()
-		_ = os.Remove(tmpPath)
+		_ = tmp.Close() // Masked by preceding write error.
 		return errors.New("cannot write OpenRouter key")
 	}
 	if err := tmp.Sync(); err != nil {
-		_ = tmp.Close()
-		_ = os.Remove(tmpPath)
+		_ = tmp.Close() // Masked by preceding sync error.
 		return errors.New("cannot sync OpenRouter key")
 	}
 	if err := tmp.Close(); err != nil {
-		_ = os.Remove(tmpPath)
 		return errors.New("cannot close OpenRouter key")
 	}
 	if err := os.Rename(tmpPath, path); err != nil {
-		_ = os.Remove(tmpPath)
 		return errors.New("cannot save OpenRouter key")
 	}
+	saved = true
 	return nil
 }

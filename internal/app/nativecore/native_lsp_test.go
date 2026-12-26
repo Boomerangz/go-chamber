@@ -203,7 +203,7 @@ func TestNativeRuntimeLSPReadOnlyAndDenyRule(t *testing.T) {
 		Tools:          tools,
 	})
 	defer func() { _ = rt.Close() }()
-	out, _, err := rt.executeToolWithImage(ctx, "t1", 1, lspCall, true, false)
+	out, _, err := rt.executeToolWithImage(ctx, "t1", 1, lspCall, toolExecOptions{reviewReadOnly: true})
 	if err != nil || out != "hover ok" {
 		t.Fatalf("lsp in read-only = (%q, %v)", out, err)
 	}
@@ -222,7 +222,7 @@ func TestNativeRuntimeLSPReadOnlyAndDenyRule(t *testing.T) {
 		},
 	})
 	defer func() { _ = rtDenied.Close() }()
-	if _, _, err := rtDenied.executeToolWithImage(ctx, "t1", 1, lspCall, false, false); err == nil {
+	if _, _, err := rtDenied.executeToolWithImage(ctx, "t1", 1, lspCall, toolExecOptions{}); err == nil {
 		t.Fatal("expected lsp to be blocked by deny permission rule")
 	}
 }

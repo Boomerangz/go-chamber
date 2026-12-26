@@ -70,7 +70,7 @@ function leaveBoard() {
 
 const boardMarkdown = {
   img: ({ alt }: { alt?: string }) => <>{alt}</>,
-  a: ({ href, children }: { href?: string; children?: React.ReactNode }) => <a href={href} target="_blank" rel="noreferrer">{children}</a>,
+  a: ({ href, children }: { href?: string; children?: React.ReactNode }) => <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>,
 }
 
 export default function GitBoard() {

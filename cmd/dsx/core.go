@@ -104,19 +104,23 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 	if err != nil {
 		return nil, err
 	}
-	cleanup := func(c *core) {
-		if c != nil {
-			_ = c.Close()
-		} else {
-			_ = lock.Close()
+	var built *core
+	committed := false
+	defer func() {
+		if committed {
+			return
 		}
-	}
+		if built != nil {
+			_ = built.Close()
+		}
+	}()
 
 	store, err := sqlite.Open(filepath.Join(dataDir, "dsx.db"))
 	if err != nil {
-		cleanup(nil)
+		_ = lock.Close()
 		return nil, err
 	}
+	built = &core{Lock: lock, Store: store}
 	home, _ := os.UserHomeDir()
 	var terminals *terminal.Terminals
 	if makeTerminals != nil {
@@ -145,8 +149,6 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 		}
 	})
 	if err := cliEnv.Warm(ctx); err != nil {
-		_ = store.Close()
-		_ = lock.Close()
 		return nil, err
 	}
 	codexFactory.EnvSource = func() []string { return cliEnv.Env(domain.AgentCodex) }
@@ -200,8 +202,6 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 	if opts.NativeMCP != "" {
 		file, err := os.Open(opts.NativeMCP)
 		if err != nil {
-			_ = store.Close()
-			_ = lock.Close()
 			return nil, err
 		}
 		decoder := json.NewDecoder(io.LimitReader(file, 1<<20))
@@ -209,8 +209,6 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 		err = decoder.Decode(&mcpServers)
 		_ = file.Close()
 		if err != nil {
-			_ = store.Close()
-			_ = lock.Close()
 			return nil, errors.New("invalid native MCP configuration")
 		}
 	}
@@ -237,14 +235,10 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 	skillRoots := []string{filepath.Join(home, ".agents", "skills"), filepath.Join(home, ".claude", "skills"), filepath.Join(home, ".codex", "skills")}
 	officeDir, err := filepath.Abs(filepath.Join(dataDir, "office"))
 	if err != nil {
-		_ = store.Close()
-		_ = lock.Close()
 		return nil, err
 	}
 	outputsDir, err := filepath.Abs(filepath.Join(dataDir, "outputs"))
 	if err != nil {
-		_ = store.Close()
-		_ = lock.Close()
 		return nil, err
 	}
 	nativeJobs := nativecore.NewNativeJobs()
@@ -261,8 +255,6 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 			UsePersistentShell: nativeRuntimeSettings.PersistentShell,
 		}
 	}}); err != nil {
-		_ = store.Close()
-		_ = lock.Close()
 		return nil, err
 	}
 	mcpOAuth := mcpclient.NewOAuthManager(store.NativeMCPOAuth())
@@ -272,14 +264,10 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 		},
 		OAuth: mcpOAuth,
 	}); err != nil {
-		_ = store.Close()
-		_ = lock.Close()
 		return nil, err
 	}
 	nativeLSPSettings := nativecore.NewNativeLSPSettings(store.NativeLSP(), store.Sessions(), git.Repo{}.ProjectRoot)
 	if err := toolRegistry.RegisterProvider(lsp.Provider{Settings: nativeLSPSettings}); err != nil {
-		_ = store.Close()
-		_ = lock.Close()
 		return nil, err
 	}
 	skillService := &nativetools.SkillService{
@@ -314,13 +302,9 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 			return skillService.EffectiveDisabled(callCtx, req.SessionID, project)
 		},
 	}); err != nil {
-		_ = store.Close()
-		_ = lock.Close()
 		return nil, err
 	}
 	if err := toolRegistry.RegisterProvider(nettools.Provider{Load: nativeWebSettings.Get, Version: version}); err != nil {
-		_ = store.Close()
-		_ = lock.Close()
 		return nil, err
 	}
 	nativeFactory := &native.Factory{
@@ -336,8 +320,6 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 		Instructions:              func(cwd string) (string, error) { return skillService.InstructionsWithSkills(ctx, cwd) },
 	}
 	if err := nativeFactory.RegisterProviders(toolRegistry); err != nil {
-		_ = store.Close()
-		_ = lock.Close()
 		return nil, err
 	}
 	commandRegistry := appext.NewCommandRegistry()
@@ -520,10 +502,11 @@ func buildCore(ctx context.Context, opts runtimeOptions, makeTerminals func(data
 		Worktrees:             worktrees,
 		Terminals:             terminals,
 	}
+	built = c
 	if _, err := manager.Restore(ctx); err != nil {
-		cleanup(c)
 		return nil, err
 	}
+	committed = true
 	return c, nil
 }
 

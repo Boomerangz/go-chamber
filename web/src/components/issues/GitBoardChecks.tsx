@@ -15,14 +15,14 @@ export default function GitBoardChecks({ checks, refreshing, refresh }: { checks
     <header>
       <h3>Checks</h3>
       {checks.status && <CheckStatus status={checks.status} />}
-      {checks.url && <a href={checks.url} target="_blank" rel="noreferrer">View pipeline</a>}
+      {checks.url && <a href={checks.url} target="_blank" rel="noopener noreferrer">View pipeline</a>}
       <button type="button" className="btn btn-xs" disabled={refreshing} onClick={refresh}>Refresh checks</button>
     </header>
     {checks.unavailable && <p role="status">Checks are unavailable for this revision.</p>}
     {checks.incomplete && <p role="status">Some checks aren’t shown. Open the pull request on the host for the full list.</p>}
     {!!checks.items.length && <ul aria-label="Check results">
       {checks.items.map((check, index) => <li key={`${index}:${check.name}`}>
-        {check.url ? <a href={check.url} target="_blank" rel="noreferrer">{check.name}</a> : <span>{check.name}</span>}
+        {check.url ? <a href={check.url} target="_blank" rel="noopener noreferrer">{check.name}</a> : <span>{check.name}</span>}
         <CheckStatus status={check.status} />
       </li>)}
     </ul>}

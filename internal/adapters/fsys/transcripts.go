@@ -52,11 +52,11 @@ func (f TranscriptFiles) WriteTranscript(ctx context.Context, fork domain.Sessio
 	_, writeErr := file.WriteString(text)
 	closeErr := file.Close()
 	if writeErr != nil {
-		_ = os.Remove(name)
+		_ = os.Remove(name) // Best-effort cleanup of incomplete transcript file.
 		return "", writeErr
 	}
 	if closeErr != nil {
-		_ = os.Remove(name)
+		_ = os.Remove(name) // Best-effort cleanup of uncommitted transcript file.
 		return "", closeErr
 	}
 	return name, nil
