@@ -26,7 +26,7 @@ func (s *server) getTeamBoard(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, nativecore.ErrTeamUnauthorized), errors.Is(err, nativecore.ErrTeamInvalid), errors.Is(err, domain.ErrSubagentCycle):
 			writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
 		default:
-			writeJSON(w, http.StatusInternalServerError, errorBody{Error: err.Error()})
+			s.fail(w, err)
 		}
 		return
 	}

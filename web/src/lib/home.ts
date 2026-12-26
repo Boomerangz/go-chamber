@@ -16,6 +16,7 @@ function ask() {
       home = l.home || undefined
       listeners.forEach((f) => f())
     })
+    // Home directory hint is optional; leave undefined if the request fails.
     .catch(() => {})
     .finally(() => {
       asking = false

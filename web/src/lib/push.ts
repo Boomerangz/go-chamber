@@ -34,6 +34,7 @@ export function pushFailure(err: unknown): string {
 }
 
 export function registerWorker(): void {
+  // Service worker registration is progressive enhancement; ignore unsupported/offline errors.
   if (navigator.serviceWorker) void navigator.serviceWorker.register('/sw.js').catch(() => {})
 }
 

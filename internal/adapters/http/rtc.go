@@ -63,7 +63,7 @@ func (s *server) terminalRTC(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &offer) {
 		return
 	}
-	if offer.Type != webrtc.SDPTypeOffer || len(offer.SDP) > 128<<10 {
+	if offer.Type != webrtc.SDPTypeOffer || len(offer.SDP) > maxRemoteRTCSDPBytes {
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: "invalid RTC offer"})
 		return
 	}

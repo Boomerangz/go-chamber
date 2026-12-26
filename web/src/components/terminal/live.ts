@@ -140,6 +140,7 @@ export function liveFor(id: string, host: HTMLElement, callbacks: Callbacks): Li
   // refused: output must never be able to pull the clipboard.
   const clipboard = xterm.parser.registerOscHandler(52, (data) => {
     const text = parseOsc52(data)
+    // Clipboard write can be denied without focus/permission; ignore best-effort OSC 52.
     if (ready && text !== null) void navigator.clipboard?.writeText(text).catch(() => {})
     return true
   })

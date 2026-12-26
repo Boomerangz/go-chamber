@@ -37,6 +37,7 @@ function CodeBlock({ code, lang }: { code: string; lang?: string }) {
       import('../../lib/highlight')
         .then(({ tokenize }) => tokenize(code, lang))
         .then((t) => live && setHighlighted({ code, tokens: t }))
+        // Syntax highlighting is optional; fall back to plain text on load failure.
         .catch(() => {})
     }, highlighted ? HIGHLIGHT_DELAY_MS : 0)
     return () => {

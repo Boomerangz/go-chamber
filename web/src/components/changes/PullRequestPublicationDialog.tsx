@@ -18,9 +18,21 @@ function readDraft(key: string, revision: string, initialBody: string): FormStat
   try {
     const raw = sessionStorage.getItem(key)
     if (raw) {
-      const previous = JSON.parse(raw) as FormState
-      if (previous.revision === revision) return previous
-      return { revision, body: previous.body, action: previous.receipt?.status === 'partial' ? 'comment' : previous.action }
+      const parsed: unknown = JSON.parse(raw)
+      if (
+        parsed &&
+        typeof parsed === 'object' &&
+        'revision' in parsed &&
+        'action' in parsed &&
+        'body' in parsed &&
+        typeof parsed.revision === 'string' &&
+        typeof parsed.body === 'string' &&
+        (parsed.action === 'comment' || parsed.action === 'approve' || parsed.action === 'request-changes')
+      ) {
+        const previous = parsed as FormState
+        if (previous.revision === revision) return previous
+        return { revision, body: previous.body, action: previous.receipt?.status === 'partial' ? 'comment' : previous.action }
+      }
     }
   } catch {
     // The dialog still works when browser storage is unavailable.

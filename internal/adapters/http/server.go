@@ -315,6 +315,13 @@ func (a *auth) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.next.ServeHTTP(w, r)
 		return
 	}
+	// Sandboxed preview iframes run with opaque origin ("null"), so proxy routes
+	// rely on the unguessable 128-bit targetId capability validated by DevPreview.Lookup
+	// rather than SameSite=Strict cookies or Origin header matching.
+	if strings.HasPrefix(r.URL.Path, "/api/preview-proxy/") {
+		a.next.ServeHTTP(w, r)
+		return
+	}
 	if a.oauth != nil && r.URL.Path == "/api/mcp" && !a.authorized(r) {
 		if !a.oauth.Valid(r) {
 			w.Header().Set("WWW-Authenticate", a.oauth.Challenge(r))

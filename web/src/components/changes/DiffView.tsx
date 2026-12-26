@@ -50,6 +50,7 @@ function useTokens(lines: DiffLine[], lang: string | undefined): (ThemedToken[] 
     import('../../lib/highlight')
       .then(({ tokenize }) => tokenize(code, lang))
       .then((t) => live && t && setResult({ code, tokens: t }))
+      // Syntax highlighting is optional; fall back to plain text on load failure.
       .catch(() => {})
     return () => {
       live = false

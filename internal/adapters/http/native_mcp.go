@@ -167,6 +167,7 @@ func (s *server) callbackNativeMCPOAuth(w http.ResponseWriter, r *http.Request) 
 		_, _ = fmt.Fprint(w, "<!doctype html><html><body><p>MCP OAuth callback failed. Please try connecting again.</p></body></html>")
 		return
 	}
+	// Marshaling a plain Go string cannot fail.
 	nameJSON, _ := json.Marshal(name)
 	_, _ = fmt.Fprintf(w, `<!doctype html><html><body><p>Connected MCP server %s. You may close this window.</p><script>try{if(window.opener){window.opener.postMessage({type:'mcp-oauth:done',name:%s},window.location.origin);}}catch(_){}</script></body></html>`,
 		html.EscapeString(name), string(nameJSON))

@@ -33,12 +33,12 @@ func (s *server) loadRTCSettings(ctx context.Context) (domain.RTCSettings, error
 }
 
 func (s *server) rtcOfferSettings(ctx context.Context) (domain.RTCSettings, context.Context, error) {
-	s.rtcLifecycle.mu.Lock()
-	defer s.rtcLifecycle.mu.Unlock()
 	settings, err := s.loadRTCSettings(ctx)
 	if err != nil || !settings.Enabled {
 		return settings, nil, err
 	}
+	s.rtcLifecycle.mu.Lock()
+	defer s.rtcLifecycle.mu.Unlock()
 	if s.rtcLifecycle.ctx == nil {
 		parent := s.cfg.Lifecycle
 		if parent == nil {
@@ -86,15 +86,15 @@ func (s *server) setRTCSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) saveRTCSettings(ctx context.Context, settings domain.RTCSettings) error {
-	s.rtcLifecycle.mu.Lock()
-	defer s.rtcLifecycle.mu.Unlock()
 	if err := s.cfg.RTCSettings.SaveRTCSettings(ctx, settings); err != nil {
 		return err
 	}
+	s.rtcLifecycle.mu.Lock()
 	if !settings.Enabled && s.rtcLifecycle.cancel != nil {
 		s.rtcLifecycle.cancel()
 		s.rtcLifecycle.ctx, s.rtcLifecycle.cancel = nil, nil
 	}
+	s.rtcLifecycle.mu.Unlock()
 	if s.cfg.OnRTCSettingsChanged != nil {
 		s.cfg.OnRTCSettingsChanged(settings)
 	}

@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/igorzygin/dsx/internal/adapters/webpush"
@@ -25,8 +26,16 @@ func (s *server) pushRoutes() {
 		if !decode(w, r, &sub) {
 			return
 		}
+		if sub.Endpoint == "" || sub.Keys.P256dh == "" || sub.Keys.Auth == "" {
+			writeJSON(w, http.StatusBadRequest, errorBody{Error: "incomplete subscription"})
+			return
+		}
 		if err := s.cfg.Push.Subscribe(sub); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			if errors.Is(err, webpush.ErrInvalidSubscription) {
+				writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
+				return
+			}
+			s.fail(w, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)

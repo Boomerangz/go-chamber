@@ -129,8 +129,19 @@ interface Known {
 
 function knownShells(): Known | null {
   try {
-    const known = JSON.parse(sessionStorage.getItem(KNOWN_KEY) ?? 'null') as Known | null
-    return known && typeof known.run === 'string' && Array.isArray(known.ids) ? known : null
+    const raw: unknown = JSON.parse(sessionStorage.getItem(KNOWN_KEY) ?? 'null')
+    if (
+      raw &&
+      typeof raw === 'object' &&
+      'run' in raw &&
+      'ids' in raw &&
+      typeof raw.run === 'string' &&
+      Array.isArray(raw.ids) &&
+      raw.ids.every((id) => typeof id === 'string')
+    ) {
+      return { run: raw.run, ids: raw.ids }
+    }
+    return null
   } catch {
     return null
   }

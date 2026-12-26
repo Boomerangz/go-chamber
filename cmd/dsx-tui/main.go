@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/igorzygin/dsx/internal/adapters/tuicfg"
 	"github.com/igorzygin/dsx/internal/adapters/remotetransport"
 	"github.com/igorzygin/dsx/internal/adapters/tui"
+	"github.com/igorzygin/dsx/internal/adapters/tuicfg"
 	"github.com/igorzygin/dsx/internal/app/remoteclient"
 	"github.com/igorzygin/dsx/internal/domain"
 )

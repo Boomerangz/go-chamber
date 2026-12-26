@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -625,6 +626,7 @@ func mapError(err error) error {
 		errors.Is(err, domain.ErrInvalidTransition):
 		return jsonrpc.NewError(codeAppError, err.Error(), map[string]any{"code": "internal"})
 	default:
-		return jsonrpc.NewError(jsonrpc.CodeInternalError, err.Error(), map[string]any{"code": "internal"})
+		log.Printf("sdk internal error: %v", err)
+		return jsonrpc.NewError(jsonrpc.CodeInternalError, "internal error", map[string]any{"code": "internal"})
 	}
 }

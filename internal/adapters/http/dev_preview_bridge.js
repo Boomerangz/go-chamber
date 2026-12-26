@@ -3,8 +3,11 @@
 
   function send(type, payload) {
     try {
-      window.parent.postMessage({ type: type, nonce: NONCE, payload: payload }, window.location.origin);
-    } catch (_) {}
+      // Target is "*" because the parent sandboxes this iframe without allow-same-origin (opaque origin "null").
+      window.parent.postMessage({ type: type, nonce: NONCE, payload: payload }, '*');
+    } catch (_) {
+      // Parent window may be detached or cross-origin; telemetry is best-effort.
+    }
   }
 
   var origErr = console.error;
@@ -16,7 +19,9 @@
         parts.push(typeof a === 'string' ? a : (a && a.stack ? a.stack : JSON.stringify(a)));
       }
       send('chamber-preview:error', { kind: 'console.error', message: parts.join(' ') });
-    } catch (_) {}
+    } catch (_) {
+      // Never let bridge error formatting break the app's own console.error call.
+    }
     return origErr.apply(console, arguments);
   };
 
@@ -126,6 +131,7 @@
   }, true);
 
   window.addEventListener('message', function (e) {
+    if (e.source !== window.parent) return;
     if (!e.data || e.data.nonce !== NONCE) return;
     if (e.data.type === 'chamber-preview:pick-mode') {
       pick = Boolean(e.data.enabled);

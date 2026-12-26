@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
@@ -50,10 +51,15 @@ type RemoteRTCGroup struct {
 	lifecycle rtcLifecycle
 }
 
+const (
+	maxRemoteRTCSlots    = 32
+	maxRemoteRTCSDPBytes = 128 << 10
+)
+
 func NewRemoteRTCGroup(cfg RemoteRTCConfig) *RemoteRTCGroup {
 	return &RemoteRTCGroup{
 		cfg:   cfg,
-		slots: make(chan struct{}, 32),
+		slots: make(chan struct{}, maxRemoteRTCSlots),
 	}
 }
 
@@ -78,12 +84,12 @@ func (g *RemoteRTCGroup) loadSettings(ctx context.Context) (domain.RTCSettings, 
 	if g.cfg.RTCSettings == nil {
 		return domain.RTCSettings{}, nil, nil
 	}
-	g.lifecycle.mu.Lock()
-	defer g.lifecycle.mu.Unlock()
 	settings, err := g.cfg.RTCSettings.LoadRTCSettings(ctx)
 	if err != nil || !settings.Enabled {
 		return settings, nil, err
 	}
+	g.lifecycle.mu.Lock()
+	defer g.lifecycle.mu.Unlock()
 	if g.lifecycle.ctx == nil {
 		parent := g.cfg.Lifecycle
 		if parent == nil {
@@ -109,7 +115,8 @@ func (g *RemoteRTCGroup) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, ErrRemoteRTCInvalid):
 			writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
 		default:
-			writeJSON(w, http.StatusInternalServerError, errorBody{Error: err.Error()})
+			log.Printf("remote rtc offer error: %v", err)
+			writeJSON(w, http.StatusInternalServerError, errorBody{Error: "internal server error", Code: "internal_error"})
 		}
 		return
 	}
@@ -128,7 +135,7 @@ func (g *RemoteRTCGroup) HandleOffer(reqCtx context.Context, offer webrtc.Sessio
 	if !rtc.Enabled {
 		return nil, ErrRemoteRTCDisabled
 	}
-	if offer.Type != webrtc.SDPTypeOffer || len(offer.SDP) == 0 || len(offer.SDP) > 128<<10 {
+	if offer.Type != webrtc.SDPTypeOffer || len(offer.SDP) == 0 || len(offer.SDP) > maxRemoteRTCSDPBytes {
 		return nil, ErrRemoteRTCInvalid
 	}
 	select {

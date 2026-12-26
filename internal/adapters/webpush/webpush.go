@@ -82,11 +82,14 @@ func Open(dir, subject string) (*Service, error) {
 // PublicKey is the application server key browsers subscribe with.
 func (s *Service) PublicKey() string { return s.keys.Public }
 
+// ErrInvalidSubscription reports a missing or malformed Web Push subscription.
+var ErrInvalidSubscription = errors.New("webpush: incomplete subscription")
+
 // Subscribe remembers a browser; subscribing the same endpoint again replaces it.
 func (s *Service) Subscribe(sub Subscription) error {
 	u, err := url.Parse(sub.Endpoint)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || sub.Keys.P256dh == "" || sub.Keys.Auth == "" {
-		return fmt.Errorf("webpush: incomplete subscription")
+		return ErrInvalidSubscription
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

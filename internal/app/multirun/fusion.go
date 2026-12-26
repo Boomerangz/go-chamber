@@ -94,18 +94,21 @@ func (s *MultiRuns) launchFusion(group MultiRun, fusion FusionEntry, instruction
 
 func (s *MultiRuns) saveFusion(id string, fusion FusionEntry) error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	current, err := s.repo.GetMultiRun(s.ctx, id)
 	if err != nil {
+		s.mu.Unlock()
 		return err
 	}
 	i := slices.IndexFunc(current.Fusions, func(entry FusionEntry) bool { return entry.ID == fusion.ID })
 	if i < 0 {
+		s.mu.Unlock()
 		return ErrMultiRunNotFound
 	}
 	changed := current.Fusions[i].SessionID != fusion.SessionID
 	current.Fusions[i] = fusion
-	if err := s.repo.SaveMultiRun(s.ctx, current); err != nil {
+	err = s.repo.SaveMultiRun(s.ctx, current)
+	s.mu.Unlock()
+	if err != nil {
 		return err
 	}
 	if changed {

@@ -14,12 +14,16 @@ import (
 type fakePush struct {
 	subs  []webpush.Subscription
 	unsub []string
+	err   error
 }
 
 func (f *fakePush) PublicKey() string { return "PUBKEY" }
 func (f *fakePush) Subscribe(s webpush.Subscription) error {
+	if f.err != nil {
+		return f.err
+	}
 	if s.Endpoint == "" {
-		return errors.New("incomplete")
+		return webpush.ErrInvalidSubscription
 	}
 	f.subs = append(f.subs, s)
 	return nil
@@ -49,6 +53,17 @@ func TestPushKeyAndSubscriptions(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("incomplete subscribe: %d", rec.Code)
 	}
+	p.err = webpush.ErrInvalidSubscription
+	rec = do(h, withCookie(httptest.NewRequest("POST", "/api/push/subscriptions", strings.NewReader(body)), testToken))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("ErrInvalidSubscription subscribe: %d", rec.Code)
+	}
+	p.err = errors.New("disk full: /secret/subs.json")
+	rec = do(h, withCookie(httptest.NewRequest("POST", "/api/push/subscriptions", strings.NewReader(body)), testToken))
+	if rec.Code != http.StatusInternalServerError || strings.Contains(rec.Body.String(), "/secret/") {
+		t.Fatalf("storage error subscribe: %d %s", rec.Code, rec.Body.String())
+	}
+	p.err = nil
 	rec = do(h, withCookie(httptest.NewRequest("DELETE", "/api/push/subscriptions", strings.NewReader(`{"endpoint":"https://push.example/1"}`)), testToken))
 	if rec.Code != http.StatusNoContent || len(p.unsub) != 1 {
 		t.Fatalf("unsubscribe: %d %v", rec.Code, p.unsub)

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -708,6 +709,7 @@ func mapAppError(err error) error {
 	case errors.Is(err, domain.ErrSessionBusy):
 		return jsonrpc.NewError(jsonrpc.CodeInvalidParams, err.Error(), map[string]any{"code": "session_busy"})
 	default:
-		return jsonrpc.NewError(jsonrpc.CodeInternalError, err.Error(), nil)
+		log.Printf("acp internal error: %v", err)
+		return jsonrpc.NewError(jsonrpc.CodeInternalError, "internal error", nil)
 	}
 }

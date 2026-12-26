@@ -20,6 +20,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/igorzygin/dsx/internal/adapters/procgroup"
 	"github.com/igorzygin/dsx/internal/app"
 	"github.com/igorzygin/dsx/internal/domain"
 )
@@ -65,6 +66,7 @@ func (f *Factory) RecycleIdle() {
 		s.stop()
 	}
 }
+
 type server struct {
 	base, password string
 	client         *http.Client
@@ -290,7 +292,7 @@ func (s *server) stop() {
 		// would reach every process the user owns.
 		s.groupMu.Lock()
 		if !s.reaped && p.Pid > 1 {
-			_ = syscall.Kill(-p.Pid, syscall.SIGKILL)
+			_ = procgroup.Kill(p, syscall.SIGKILL)
 		}
 		s.groupMu.Unlock()
 		_ = p.Kill()

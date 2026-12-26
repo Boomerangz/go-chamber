@@ -270,7 +270,7 @@ func TestLSPTransportRetryAndUnsupportedEncoding(t *testing.T) {
 	t.Setenv("HOST_SECRET", "super-secret-value")
 	srv := helperServerConfig(t, "crash-once", map[string]string{
 		"DSX_TEST_LSP_MARKER": "DSX_TEST_LSP_MARKER",
-		"CHILD_SECRET":               "HOST_SECRET",
+		"CHILD_SECRET":        "HOST_SECRET",
 	})
 	svc := NewService(func(context.Context) ([]nativecore.LSPServer, error) { return []nativecore.LSPServer{srv}, nil })
 	defer func() { _ = svc.Close() }()

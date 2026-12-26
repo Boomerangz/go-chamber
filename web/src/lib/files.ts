@@ -140,6 +140,7 @@ async function readHead(res: Response, limit: number): Promise<{ bytes: Uint8Arr
     chunks.push(value)
     size += value.byteLength
     if (size > limit) {
+      // Stream already truncated locally; ignore cancellation errors.
       void reader.cancel().catch(() => {})
       break
     }

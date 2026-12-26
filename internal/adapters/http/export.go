@@ -1,7 +1,9 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
+	"log"
 	"net/http"
 	"strings"
 
@@ -24,7 +26,7 @@ func (s *server) exportSession(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
 			return
 		}
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		s.fail(w, err)
 		return
 	}
 
@@ -53,12 +55,16 @@ func (s *server) exportSession(w http.ResponseWriter, r *http.Request) {
 	if format == "md" {
 		w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
 		w.Header().Set("Content-Disposition", `attachment; filename="session-`+safeID+`.md"`)
-		_ = s.cfg.Export.ExportMarkdown(r.Context(), id, w)
+		if err := s.cfg.Export.ExportMarkdown(r.Context(), id, w); err != nil && !errors.Is(err, context.Canceled) {
+			log.Printf("export markdown for session %s failed: %v", id, err)
+		}
 		return
 	}
 
 	includeSubagents := r.URL.Query().Get("subagents") != "0"
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", `attachment; filename="session-`+safeID+`.zip"`)
-	_ = s.cfg.Export.ExportZIP(r.Context(), id, includeSubagents, w)
+	if err := s.cfg.Export.ExportZIP(r.Context(), id, includeSubagents, w); err != nil && !errors.Is(err, context.Canceled) {
+		log.Printf("export zip for session %s failed: %v", id, err)
+	}
 }

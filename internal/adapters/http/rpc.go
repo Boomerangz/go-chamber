@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 
 	"github.com/igorzygin/dsx/internal/adapters/jsonrpc"
@@ -68,7 +69,8 @@ func NewRPCHandler(srv *sdk.Server) http.Handler {
 		if herr != nil {
 			var rpcErr *jsonrpc.Error
 			if !errors.As(herr, &rpcErr) {
-				rpcErr = jsonrpc.NewError(jsonrpc.CodeInternalError, herr.Error(), nil)
+				log.Printf("http rpc internal error: %v", herr)
+				rpcErr = jsonrpc.NewError(jsonrpc.CodeInternalError, "internal error", nil)
 			}
 			writeJSON(w, http.StatusOK, jsonrpc.Response{
 				JSONRPC: "2.0",

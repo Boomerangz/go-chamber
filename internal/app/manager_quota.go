@@ -38,7 +38,9 @@ func (m *Manager) cacheQuota(ctx context.Context, q domain.QuotaSnapshot) *domai
 		if prev, ok, err := m.cfg.Quotas.GetQuota(ctx, q.Agent); err == nil && ok {
 			q = prev.Merge(q)
 		}
-		_ = m.cfg.Quotas.SaveQuota(ctx, q)
+		if err := m.cfg.Quotas.SaveQuota(ctx, q); err != nil && m.cfg.Logf != nil {
+			m.cfg.Logf("quota %s: save failed: %v", q.Agent, err)
+		}
 	}
 	return &q
 }

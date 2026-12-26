@@ -6,8 +6,10 @@ import (
 	"os"
 	"os/exec"
 	"sync"
+	"syscall"
 	"time"
 
+	"github.com/igorzygin/dsx/internal/adapters/procgroup"
 	"github.com/igorzygin/dsx/internal/app"
 	"github.com/igorzygin/dsx/internal/domain"
 )
@@ -136,18 +138,25 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 	if err != nil {
 		return nil, err
 	}
-	stdout, err := cmd.StdoutPipe()
+	stdoutR, stdoutW, err := os.Pipe()
 	if err != nil {
 		_ = stdin.Close()
 		return nil, err
 	}
+	cmd.Stdout = stdoutW
 	stderr := &boundedStderr{}
 	cmd.Stderr = stderr
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.WaitDelay = 2 * time.Second
 
 	if err := cmd.Start(); err != nil {
 		_ = stdin.Close()
+		_ = stdoutR.Close()
+		_ = stdoutW.Close()
 		return nil, fmt.Errorf("start agy acp: %w", err)
 	}
+	// Close child end in the parent so EOF propagates cleanly on exit.
+	_ = stdoutW.Close()
 
 	rt := &Runtime{
 		factory:      f,
@@ -155,20 +164,38 @@ func (f *Factory) Start(ctx context.Context, req app.StartRequest) (app.AgentRun
 		session:      req.SessionID,
 		cmd:          cmd,
 		stdin:        stdin,
+		stdoutR:      stdoutR,
 		stderr:       stderr,
 		mapper:       newMapper(req.SessionID),
 		events:       make(chan domain.Event, 128),
 		pendingPerms: map[domain.RequestID]*pendingPerm{},
 		stopCh:       make(chan struct{}),
+		waitDone:     make(chan error, 1),
 		procDone:     make(chan struct{}),
 		eventsClosed: make(chan struct{}),
 	}
-	conn := newACPConn(stdout, stdin, rt.handleNotification, rt.handleRequest)
+	conn := newACPConn(stdoutR, stdin, rt.handleNotification, rt.handleRequest)
 	rt.conn = conn
 
 	go func() {
-		_ = conn.Serve(context.Background())
-		_ = cmd.Wait()
+		err := cmd.Wait()
+		rt.waitMu.Lock()
+		rt.reaped = true
+		rt.waitMu.Unlock()
+		rt.waitDone <- err
+	}()
+	go func() {
+		if err := conn.Serve(context.Background()); err != nil {
+			_ = stdin.Close()
+			_ = stdoutR.Close()
+			rt.waitMu.Lock()
+			if !rt.reaped && cmd.Process != nil {
+				_ = procgroup.Kill(cmd.Process, syscall.SIGKILL)
+			}
+			rt.waitMu.Unlock()
+		}
+		<-rt.waitDone
+		_ = stdoutR.Close()
 		close(rt.procDone)
 	}()
 	go rt.supervise()

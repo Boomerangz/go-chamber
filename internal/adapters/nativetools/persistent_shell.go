@@ -36,6 +36,7 @@ func (e exitCodeError) Error() string {
 type persistentShell struct {
 	cmd      *exec.Cmd
 	stdin    io.WriteCloser
+	pr       io.Closer
 	lines    chan shellLine
 	stopCh   chan struct{}
 	stopOnce sync.Once
@@ -46,9 +47,10 @@ type persistentShell struct {
 }
 
 type shellLine struct {
-	text string
-	eof  bool
-	err  error
+	text    string
+	partial bool
+	eof     bool
+	err     error
 }
 
 func (t *Tools) Close() error {
@@ -111,6 +113,28 @@ func (t *Tools) runPersistentShell(ctx context.Context, command string, seconds,
 
 	output := t.foregroundOutput(command, limit)
 	started := false
+	carry := ""
+	const markerTailBytes = 64
+
+	finishIfEndMarker := func(text string) (bool, string, error) {
+		prefix, rest, found := strings.Cut(text, endPrefix)
+		if !found || !strings.HasSuffix(rest, "\x1e") {
+			return false, "", nil
+		}
+		if prefix != "" {
+			_, _ = output.Write([]byte(prefix))
+		}
+		codeStr := strings.TrimSuffix(rest, "\x1e")
+		code, convErr := strconv.Atoi(codeStr)
+		if convErr != nil {
+			code = 1
+		}
+		out := strings.TrimSuffix(output.text(), "\n")
+		if code != 0 {
+			return true, out, exitCodeError{code: code}
+		}
+		return true, out, nil
+	}
 
 	for {
 		select {
@@ -119,39 +143,62 @@ func (t *Tools) runPersistentShell(ctx context.Context, command string, seconds,
 				sh.kill()
 				t.persistent = nil
 				code := sh.waitCode()
+				if started && carry != "" {
+					_, _ = output.Write([]byte(carry))
+				}
 				out := strings.TrimSuffix(output.text(), "\n")
 				return out, exitCodeError{
 					code: code,
 					msg:  fmt.Sprintf("[shell exited: code %d; the next bash call starts fresh in %s]", code, t.Cwd),
 				}
 			}
-			stripped := strings.TrimSuffix(item.text, "\n")
+			chunk := carry + item.text
+			carry = ""
+			if item.partial {
+				// Hold back a small tail so a sentinel split across a 32 KiB read
+				// boundary is reassembled with the next fragment.
+				if !started {
+					if idx := strings.Index(chunk, startMarker); idx >= 0 {
+						started = true
+						chunk = chunk[idx+len(startMarker):]
+					} else {
+						if len(chunk) > markerTailBytes {
+							carry = chunk[len(chunk)-markerTailBytes:]
+						} else {
+							carry = chunk
+						}
+						continue
+					}
+				}
+				if done, out, runErr := finishIfEndMarker(chunk); done {
+					return out, runErr
+				}
+				if len(chunk) > markerTailBytes {
+					_, _ = output.Write([]byte(chunk[:len(chunk)-markerTailBytes]))
+					carry = chunk[len(chunk)-markerTailBytes:]
+				} else {
+					carry = chunk
+				}
+				continue
+			}
+			stripped := strings.TrimSuffix(chunk, "\n")
 			if !started {
 				if stripped == startMarker || strings.HasSuffix(stripped, startMarker) {
 					started = true
 				}
 				continue
 			}
-			if prefix, rest, ok := strings.Cut(stripped, endPrefix); ok && strings.HasSuffix(rest, "\x1e") {
-				if prefix != "" {
-					_, _ = output.Write([]byte(prefix))
-				}
-				codeStr := strings.TrimSuffix(rest, "\x1e")
-				code, convErr := strconv.Atoi(codeStr)
-				if convErr != nil {
-					code = 1
-				}
-				out := strings.TrimSuffix(output.text(), "\n")
-				if code != 0 {
-					return out, exitCodeError{code: code}
-				}
-				return out, nil
+			if done, out, runErr := finishIfEndMarker(stripped); done {
+				return out, runErr
 			}
-			_, _ = output.Write([]byte(item.text))
+			_, _ = output.Write([]byte(chunk))
 
 		case <-runCtx.Done():
 			sh.kill()
 			t.persistent = nil
+			if started && carry != "" {
+				_, _ = output.Write([]byte(carry))
+			}
 			out := strings.TrimSuffix(output.text(), "\n")
 			if ctx.Err() != nil {
 				return out, ctx.Err()
@@ -195,6 +242,7 @@ func (t *Tools) startPersistentShell() (*persistentShell, error) {
 	sh := &persistentShell{
 		cmd:    cmd,
 		stdin:  stdin,
+		pr:     pr,
 		lines:  make(chan shellLine, 64),
 		stopCh: make(chan struct{}),
 		doneCh: make(chan struct{}),
@@ -205,13 +253,17 @@ func (t *Tools) startPersistentShell() (*persistentShell, error) {
 		defer func() { _ = pr.Close() }()
 		reader := bufio.NewReaderSize(pr, 32<<10)
 		for {
-			line, readErr := reader.ReadString('\n')
-			if line != "" {
+			frag, readErr := reader.ReadSlice('\n')
+			partial := errors.Is(readErr, bufio.ErrBufferFull)
+			if len(frag) > 0 {
 				select {
-				case sh.lines <- shellLine{text: line}:
+				case sh.lines <- shellLine{text: string(frag), partial: partial}:
 				case <-sh.stopCh:
 					return
 				}
+			}
+			if partial {
+				continue
 			}
 			if readErr != nil {
 				select {
@@ -239,16 +291,19 @@ func (s *persistentShell) kill() {
 	s.stopOnce.Do(func() { close(s.stopCh) })
 	_ = s.stdin.Close()
 	s.waitMu.Lock()
-	alreadyReaped := s.reaped
-	s.waitMu.Unlock()
-	if !alreadyReaped && s.cmd != nil && s.cmd.Process != nil {
+	if !s.reaped && s.cmd != nil && s.cmd.Process != nil {
 		_ = procgroup.Kill(s.cmd.Process, syscall.SIGKILL)
 	}
+	s.waitMu.Unlock()
 	timer := time.NewTimer(time.Second)
 	defer timer.Stop()
 	select {
 	case <-s.doneCh:
 	case <-timer.C:
+		if s.pr != nil {
+			// Unblock the reader goroutine if a descendant kept stdout open.
+			_ = s.pr.Close()
+		}
 	}
 }
 

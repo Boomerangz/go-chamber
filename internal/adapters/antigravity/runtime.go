@@ -14,8 +14,16 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/igorzygin/dsx/internal/adapters/procgroup"
 	"github.com/igorzygin/dsx/internal/app"
 	"github.com/igorzygin/dsx/internal/domain"
+)
+
+const (
+	maxImageBytes      = 20 << 20
+	closeTermGrace     = 150 * time.Millisecond
+	closeKillGrace     = 200 * time.Millisecond
+	closePipeDrainWait = 200 * time.Millisecond
 )
 
 type pendingPerm struct {
@@ -31,14 +39,19 @@ type Runtime struct {
 	session    domain.SessionID
 	fullAccess bool
 
-	cmd    *exec.Cmd
-	stdin  io.Closer
-	stderr *boundedStderr
-	conn   *acpConn
-	mapper *mapper
-	events chan domain.Event
+	cmd     *exec.Cmd
+	stdin   io.Closer
+	stdoutR *os.File
+	stderr  *boundedStderr
+	conn    *acpConn
+	mapper  *mapper
+	events  chan domain.Event
 
 	loading atomic.Bool
+
+	waitMu   sync.Mutex
+	reaped   bool
+	waitDone chan error
 
 	mu             sync.Mutex
 	nativeID       string
@@ -165,9 +178,17 @@ func (r *Runtime) Send(ctx context.Context, turn domain.TurnID, text string) err
 func (r *Runtime) SendImages(ctx context.Context, turn domain.TurnID, text string, images []app.Image) error {
 	blocks := make([]contentBlock, 0, len(images)+1)
 	for _, img := range images {
-		raw, err := os.ReadFile(img.Path)
+		f, err := os.Open(img.Path)
 		if err != nil {
 			return err
+		}
+		raw, err := io.ReadAll(io.LimitReader(f, maxImageBytes+1))
+		_ = f.Close()
+		if err != nil {
+			return err
+		}
+		if len(raw) > maxImageBytes {
+			return errors.New("image exceeds 20 MiB limit")
 		}
 		blocks = append(blocks, contentBlock{
 			Type:     "image",
@@ -335,14 +356,29 @@ func (r *Runtime) Close() error {
 			_ = r.stdin.Close()
 		}
 		if r.cmd != nil && r.cmd.Process != nil {
+			signalGroup := func(sig syscall.Signal) {
+				r.waitMu.Lock()
+				defer r.waitMu.Unlock()
+				if r.reaped {
+					return
+				}
+				_ = procgroup.Kill(r.cmd.Process, sig)
+			}
 			select {
 			case <-r.procDone:
-			case <-time.After(150 * time.Millisecond):
-				_ = r.cmd.Process.Signal(syscall.SIGTERM)
+			case <-time.After(closeTermGrace):
+				signalGroup(syscall.SIGTERM)
 				select {
 				case <-r.procDone:
-				case <-time.After(200 * time.Millisecond):
-					_ = r.cmd.Process.Kill()
+				case <-time.After(closeKillGrace):
+					signalGroup(syscall.SIGKILL)
+					select {
+					case <-r.procDone:
+					case <-time.After(closePipeDrainWait):
+						if r.stdoutR != nil {
+							_ = r.stdoutR.Close()
+						}
+					}
 				}
 			}
 		}

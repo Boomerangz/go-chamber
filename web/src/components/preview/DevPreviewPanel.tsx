@@ -81,7 +81,9 @@ export default function DevPreviewPanel({ sessionId }: { sessionId: string }) {
           setPathInput(res.target.path || '/')
         }
       },
-      () => {},
+      (err: unknown) => {
+        if (active) setError(describeError(err))
+      },
     )
     return () => {
       active = false
@@ -90,16 +92,41 @@ export default function DevPreviewPanel({ sessionId }: { sessionId: string }) {
 
   useEffect(() => {
     if (!target) return
+    const isRecord = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object'
+    const isCapturedError = (v: unknown): v is CapturedError =>
+      isRecord(v) && typeof v.kind === 'string' && typeof v.message === 'string'
+    const isPickedElement = (v: unknown): v is PickedElement =>
+      isRecord(v) &&
+      typeof v.tag === 'string' &&
+      (v.selector === undefined || typeof v.selector === 'string') &&
+      (v.text === undefined || typeof v.text === 'string') &&
+      (v.styles === undefined || isRecord(v.styles)) &&
+      isRecord(v.rect) &&
+      typeof v.rect.x === 'number' &&
+      typeof v.rect.y === 'number' &&
+      typeof v.rect.width === 'number' &&
+      typeof v.rect.height === 'number'
+    const isCapturedSnapshot = (
+      v: unknown,
+    ): v is { requestId?: string; width: number; height: number; title: string; path: string; text: string } =>
+      isRecord(v) &&
+      typeof v.width === 'number' &&
+      typeof v.height === 'number' &&
+      typeof v.title === 'string' &&
+      typeof v.path === 'string' &&
+      typeof v.text === 'string'
+
     const onMessage = (ev: MessageEvent) => {
-      if (ev.origin !== window.location.origin) return
+      // Sandboxed iframe has opaque origin ("null"), so verify origin === "null", source window, and nonce.
+      if (ev.origin !== 'null') return
       if (ev.source !== iframeRef.current?.contentWindow) return
-      const data = ev.data as { type?: string; nonce?: string; payload?: unknown } | null
+      const data = isRecord(ev.data) ? ev.data : null
       if (!data || data.nonce !== target.nonce) return
-      if (data.type === 'chamber-preview:error' && data.payload && typeof data.payload === 'object') {
-        const entry = data.payload as CapturedError
+      if (data.type === 'chamber-preview:error' && isCapturedError(data.payload)) {
+        const entry = data.payload
         setErrors((prev) => [...prev.slice(-49), entry])
-      } else if (data.type === 'chamber-preview:picked' && data.payload && typeof data.payload === 'object') {
-        const el = data.payload as PickedElement
+      } else if (data.type === 'chamber-preview:picked' && isPickedElement(data.payload)) {
+        const el = data.payload
         setPicking(false)
         const lines = [
           `[Dev Preview element: ${el.selector || el.tag}]`,
@@ -110,8 +137,8 @@ export default function DevPreviewPanel({ sessionId }: { sessionId: string }) {
         if (styleParts.length) lines.push(`Styles: ${styleParts.join('; ')}`)
         appendDraft(sessionId, lines.join('\n'))
         setStatus(`Added ${el.selector || el.tag} to composer draft`)
-      } else if (data.type === 'chamber-preview:captured' && data.payload && typeof data.payload === 'object') {
-        const snap = data.payload as { requestId?: string; width: number; height: number; title: string; path: string; text: string }
+      } else if (data.type === 'chamber-preview:captured' && isCapturedSnapshot(data.payload)) {
+        const snap = data.payload
         if (!captureReqRef.current || snap.requestId !== captureReqRef.current) return
         captureReqRef.current = ''
         void (async () => {
@@ -185,7 +212,7 @@ export default function DevPreviewPanel({ sessionId }: { sessionId: string }) {
     setPicking(next)
     iframeRef.current.contentWindow.postMessage(
       { type: 'chamber-preview:pick-mode', nonce: target.nonce, enabled: next },
-      window.location.origin,
+      '*',
     )
   }
 
@@ -205,7 +232,7 @@ export default function DevPreviewPanel({ sessionId }: { sessionId: string }) {
     captureReqRef.current = reqId
     iframeRef.current.contentWindow.postMessage(
       { type: 'chamber-preview:capture', nonce: target.nonce, requestId: reqId },
-      window.location.origin,
+      '*',
     )
   }
 
@@ -294,7 +321,7 @@ export default function DevPreviewPanel({ sessionId }: { sessionId: string }) {
             className="preview-frame"
             style={{ width: VIEWPORT_WIDTHS[viewport] }}
             src={target.proxyUrl}
-            sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals"
+            sandbox="allow-scripts allow-forms allow-popups allow-modals"
           />
         ) : (
           <p className="tray-empty">

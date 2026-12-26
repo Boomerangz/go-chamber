@@ -41,10 +41,10 @@ type rpcReply struct {
 // its caller, while blocking server requests (`session/request_permission`) run
 // in tracked goroutines.
 type acpConn struct {
-	r          io.Reader
-	w          io.Writer
-	onNotify   func(method string, params json.RawMessage)
-	onRequest  func(ctx context.Context, id json.RawMessage, method string, params json.RawMessage) (any, error)
+	r         io.Reader
+	w         io.Writer
+	onNotify  func(method string, params json.RawMessage)
+	onRequest func(ctx context.Context, id json.RawMessage, method string, params json.RawMessage) (any, error)
 
 	writeMu   sync.Mutex
 	pendMu    sync.Mutex
@@ -81,7 +81,7 @@ func (c *acpConn) Serve(ctx context.Context) error {
 
 	reader := bufio.NewReaderSize(c.r, 64<<10)
 	for {
-		line, err := readUnboundedLine(reader)
+		line, err := readBoundedLine(reader)
 		if len(line) > 0 {
 			if trimmed := bytes.TrimSpace(line); len(trimmed) > 0 {
 				c.dispatch(serveCtx, trimmed)
@@ -96,10 +96,15 @@ func (c *acpConn) Serve(ctx context.Context) error {
 	}
 }
 
-func readUnboundedLine(r *bufio.Reader) ([]byte, error) {
+const maxACPFrameBytes = 64 << 20
+
+func readBoundedLine(r *bufio.Reader) ([]byte, error) {
 	var buf []byte
 	for {
 		frag, err := r.ReadSlice('\n')
+		if len(buf)+len(frag) > maxACPFrameBytes {
+			return nil, fmt.Errorf("antigravity: ACP frame exceeds %d bytes", maxACPFrameBytes)
+		}
 		buf = append(buf, frag...)
 		if !errors.Is(err, bufio.ErrBufferFull) {
 			return buf, err

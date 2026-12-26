@@ -315,9 +315,8 @@ func (inst *instance) Close() {
 		}
 		killGroup := func(sig syscall.Signal) {
 			inst.waitMu.Lock()
-			alreadyReaped := inst.reaped
-			inst.waitMu.Unlock()
-			if alreadyReaped || pid <= 1 {
+			defer inst.waitMu.Unlock()
+			if inst.reaped || pid <= 1 {
 				return
 			}
 			_ = procgroup.KillPID(pid, sig)

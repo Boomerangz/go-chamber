@@ -183,14 +183,14 @@ type updateParams struct {
 }
 
 type sessionUpdate struct {
-	SessionUpdate string        `json:"sessionUpdate"`
-	MessageID     string        `json:"messageId,omitempty"`
-	Title         string        `json:"title,omitempty"`
-	Content       rawOrSlice    `json:"content,omitempty"`
-	ToolCallID    string        `json:"toolCallId,omitempty"`
-	Name          string        `json:"name,omitempty"`
-	Kind          string        `json:"kind,omitempty"`
-	Status        string        `json:"status,omitempty"`
+	SessionUpdate string          `json:"sessionUpdate"`
+	MessageID     string          `json:"messageId,omitempty"`
+	Title         string          `json:"title,omitempty"`
+	Content       rawOrSlice      `json:"content,omitempty"`
+	ToolCallID    string          `json:"toolCallId,omitempty"`
+	Name          string          `json:"name,omitempty"`
+	Kind          string          `json:"kind,omitempty"`
+	Status        string          `json:"status,omitempty"`
 	Args          json.RawMessage `json:"args,omitempty"`
 	RawInput      json.RawMessage `json:"rawInput,omitempty"`
 	RawOutput     json.RawMessage `json:"rawOutput,omitempty"`

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -23,8 +24,8 @@ import (
 const maxDevPreviewHTMLBytes = 4 << 20
 
 var (
-	errLoopbackOnly           = errors.New("dev preview proxy allows loopback targets only")
-	sharedLoopbackProxyClient = &http.Transport{
+	errLoopbackOnly                             = errors.New("dev preview proxy allows loopback targets only")
+	sharedLoopbackProxyClient http.RoundTripper = &http.Transport{
 		DialContext:           loopbackDialContext,
 		ResponseHeaderTimeout: 15 * time.Second,
 		IdleConnTimeout:       30 * time.Second,
@@ -157,6 +158,8 @@ func (s *server) proxyDevPreview(w http.ResponseWriter, r *http.Request) {
 			resp.Header.Del("Set-Cookie")
 			// Allow embedding inside dsx's preview pane.
 			resp.Header.Del("X-Frame-Options")
+			// Ensure capability targetId never leaks via Referer, overriding any upstream header.
+			resp.Header.Set("Referrer-Policy", "no-referrer")
 			if !target.Inspector || resp.StatusCode != http.StatusOK {
 				return nil
 			}
@@ -188,10 +191,14 @@ func (s *server) proxyDevPreview(w http.ResponseWriter, r *http.Request) {
 		},
 		ErrorHandler: func(rw http.ResponseWriter, _ *http.Request, err error) {
 			status := http.StatusBadGateway
+			msg := "dev preview upstream error"
 			if errors.Is(err, errLoopbackOnly) {
 				status = http.StatusForbidden
+				msg = "dev preview allows loopback targets only"
+			} else {
+				log.Printf("dev preview upstream error: %v", err)
 			}
-			writeJSON(rw, status, map[string]string{"error": fmt.Sprintf("dev preview upstream error: %v", err)})
+			writeJSON(rw, status, map[string]string{"error": msg})
 		},
 	}
 	proxy.ServeHTTP(w, r)

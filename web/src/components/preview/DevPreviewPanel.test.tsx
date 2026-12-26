@@ -49,7 +49,7 @@ describe('DevPreviewPanel', () => {
     const uploadSpy = vi.spyOn(api, 'uploadImage')
     act(() => {
       window.dispatchEvent(new MessageEvent('message', {
-        origin: window.location.origin,
+        origin: 'null',
         source: fakeWin,
         data: { type: 'chamber-preview:error', nonce: 'wrong-nonce', payload: { kind: 'error', message: 'ignored' } },
       }))
@@ -59,12 +59,12 @@ describe('DevPreviewPanel', () => {
         data: { type: 'chamber-preview:error', nonce: 'nonce-123', payload: { kind: 'error', message: 'cross-origin-ignored' } },
       }))
       window.dispatchEvent(new MessageEvent('message', {
-        origin: window.location.origin,
+        origin: 'null',
         source: fakeWin,
         data: { type: 'chamber-preview:captured', nonce: 'nonce-123', payload: { requestId: 'unsolicited', width: 400, height: 300, title: 'x', path: '/', text: 'x' } },
       }))
       window.dispatchEvent(new MessageEvent('message', {
-        origin: window.location.origin,
+        origin: 'null',
         source: fakeWin,
         data: { type: 'chamber-preview:error', nonce: 'nonce-123', payload: { kind: 'console.error', message: 'Boom 500' } },
       }))
@@ -77,7 +77,7 @@ describe('DevPreviewPanel', () => {
 
     act(() => {
       window.dispatchEvent(new MessageEvent('message', {
-        origin: window.location.origin,
+        origin: 'null',
         source: fakeWin,
         data: {
           type: 'chamber-preview:picked',

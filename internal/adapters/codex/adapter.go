@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/igorzygin/dsx/internal/adapters/procgroup"
 	"github.com/igorzygin/dsx/internal/app"
 	"github.com/igorzygin/dsx/internal/app/nativecore"
 	"github.com/igorzygin/dsx/internal/domain"
@@ -543,7 +544,7 @@ func (s *Server) killGroupLocked() {
 	if s.reaped || p == nil || p.Pid <= 1 {
 		return
 	}
-	_ = syscall.Kill(-p.Pid, syscall.SIGKILL)
+	_ = procgroup.Kill(p, syscall.SIGKILL)
 }
 
 // RateLimits reads the account's current rate limits.

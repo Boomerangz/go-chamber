@@ -12,6 +12,7 @@ export default function CodeView({ text, lang, mark }: { text: string; lang?: st
     import('../../lib/highlight')
       .then(({ tokenize }) => tokenize(text, lang))
       .then((t) => live && t && setTokens({ text, lines: t }))
+      // Syntax highlighting is optional; fall back to plain text on load failure.
       .catch(() => {})
     return () => {
       live = false

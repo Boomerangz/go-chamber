@@ -101,3 +101,21 @@ func TestPersistentShellOutputWithoutTrailingNewline(t *testing.T) {
 		t.Fatalf("out = %q, want %q", out, "hello-no-nl")
 	}
 }
+
+func TestPersistentShellMarkerAcross32KiBBoundary(t *testing.T) {
+	dir := t.TempDir()
+	tools := &Tools{
+		Cwd:                dir,
+		UsePersistentShell: func(context.Context) (bool, error) { return true, nil },
+	}
+	defer func() { _ = tools.Close() }()
+
+	// 32760 bytes without trailing newline forces the end marker to span a 32 KiB ReadSlice boundary.
+	out, err := tools.Execute(context.Background(), bashCall("printf '%032760d' 1", 5))
+	if err != nil {
+		t.Fatalf("32KiB boundary command failed: %v (len=%d)", err, len(out))
+	}
+	if !strings.HasSuffix(out, "00001") {
+		t.Fatalf("unexpected output suffix: len=%d", len(out))
+	}
+}

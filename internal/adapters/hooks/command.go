@@ -347,13 +347,27 @@ func (r commandRunner) runDetailed(ctx context.Context, payload map[string]any) 
 	if err := cmd.Start(); err != nil {
 		return nil, nil, -1, false, fmt.Errorf("hook command failed to start: %w", err)
 	}
+	var (
+		waitMu sync.Mutex
+		reaped bool
+	)
 	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
+	go func() {
+		err := cmd.Wait()
+		waitMu.Lock()
+		reaped = true
+		waitMu.Unlock()
+		done <- err
+	}()
 	var waitErr error
 	select {
 	case waitErr = <-done:
 	case <-runCtx.Done():
-		killGroup(cmd)
+		waitMu.Lock()
+		if !reaped {
+			killGroup(cmd)
+		}
+		waitMu.Unlock()
 		<-done
 		if err := ctx.Err(); err != nil {
 			return stdout.Bytes(), stderr.Bytes(), -1, stdout.Truncated(), err

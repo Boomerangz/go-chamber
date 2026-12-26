@@ -25,9 +25,10 @@ type PublishedVersion struct {
 // Version checks for a new release and keeps the last valid result if the
 // registry is unavailable. Native's model catalog cache paces these lookups.
 func (s *PublishedVersion) Version(ctx context.Context) string {
+	latest := s.lookup(ctx)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if latest := s.lookup(ctx); latest != "" {
+	if latest != "" {
 		s.last = latest
 	}
 	return s.last

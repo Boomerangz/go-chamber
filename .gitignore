@@ -15,4 +15,6 @@
 # Local secrets, ephemeral agent scratchpads, and heavy visual mockups
 /openkey
 /.claude/launch.json
+/.claude/settings.local.json
+/web/.impeccable/
 /docs/design-concepts/

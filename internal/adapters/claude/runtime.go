@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/igorzygin/dsx/internal/adapters/procgroup"
 	"github.com/igorzygin/dsx/internal/app"
 	"github.com/igorzygin/dsx/internal/domain"
 )
@@ -424,15 +425,17 @@ func (r *Runtime) read(stdout io.Reader) {
 	}
 }
 
+const maxStderrLineBytes = 64 << 10
+
 func (r *Runtime) drainStderr(stderr io.Reader, dst io.Writer) {
 	defer close(r.stderrDone)
-	reader := bufio.NewReader(stderr)
+	reader := bufio.NewReaderSize(stderr, maxStderrLineBytes)
 	for {
-		line, err := reader.ReadString('\n')
-		if line != "" {
-			_, _ = fmt.Fprintln(dst, "claude:", strings.TrimRight(line, "\n"))
+		line, err := reader.ReadSlice('\n')
+		if len(line) > 0 {
+			_, _ = fmt.Fprintln(dst, "claude:", strings.TrimRight(string(line), "\n"))
 		}
-		if err != nil {
+		if err != nil && !errors.Is(err, bufio.ErrBufferFull) {
 			return
 		}
 	}
@@ -482,7 +485,7 @@ func (r *Runtime) killGroupLocked() {
 	if r.reaped || p == nil || p.Pid <= 1 {
 		return
 	}
-	_ = syscall.Kill(-p.Pid, syscall.SIGKILL)
+	_ = procgroup.Kill(p, syscall.SIGKILL)
 }
 
 // controlTimeout bounds the wait for a control_response.
